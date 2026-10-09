@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { steamLibrary } from '../web/game/chat-protocol.mjs';
+import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -119,7 +119,7 @@ export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis
     const cached = emoteCache.get(account.linkId);
     if (cached && now() - cached.at < 60000) return cached.value;
     const data = await request(`/api/integrations/codcity/emotes/${encodeURIComponent(account.linkId)}`);
-    const value = steamLibrary(data?.emotes);
+    const value = emoteLibrary(data?.emotes, { apiOrigin: origin });
     if (emoteCache.size >= 500) emoteCache.delete(emoteCache.keys().next().value);
     emoteCache.set(account.linkId, { at: now(), value });
     return value;
