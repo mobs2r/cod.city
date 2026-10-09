@@ -1,13 +1,40 @@
 import { chatText, emoteUrl } from './chat-protocol.mjs';
+import {chatLibrary,emoteCompletion,insertEmote,localChatMessage} from './chat-emotes.mjs';
 
 export function mountMatchChat({ parent, canvas, net, input, capture, freePointer = false }) {
   const doc = parent.ownerDocument, win = doc.defaultView, abort = new AbortController();
   const root = doc.createElement('section'); root.className = 'match-chat'; root.setAttribute('aria-label', 'Match chat');
   root.innerHTML = '<div class="match-chat-feed" role="log" aria-live="polite"></div><form hidden><label><span>ALL</span><input aria-label="Chat message" maxlength="240" autocomplete="off" placeholder="Message…"></label><button type="button" data-emotes aria-label="Steam emotes">☺</button><button type="submit">Send</button></form><section class="match-emotes" hidden><input type="search" aria-label="Search Steam emotes" placeholder="Search your Steam backpack"><div></div><button type="button" data-more hidden>More emotes</button><small></small></section><small class="match-chat-keys">Y All · U Team</small>';
   parent.append(root);
+  const styles=doc.createElement('link');styles.rel='stylesheet';styles.href=new URL('./match-chat.css',import.meta.url).href;root.append(styles);
   const feed = root.querySelector('[role=log]'), form = root.querySelector('form'), field = form.querySelector('input'), label = form.querySelector('span');
   const picker = root.querySelector('.match-emotes'), search = picker.querySelector('input'), grid = picker.querySelector('div'), note = picker.querySelector('small'), more = picker.querySelector('[data-more]');
+  const suggestions=doc.createElement('div');suggestions.className='match-emote-suggestions';suggestions.id='match-emote-suggestions';suggestions.hidden=true;suggestions.setAttribute('role','listbox');suggestions.setAttribute('aria-label','Steam emote suggestions');root.append(suggestions);
+  field.setAttribute('role','combobox');field.setAttribute('aria-autocomplete','list');field.setAttribute('aria-controls',suggestions.id);field.setAttribute('aria-expanded','false');
+  const status=doc.createElement('small');status.className='match-emote-status';status.setAttribute('role','status');status.hidden=true;root.append(status);
   let open = false, disposed = false, channel = 'all', library = [], loaded = false, offset = 0;
+  let loading=null,completion=null,selected=0;
+  function hideSuggestions(){suggestions.hidden=true;field.setAttribute('aria-expanded','false');field.removeAttribute('aria-activedescendant');completion=null;}
+  function insert(e,start=field.selectionStart??field.value.length,end=field.selectionEnd??start){const result=insertEmote(field.value,start,end,e);if(!result)return;field.value=result.value;field.focus();field.setSelectionRange(result.caret,result.caret);hideSuggestions();}
+  function complete(){
+    const previous=completion;completion=emoteCompletion(field.value,field.selectionStart??field.value.length,library);
+    if(!open||!picker.hidden||field.selectionStart!==field.selectionEnd||!completion?.matches.length){hideSuggestions();return;}
+    if(previous?.start!==completion.start||previous?.end!==completion.end)selected=0;
+    selected=Math.min(selected,completion.matches.length-1);suggestions.replaceChildren();
+    completion.matches.forEach((e,i)=>{const b=doc.createElement('button');b.type='button';b.id=`match-emote-option-${i}`;b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===selected));const img=doc.createElement('img');img.src=emoteUrl(e.name);img.alt='';img.referrerPolicy='no-referrer';b.append(img,doc.createTextNode(e.code));b.onpointerdown=e=>e.preventDefault();b.onclick=()=>insert(e,completion.start,completion.end);suggestions.append(b);});
+    suggestions.hidden=false;field.setAttribute('aria-expanded','true');field.setAttribute('aria-activedescendant',`match-emote-option-${selected}`);
+  }
+  async function loadLibrary(){
+    if(loaded)return library;if(loading)return loading;
+    status.textContent=note.textContent='Loading Steam backpack…';status.hidden=!open;
+    loading=(async()=>{try{
+      const res=await fetch('/api/account/emotes',{signal:abort.signal,cache:'no-store'}),data=await res.json();if(disposed)return [];
+      library=res.ok?chatLibrary(data.emotes):[];loaded=res.ok;
+      status.textContent=note.textContent=res.ok?(library.length?'':'No Steam emotes in your synced backpack.'):(data.error||'Could not load your Steam backpack. Reopen chat to retry.');
+    }catch{if(!disposed){library=[];status.textContent=note.textContent='Could not load backpack. Reopen chat to retry.';}}
+    finally{loading=null;if(!disposed){status.hidden=!open||!status.textContent;complete();if(!picker.hidden)populate();}}
+    return library;})();return loading;
+  }
   function append(data) {
     const line = doc.createElement('p'), who = doc.createElement('b');
     who.textContent = `${data.channel === 'team' ? '[TEAM] ' : ''}${String(data.name || 'Player').slice(0, 24)}: `; line.append(who);
@@ -26,6 +53,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
   const unsubscribe = net?.onRelay(msg => { if (msg.kind === 'chat' && msg.matchId === net.matchId) append(msg.data ?? {}); });
   function close(resume = true) {
     open = false; input.suspended = false; input.clear(); root.classList.remove('is-open'); form.hidden = picker.hidden = true;
+    hideSuggestions();status.hidden=true;
     if (resume) { if (!freePointer) void capture(); else canvas.focus(); }
   }
   function show(next) {
@@ -34,6 +62,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
     root.classList.add('is-open'); form.hidden = false;
     if (doc.pointerLockElement === canvas) doc.exitPointerLock();
     field.focus();
+    void loadLibrary().then(()=>{if(!disposed&&open)complete();});
   }
   function populate(reset = true) {
     if (reset) { offset = 0; grid.replaceChildren(); }
@@ -41,7 +70,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
     for (const e of matches.slice(offset, offset + 80)) {
       const button = doc.createElement('button'); button.type = 'button'; button.title = e.code; button.setAttribute('aria-label', e.code);
       const img = doc.createElement('img'); img.src = emoteUrl(e.name); img.alt = e.code; img.loading = 'lazy'; button.append(img);
-      button.onclick = () => { const start = field.selectionStart ?? field.value.length, end = field.selectionEnd ?? start; const value = field.value.slice(0, start) + e.code + ' ' + field.value.slice(end); if (value.length <= 240) { field.value = value; field.focus(); field.setSelectionRange(start + e.code.length + 1, start + e.code.length + 1); } };
+      button.onclick = () => insert(e);
       grid.append(button);
     }
     offset += 80; more.hidden = offset >= matches.length;
@@ -50,14 +79,20 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
   root.addEventListener('pointerdown', e => e.stopPropagation());
   root.querySelector('[data-emotes]').onclick = async () => {
     picker.hidden = !picker.hidden;
-    if (!loaded) { note.textContent = 'Loading Steam backpack…'; try { const res = await fetch('/api/account/emotes', { signal: abort.signal }); const data = await res.json(); if (disposed) return; library = Array.isArray(data.emotes) ? data.emotes.filter(e => emoteUrl(e.name)) : []; loaded = res.ok; note.textContent = data.error || (library.length ? '' : 'No Steam emotes in your synced backpack.'); } catch { if (!disposed) note.textContent = 'Could not load backpack. Try again.'; } }
+    hideSuggestions();await loadLibrary();
     if (!disposed) populate();
   };
   search.oninput = () => populate(); more.onclick = () => populate(false);
-  form.onsubmit = e => { e.preventDefault(); const text = chatText(field.value); if (text) { if (net) net.relay('chat', { channel, text }); else append({ name: 'Local', channel, text, emotes: [] }); field.value = ''; } close(); };
+  field.oninput=()=>{selected=0;complete();};field.onclick=()=>complete();
+  form.onsubmit = async e => { e.preventDefault(); const text = chatText(field.value),sentChannel=channel;if(text){field.value='';close();if(net)net.relay('chat',{channel:sentChannel,text});else{const owned=await loadLibrary();if(!disposed)append(localChatMessage(text,sentChannel,owned));}}else close(); };
   const key = e => {
     if (open) {
       e.stopImmediatePropagation();
+      if(e.target===field&&!suggestions.hidden){
+        if(['ArrowDown','ArrowUp'].includes(e.code)){e.preventDefault();selected=(selected+(e.code==='ArrowDown'?1:-1)+completion.matches.length)%completion.matches.length;complete();return;}
+        if(['Tab','Enter'].includes(e.code)){e.preventDefault();insert(completion.matches[selected],completion.start,completion.end);return;}
+        if(e.code==='Escape'){e.preventDefault();hideSuggestions();return;}
+      }
       if (e.code === 'Escape') { e.preventDefault(); close(); }
       return;
     }

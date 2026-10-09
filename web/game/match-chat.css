@@ -1,0 +1,6 @@
+.match-emote-suggestions{position:absolute;bottom:52px;left:0;right:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:8px;background:#0a211ef5;border:1px solid #8bcab677;border-radius:10px;pointer-events:auto}
+.match-emote-suggestions[hidden],.match-emote-status[hidden]{display:none}
+.match-emote-suggestions button{display:flex;align-items:center;gap:8px;text-align:left;overflow:hidden;padding:5px 8px}
+.match-emote-suggestions button[aria-selected=true]{background:#39725d;outline:1px solid #b9ffe4}
+.match-emote-suggestions img{width:24px;height:24px;object-fit:contain}
+.match-emote-status{display:block;padding:6px 8px;background:#08211ef2;color:#c6ded3;font-size:11px}
