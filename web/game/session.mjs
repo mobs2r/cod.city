@@ -1,6 +1,7 @@
-import { loadoutForMode, normalizeProfile } from '../profile.mjs';
+import { loadoutForMode, normalizeProfile, rankForXP } from '../profile.mjs';
 import { normalizeCustomization } from '../customization.mjs';
 import { normalizeNameStyle } from './match-presentation.mjs';
+import { playerUnlocks } from '../player-unlocks.mjs';
 
 export const PLAYLISTS = Object.freeze([
   { id: 'tdm', name: 'Team Deathmatch', description: 'Two teams. Every elimination counts.', teams: true, limit: 75, seconds: 600 },
@@ -12,14 +13,15 @@ export const PLAYLISTS = Object.freeze([
   { id: 'director', name: 'DiRECTOR', description: 'One player directs the enemies and traps. Everyone else survives.', teams: false, limit: null, seconds: 900 },
 ]);
 
-export function createMatchConfig({ mode, mapId, source, playlist = 'tdm', profile, appearance, players = 1 }) {
+export function createMatchConfig({ mode, mapId, source, playlist = 'tdm', profile, appearance, players = 1, account, progress }) {
   if (!['multiplayer', 'zombies', 'survival', 'coop'].includes(mode)) throw new Error('Unknown game mode.');
   if (typeof mapId !== 'string' || !/^[a-z0-9_:-]+$/.test(mapId) || typeof source !== 'string' || !/^[A-Z0-9]{6}$/.test(source)) throw new Error('Invalid map selection.');
   if (!Number.isInteger(players) || players < 1 || players > (mode === 'multiplayer' ? 10 : 8)) throw new Error('Invalid player count.');
   if (mode === 'multiplayer' && !PLAYLISTS.some(entry => entry.id === playlist)) throw new Error('Unknown multiplayer playlist.');
   const playerProfile = normalizeProfile(profile);
+  const unlocks = playerUnlocks({ account, progress, localLevel: rankForXP(playerProfile.xp).level });
   return { schema: 1, mode, mapId, source, playlist: mode === 'multiplayer' ? playlist : null,
-    player: { name: playerProfile.name, clan: playerProfile.clan, nameStyle: playerProfile.nameStyle, loadout: loadoutForMode(playerProfile, mode), appearance: normalizeCustomization(appearance) }, players,
+    player: { name: playerProfile.name, clan: playerProfile.clan, nameStyle: playerProfile.nameStyle, loadout: loadoutForMode(playerProfile, mode, unlocks.level), appearance: normalizeCustomization(unlocks.customization ? appearance : undefined) }, players,
     progressionWeapons: mode === 'zombies' || mode === 'survival', network: players > 1 ? mode === 'multiplayer' ? 'multiplayer-required' : 'cooperative-required' : 'local' };
 }
 

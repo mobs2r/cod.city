@@ -373,6 +373,7 @@ export async function createAI(world, options = {}) {
     return playersAll().some(p => !p.downed && (test ? test(p.position) : d2(p.position, t.origin) <= (t.shape === 'radius' ? t.radius ?? 64 : options.brushTriggerRadius ?? 160) && p.position[2] >= t.origin[2] - 64 && p.position[2] <= t.origin[2] + 256));
   };
   const scriptApi = {
+    interactiveUse: world.interactiveUse === true,
     level, time: () => time, emit, flag: name => flags.has(name), setFlag, fireTrigger, playerIn,
     trigger: index => pack.triggers.find(x => x.index === index) ?? null,
     onTrigger(index, fn) { (scriptHooks.trigger.get(index) ?? scriptHooks.trigger.set(index, []).get(index)).push(fn); },
@@ -428,6 +429,7 @@ export async function createAI(world, options = {}) {
     return { killed, points: 0 };
   }
   const instance = {
+    get playerSequence() { return banzaiSeq.active?.phase ?? null; },
     step, render, damageActor, fireTrigger,
     // The game's hits on a vehicle stand-in (rockets, satchels, tank shells): id from vehicleSnapshot().
     damageVehicle(id, info = {}) { return { killed: vehicles.damage(id, info.amount ?? 0, { ...info, attacker: info.attacker ?? 'player' }) }; },

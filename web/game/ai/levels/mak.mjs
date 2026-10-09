@@ -49,7 +49,7 @@ export function createMakScript() { return {
       api.emit('script', { level: 'mak', beat: 'charge_set' });
       api.fireTrigger('color_trigger26');
     });
-    this.planted = 0; this.complete = false; this.useEvents = false;
+    this.planted = 0; this.complete = false; this.useEvents = api.interactiveUse === true;
     // The game's bomb plant: 'use_hold' {target, progress} then 'use_complete' {target} at plant_charge (trigger 2311).
     // Once any use event has arrived, the timed stand-in below is off.
     api.onWorldEvent?.('use_hold', () => { this.useEvents = true; });

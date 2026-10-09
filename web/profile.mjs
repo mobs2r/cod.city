@@ -1,5 +1,6 @@
 import { SOURCES } from './model.mjs';
 import { normalizeNameStyle } from './game/match-presentation.mjs';
+import { CUSTOMIZATION_LEVEL } from './player-unlocks.mjs';
 
 export const PROFILE_KEY = 'cod.city.profile.v1';
 export const CLASS_COUNT = 5;
@@ -43,10 +44,11 @@ export function rankForXP(xp) {
   return { level, xp: total, next: level === 55 ? null : next, progress: level === 55 ? 1 : (total - floor) / (next - floor) };
 }
 
-export function loadoutForMode(profile, mode) {
+export function loadoutForMode(profile, mode, level = rankForXP(profile?.xp).level) {
   if (!['multiplayer', 'coop', 'zombies', 'survival'].includes(mode)) throw new Error('Unknown game mode.');
   if (mode === 'zombies' || mode === 'survival') return null;
   const normalized = normalizeProfile(profile);
+  if (!Number.isSafeInteger(level) || level < CUSTOMIZATION_LEVEL) return { ...defaultClass(), name: 'Rookie', id: 'rookie' };
   return { ...normalized.classes[normalized.selectedClass] };
 }
 

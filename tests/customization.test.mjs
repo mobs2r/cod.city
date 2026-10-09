@@ -52,7 +52,7 @@ test('account settings require a shared verified session, independently of game 
 test('saved cosmetics are isolated match snapshots, never a progression-weapon loadout or title grant', () => {
   const appearance = normalizeCustomization({ model: 'zombie', weaponSkins: { m1911_zm: 'gold', ak47_zm: 'woodland' } });
   for (const mode of ['multiplayer', 'zombies', 'survival', 'coop']) {
-    const match = createMatchConfig({ mode, mapId: 'zombie_theater', source: 'SC7E52', appearance });
+    const match = createMatchConfig({ mode, mapId: 'zombie_theater', source: 'SC7E52', appearance, profile: { xp: 4500 } });
     assert.equal(match.player.appearance.weaponSkins.m1911_zm, 'gold');
     assert.equal(match.player.appearance.weaponSkins.ak47_zm, 'woodland');
     if (mode === 'zombies' || mode === 'survival') assert.equal(match.player.loadout, null);
@@ -64,5 +64,5 @@ test('saved cosmetics are isolated match snapshots, never a progression-weapon l
 test('new shared weapon/finish IDs persist per gun without hardcoded donor lists or account progress',()=>{
   const appearance=normalizeCustomization({weapon:'famas_upgraded_zm',weaponSkins:{famas_upgraded_zm:'pack-a-punch',future_waw_gun:'solid_camo_red',bad:'https://bad'},xp:9999,coins:9999});
   assert.equal(appearance.skin,'pack-a-punch');assert.equal(appearance.weaponSkins.future_waw_gun,'solid_camo_red');assert.equal(appearance.weaponSkins.bad,undefined);assert.equal(appearance.xp,undefined);assert.equal(appearance.coins,undefined);
-  const match=createMatchConfig({mode:'zombies',mapId:'zombie_theater',source:'SC7E52',appearance});assert.equal(match.player.appearance.weaponSkins.famas_upgraded_zm,'pack-a-punch');assert.equal(match.player.loadout,null);
+  const match=createMatchConfig({mode:'zombies',mapId:'zombie_theater',source:'SC7E52',appearance,profile:{xp:4500}});assert.equal(match.player.appearance.weaponSkins.famas_upgraded_zm,'pack-a-punch');assert.equal(match.player.loadout,null);
 });

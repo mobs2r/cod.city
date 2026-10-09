@@ -26,6 +26,10 @@ import { AI_HOOK_VERSION, loadAIModule, validateAIInstance } from './ai-hooks.mj
 import { createWiimoteDriver } from './wiimote-hid.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
+import { createCampaignObjectives } from './campaign-objectives.mjs';
+import { createEndScreen } from './kino-end-screen.mjs';
+import { createMatchRecorder } from './match-results.mjs';
+import { createWeaponMovement } from './weapon-movement.mjs';
 
 export const CAMPAIGN_PREVIEW_STAGE = Object.freeze({ id: 'campaign-makin-preview', label: 'Campaign preview', summary: 'Makin (World at War Wii): original map, collision, entities and soldiers; WaW weapons not decoded yet',
   deferred: Object.freeze(['combatLoop', 'originalActorsRendered', 'verifiedPlayableMap']) });
@@ -43,6 +47,9 @@ function hudMarkup() {
     <div class="kino-crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="kino-ammo"><b data-clip>0</b><span>|</span><em data-stock>0</em><small data-weapon></small></div>
     <div class="kino-hint" data-hint hidden></div>
+    <section class="campaign-objective" aria-label="Mission objective"><small>SEMPER FI · MAKIN</small><b data-objective>Regroup with the Marine raiders</b><span data-bearing></span></section>
+    <div class="campaign-damage" data-damage aria-hidden="true"></div>
+    <div class="campaign-use" data-use hidden><span>Hold E / Wii A · Plant charge</span><progress max="1" value="0" aria-label="Planting charge"></progress></div>
     <div class="kino-stage">${CAMPAIGN_PREVIEW_STAGE.label} · Makin · original World at War Wii map, collision and soldiers</div>
     <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · D-pad switch · + pause</span>
@@ -53,6 +60,8 @@ function hudMarkup() {
 export function createCampaignAdapter() {
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, actorService, sw, ai = null, loading = null, loadingFraction = 0;
   let disposed = false, shown = null, shownWeapon = null, presenting = null, lastCamera = null, lastRender = null, lastHudKey = '', started = false, inputRef = null;
+  let objectives, root, endScreen, onResult, ended = false, interaction = {}, markerUntil = 0;
+  const recorder = createMatchRecorder({ mode: 'coop', map: 'Makin · campaign preview' }), weaponMovement = createWeaponMovement();
   const player = { health: 100, maxHealth: 100, downed: false, lastDamage: -Infinity, t: 0 };
   // Loopback test hook (fire()): see debug-fire.mjs.
   const debugFire = createDebugFire();
@@ -60,6 +69,21 @@ export function createCampaignAdapter() {
   const fire = (event, data) => { for (const fn of listeners.get(event) ?? []) try { fn(data); } catch (error) { console.error(error); } };
   const setLoading = (text, fraction = null) => { if (fraction !== null) loadingFraction = fraction; loading?.progress(loadingFraction, text); };
   const pendingActorHits = [];
+  function finish(outcome) {
+    if (ended) return; ended = true;
+    if (outcome !== 'victory') recorder.down();
+    const result = recorder.finish({ outcome }), receipt = onResult?.(result);
+    if (!root) return;
+    root.classList.add('is-ended'); inputRef?.clear();
+    if (root.ownerDocument.pointerLockElement) root.ownerDocument.exitPointerLock();
+    endScreen = createEndScreen(root, { result, receipt, onAction: action => root.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action } })) });
+  }
+  function missionEvent(event, data) {
+    objectives?.event(event, data); fire('hud_' + event, data);
+    if (event === 'mission_complete') finish('victory');
+    if (event === 'mission_failed' || event === 'player_downed') finish('defeat');
+    if (event === 'ai_death' && data?.team === 'axis' && data?.by === 'player') recorder.kill();
+  }
   function shotTrace(request) {
     const w = clip.trace(request);
     if (request.mask !== MASK_SHOT) return w;
@@ -69,9 +93,9 @@ export function createCampaignAdapter() {
     return h && h.fraction < w.fraction ? { ...w, fraction: h.fraction, normal: [0, 0, 1], contents: 0, surfaceFlags: 0, startSolid: false, allSolid: false, actor: h } : w;
   }
   function damagePlayer(amount, info = {}) {
-    if (player.downed) return { health: player.health, downed: true };
+    if (player.downed || ended) return { health: player.health, downed: player.downed };
     player.health = Math.max(0, player.health - Math.max(0, amount)); player.lastDamage = player.t;
-    if (player.health <= 0) player.downed = true;
+    if (player.health <= 0) { player.downed = true; finish('defeat'); }
     fire('player_damage', { amount, health: player.health, ...info });
     return { health: player.health, downed: player.downed };
   }
@@ -85,12 +109,18 @@ export function createCampaignAdapter() {
   };
   const movement = {
     step(packet, dt) {
+      if (ended) return { ...pmove.getState(), ...inventory.state };
       packet = debugFire.packet(packet);
-      const p = pmove.step(packet, dt), w = inventory.step(packet, dt, p); debugFire.settle(w);
+      if (packet.pressed?.melee) fire('player_melee', {});
+      interaction = objectives.step({ position: pmove.getState().position, use: packet.use, blocked: !!ai?.playerSequence || pmove.getState().mantling }, dt);
+      if (interaction.planting || ai?.playerSequence) packet = { ...packet, fire: false, ads: false, reload: false, wishMagnitude: 0, sprint: false, jumpRequested: false, diveRequested: false, pressed: {} };
+      const p = pmove.step(packet, dt), w = inventory.step(packet, dt, { ...p, weaponBlocked: interaction.planting || !!ai?.playerSequence }); debugFire.settle(w);
+      renderer?.setViewmodelMotion(weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt));
+      recorder.tick(dt);
       player.t += dt;
-      if (!player.downed && player.health < player.maxHealth && player.t - player.lastDamage > 2.5) player.health = player.maxHealth;
-      for (const hit of pendingActorHits.splice(0)) if (ai) try { ai.damageActor(hit.actor.actorId, { amount: hit.damage, weapon: hit.weapon, hitLocation: hit.actor.hitLocation, point: hit.point, mod: hit.mod ?? methodOfDeath(stats[hit.weapon]) }); } catch (error) { console.error(error); }
-      if (ai) try { ai.step(dt); } catch (error) { console.error(error); }
+      if (!player.downed && player.health < player.maxHealth && player.t - player.lastDamage > 5) player.health = Math.min(player.maxHealth, player.health + dt * 35);
+      for (const hit of pendingActorHits.splice(0)) if (ai) { ai.damageActor(hit.actor.actorId, { amount: hit.damage, weapon: hit.weapon, hitLocation: hit.actor.hitLocation, point: hit.point, mod: hit.mod ?? methodOfDeath(stats[hit.weapon]) }); markerUntil = player.t + .12; }
+      if (ai && !ended) ai.step(dt);
       return { ...p, ...w };
     },
     getState() { const p = pmove.getState(), w = inventory.state; return { ...p, empty: w.empty, adsAllowed: w.phase === 'ready' || w.phase === 'firing' }; },
@@ -101,8 +131,9 @@ export function createCampaignAdapter() {
     id: CAMPAIGN_PREVIEW_STAGE.id, previewStage: CAMPAIGN_PREVIEW_STAGE,
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: false, playlists: [], campaignTriggers: true },
     movement,
-    async initialize(config, slice, { canvas } = {}) {
+    async initialize(config, slice, { canvas, onResult: receiveResult } = {}) {
       if (config.mode !== 'coop' || config.source !== 'RVYE52') throw new Error('This adapter runs the World at War campaign preview only.');
+      root = canvas?.parentElement; onResult = receiveResult;
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
       if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup()); hud = canvas.parentElement.querySelector('.mp-hud'); }
       if (typeof document !== 'undefined') loading = showLoadingScreen({ title: 'Makin', mode: 'CAMPAiGN · ' + CAMPAIGN_PREVIEW_STAGE.label });
@@ -135,6 +166,7 @@ export function createCampaignAdapter() {
       shown = first; shownWeapon = CAMPAIGN_LOADOUT.primary;
       // Triggers from the clip map's brush models; WaW soldiers through the actor service.
       const triggers = createMapTriggers({ entities: entities.entities, brushModels: session.clipModels() });
+      objectives = createCampaignObjectives({ triggers, emit: fire });
       setLoading('Placing original soldiers…', .97);
       try {
         actorService = createActorService({ THREE, scene: renderer.scene, session, actors: session.actors(), makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
@@ -150,11 +182,12 @@ export function createCampaignAdapter() {
             version: AI_HOOK_VERSION, mode: 'campaign', mapId: CAMPAIGN_LEVEL, map: { id: CAMPAIGN_LEVEL, name: 'Makin', title: 'Makin' }, THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, actors: actorService, session,
             trace: request => clip.trace({ ...request, mask: request.mask === 1 ? 0x2810011 : request.mask ?? 0x2810011 }), traceWorld: request => session.trace(request), entities: entities.entities, triggers, infantry,
             player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: player.health, maxHealth: player.maxHealth, downed: player.downed }; }, damage: damagePlayer },
-            on, emit: (event, data) => fire('hud_' + event, data), random: Math.random,
+            on, emit: missionEvent, random: Math.random, interactiveUse: true,
           };
           ai = validateAIInstance(await mod.createAI(aiWorld));
         }
-      } catch (error) { console.error('Campaign AI failed to start; continuing without soldiers.', error); ai = null; }
+        if (!ai) throw new Error('The campaign AI module is unavailable.');
+      } catch (error) { throw new Error('Campaign AI could not start: ' + error.message, { cause: error }); }
       loading?.progress(1, 'Ready'); loading?.done(); loading = null;
       hud?.querySelector('[data-capture]')?.removeAttribute('hidden');
       this.report = { stage: CAMPAIGN_PREVIEW_STAGE.id, level: CAMPAIGN_LEVEL, surfaces: world.surfaces.length, entities: entities.entityCount, triggers: triggers.count, ai: !!ai, gameplayReady: false };
@@ -163,6 +196,7 @@ export function createCampaignAdapter() {
       return { controllerSettings: { fixedStep: 1 / 60, maxSteps: 6, yaw: spawn.angles[1] * Math.PI / 180, pitch: 0, hipFov: 65, adsFov: v.adsZoomFov?.[0] || 65, adsInSeconds: (stats[CAMPAIGN_LOADOUT.primary].adsTransInTime || v.timingMs.adsIn) / 1000, adsOutSeconds: (stats[CAMPAIGN_LOADOUT.primary].adsTransOutTime || v.timingMs.adsOut) / 1000 }, players: [] };
     },
     step(command, dt, rules, frame) {
+      if (ended) return;
       const held = inventory.current?.name;
       if (!started) { started = true; shown?.viewmodel.play(shown.viewmodel.supports('first_raise') ? 'first_raise' : 'idle'); }
       if (!held) { if (shown) { renderer.setViewmodel(null); shown = null; shownWeapon = null; } }
@@ -179,6 +213,18 @@ export function createCampaignAdapter() {
       sw?.render(dt);
       if (ai) try { ai.render?.(dt); } catch (error) { console.error(error); }
       renderer.render({ ...frame.camera, viewmodelFov: 65 });
+      endScreen?.poll({ wii: inputRef?.wiimote?.state, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') });
+      if (hud && objectives) {
+        const objective = objectives.state;
+        hud.querySelector('[data-objective]').textContent = objective.text;
+        const bearing = hud.querySelector('[data-bearing]');
+        if (objective.target) { const dx = objective.target[0] - frame.camera.position[0], dy = objective.target[1] - frame.camera.position[1], angle = Math.atan2(Math.sin(Math.atan2(dy, dx) - frame.camera.yaw), Math.cos(Math.atan2(dy, dx) - frame.camera.yaw)); bearing.textContent = (Math.abs(angle) < .35 ? '↑' : angle > 0 ? '←' : '→') + ' ' + Math.round(Math.hypot(dx, dy) * .0254) + ' m'; }
+        hud.querySelector('[data-damage]').style.opacity = String((1 - player.health / player.maxHealth) * .8);
+        hud.querySelector('[data-use]').hidden = !interaction.available || ended;
+        hud.querySelector('[data-use] progress').value = interaction.progress || 0;
+        const hint = hud.querySelector('[data-hint]'); hint.hidden = !ai?.playerSequence || ended; hint.textContent = 'V / Shake · Counter the bayonet';
+        hud.classList.toggle('campaign-hit', player.t < markerUntil);
+      }
       const cross = hud?.querySelector('.kino-crosshair'), ptr = frame.camera.pointer;
       if (cross) { cross.style.left = ptr ? `calc(50% + ${ptr.x * 50}%)` : ''; cross.style.top = ptr ? `calc(50% + ${ptr.y * 50}%)` : ''; }
       const w = inventory.state, key = [w.weapon, shownWeapon, w.clip, w.stock, player.health].join(':');
@@ -188,7 +234,7 @@ export function createCampaignAdapter() {
         hud.querySelector('[data-weapon]').textContent = shownWeapon ? weaponDisplayName({ id: shownWeapon }) ?? shownWeapon : '';
       }
     },
-    setCaptured(captured) { hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured); },
+    setCaptured(captured) { hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || ended); },
     attachInput(input) {
       inputRef = input;
       input.setAimGeometry(() => { const c = lastCamera ?? { fov: 65 }, el = hud?.parentElement?.querySelector('canvas'), aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9; return { hfov: 2 * Math.atan(Math.tan((c.fov ?? 65) * Math.PI / 360) / (4 / 3) * aspect) * 180 / Math.PI, aspect }; });
@@ -200,6 +246,7 @@ export function createCampaignAdapter() {
     },
     dispose() {
       if (disposed) return; disposed = true; loading?.done(); loading = null;
+      endScreen?.dispose();
       try { ai?.dispose?.(); } catch (error) { console.error(error); }
       try { sw?.dispose(); } catch (error) { console.error(error); }
       try { actorService?.dispose?.(); } catch (error) { console.error(error); }

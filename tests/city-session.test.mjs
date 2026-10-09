@@ -5,7 +5,7 @@ import { normalizeProfile } from '../web/profile.mjs';
 import { launchAvailability, launchMatch } from '../web/game/match-runtime.mjs';
 import { readFile } from 'node:fs/promises';
 
-const profile = normalizeProfile({ name: 'Test', classes: [{ name: 'Wonder', primary: 'thundergun_zm', secondary: 'ray_gun_zm' }] });
+const profile = normalizeProfile({ name: 'Test', xp: 4500, classes: [{ name: 'Wonder', primary: 'thundergun_zm', secondary: 'ray_gun_zm' }] });
 const players = () => [{ id: 'a', team: 0, loadout: profile.classes[0] }, { id: 'b', team: 1, loadout: profile.classes[0] }, { id: 'c', team: 0, loadout: profile.classes[0] }];
 const config = mode => createMatchConfig({ mode, mapId: mode === 'zombies' ? 'zombie_theater' : 'mp_nuked', source: 'SC7E52', profile });
 

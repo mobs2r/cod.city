@@ -54,7 +54,7 @@ export function channelFocusSlot(slots, slot, id = null) {
   return moved >= 0 ? moved : slot;
 }
 
-export function mountChannels(container, { open, art, announce, accessible = () => true }) {
+export function mountChannels(container, { open, art, announce, accessible = () => true, lockedLabel = () => 'Sign in to unlock' }) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch {}
   let slots = normalizeLayout(saved,Math.max(72,Array.isArray(saved)?saved.length:0));
@@ -95,7 +95,7 @@ export function mountChannels(container, { open, art, announce, accessible = () 
       const mode = modes.find(item => item.id === id);
       if (!mode) return `<button class="channel channel-empty" data-slot="${slot}" aria-label="Empty channel slot ${slot + 1}${keyboardSource !== null ? '. Press Enter or Space to place the picked-up channel.' : ''}" aria-describedby="channel-help"><span class="empty-screen" aria-hidden="true"></span></button>`;
       const locked = !accessible(id);
-      return `<button class="channel${keyboardSource === slot ? ' is-picked-up' : ''}${locked ? ' is-locked' : ''}" data-slot="${slot}" data-mode="${id}" data-tone="${mode.tone}" aria-label="${locked ? 'Sign in to unlock' : 'Open'} ${mode.title}" aria-describedby="channel-help"><span class="channel-art">${art(mode)}</span>${locked ? '<span class="channel-lock" aria-hidden="true"><svg viewBox="0 0 24 28"><path d="M6 11V7a6 6 0 0 1 12 0v4"/><rect x="3" y="11" width="18" height="15" rx="3"/><path d="M12 16v5"/></svg></span>' : ''}</button>`;
+      return `<button class="channel${keyboardSource === slot ? ' is-picked-up' : ''}${locked ? ' is-locked' : ''}" data-slot="${slot}" data-mode="${id}" data-tone="${mode.tone}" aria-label="${locked ? lockedLabel(id) : 'Open'} ${mode.title}" aria-describedby="channel-help"><span class="channel-art">${art(mode)}</span>${locked ? '<span class="channel-lock" aria-hidden="true"><svg viewBox="0 0 24 28"><path d="M6 11V7a6 6 0 0 1 12 0v4"/><rect x="3" y="11" width="18" height="15" rx="3"/><path d="M12 16v5"/></svg></span>' : ''}</button>`;
     }).join('');
     const pages = Math.ceil(slots.length/geometry.capacity);
     const chevron = direction => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${direction==='left'?'M14 6l-6 6 6 6':'M10 6l6 6-6 6'}"/></svg>`;

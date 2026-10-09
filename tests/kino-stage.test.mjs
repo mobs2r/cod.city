@@ -76,6 +76,16 @@ test('original damage falloff and pellet/semi/auto/burst cadence from the weapon
   assert.deepEqual(viewForward(0, 0), [1, 0, -0]);
 });
 
+test('campaign interactions interrupt bursts and prevent firing until released', () => {
+  const inv = createInventory({ stats: STATS, trace: wallTrace }); inv.give('m16_zm'); ticks(inv, 60);
+  inv.step({ yaw: 0, pitch: 0, fire: true, pressed: { fire: true } }, dt, player);
+  assert.equal(inv.state.clip, 29);
+  for (let i = 0; i < 120; i++) assert.equal(inv.step({ fire: true, pressed: {} }, dt, { ...player, weaponBlocked: true }).fireAccepted, false);
+  assert.equal(inv.state.clip, 29);
+  ticks(inv, 60); assert.equal(inv.state.clip, 29, 'cancelled burst cannot resume by itself');
+  assert.equal(inv.step({ yaw: 0, pitch: 0, fire: true, pressed: { fire: true } }, dt, player).fireAccepted, true);
+});
+
 test('two weapon slots: drop/raise timings, replacement of the held weapon and reloads from stock', () => {
   const inv = createInventory({ stats: STATS, trace: wallTrace });
   inv.give('m1911_zm'); ticks(inv, 100); inv.give('ak74u_zm'); ticks(inv, 60);

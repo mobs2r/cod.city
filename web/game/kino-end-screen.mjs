@@ -13,7 +13,7 @@ export function afterActionMarkup(result, receipt) {
   const minutes = Math.floor(number(result.seconds) / 60), seconds = String(number(result.seconds) % 60).padStart(2, '0');
   const stats = [['Kills', result.kills], ['Headshots', result.headshots], [result.mode === 'multiplayer' ? 'Deaths' : 'Downs', result.deaths], ['Time', `${minutes}:${seconds}`]];
   const rank = receipt?.before ?? rankForXP(0), rows = receipt?.rows ?? [];
-  return `<div class="aar-context">${escape(result.mode.toUpperCase())}<i></i>${escape(result.map)}</div>
+  return `<div class="aar-context">${escape(result.mode === 'coop' ? 'CAMPAIGN' : result.mode.toUpperCase())}<i></i>${escape(result.map)}</div>
     <div class="aar-stats">${stats.map(([label, value]) => `<div><small>${label}</small><strong>${typeof value === 'string' ? escape(value) : number(value)}</strong></div>`).join('')}</div>
     ${receipt ? `<section class="aar-progression" aria-label="Match experience"><div class="aar-rank"><span data-rank-level>${rank.level}</span><div><small>SHARED RANK</small><b data-rank-title>LEVEL ${rank.level}</b><em data-rank-notice>${receipt.assisted ? 'Test modifiers · XP disabled' : receipt.duplicate ? 'Result already recorded' : 'LOCAL PROGRESSION'}</em></div></div>
       <div class="aar-xp-list">${rows.filter(r => r.xp > 0).map(row => `<div><span>${escape(row.label)}</span><b>+${number(row.xp).toLocaleString()} XP</b></div>`).join('') || '<div><span>No XP earned</span><b>0 XP</b></div>'}</div>
@@ -59,9 +59,9 @@ export function menuButtons({ wii = null, pad = null } = {}) {
 // host restarts; the others see "Waiting for host…" and Back to menu).
 export function createEndScreen(parent, { round = 0, onAction, restart = 'solo', result = null, receipt = null, players = [], stage = null } = {}) {
   const doc = parent.ownerDocument, el = doc.createElement('div'), canRestart = restart !== 'waiting';
-  el.className = 'kino-end'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Game over');
-  const title = result?.mode === 'multiplayer' ? { victory: 'VICTORY', defeat: 'DEFEAT', draw: 'DRAW' }[result.outcome] ?? 'MATCH COMPLETE' : result?.mode === 'survival' ? 'MISSION FAILED' : 'GAME OVER';
-  const summary = result ? ['zombies', 'survival'].includes(result.mode) ? `${result.rounds} ${result.mode === 'survival' ? 'waves' : 'rounds'} completed · Reached ${result.reached}` : 'Match complete' : `You survived ${round} round${round === 1 ? '' : 's'}`;
+  el.className = 'kino-end'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', result?.mode === 'coop' ? 'Mission results' : 'Game over');
+  const title = result?.mode === 'coop' ? result.outcome === 'victory' ? 'MISSION COMPLETE' : 'MISSION FAILED' : result?.mode === 'multiplayer' ? { victory: 'VICTORY', defeat: 'DEFEAT', draw: 'DRAW' }[result.outcome] ?? 'MATCH COMPLETE' : result?.mode === 'survival' ? 'MISSION FAILED' : 'GAME OVER';
+  const summary = result ? result.mode === 'coop' ? escape(result.map) : ['zombies', 'survival'].includes(result.mode) ? `${result.rounds} ${result.mode === 'survival' ? 'waves' : 'rounds'} completed · Reached ${result.reached}` : 'Match complete' : `You survived ${round} round${round === 1 ? '' : 's'}`;
   el.innerHTML = `<div class="kino-end-panel"><header class="aar-heading"><small>AFTER ACTION REPORT</small><b>${title}</b><span>${summary}</span></header>${afterActionMarkup(result, receipt)}
     <div class="kino-end-actions">${canRestart ? '<button type="button" data-end="restart">Play again</button>' : '<span class="kino-end-wait">Waiting for host…</span>'}<button type="button" data-end="menu">Continue to lobby</button></div>
     <em>Enter / A · Select <span>Esc / B · Lobby</span></em></div>`;

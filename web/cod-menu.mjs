@@ -17,7 +17,7 @@ const back = (label = 'Back', desc = 'Return to the previous menu.') => item('ba
 
 function screenMarkup(view) {
   const { mode, screen, mm, playlist } = view;
-  const classRows = view.loadout ? option('class', 'Class', '', 'lobby-class', view.classes, view.selectedClass) +
+  const classRows = view.loadout ? view.classesLocked ? item('class-locked', 'Create a class · Level 4', 'Unlocks at level 4. Rookie loadout equipped.', ' disabled') : option('class', 'Class', '', 'lobby-class', view.classes, view.selectedClass) +
     item('create-class', 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"') : '';
   const mapRow = option('map', mode.id === 'coop' ? 'Campaign' : 'Map', mode.id === 'coop' ? 'Choose the campaign to play.' : 'Choose the map.', 'map-select', view.maps, view.map.id);
   const play = '<button id="play-button" class="cod-item" data-key="play" data-desc="' + escapeHTML(view.launch.status) + '"' + (view.launch.disabled ? ' disabled' : '') + '><span>' + escapeHTML(view.launch.label) + '</span>' + button('A') + '</button>';
@@ -54,7 +54,7 @@ function screenMarkup(view) {
   }
   const rows = item('find', 'Find match', 'Pick a game mode and quickly join a match online.', ' data-go="find"') +
     item('private', 'Private match', 'Set up your own match: game type, map and class.', ' data-go="private"') +
-    (view.loadout ? item('create-class', 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"') : '') +
+    (view.loadout ? item('create-class', view.classesLocked ? 'Create a class · Level 4' : 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"' + (view.classesLocked ? ' disabled' : '')) : '') +
     item('barracks', 'Barracks', 'Your profile, rank and stats.', ' data-barracks') + back();
   return { header: mode.title, rows, info: [mm.unavailable ? 'Matchmaking: Offline' : 'Matchmaking: Online'] };
 }

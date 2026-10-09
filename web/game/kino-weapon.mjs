@@ -217,7 +217,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       }
       const wpn = cur();
       if (!wpn) return { fireAccepted, reloadAccepted, empty: false, adsAllowed: false };
-      if (player.mantling || player.dive && player.dive !== 'none') {
+      if (player.weaponBlocked || player.mantling || player.dive && player.dive !== 'none') {
         wpn.state.burstLeft = 0;
         return { fireAccepted: false, reloadAccepted: false, empty: wpn.clip === 0, adsAllowed: false };
       }

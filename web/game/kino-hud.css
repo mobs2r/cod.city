@@ -1,4 +1,10 @@
 @import url('../brand.css');
+.campaign-objective{position:absolute;top:28px;left:28px;display:grid;gap:7px;max-width:min(420px,55vw);padding:12px 18px;border-left:2px solid #94d8c2;background:linear-gradient(90deg,#0b2428bb,transparent);color:#effff9;font:500 15px/1.4 system-ui;pointer-events:none}
+.campaign-objective small{font-size:10px;letter-spacing:.18em;color:#acd6c6}.campaign-objective [data-bearing]{font-size:12px;color:#c1dbd2}
+.campaign-damage{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse,transparent 36%,#630e0dc9 100%);transition:opacity .16s}
+.campaign-use{position:absolute;bottom:150px;left:50%;transform:translateX(-50%);padding:15px 24px;background:#092624e8;border:1px solid #9bd9c180;color:#e9fff5;font:500 13px system-ui;display:grid;gap:10px;border-radius:8px}.campaign-use[hidden]{display:none}.campaign-use progress{width:100%;height:5px;accent-color:#b2efce}
+.campaign-hit .kino-crosshair{filter:drop-shadow(0 0 4px #c3ffe5);transform:rotate(45deg)}
+.is-ended .campaign-objective,.is-ended .campaign-use,.is-ended .campaign-damage{display:none}
 .city-match canvas{display:block;outline:none;cursor:crosshair}
 .city-match>.city-match-leave{z-index:5}
 .kino-hud{position:absolute;inset:0;pointer-events:none;font-family:"Arial Narrow","Roboto Condensed",Arial,sans-serif;color:#f3eee4;text-shadow:0 2px 3px #000,0 0 8px rgba(0,0,0,.8);user-select:none}
