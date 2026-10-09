@@ -43,6 +43,11 @@ export function readDisplayVATTexShifts(memory, displayAddress) {
 // no CP register list: texcoord/position shifts are the descriptor byte +9).
 export const T5_GX_DISPLAY = Object.freeze({ bytes: 32, count: 0, bindings: 4, command: 20, length: 24, triangles: 28, regs: true, fraction: 8 });
 export const T4_GX_DISPLAY = Object.freeze({ bytes: 64, count: 30, bindings: 36, command: 44, length: 48, triangles: 60, regs: false, fraction: 9 });
+// Loose WaW .sgm descriptors retain the serialized packed format word.
+// DB-loaded descriptors have its two bytes swapped: shift +9 resident,
+// +8 streamed. Reading +9 in a stream uses the type (7), magnifying UVs
+// by 128-256x instead of the authored TEX shifts (14/15).
+export const T4_STREAM_GX_DISPLAY = Object.freeze({ ...T4_GX_DISPLAY, fraction: 8 });
 export function readNativeGXGeometry(memory, arraysAddress, arrayCount, displayAddress, G = T5_GX_DISPLAY) {
   const { bytes, view, string } = reader(memory);
   if (!Number.isInteger(arrayCount) || arrayCount < 1 || arrayCount > 8) throw new Error('Unsupported native GX array count.');
@@ -86,7 +91,10 @@ export function readNativeGXGeometry(memory, arraysAddress, arrayCount, displayA
       const float = attribute.stride === 12, componentBytes = color || attribute.stride === 3 ? 1 : float ? 4 : 2;
       for (let k = 0; k < components; k++) {
         const offset = indices[j] * attribute.stride + k * componentBytes, v = attribute.values;
-        const value = color ? v.getUint8(offset) / 255 : float ? v.getFloat32(offset) : (componentBytes === 1 ? v.getInt8(offset) : v.getInt16(offset)) / 2 ** attribute.fraction;
+        // GX normals have fixed S8/6 or S16/14 scaling, independent of
+        // position/TEX quantization (GX does not apply a normal shift).
+        const fraction = attribute.gxId === 10 ? componentBytes === 1 ? 6 : 14 : attribute.fraction;
+        const value = color ? v.getUint8(offset) / 255 : float ? v.getFloat32(offset) : (componentBytes === 1 ? v.getInt8(offset) : v.getInt16(offset)) / 2 ** fraction;
         if (!Number.isFinite(value)) throw new Error('Non-finite native GX vertex.');
         outputs[j].push(value);
       }
@@ -130,7 +138,13 @@ export function createNativeMaterialReader(memory, { tolerant = false, layout: L
     const faceCount = textureType === 5 ? 6 : 1, faceBytes = dataBytes / faceCount;
     const levelBytes = gxLevelBytes(width, height, format);
     if (!Number.isInteger(faceBytes) || faceBytes < levelBytes || dataBytes > 32 * 1024 * 1024) throw new Error('Invalid native GX image allocation.');
-    const faces = Array.from({ length: faceCount }, (_, i) => decodeGXTexture(bytes(v.getUint32(68) + i * faceBytes, levelBytes), width, height, format));
+    let paletteOptions;
+    if (format === 9) {
+      const tlut = view(v.getUint32(16), 28), paletteFormat = tlut.getUint32(12), paletteBytes = tlut.getUint32(16);
+      if (paletteBytes < 2 || paletteBytes > 512 || paletteBytes % 2 || ![0, 1, 2].includes(paletteFormat)) throw new Error('Invalid native CI8 palette allocation.');
+      paletteOptions = { palette: bytes(tlut.getUint32(20), paletteBytes), paletteFormat };
+    }
+    const faces = Array.from({ length: faceCount }, (_, i) => decodeGXTexture(bytes(v.getUint32(68) + i * faceBytes, levelBytes), width, height, format, paletteOptions));
     const result = { id: address, name: string(v.getUint32(80)), width, height, format, textureType, faceCount, rgba: faces[0], ...(faceCount > 1 ? { faces } : {}) };
     images.set(address, result); return result;
   }
@@ -239,20 +253,24 @@ export function relocateNativeGXStream(payload, { versions = [2] } = {}) {
 // Wii T5 world LOD tables. The retail selector indexes sortedSurfIndex, not
 // the surface table directly within the sorted static range. References after
 // that range stay direct (brush surfaces are not sorted). Wii LodInfo records
-// are 16 bytes (PC: 12).
-export function readNativeWorldLods(memory, worldAddress, surfaceCount) {
-  const { view } = reader(memory), w = view(worldAddress, 908);
-  const count = w.getUint32(884), infoCount = w.getUint32(892), indexCount = w.getUint32(900);
+// are 16 bytes in T5; WaW T4 retains the 12-byte layout.
+export const T5_WORLD_LOD = Object.freeze({ bytes: 908, count: 884, chains: 888, infoCount: 892, infos: 896, indexCount: 900, indices: 904, staticCount: 692, sorted: 756, infoStride: 16 });
+// WaW's resolved Makin tables: 131 chains (24 bytes), 259 LodInfo records
+// (12 bytes, not T5's 16), and 1857 indices through sortedSurfIndex at +716.
+export const T4_WORLD_LOD = Object.freeze({ bytes: 860, count: 836, chains: 840, infoCount: 844, infos: 848, indexCount: 852, indices: 856, staticCount: 652, sorted: 716, infoStride: 12 });
+export function readNativeWorldLods(memory, worldAddress, surfaceCount, L = T5_WORLD_LOD) {
+  const { view } = reader(memory), w = view(worldAddress, L.bytes);
+  const count = w.getUint32(L.count), infoCount = w.getUint32(L.infoCount), indexCount = w.getUint32(L.indexCount);
   if (!count) return [];
   if (count > 4096 || !infoCount || infoCount > 16384 || !indexCount || indexCount > 1000000) throw new Error('Invalid native world LOD table counts.');
-  const staticCount = w.getUint32(692);
+  const staticCount = w.getUint32(L.staticCount);
   if (staticCount > surfaceCount) throw new Error('Invalid native world LOD static surface count.');
-  const chains = view(w.getUint32(888), count * 24), infos = view(w.getUint32(896), infoCount * 16), indices = view(w.getUint32(904), indexCount * 4), sorted = staticCount ? view(w.getUint32(756), staticCount * 2) : null;
+  const chains = view(w.getUint32(L.chains), count * 24), infos = view(w.getUint32(L.infos), infoCount * L.infoStride), indices = view(w.getUint32(L.indices), indexCount * 4), sorted = staticCount ? view(w.getUint32(L.sorted), staticCount * 2) : null;
   return Array.from({ length: count }, (_, k) => {
     const o = k * 24, origin = [0, 4, 8].map(n => chains.getFloat32(o + n)), first = chains.getUint32(o + 16), length = chains.getUint16(o + 20);
     if (origin.some(n => !Number.isFinite(n)) || !length || first + length > infoCount) throw new Error('Invalid native world LOD chain.');
     const levels = Array.from({ length }, (_, j) => {
-      const p = (first + j) * 16, distance = infos.getFloat32(p), start = infos.getUint32(p + 4), n = infos.getUint16(p + 8);
+      const p = (first + j) * L.infoStride, distance = infos.getFloat32(p), start = infos.getUint32(p + 4), n = infos.getUint16(p + 8);
       if (!Number.isFinite(distance) || distance < 0 || start + n > indexCount) throw new Error('Invalid native world LOD level.');
       const surfaceIds = Array.from({ length: n }, (_, i) => {
         const index = indices.getUint32((start + i) * 4);

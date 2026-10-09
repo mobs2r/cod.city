@@ -5,6 +5,10 @@ import { T4_COLLISION_ADDRESSES } from '../web/runtime/native-collision-core.mjs
 import { createMapTriggers } from '../web/game/map-triggers.mjs';
 import { createPathGraph } from '../web/game/ai/path-graph.mjs';
 import { createAI } from '../web/game/ai/campaign-ai.mjs';
+import { createCampaignObjectives } from '../web/game/campaign-objectives.mjs';
+import { createCampaignBrushes } from '../web/game/campaign-brushes.mjs';
+import { createEntityCollision } from '../web/game/kino-entity-collision.mjs';
+import { anglesToAxis } from '../web/game/kino-renderer.mjs';
 
 // Makin start to finish, headless, on WaW's own collision: a scripted player
 // walks the mission's color-trigger chain over the path graph (hut escape ->
@@ -45,14 +49,18 @@ if (BO ? report.status !== 'ok' : report.status !== 'zones-loaded' || !report.co
 const db = report.db, cm = BO ? report.collisionApi : report.collisionCore;
 try {
   const entities = BO ? await (await import('./ai-probe-bo-sp.mjs')).readBoMapEnts(level) : parseEntityString(new TextDecoder('latin1').decode(await readFile(new URL(`files/${T4_MAP_ENTS.looseFile(level)}`, host))).replace(/\0+$/, ''));
-  let triggers = null;
+  let triggers = null, campaignBrushes = null, entityClip = null;
   if (!BO) {
     const mv = db.memory.view(T4_COLLISION_ADDRESSES.map, 360), dv = new DataView(mv.buffer, mv.byteOffset, 360), count = dv.getUint32(148), cmodels = dv.getUint32(152);
     const raw = db.memory.view(cmodels, count * 72), cv = new DataView(raw.buffer, raw.byteOffset, count * 72);
-    const brushModels = Array.from({ length: count }, (_, i) => ({ mins: [0, 4, 8].map(o => cv.getFloat32(i * 72 + o)), maxs: [12, 16, 20].map(o => cv.getFloat32(i * 72 + o)) }));
+    const brushModels = Array.from({ length: count }, (_, i) => ({ index: i, mins: [0, 4, 8].map(o => cv.getFloat32(i * 72 + o)), maxs: [12, 16, 20].map(o => cv.getFloat32(i * 72 + o)) }));
     triggers = createMapTriggers({ entities, brushModels });
+    if (level === 'mak') {
+      entityClip = createEntityCollision({traceWorld: r => cm.trace(r), traceModel: r => cm.traceModel(r), brushModels, anglesToAxis});
+      campaignBrushes = createCampaignBrushes({entities, brushModels, clip: entityClip, renderer: {addBrushModel: () => ({setPose() {}})}, level});
+    }
   }
-  const MASK = 0x2810011, trace = r => cm.trace({ ...r, mask: r.mask === 1 || r.mask === undefined ? MASK : r.mask });
+  const MASK = 0x2810011, trace = r => (entityClip ?? cm).trace({ ...r, mask: r.mask === 1 || r.mask === undefined ? MASK : r.mask });
   const nodeGround = pack.paths.nodes.map(n => { const t = cm.trace({ start: [n.origin[0], n.origin[1], n.origin[2] + 16], end: [n.origin[0], n.origin[1], n.origin[2] - 200], mins: [-8, -8, 0], maxs: [8, 8, 8], mask: MASK }); return t.startSolid || t.fraction >= 1 ? n.origin[2] : Math.round((n.origin[2] + 16 - 216 * t.fraction) * 100) / 100; });
   const graph = createPathGraph(pack.paths, { ground: nodeGround });
   const vec = s => String(s ?? '0 0 0').trim().split(/\s+/).map(Number);
@@ -61,10 +69,13 @@ try {
   class CapError extends Error {}
   // BO SP levels start from a skipto struct, not info_player_start: then the route's first point
   const startEnt = entities.find(e => e.classname === 'info_player_start'), firstPoint = STAGES.flatMap(s => s[1]).map(x => Array.isArray(x) ? x : typeof x === 'number' ? (pack.triggers.find(t => t.index === x)?.center ?? pack.triggers.find(t => t.index === x)?.origin) : null).find(Boolean);
-  const player = { position: startEnt ? vec(startEnt.origin) : firstPoint.slice(), hits: 0, shots: 0 }, events = [];
+  const player = { position: startEnt ? vec(startEnt.origin) : firstPoint.slice(), hits: 0, shots: 0 }, events = [], listeners = new Map();
+  const emitInput = (name, data) => { for (const fn of listeners.get(name) ?? []) fn(data); };
+  const objectives = level === 'mak' ? createCampaignObjectives({triggers, emit: emitInput}) : null;
   const world = { random: (() => { let x = 5; return () => (x = (x * 16807) % 2147483647) / 2147483647; })(), triggers, trace,
     player: { state: () => ({ position: player.position, eyeHeight: 60, stance: 'stand', velocity: [0, 0, 0], health: 100, downed: false }), damage: () => { player.hits++; return { downed: false }; }, shellshock() {} },
-    emit: (e, d) => events.push([e, d, t]) };
+    interactiveUse: level === 'mak', on: (name, fn) => { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); },
+    emit: (e, d) => { events.push([e, d, t]); objectives?.event(e, d); campaignBrushes?.event(e, d); } };
   const ai = await createAI(world, { level, data: { pack, nodeGround, entities }, tracePaths: !!process.env.TRACE_PATHS });
   // The player's anti-tank fire (panzerschreck / satchel stand-in, APPROXIMATED 2500 per hit every 3 s) at the nearest
   // enemy vehicle within 1500 with a clear line; 'ride' actions put the player on a vehicle.
@@ -73,6 +84,7 @@ try {
     if (Date.now() - wall0 > WALL_MS) throw new CapError(`wall-clock cap ${WALL_MS / 1000} s at sim ${Math.round(t)} s in '${stageName}'`);
     if (steps >= STEP_CAP) throw new CapError(`step cap ${STEP_CAP} at '${stageName}'`);
     if (riding && riding.state !== 'dead') player.position = [riding.pos[0], riding.pos[1], riding.pos[2] + 48];
+    objectives?.step({position: player.position, use: stageName === 'plant charge', blocked: !!ai.playerSequence}, 1 / 60);
     const t0 = performance.now(); ai.step(1 / 60); const ms = performance.now() - t0; stepMs += ms; worstStep = Math.max(worstStep, ms); steps++; t += 1 / 60;
     if (steps % 600 === 0) { const s = ai.state; console.error(`[${Math.round(t)} s] stage '${stageName}' player ${player.position.map(Math.round)} allies ${s.actors.filter(a => a.team === 'allies' && a.state !== 'dead').length} axis ${s.actors.filter(a => a.team === 'axis' && a.state !== 'dead').length} worst step ${worstStep.toFixed(1)} ms wall ${Math.round((Date.now() - wall0) / 1000)} s`); worstStep = 0; }
   };
@@ -136,5 +148,8 @@ try {
     if (process.env.DUMP_STAGE === name) for (const a of ai.state.actors.filter(x => x.state !== 'dead')) console.error(a.id, a.team, a.classname.replace('actor_', ''), a.state, a.pos.join(','), 'color', a.color, 'goal', a.goal, JSON.stringify(ai.debugActor(a.id)));
   } } catch (error) { if (!(error instanceof CapError)) throw error; capped = error.message; console.error('CAPPED:', capped); }
   const beats = events.filter(e => e[0] === 'script' || e[0] === 'objective').map(e => (e[1].beat ?? (e[1].done !== undefined ? 'obj' + e[1].done : 'add:' + e[1].add)) + (e[1].gun ? ':' + e[1].gun : '') + '@' + Math.round(e[2])), done = events.find(e => e[0] === 'mission_complete');
-  console.log(JSON.stringify({ level, capped, simSeconds: Math.round(t), wallSeconds: Math.round((Date.now() - wall0) / 1000), beats, missionComplete: done ? Math.round(done[2]) + ' s' : null, flags: [...new Set(events.filter(e => e[0] === 'flag').map(e => e[1].name))].filter(n => /event5|event6|charge/.test(n)), rows, playerHits: player.hits, playerShots: player.shots, alliedDeaths: events.filter(e => e[0] === 'ai_death' && e[1].team === 'allies').length, banzai: events.filter(e => /^banzai/.test(e[0])).length, fallbacks: events.filter(e => e[0] === 'fallback').map(e => e[1].num) }));
+  const blocker = entityClip?.get('campaign-brush:' + entities.findIndex(e => e.targetname === 'boat_preventer'));
+  console.log(JSON.stringify({ level, capped, validation: 'scripted graph walker; invulnerable player, not a manual FPS playthrough', interactiveUse: world.interactiveUse, escapeBarrierOpen: blocker ? !blocker.solid : null, simSeconds: Math.round(t), wallSeconds: Math.round((Date.now() - wall0) / 1000), beats, missionComplete: done ? Math.round(done[2]) + ' s' : null, flags: [...new Set(events.filter(e => e[0] === 'flag').map(e => e[1].name))].filter(n => /event5|event6|charge/.test(n)), rows, playerHits: player.hits, playerShots: player.shots, alliedDeaths: events.filter(e => e[0] === 'ai_death' && e[1].team === 'allies').length, banzai: events.filter(e => /^banzai/.test(e[0])).length, fallbacks: events.filter(e => e[0] === 'fallback').map(e => e[1].num) }));
+  ai.dispose();
+  if (capped || !done || blocker?.solid) process.exitCode = 1;
 } finally { db.dispose(); }

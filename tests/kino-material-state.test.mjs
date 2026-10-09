@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeStateBits, statePresentation, authoredSide, composeAlphaImage, alphaLink, ALPHA_MAP, LAYER_MAPS, layerLinks, layerBlend, buildWorldBatches } from '../web/game/kino-renderer.mjs';
+import { decodeStateBits, statePresentation, authoredSide, composeAlphaImage, alphaLink, ALPHA_MAP, LAYER_MAPS, LAYER1_ALPHA, layerLinks, layerBlend, buildWorldBatches } from '../web/game/kino-renderer.mjs';
+
+test('WaW mask-only layer control does not tint the base texture magenta', () => {
+  const image = {id:1, width:1, height:1, rgba:Uint8Array.of(80,70,60,255)};
+  const world = { images:[image,{...image,id:2}], materials:[{id:3,name:'*49n_11n',textures:[{nameHash:2695565377,imageId:1},{nameHash:LAYER1_ALPHA,imageId:2}]}],
+    surfaces:[{materialId:3,positions:new Float32Array(9),normals:new Float32Array(9),uvs:new Float32Array(6),channels:[{gxId:11,values:Float32Array.from([1,0,1,1, 1,.2,1,1, 1,1,1,1])}]}] };
+  const batch = buildWorldBatches(world)[0];
+  assert.deepEqual([...batch.colors], [1,1,1,1,1,1,1,1,1]);
+  assert.equal(batch.image, image);
+  assert.equal(batch.weights, null, 'no fabricated layer texture');
+});
 
 // State words read from zombie_theater's retail materials (+116 loadBits table).
 const FLOOR = [0x00128812, 0x4004004d], DARKSTAIN = [0x19288931, 0x1c], BLOOD = [0x19289165, 0x1c], FLAG = [0x0012b012, 0x4004005d];

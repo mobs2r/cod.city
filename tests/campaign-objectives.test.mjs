@@ -43,3 +43,14 @@ test('interactive campaign never auto-plants just by standing in the charge volu
   assert.equal(flags.has('event5_player_charge_set'), true);
   script.step(api, .05); assert.equal(script.complete, true);
 });
+
+test('charge interaction uses body overlap, respects stance and rejects other floors', () => {
+  const triggers = {get: () => ({mins:[10, 0, 40], maxs:[20, 10, 80]}), containsPoint: (id,p) => p[0] >= 10 && p[0] <= 20 && p[1] >= 0 && p[1] <= 10 && p[2] >= 40 && p[2] <= 80};
+  const objectives = createCampaignObjectives({triggers});
+  const step = (position, height = 60) => objectives.step({position, height, use:false}, 1/60).available;
+  assert.equal(step([15, 5, 0]), true, 'standing feet are below the trigger');
+  assert.equal(step([15, 5, 0], 30), false, 'prone cannot reach the volume');
+  assert.equal(step([15, 5, -100]), false);
+  assert.equal(step([15, 5, 81]), false);
+  assert.equal(step([100, 5, 40]), false);
+});

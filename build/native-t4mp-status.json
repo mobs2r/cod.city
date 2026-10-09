@@ -4,19 +4,19 @@
   "disc": "RVYE52",
   "rel": "cod5mp_revf_rel.rel",
   "sources": {
-    "web/runtime/native-database-core.mjs": "547a5f135890fcf5e44e8406ede064da569278339a561a40b23b4e61d035772e",
-    "web/runtime/native-world.mjs": "74b81f39dd233687ac26e7b0d69052004393a1b2e91b813e3b455f42f7a79970",
+    "web/runtime/native-database-core.mjs": "5791a5e118e9a5175406e121ab7edae06893f3d1b211bf47ca6431dd29d88997",
+    "web/runtime/native-world.mjs": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe",
     "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
     "web/runtime/native-map-ents.mjs": "7c2546ba4073712ae3eac2643271bd95dfe529a1cbf4d9769d75c7655d329abb",
-    "web/runtime/native-world-t4.mjs": "f876a072d2306e7d61d4cd04ddb787364a529fe464575ddbb5b9bf302429b29b",
-    "web/runtime/gx-texture.mjs": "8da1144b441747a1f44c7863dc17bb2289c1daa7ce4b3e8c947ecbf8c8948303",
+    "web/runtime/native-world-t4.mjs": "615d8dd05657c5fba705a2cdf0542018da7bc3048b08b208ec44854d2e194834",
+    "web/runtime/gx-texture.mjs": "a223913f62853f02eeb8a14d117c6499a8d1c7929ea266d8a3bfad7a6e52c34e",
     ".runtime/database-t4mp-subset-wasm/database-t4mp-subset.wasm": "2adf5f86fd7d785a7676916ec2b60f9b75ab754c3a780a40c86736c5f0d9add0",
     ".runtime/database-t4mp-subset-wasm/database-t4mp-subset.mjs": "3ff11a06ad329701745542a56495770f60fd65bdf4a674ff08c159a7ac3e1b0e",
-    "build/native-t4mp-profile.json": "b0d02904f3f68ffd706517a3e1ffb41b72b26a4766a4b85c850468702cfa1791",
+    "build/native-t4mp-profile.json": "d237033d8e6806e4ac219a24cd8e69e00fd7720aca466883d059856c36feb31d",
     "build/database-t4mp-subset-growth.json": "2a513e222873c7374efdfaed9391973e89204ad616f2b4e40eafe7f403d0dfc8",
     "build/t4mp-rel-address-map.json": "1b2feb420d74cc0659b3bf9ae212c16349c1cf72e841544fb1987d8f62e0aafa",
-    "tools/probe-t4mp-zones.mjs": "a55e1a945e847ae2c9e27e82ff4996d67777b10c8fa847745ac8eba13816038e",
-    "tools/build-t4mp-database.mjs": "570e8f50b264e3ad47eb2b2ba2584db8400067b4d8d4745b812f8dafd02bad5f",
+    "tools/probe-t4mp-zones.mjs": "ce2369c3b661db586c369ac5a958459bd4c8e243ef4dbdf0b30bfc3ca18593e6",
+    "tools/build-t4mp-database.mjs": "44a58ae988950eaa19766e25a6bf87ffdc2d98ae7ce336828a1fb2ba45761572",
     "tools/verify-native-t4mp.mjs": "5c8139d270748dfc9ae3d3d43aaab64de85e57c268ebb107955a68a2d2df3e8b",
     "runtime/recomp/subset_chassis.c": "044687d225eff8bba00cbb77f2a2264a54383243ca7f8e6b489cb7466dc18ead"
   },
@@ -118,7 +118,8 @@
       "flagsOffset": 64
     },
     "memory": {
-      "zoneArenaEnd": 2473590784
+      "zoneArenaEnd": 2473590784,
+      "zoneDispatchLimit": 268435456
     },
     "collision": {
       "initializeHunk": 2157628468,
@@ -144,17 +145,27 @@
           "zone": 1,
           "assets": 3822,
           "dvdReads": 6
+        },
+        {
+          "id": "waw-mp-ui-mp",
+          "route": "/api/slice/files/waw-mp-ui-mp",
+          "bytes": 2393536,
+          "sha256": "dfa150b431730c722fa196e16344a00a92b3daae5fe952ad48c6fa140860c396",
+          "file": "ui_mp.ff",
+          "zone": 2,
+          "assets": 53,
+          "dvdReads": 10
         }
       ],
       "collision": null,
       "mapEnts": null,
       "world": null,
       "stoppedIn": "common_mp",
-      "message": "Native database did not return cleanly after 33554433 dispatches (stack 0x817fede0, profile t4-multiplayer).",
-      "pc": "0x80A40570",
+      "message": "Native database did not return cleanly after 268435457 dispatches (stack 0x817fedd0, profile t4-multiplayer).",
+      "pc": "0x80970E10",
       "missing": null,
       "nativeError": null,
-      "verifiedAt": "2026-10-07T06:10:14.081Z",
+      "verifiedAt": "2026-10-09T16:08:45.814Z",
       "gameplayReady": false
     }
   },

@@ -1,7 +1,7 @@
 // GX tiled texture decoding. Format behavior cross-checked against Dolphin's
 // TextureDecoder_Generic.cpp and TextureDecoder_Util.h; no emulator is run.
-export const GX_FORMATS = Object.freeze({ 0: 'I4', 1: 'I8', 2: 'IA4', 3: 'IA8', 4: 'RGB565', 5: 'RGB5A3', 6: 'RGBA8', 14: 'CMPR' });
-const TILES = { 0: [8, 8, 32], 1: [8, 4, 32], 2: [8, 4, 32], 3: [4, 4, 32], 4: [4, 4, 32], 5: [4, 4, 32], 6: [4, 4, 64], 14: [8, 8, 32] };
+export const GX_FORMATS = Object.freeze({ 0: 'I4', 1: 'I8', 2: 'IA4', 3: 'IA8', 4: 'RGB565', 5: 'RGB5A3', 6: 'RGBA8', 9: 'CI8', 14: 'CMPR' });
+const TILES = { 0: [8, 8, 32], 1: [8, 4, 32], 2: [8, 4, 32], 3: [4, 4, 32], 4: [4, 4, 32], 5: [4, 4, 32], 6: [4, 4, 64], 9: [8, 4, 32], 14: [8, 8, 32] };
 const expand5 = n => (n << 3) | (n >> 2);
 const expand6 = n => (n << 2) | (n >> 4);
 const rgb565 = n => [expand5(n >> 11), expand6((n >> 5) & 63), expand5(n & 31), 255];
@@ -13,7 +13,8 @@ export function gxLevelBytes(width, height, format) {
   return Math.ceil(width / tile[0]) * Math.ceil(height / tile[1]) * tile[2];
 }
 
-export function decodeGXTexture(value, width, height, format) {
+export function decodeGXTexture(value, width, height, format, { palette, paletteFormat } = {}) {
+  if (format === 9) return decodeCI8PaletteTexture(value, width, height, palette, paletteFormat);
   const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
   const needed = gxLevelBytes(width, height, format);
   if (bytes.length < needed) throw new Error(`Truncated ${GX_FORMATS[format]} texture: needs ${needed} bytes, has ${bytes.length}.`);
@@ -50,6 +51,25 @@ export function decodeGXTexture(value, width, height, format) {
       if (format === 6) color = [bytes[cursor + i * 2 + 1], bytes[cursor + 32 + i * 2], bytes[cursor + 33 + i * 2], bytes[cursor + i * 2]];
       put(tx + x, ty + y, color);
     }
+  }
+  return rgba;
+}
+
+// CI8 uses the original GX TLUT object, never an invented grayscale palette.
+export function decodeCI8PaletteTexture(pixels, width, height, palette, paletteFormat) {
+  const needed = gxLevelBytes(width, height, 9);
+  if (!(pixels instanceof Uint8Array) || pixels.length < needed || !(palette instanceof Uint8Array) || palette.length < 2 || palette.length > 512 || palette.length % 2 || ![0, 1, 2].includes(paletteFormat)) throw Error('Invalid original CI8 texture or TLUT.');
+  const pv = new DataView(palette.buffer, palette.byteOffset, palette.length), rgba = new Uint8Array(width * height * 4);
+  let cursor = 0;
+  for (let ty = 0; ty < height; ty += 4) for (let tx = 0; tx < width; tx += 8) for (let y = 0; y < 4; y++) for (let x = 0; x < 8; x++) {
+    const index = pixels[cursor++];
+    if (index * 2 + 2 > palette.length) throw Error('Original CI8 palette index is out of range.');
+    const n = pv.getUint16(index * 2); let color;
+    if (paletteFormat === 0) color = [n & 255, n & 255, n & 255, n >>> 8];
+    else if (paletteFormat === 1) color = rgb565(n);
+    else if (n & 0x8000) color = [expand5((n >>> 10) & 31), expand5((n >>> 5) & 31), expand5(n & 31), 255];
+    else { const a = (n >>> 12) & 7; color = [((n >>> 8) & 15) * 17, ((n >>> 4) & 15) * 17, (n & 15) * 17, (a << 5) | (a << 2) | (a >>> 1)]; }
+    if (tx + x < width && ty + y < height) rgba.set(color, ((ty + y) * width + tx + x) * 4);
   }
   return rgba;
 }

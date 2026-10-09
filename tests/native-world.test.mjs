@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readNativeGXGeometry, readNativeStaticModels, relocateNativeGXStream } from '../web/runtime/native-world.mjs';
+import { readNativeGXGeometry, readNativeStaticModels, relocateNativeGXStream, T4_GX_DISPLAY, T4_STREAM_GX_DISPLAY } from '../web/runtime/native-world.mjs';
 
 test('retail GfxWorld static-model placements preserve name, origin, axis and scale', () => {
   const bytes = new Uint8Array(4096), v = new DataView(bytes.buffer), world = 128, table = 1400, model = 2500, name = 3000;
@@ -44,6 +44,19 @@ test('resolved GX geometry respects GX binding order, quantized UVs and vertex c
 test('native geometry fails closed for bad bindings, truncated commands and incorrect triangle counts', () => {
   for (const mutate of [f => f.v.setUint32(324, 600), f => f.v.setUint32(284, 2), f => f.v.setUint32(280, 5), f => f.bytes[384] = 0x80, f => f.bytes[387] = 7, f => f.v.setFloat32(448, Infinity)]) {
     const f = fixture(); mutate(f); assert.throws(() => readNativeGXGeometry(f.memory, 128, 3, 256));
+  }
+});
+
+test('WaW streamed and DB-resident descriptors decode identical authored UVs', () => {
+  for (const G of [T4_GX_DISPLAY, T4_STREAM_GX_DISPLAY]) {
+    const f = fixture(), v = f.v;
+    // 64-byte WaW display record, same primitive and original array data.
+    v.setUint16(256 + 30, 3); v.setUint32(256 + 36, 320);
+    v.setUint32(256 + 44, 384); v.setUint32(256 + 48, 32); v.setUint32(256 + 60, 1);
+    f.bytes[128 + 8] = G.fraction === 8 ? 78 : 7;
+    f.bytes[128 + 9] = G.fraction === 9 ? 78 : 7;
+    [0, 0, 16384, 0, 0, 16384].forEach((n, i) => v.setInt16(512 + i * 2, n));
+    assert.deepEqual([...readNativeGXGeometry(f.memory, 128, 3, 256, G).uvs], [0, 0, 1, 0, 0, 1]);
   }
 });
 

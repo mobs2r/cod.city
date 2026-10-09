@@ -152,7 +152,7 @@ export function buildWorldBatches(world) {
     const material = materials.get(materialId);
     if (!material) throw new Error('World surface references an unknown original material.');
     const link = material.textures.find(t => t.nameHash === COLOR_MAP) ?? material.textures[0] ?? null;
-    // imageId null: a tolerant reader could not decode it (e.g. WaW C8 palettes); drawn untextured.
+    // imageId null: a tolerant reader could not decode it; drawn untextured.
     const colorImage = link && link.imageId !== null ? images.get(link.imageId) : null;
     if (link && link.imageId !== null && !colorImage) throw new Error('Original material references an unknown image.');
     const alpha = alphaLink(material), image = alpha && colorImage ? composeAlphaImage(colorImage, images.get(alpha.imageId)) : colorImage;
@@ -162,6 +162,10 @@ export function buildWorldBatches(world) {
     const links = layerLinks(material), layerAlpha = material.textures.find(t => t.nameHash === LAYER1_ALPHA && t.imageId !== null);
     const layers = links.map((t, i) => ({ image: i === 0 && layerAlpha ? composeAlphaImage(images.get(t.imageId), images.get(layerAlpha.imageId)) : images.get(t.imageId), samplerState: t.samplerState, uvs: new Float32Array(vertices * 2) })).filter(l => l.image);
     const weights = layers.length ? new Float32Array(vertices * 2) : null, lightmapUvs = lightmap !== null ? new Float32Array(vertices * 2) : null;
+    // Some WaW compiled blends have only an alpha-mask second layer, not a
+    // second RGB sampler. Their CLR0 is still blend control, NOT magenta
+    // lighting. Keep the base diffuse until that mask-only TEV pass is translated.
+    const blendControl = !!weights || !!layerAlpha;
     let v = 0, hasNormals = true;
     for (const s of surfaces) {
       const count = s.positions.length / 3, color = s.channels.find(c => c.gxId === 11)?.values;
@@ -173,7 +177,7 @@ export function buildWorldBatches(world) {
         layers.forEach((l, k) => { const ch = s.channels.find(c => c.gxId === 14 + k)?.values; if (ch?.length === count * 2) l.uvs.set(ch, v * 2); });
         for (let i = 0; i < count; i++) { weights[(v + i) * 2] = color ? color[i * 4 + 1] : 1; weights[(v + i) * 2 + 1] = color ? color[i * 4 + 2] : 1; }
         colors.fill(1, v * 3, (v + count) * 3);
-      } else for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) colors[(v + i) * 3 + k] = color ? color[i * 4 + k] : 1;
+      } else for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) colors[(v + i) * 3 + k] = color && !blendControl ? color[i * 4 + k] : 1;
       v += count;
     }
     batches.push({ materialId, name: material.name, material, image, samplerState: link?.samplerState ?? null, positions, normals: hasNormals ? normals : null, uvs, colors, layers, weights, lightmap, lightmapUvs, surfaces: surfaces.length, triangles: vertices / 3 });

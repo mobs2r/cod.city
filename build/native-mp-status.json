@@ -3,7 +3,7 @@
   "subset": "database-mp",
   "rel": "wii_t5mp_revf_rel.rel",
   "sources": {
-    "web/runtime/native-world.mjs": "dab55f5eed37522d7f6c60eee0e4b2f06927c5fa3110441d7189d95837c766be",
+    "web/runtime/native-world.mjs": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe",
     "web/runtime/native-xmodel.mjs": "f5d969e400aaadd329e37b7388cf174045676e11db8fe1646ac8e84b87e3597a",
     "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
     "web/runtime/native-mp-maps.mjs": "6c7175f576eb88f62d03644700941151414fd021d49ca19db49c079aee74db8c",
@@ -241,7 +241,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-07T14:43:24.986Z",
+      "verifiedAt": "2026-10-09T16:03:53.849Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_cia_mp_body_standard",
@@ -701,7 +701,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-07T14:43:54.813Z",
+      "verifiedAt": "2026-10-09T16:04:21.280Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_cub_tropas_mp_body_standard",
@@ -1314,7 +1314,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-07T14:44:21.968Z",
+      "verifiedAt": "2026-10-09T16:04:48.520Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_ciawin_mp_body_standard",
@@ -1727,7 +1727,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-07T14:44:41.889Z",
+      "verifiedAt": "2026-10-09T16:05:11.317Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_ciawin_mp_body_standard",
@@ -2223,7 +2223,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-07T14:45:01.205Z",
+      "verifiedAt": "2026-10-09T16:05:34.079Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_cia_mp_body_standard",

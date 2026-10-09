@@ -8,7 +8,7 @@
 // Streamed surfaces live in the level folder's loose .sgm cells (stream
 // version 1, records keyed by surface id); mak: 442 resident + 1861 streamed
 // from 158 cells, every vertex inside its surface bounds.
-import { readNativeGXGeometry, relocateNativeGXStream, createNativeMaterialReader, T4_GX_DISPLAY, T4_MATERIAL_LAYOUT } from './native-world.mjs';
+import { readNativeGXGeometry, relocateNativeGXStream, createNativeMaterialReader, readNativeWorldLods, T4_WORLD_LOD, T4_GX_DISPLAY, T4_STREAM_GX_DISPLAY, T4_MATERIAL_LAYOUT } from './native-world.mjs';
 
 // Route id of a level's loose .sgm cell (server sliceFiles + the verified manifest).
 export const t4StreamRouteId = (level, file) => `waw-${level}-sgm-${file.replace(/\.sgm$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
@@ -28,7 +28,7 @@ export function readNativeWorldT4(memory, worldAddress, { streamCells = [], tole
       const o = record.surfaceId * L.surfaceStride;
       if (record.surfaceId >= surfaceCount || streamed.has(record.surfaceId)) throw new Error('Duplicate or out-of-range WaW world surface ID.');
       if (surfaces.getUint32(o + L.arrays) || surfaces.getUint32(o + L.display)) throw new Error('WaW stream cell overlaps resident geometry.');
-      streamed.set(record.surfaceId, { cell: name, ...readNativeGXGeometry(decoded.memory, record.arrays, surfaces.getUint32(o + L.arrayCount), record.display, T4_GX_DISPLAY) });
+      streamed.set(record.surfaceId, { cell: name, ...readNativeGXGeometry(decoded.memory, record.arrays, surfaces.getUint32(o + L.arrayCount), record.display, T4_STREAM_GX_DISPLAY) });
     }
   }
   const geometry = [], pendingStreamIds = [];
@@ -53,6 +53,7 @@ export function readNativeWorldT4(memory, worldAddress, { streamCells = [], tole
   });
   if (brushModels[0].surfaceStart !== 0) throw new Error('WaW brush model 0 does not start the surface table.');
   const name = (() => { const b = memory.view(header.getUint32(0), 64), e = b.indexOf(0); return new TextDecoder().decode(b.subarray(0, e)); })();
-  return { name, surfaceCount, surfaces: geometry, brushModels, pendingStreamIds, streamCells: seen.size, materials: [...resources.materials.values()], images: [...resources.images.values()],
+  const lodChains = readNativeWorldLods(memory, worldAddress, surfaceCount, T4_WORLD_LOD);
+  return { name, surfaceCount, surfaces: geometry, brushModels, lodChains, pendingStreamIds, streamCells: seen.size, materials: [...resources.materials.values()], images: [...resources.images.values()],
     complete: pendingStreamIds.length === 0, shaderTranslationReady: false, gameplayReady: false };
 }

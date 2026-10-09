@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-07T22:59:10.236Z",
+  "generatedAt": "2026-10-09T16:14:20.001Z",
   "status": "native-kino-database-model-and-collision-verified",
   "environment": "Node WebAssembly; browser execution and game FPS not verified by this report",
   "gameplayReady": false,
@@ -51,15 +51,15 @@
     },
     {
       "file": "web/runtime/native-world.mjs",
-      "sha256": "dab55f5eed37522d7f6c60eee0e4b2f06927c5fa3110441d7189d95837c766be"
+      "sha256": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe"
     },
     {
       "file": "web/runtime/gx-texture.mjs",
-      "sha256": "8da1144b441747a1f44c7863dc17bb2289c1daa7ce4b3e8c947ecbf8c8948303"
+      "sha256": "a223913f62853f02eeb8a14d117c6499a8d1c7929ea266d8a3bfad7a6e52c34e"
     },
     {
       "file": "web/runtime/t5-assets.mjs",
-      "sha256": "c51b7fda9eba2ad929b760bf579e4eb89b755ee312ed8277fc0a70dc47883196"
+      "sha256": "c73a29ab9955c9cd804315422f388c74009436795f10c6170aa0d8f7cf82d526"
     },
     {
       "file": "web/runtime/native-kino-session.mjs",

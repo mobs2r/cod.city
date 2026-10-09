@@ -146,7 +146,7 @@ export async function createAI(world, options = {}) {
     // magic_bullet_shield: the named squad heroes (script_animname) never die.
     if (a.shielded && a.health <= 0) { a.health = 1; return false; }
     if (a.health > 0) return false;
-    killInfantry(env, a, info); a.diedAt = time; emit('ai_death', { id: a.id, team: a.team, by: info.attacker ?? null });
+    killInfantry(env, a, info); a.diedAt = time; emit('ai_death', { id: a.id, team: a.team, by: info.attacker ?? null, hitLocation: info.hitLocation ?? null });
     fallbackDeath(a);
     return true;
   }
@@ -445,7 +445,7 @@ export async function createAI(world, options = {}) {
     get flags() { return [...flags]; },
     get state() { return { mode: 'campaign', level, alive: aliveCount(), triggers: firedTriggers.size, flags: [...flags], missionComplete: !!levelScript?.complete, banzai: banzaiSeq.active ? { id: banzaiSeq.active.attacker.id, phase: banzaiSeq.active.phase } : null,
       fallback: [...fallback.values()].map(g => ({ num: g.num, initiated: g.initiated, dead: g.dead, max: g.max, percent: g.percent, nodes: g.nodes.length })), actors: [...actors.values()].map(a => ({ id: a.id, team: a.team, classname: a.classname, spawnerIndex: a.spawnerIndex, state: a.state, color: a.colorCode ?? null, goal: a.fixedGoal ?? null, fallback: a.fallbackNum ?? null, fallbackNode: a.fallbackNode ?? null, banzai: !!a.banzai, ignoreall: !!a.ignoreall, pos: a.pos.map(Math.round), health: Math.round(a.health) })) }; },
-    dispose() { for (const a of actors.values()) { try { a.handle?.remove(); } catch {} } actors.clear(); },
+    dispose() { for (const a of actors.values()) { a.removed = true; try { a.handle?.remove(); } catch {} } actors.clear(); byHandle.clear(); },
   };
   if (typeof window !== 'undefined' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(window.location?.hostname ?? '')) window.__codCityCampaign = instance;
   return instance;

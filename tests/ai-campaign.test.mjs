@@ -8,6 +8,28 @@ import { createMapTriggers } from '../web/game/map-triggers.mjs';
 // triggers and color chains; a stand-in sight model (clear within 1500).
 const pack = JSON.parse(await readFile(new URL('../build/ai-campaign-pack-mak.json', import.meta.url), 'utf8'));
 
+test('late-loading campaign visuals are removed after leaving the mission', async () => {
+  const pending = [], removed = [];
+  const world = { trace: () => ({fraction:1}), infantry: {spawn: () => new Promise(resolve => pending.push(resolve))}, player: {state: () => null} };
+  const ai = await createAI(world, {level:'mak', data:{pack}});
+  assert.ok(pending.length > 0);
+  ai.dispose();
+  pending.forEach((resolve, id) => resolve({id, remove: () => removed.push(id)}));
+  await Promise.resolve();
+  assert.equal(removed.length, pending.length);
+  assert.equal(ai.state.actors.length, 0);
+});
+
+test('campaign kill events preserve hit location for the mission report', async () => {
+  const events = [];
+  const ai = await createAI({trace: () => ({fraction:1}), emit: (name,data) => events.push([name,data]), player:{state:()=>null}}, {level:'mak', data:{pack}});
+  const enemy = ai.state.actors.find(a => a.team === 'axis');
+  assert.equal(ai.damageActor(enemy.id, {amount:10000, hitLocation:'head'}).killed, true);
+  const death = events.find(([name,data]) => name === 'ai_death' && data.id === enemy.id)[1];
+  assert.equal(death.by, 'player'); assert.equal(death.hitLocation, 'head');
+  ai.dispose();
+});
+
 test('the Makin pack carries the original compiled graph and aitypes', () => {
   assert.equal(pack.paths.count, 2113); assert.equal(pack.paths.links, 18388);
   assert.equal(pack.aitypes.actor_axis_jap_makin_type99rifle.health, 150);

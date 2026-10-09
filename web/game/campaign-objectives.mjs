@@ -21,8 +21,13 @@ export function createCampaignObjectives({ triggers, emit = () => {} }) {
       const index = route.findIndex(t => t.id === data?.index);
       if (index >= cursor && (planted || route[index].index < 6)) cursor = Math.min(route.length - 1, index + 1);
     },
-    step({ position, use, blocked = false }, dt) {
-      const available = !planted && !complete && !blocked && triggers.containsPoint(2311, position);
+    step({ position, height = 60, use, blocked = false }, dt) {
+      // Use volumes sit above the floor. Test the player's vertical body span,
+      // not just their feet (which can be below the original charge volume).
+      const volume = triggers.get(2311), bodyHeight = Math.max(0, Math.min(72, Number.isFinite(height) ? height : 60));
+      const touching = !!volume && position[2] <= volume.maxs[2] && position[2] + bodyHeight >= volume.mins[2]
+        && triggers.containsPoint(2311, [position[0], position[1], Math.max(position[2], volume.mins[2])]);
+      const available = !planted && !complete && !blocked && touching;
       hold = available && use ? Math.min(1.5, hold + Math.max(0, Math.min(.05, dt))) : 0;
       if (available) emit('use_hold', { target: 'plant_charge', progress: hold / 1.5 });
       if (hold >= 1.5 && !planted) { planted = true; cursor = route.findIndex(t => t.index === 7); emit('use_complete', { target: 'plant_charge' }); }

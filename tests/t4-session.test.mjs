@@ -6,6 +6,10 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { validateNativeT4Manifest, loadNativeT4Session } from '../web/runtime/native-t4-session.mjs';
 import { createMapTriggers } from '../web/game/map-triggers.mjs';
+import { hiddenWorldLodSurfaces, anglesToAxis } from '../web/game/kino-renderer.mjs';
+import { createEntityCollision } from '../web/game/kino-entity-collision.mjs';
+import { createCampaignBrushes } from '../web/game/campaign-brushes.mjs';
+import * as THREE from '../web/vendor/three/three.module.js';
 
 // The World at War session fetches every executable, zone and the loose
 // MapEnts file by the route in build/native-t4-status.json. A real server must
@@ -63,6 +67,40 @@ test('T4 routes serve verified bytes to loopback only, and the session loads Mak
     const world = await session.loadWorld();
     assert.equal(world.surfaces.length, 2303); assert.equal(world.complete, true); assert.equal(world.brushModels.length, 204);
     assert.equal(world.surfaces.reduce((n, s) => n + s.triangleCount, 0), mak.world.triangles);
+    assert.equal(world.lodChains.length, 131);
+    const hidden = hiddenWorldLodSurfaces(world.lodChains);
+    assert.equal(hidden.size, 307, 'lower-detail copies must not draw over Makin terrain');
+    assert.deepEqual(world.materials.flatMap(m => m.textures.filter(t => t.imageError).map(t => m.name + ': ' + t.imageError)), []);
+    for (const surface of world.surfaces) {
+      assert.ok(surface.normals.every(n => Math.abs(n) <= 1.01), `surface ${surface.surfaceId} has unnormalized GX normals`);
+      const lm = surface.channels.find(c => c.name === 'Lightmap');
+      if (lm) assert.ok(lm.values.every(n => Math.abs(n) <= 1.01), `surface ${surface.surfaceId} uses the wrong streamed lightmap shift`);
+    }
+    // These original squad positions were buried by low-detail sand copies.
+    // Raycast visible geometry independently of collision, within 0.25 game units.
+    for (const [x, y, z] of [[-9816, -18840, 56], [-9816, -18880, 56], [-10520, -18920, 64]]) {
+      const start = [x, y, z + 48], end = [x, y, z - 160];
+      const floor = session.trace({start, end, mask: 0x2810011});
+      assert.equal(floor.startSolid, false); assert.ok(floor.fraction < 1);
+      const expected = start[2] - 208 * floor.fraction;
+      const ray = new THREE.Ray(new THREE.Vector3(...start), new THREE.Vector3(0, 0, -1));
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), hit = new THREE.Vector3();
+      let top = -Infinity;
+      for (const s of world.surfaces) {
+        if (hidden.has(s.surfaceId) || x < s.bounds[0] || x > s.bounds[3] || y < s.bounds[1] || y > s.bounds[4]) continue;
+        for (let k = 0; k < s.positions.length; k += 9) if (ray.intersectTriangle(a.fromArray(s.positions, k), b.fromArray(s.positions, k+3), c.fromArray(s.positions, k+6), false, hit)) top = Math.max(top, hit.z);
+      }
+      assert.ok(Math.abs(top - expected) < .25, `visible ground ${top} vs collision ${expected} at ${x},${y}`);
+    }
+    const clip = createEntityCollision({traceWorld: r => session.trace(r), traceModel: r => session.traceModel(r), brushModels: world.brushModels, anglesToAxis});
+    const brushes = createCampaignBrushes({entities: ents.entities, brushModels: world.brushModels, clip, renderer: {addBrushModel: () => ({setPose() {}})}, level: 'mak'});
+    const boatIndex = ents.entities.findIndex(e => e.targetname === 'boat_preventer');
+    assert.ok(boatIndex >= 0);
+    assert.equal(clip.get('campaign-brush:' + boatIndex).solid, true);
+    brushes.event('flag', {name: 'event5_charge_set'});
+    assert.equal(clip.get('campaign-brush:' + boatIndex).solid, true);
+    brushes.event('flag', {name: 'event5_player_charge_set'});
+    assert.equal(clip.get('campaign-brush:' + boatIndex).solid, false);
     // Campaign triggers: every brush trigger resolves against the clip map's cmodels.
     const cmodels = session.clipModels(); assert.equal(cmodels.length, 204);
     assert.ok(cmodels.slice(1).every(c => c.mins.every((v, i) => Number.isFinite(v) && v <= c.maxs[i])));

@@ -6,12 +6,12 @@
   "sources": {
     "web/runtime/native-database-core.mjs": "5791a5e118e9a5175406e121ab7edae06893f3d1b211bf47ca6431dd29d88997",
     "web/runtime/native-xmodel.mjs": "f5d969e400aaadd329e37b7388cf174045676e11db8fe1646ac8e84b87e3597a",
-    "web/runtime/native-world.mjs": "dab55f5eed37522d7f6c60eee0e4b2f06927c5fa3110441d7189d95837c766be",
+    "web/runtime/native-world.mjs": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe",
     "web/runtime/native-t4-actors.mjs": "8552952fa81771b917a23599b2e465c9b8fd791270b433ce577f41a2c47ed189",
     "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
     "web/runtime/native-map-ents.mjs": "7c2546ba4073712ae3eac2643271bd95dfe529a1cbf4d9769d75c7655d329abb",
-    "web/runtime/native-world-t4.mjs": "f876a072d2306e7d61d4cd04ddb787364a529fe464575ddbb5b9bf302429b29b",
-    "web/runtime/gx-texture.mjs": "8da1144b441747a1f44c7863dc17bb2289c1daa7ce4b3e8c947ecbf8c8948303",
+    "web/runtime/native-world-t4.mjs": "615d8dd05657c5fba705a2cdf0542018da7bc3048b08b208ec44854d2e194834",
+    "web/runtime/gx-texture.mjs": "a223913f62853f02eeb8a14d117c6499a8d1c7929ea266d8a3bfad7a6e52c34e",
     ".runtime/database-t4-subset-wasm/database-t4-subset.wasm": "7ce7a44437948d59db18e3b2a3bb922a30fd204cf63498ba6c921e88bf5c8a3c",
     ".runtime/database-t4-subset-wasm/database-t4-subset.mjs": "0ff075d8b87e57c38ff2f16a9c9b21f89073877db6f767f9b7057b939b5f0758",
     "build/native-t4-profile.json": "ee8f601324cefa4c963b339dc60b6ea091b9ed94e5ea3cc6a1c082606678e786",
@@ -662,9 +662,9 @@
         "complete": true,
         "triangles": 232104,
         "materials": 344,
-        "images": 110,
+        "images": 112,
         "brushModels": 204,
-        "undecodedImages": 3,
+        "undecodedImages": 0,
         "streams": [
           {
             "name": "bak_evt3_01_0000.sgm",
@@ -1774,7 +1774,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-10-07T14:43:58.470Z",
+      "verifiedAt": "2026-10-09T16:03:50.449Z",
       "gameplayReady": false
     }
   },

@@ -12,6 +12,9 @@ export function findInlineWiiImages(bytes, { includeCubemaps = false, includeBui
     const textureType = view.getUint32(h), faceCount = textureType === 5 ? 6 : 1;
     if (textureType !== 3 && !(includeCubemaps && textureType === 5)) continue;
     const width = view.getUint16(h + 60), height = view.getUint16(h + 62), format = bytes[h + 8];
+    // CI8 requires a resolved TLUT pointer. This raw inline scanner cannot
+    // locate that palette; only the native database material reader can.
+    if (format === 9) continue;
     // Retail loading screens are 640x480: GX tiling does not require powers of two.
     if (!GX_FORMATS[format] || width < 1 || height < 1 || width > 2048 || height > 2048) continue;
     if (width !== view.getUint16(h + 4) || height !== view.getUint16(h + 6)) continue;
