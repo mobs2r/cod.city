@@ -1,19 +1,79 @@
-export const EMOTE_NAME = /^[A-Za-z0-9_\-]{1,80}$/;
-export const emoteUrl = name => EMOTE_NAME.test(name) ? `https://community.cloudflare.steamstatic.com/economy/emoticon/${encodeURIComponent(name)}` : null;
-export function chatText(value) {
-  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 240) : '';
+// Emote rules mirror omerta.chat (crabcoin-api server.js normalizeEmoteName,
+// publicSteamEmotePayload, chatProviderImageUrl; index.html renderChatBody):
+// names are lowercase snake case, tokens are :name: with up to 40 word
+// characters, and each emote draws the image Omerta resolved for it. Steam
+// emoticon URLs are case-sensitive, so rebuilding them from the normalized
+// name loses most images (and B1 has its own icon).
+export const EMOTE_TOKEN = /:([a-zA-Z0-9_]{1,40}):/g;
+const EMOTE_CODE = /^:[a-zA-Z0-9_]{1,40}:$/;
+const PROVIDERS = new Set(['steam', 'twitch', 'kick', 'discord', 'telegram']);
+export const B1_EMOTE_ICON_URL = 'https://images.guns.lol/721920c5c16b94fbe460e95f201414f587469750/l0aryR.png';
+export function normalizeEmoteName(value) {
+  return String(value ?? '').trim().replace(/^:+|:+$/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase().slice(0, 40);
 }
-export function steamLibrary(rows) {
+// Omerta's last-resort Steam image when a row has no economy icon.
+export const emoteUrl = name => {
+  const clean = /^:?[A-Za-z0-9_\- ]{1,80}:?$/.test(String(name ?? '')) ? normalizeEmoteName(name) : '';
+  return clean ? `https://community.cloudflare.steamstatic.com/economy/emoticon/${encodeURIComponent(clean)}` : null;
+};
+function steamEconomyImageUrl(value) {
+  value = String(value ?? '').trim();
+  if (!value) return '';
+  if (/^https:\/\/(?:community\.steamstatic\.com|community\.cloudflare\.steamstatic\.com|cdn\.cloudflare\.steamstatic\.com|steamcommunity-a\.akamaihd\.net)\/[^\s"'<>\\]+$/i.test(value)) return value.slice(0, 300);
+  return /^[a-zA-Z0-9/_\-.]+$/.test(value) && !value.includes('..') ? `https://community.cloudflare.steamstatic.com/economy/image/${value}`.slice(0, 300) : '';
+}
+// apiOrigin is the Omerta API origin (Telegram stickers are proxied there);
+// without it a Telegram image is accepted only on its proxy path.
+export function emoteImageUrl(row, { apiOrigin = null } = {}) {
+  const provider = String(row?.provider || 'steam').toLowerCase(), name = normalizeEmoteName(row?.name ?? row?.emote_name);
+  if (!name || !PROVIDERS.has(provider)) return '';
+  const icon = row?.iconUrl ?? row?.icon_url ?? row?.url;
+  if (provider === 'steam') return name === 'b1' ? B1_EMOTE_ICON_URL : steamEconomyImageUrl(icon) || emoteUrl(name);
+  try {
+    const url = new URL(String(icon ?? '').trim()), host = url.hostname.toLowerCase();
+    if (url.protocol !== 'https:' || url.username || url.password) return '';
+    const ok = provider === 'twitch' ? host === 'static-cdn.jtvnw.net' || host.endsWith('.jtvnw.net')
+      : provider === 'kick' ? host === 'kick.com' || host.endsWith('.kick.com') || host.endsWith('.kickcdn.com')
+      : provider === 'discord' ? host === 'cdn.discordapp.com' && /^\/emojis\/\d{15,25}\.webp$/.test(url.pathname)
+      : /^\/api\/emotes\/telegram\/[a-f0-9]{32}$/.test(url.pathname) && !url.search && (!apiOrigin || url.origin === new URL(apiOrigin).origin);
+    return ok ? url.toString().slice(0, 500) : '';
+  } catch { return ''; }
+}
+// One shape for Omerta's rows, the /api/account/emotes response and relayed
+// chat: { name, code, url, provider }.
+export function emoteEntry(row, options) {
+  const name = normalizeEmoteName(row?.name ?? row?.emote_name), url = emoteImageUrl(row, options);
+  if (!name || !url || (row?.count !== undefined && !(Number(row.count) > 0))) return null;
+  const code = EMOTE_CODE.test(row?.code) && normalizeEmoteName(row.code) === name ? row.code : name === 'b1' ? ':B1:' : `:${name}:`;
+  return { name, code, url, provider: String(row?.provider || 'steam').toLowerCase() };
+}
+export function chatText(value) {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim().slice(0, 240) : '';
+}
+export function emoteLibrary(rows, options) {
   const owned = new Map();
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const name = String(row?.code ?? row?.name ?? row?.emote_name ?? '').replace(/^:|:$/g, '');
-    if (EMOTE_NAME.test(name) && (!row.provider || row.provider === 'steam') && Number(row.count) > 0) owned.set(name, { name, code: `:${name}:`, url: emoteUrl(name) });
-  }
+  for (const row of Array.isArray(rows) ? rows : []) { const entry = emoteEntry(row, options); if (entry && !owned.has(entry.name)) owned.set(entry.name, entry); }
   return [...owned.values()];
 }
+// Owned emotes that appear in the text (Omerta caps a message at 20).
 export function ownedTokens(text, library) {
-  const names = new Set(library.map(e => e.name));
-  return [...new Set([...text.matchAll(/:([A-Za-z0-9_\-]{1,80}):/g)].map(m => m[1]).filter(n => names.has(n)))].slice(0, 16);
+  const owned = new Map(library.map(e => [e.name, e]));
+  const names = [...new Set([...String(text ?? '').matchAll(EMOTE_TOKEN)].map(m => normalizeEmoteName(m[1])))];
+  return names.map(n => owned.get(n)).filter(Boolean).slice(0, 20);
+}
+// Splits text into strings and emote entries, like Omerta's renderChatBody.
+export function chatParts(text, emotes) {
+  text = String(text ?? '');
+  const map = new Map(emoteLibrary(emotes).map(e => [e.name, e])), parts = [];
+  let at = 0;
+  for (const m of text.matchAll(EMOTE_TOKEN)) {
+    const emote = map.get(normalizeEmoteName(m[1]));
+    if (!emote) continue;
+    if (m.index > at) parts.push(text.slice(at, m.index));
+    parts.push({ ...emote, token: m[0] }); at = m.index + m[0].length;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return parts;
 }
 export function sameChatTeam(playlist, a, b) {
   if (playlist === 'director') return a.role === b.role;

@@ -1,17 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatchmaking } from '../runtime/matchmaking.mjs';
-import { steamLibrary, ownedTokens, emoteUrl } from '../web/game/chat-protocol.mjs';
+import { emoteLibrary, ownedTokens, emoteUrl, chatParts, B1_EMOTE_ICON_URL } from '../web/game/chat-protocol.mjs';
 import { createOmertaIntegration } from '../runtime/omerta-integration.mjs';
 const settle = () => new Promise(r => setImmediate(r));
 const conn = () => ({ sent: [], send(m) { this.sent.push(m); }, closed: false });
 
-test('library includes all owned Steam emotes, preserves B1 casing, rejects forged URLs and other providers', () => {
-  const rows = Array.from({ length: 3600 }, (_, i) => ({ name: `icon_${i}`, count: 1 }));
-  rows.push({ name: 'b1', code: ':B1:', count: 3 }, { name: 'unowned', count: 0 }, { name: 'other', count: 1, provider: 'twitch' }, { name: '<img>', count: 1 });
-  const library = steamLibrary(rows);
-  assert.equal(library.length, 3601); assert.deepEqual(ownedTokens(':B1: :unowned: :icon_3599:', library), ['B1', 'icon_3599']);
+test('library follows Omerta: normalized names, Omerta icon URLs, B1 icon, allowlisted providers', () => {
+  const rows = Array.from({ length: 3600 }, (_, i) => ({ name: `icon_${i}`, count: 1, iconUrl: `https://community.cloudflare.steamstatic.com/economy/image/hash${i}` }));
+  rows.push({ name: 'b1', code: ':B1:', count: 3 }, { name: 'unowned', count: 0 }, { name: 'SadKirk', count: 1, iconUrl: 'abcDEF_123' },
+    { name: 'kappa', provider: 'twitch', iconUrl: 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0' },
+    { name: 'evil', provider: 'twitch', iconUrl: 'https://evil.example/x.png' }, { name: 'bad', iconUrl: 'javascript:alert(1)' },
+    { name: 'sticker', provider: 'telegram', iconUrl: 'https://omerta.example/api/emotes/telegram/' + 'a'.repeat(32) });
+  const library = emoteLibrary(rows, { apiOrigin: 'https://omerta.example' }), by = Object.fromEntries(library.map(e => [e.name, e]));
+  assert.equal(library.length, 3605);
+  assert.equal(by.b1.url, B1_EMOTE_ICON_URL); assert.equal(by.b1.code, ':B1:');
+  assert.equal(by.icon_7.url, 'https://community.cloudflare.steamstatic.com/economy/image/hash7');
+  assert.equal(by.sadkirk.url, 'https://community.cloudflare.steamstatic.com/economy/image/abcDEF_123');
+  assert.equal(by.bad.url, emoteUrl('bad')); assert.equal(by.evil, undefined); assert.equal(by.unowned, undefined);
+  assert.match(by.kappa.url, /jtvnw/); assert.ok(by.sticker);
+  assert.equal(emoteLibrary([rows.at(-1)], { apiOrigin: 'https://other.example' }).length, 0);
+  assert.deepEqual(ownedTokens(':B1: :unowned: :icon_3599: :SadKirk: :b1:', library).map(e => e.name), ['b1', 'icon_3599', 'sadkirk']);
   assert.equal(emoteUrl('../x'), null);
+});
+
+test('rendering parts match Omerta renderChatBody and ignore forged relay URLs', () => {
+  const parts = chatParts('hi :B1: :fake: :Kappa:!', [{ name: 'b1', code: ':B1:' }, { name: 'kappa', provider: 'twitch', url: 'https://evil.example/k.png' }]);
+  assert.deepEqual(parts.map(p => typeof p === 'string' ? p : p.url), ['hi ', B1_EMOTE_ICON_URL, ' :fake: :Kappa:!']);
 });
 
 test('team chat is routed by actual teams; server echoes, strips claimed entitlement, rate limits and ignores outsiders', async () => {
@@ -24,7 +39,7 @@ test('team chat is routed by actual teams; server echoes, strips claimed entitle
   send(clients[0], 'team'); await settle();
   const chat = c => c.sent.filter(m => m.kind === 'chat');
   assert.equal(chat(clients[0]).length, 1); assert.equal(chat(clients[2]).length, 1); assert.equal(chat(clients[1]).length, 0); assert.equal(chat(clients[3]).length, 0);
-  assert.equal(chat(clients[2])[0].data.name, 'P0'); assert.deepEqual(chat(clients[2])[0].data.emotes, ['owned']);
+  assert.equal(chat(clients[2])[0].data.name, 'P0'); assert.deepEqual(chat(clients[2])[0].data.emotes.map(e => e.name), ['owned']);
   send(clients[0], 'all'); await settle(); assert.equal(chat(clients[0]).length, 1);
   time += 800; send(clients[0], 'all'); send(outside, 'all'); await settle();
   for (const c of clients) assert.equal(chat(c).at(-1).data.channel, 'all');
