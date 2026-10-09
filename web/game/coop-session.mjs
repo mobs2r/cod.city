@@ -107,7 +107,7 @@ export function createCoopSession({ net, actors = null, motion = null, bodyFor =
     snapTimer = 1 / COOP_SNAPSHOT_HZ;
   }
   return {
-    localId, isHost, get remotes() { return remotes; },
+    localId, isHost, hostId, get remotes() { return remotes; },
     playerIndex: index,
     // Remote players for the AI's world.players(): bled-out players are not targets.
     players() {

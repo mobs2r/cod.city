@@ -15,6 +15,11 @@ import { createKinoSnapshotView, kinoCoopBody } from './kino-coop-view.mjs';
 
 // Interactables whose use changes the shared world (replayed on every peer).
 export const KINO_SHARED_KINDS = Object.freeze(['door', 'power', 'trap', 'teleporter', 'teleporter-pad']);
+// _zombiemode_powerups: a grab works for every player. The host's AI sees the grab; its
+// banner, Max Ammo (every player's weapons) and Fire Sale (every box) are replayed here.
+// Nuke (+400) and Carpenter (+200) pay every player (get_players() loop).
+export const KINO_POWERUPS = Object.freeze(['nuke', 'insta_kill', 'double_points', 'full_ammo', 'carpenter', 'fire_sale']);
+export const TEAM_POWERUP_REASONS = Object.freeze(['nuke_powerup', 'carpenter_powerup']);
 const FREE_ECONOMY = Object.freeze({ spend: () => true, add: () => {}, points: Infinity, unlimited: true });
 
 export function isKinoCoopNet(net) { return !!net && Array.isArray(net.players) && net.players.length > 1 && (net.playlist ?? 'zombies') === 'zombies'; }
@@ -49,6 +54,9 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
       const ok = d.s === 'tear' ? b.tearChunk(d.w | 0, d.c | 0) : d.s === 'repair' ? b.repairChunk(d.w | 0, d.c | 0, !!d.fast) : false;
       if (ok) suppress.add(`${d.w | 0}:${d.c | 0}:${d.s === 'tear' ? 'mid_tear' : 'mid_repair'}`);
     }
+    else if (e === 'powerup' && !isHost && from === session.hostId && KINO_POWERUPS.includes(d.name)) game.onPowerup?.(d.name);
+    // The host applied this player's grenade to its zombies: hit markers and kills for the thrower.
+    else if (e === 'grenade_result' && !isHost && from === session.hostId && d.to === localId) game.onGrenadeResult?.({ hits: Math.max(0, Math.min(64, d.hits | 0)), kills: Math.max(0, Math.min(64, d.kills | 0)) });
     else if (e === 'restart') game.restart(from);
   }
   // Client: the host's AI state.
@@ -86,6 +94,11 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
   return {
     session, lastStand, view, isHost, localId,
     throwGrenade(data) { session.event('grenade', data); },
+    // Host: a powerup grab, replayed on every client; a client's grenade result back to it.
+    powerup(name) { if (isHost && KINO_POWERUPS.includes(name)) session.event('powerup', { name }); },
+    grenadeResult(to, { hits = 0, kills = 0 } = {}) { if (isHost && to && to !== localId && (hits || kills)) session.event('grenade_result', { to, hits, kills }); },
+    // Host: points every player earns (nuke / carpenter); the host's own share goes through its economy.
+    awardAll(points, reason) { if (isHost) for (const t of session.teammates()) session.award(t.id, points, reason); },
     get round() { return snapRound; },
     // Extra AI world hooks on the host.
     aiWorld: {

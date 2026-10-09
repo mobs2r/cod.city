@@ -34,7 +34,7 @@ import { createActorService, loadKinoActorData } from './kino-actors.mjs';
 import { MASK_SHOT } from './kino-weapon.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { matchNet } from './match-net.mjs';
-import { createKinoCoop, isKinoCoopNet } from './kino-coop.mjs';
+import { createKinoCoop, isKinoCoopNet, TEAM_POWERUP_REASONS } from './kino-coop.mjs';
 import { loadKinoCoopMotions } from './kino-coop-view.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { createKinoAudio } from './kino-audio.mjs';
@@ -281,15 +281,17 @@ export function createKinoAdapter() {
     const p = pmove.getState(), centre = p.position.map((n, i) => n + (i === 2 ? p.eyeHeight * .5 : 0));
     const selfDamage = radiusDamageAt(Math.hypot(...centre.map((n, i) => n - origin[i])), { radius, inner, outer });
     if ((owner === null || owner === coop?.localId) && selfDamage && visible(centre)) damagePlayer(selfDamage, { mod, weapon });
+    let kills = 0;
     for (const a of ai?.state?.actors ?? []) {
       if (a.state === 'dead') continue;
       const d = Math.hypot(a.pos[0] - origin[0], a.pos[1] - origin[1], a.pos[2] + 36 - origin[2]), amount = radiusDamageAt(d, { radius, inner, outer });
       if (!amount || !visible([a.pos[0], a.pos[1], a.pos[2] + 36])) continue;
       try {
         const result = ai.damageActor(a.handle ?? a.id, { amount, weapon, mod, point: origin.slice(), hitLocation: 'torso_upper', ...(owner && owner !== coop?.localId ? { playerId: owner } : {}) });
-        if (owner === null || owner === coop?.localId) { if (result?.killed) recorder?.kill(); feedback?.hit(result?.killed, 'torso_upper'); } hits++;
+        if (owner === null || owner === coop?.localId) { if (result?.killed) recorder?.kill(); feedback?.hit(result?.killed, 'torso_upper'); } hits++; if (result?.killed) kills++;
       } catch (error) { console.error(error); }
     }
+    if (owner && owner !== coop?.localId) coop?.grenadeResult(owner, { hits, kills });
     return hits;
   }
   function damageActor(hit) {
@@ -414,6 +416,7 @@ export function createKinoAdapter() {
     if (event === 'game_over' && !gameOver) showGameOver(data.round ?? round);
     if (event === 'trap_kill') traps?.noteKill();
     if (event === 'powerup' && view.banner?.icon) bannerIcon(view.banner.icon);
+    if (event === 'powerup' && coop?.isHost) coop.powerup(data.name);
   }
   // game_over (fires once; the AI freezes its actors, spawns and timers): stop
   // the simulation, release the pointer and show Restart / Back to menu. The
@@ -606,6 +609,9 @@ export function createKinoAdapter() {
           interactables, ai: () => ai, box: () => box, barriers: () => barriers, economy: () => economy, inventory: () => inventory, perks: () => perks, ctx,
           damageLocal: (amount, info) => damagePlayer(amount, info),
           receiveGrenade: (request, owner) => { const { name, ...flight } = request; throwables.throw(name, { ...flight, owner }); },
+          onGrenadeResult: ({ hits, kills }) => { for (let i = 0; i < kills; i++) recorder?.kill(); if (hits) feedback?.hit(kills > 0, 'torso_upper'); },
+          // A powerup the host's player or AI grabbed: this player's banner and share of it.
+          onPowerup: name => { onAIEvent('powerup', { name }); if (name === 'full_ammo') { inventory.maxAmmo(); offhand.maxAmmo(); } if (name === 'fire_sale') box?.fireSale(30); },
           onDown: () => { inventory.lastStand(); fire('player_downed', { selfRevive: false, coop: true }); if (ai) { try { ai.onPlayerDowned(); } catch (error) { console.error(error); } } else fire('player_down_coop', { player: 'local' }); },
           onRevived: by => { inventory.endLastStand(); playerHealth.downed = false; perks.player.health = perks.player.maxHealth; fire('player_revived', { by }); },
           onBleedOut: () => fire('player_bled_out', {}),
@@ -637,7 +643,7 @@ export function createKinoAdapter() {
               // ShellShock(name, seconds): original shock/*.shock values (default "explosion").
               shellshock: (seconds, name) => shock.start(seconds, name) },
             perks: { has: p => perks.has(p), playerDowned: () => perks.playerDowned(ctx()) },
-            economy: { add: (points, reason) => economy.add(points, reason), get points() { return economy.points; } },
+            economy: { add: (points, reason) => { economy.add(points, reason); if (TEAM_POWERUP_REASONS.includes(reason)) coop?.awardAll(points, reason); }, get points() { return economy.points; } },
             ...(coop ? coop.aiWorld : {}),
             on, emit: (event, data) => onAIEvent(event, data), random: Math.random,
           };

@@ -2,6 +2,7 @@ import { loadoutForMode, normalizeProfile, rankForXP } from '../profile.mjs';
 import { normalizeCustomization } from '../customization.mjs';
 import { normalizeNameStyle } from './match-presentation.mjs';
 import { playerUnlocks } from '../player-unlocks.mjs';
+import { normalizeBotSettings, BOT_MODES } from './mp-bot-settings.mjs';
 
 export const PLAYLISTS = Object.freeze([
   { id: 'tdm', name: 'Team Deathmatch', description: 'Two teams. Every elimination counts.', teams: true, limit: 75, seconds: 600 },
@@ -9,11 +10,13 @@ export const PLAYLISTS = Object.freeze([
   { id: 'dom', name: 'Domination', description: 'Capture and hold A, B and C.', teams: true, limit: 200, seconds: 1200 },
   { id: 'ctf', name: 'Capture the Flag', description: 'Bring their flag home. Protect yours.', teams: true, limit: 3, seconds: 600 },
   { id: 'sd', name: "Search N’ Destroy", description: 'One life. Plant or defuse the bomb.', teams: true, limit: 4, seconds: 120 },
+  { id: 'hq', name: 'Headquarters', description: 'Capture the HQ and hold it. Holders do not respawn.', teams: true, limit: 250, seconds: 600 },
   { id: 'infected', name: 'Infected', description: 'Killed survivors join the infected. Infected fight with melee only.', teams: false, limit: null, seconds: 300 },
   { id: 'director', name: 'DiRECTOR', description: 'One player directs the enemies and traps. Everyone else survives.', teams: false, limit: null, seconds: 900 },
 ]);
 
-export function createMatchConfig({ mode, mapId, source, playlist = 'tdm', profile, appearance, players = 1, account, progress }) {
+// bots: the lobby's multiplayer bot option ({enabled, lobbySize, difficulty}; mp-bot-match.mjs).
+export function createMatchConfig({ mode, mapId, source, playlist = 'tdm', profile, appearance, players = 1, account, progress, bots }) {
   if (!['multiplayer', 'zombies', 'survival', 'coop'].includes(mode)) throw new Error('Unknown game mode.');
   if (typeof mapId !== 'string' || !/^[a-z0-9_:-]+$/.test(mapId) || typeof source !== 'string' || !/^[A-Z0-9]{6}$/.test(source)) throw new Error('Invalid map selection.');
   if (!Number.isInteger(players) || players < 1 || players > (mode === 'multiplayer' ? 10 : 8)) throw new Error('Invalid player count.');
@@ -22,7 +25,8 @@ export function createMatchConfig({ mode, mapId, source, playlist = 'tdm', profi
   const unlocks = playerUnlocks({ account, progress, localLevel: rankForXP(playerProfile.xp).level });
   return { schema: 1, mode, mapId, source, playlist: mode === 'multiplayer' ? playlist : null,
     player: { name: playerProfile.name, clan: playerProfile.clan, nameStyle: playerProfile.nameStyle, loadout: loadoutForMode(playerProfile, mode, unlocks.level), appearance: normalizeCustomization(unlocks.customization ? appearance : undefined) }, players,
-    progressionWeapons: mode === 'zombies' || mode === 'survival', network: players > 1 ? mode === 'multiplayer' ? 'multiplayer-required' : 'cooperative-required' : 'local' };
+    progressionWeapons: mode === 'zombies' || mode === 'survival', network: players > 1 ? mode === 'multiplayer' ? 'multiplayer-required' : 'cooperative-required' : 'local',
+    ...(mode === 'multiplayer' && BOT_MODES.includes(playlist) ? { bots: normalizeBotSettings(bots) } : {}) };
 }
 
 // Renderer-independent authoritative rules. Only the game runtime should call

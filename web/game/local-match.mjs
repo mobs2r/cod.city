@@ -82,7 +82,7 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
           const command = player.kind === 'kbm' && !input.active ? { active: true, resetSerial: input.resetSerial, moveX: 0, moveY: 0, yawDelta: 0, pitchDelta: 0, pressed: {} } : input.sample(dt, player.kind === 'pad' ? pads.get(player.key) ?? null : null);
           const playerFrame = seat.controller.advance(command, dt);
           seat.adapter.step(command, dt, seat.rules, playerFrame);
-          seat.rules?.tick(dt);
+          if (!seat.adapter.ownsMatchClock) seat.rules?.tick(dt); // bot matches: the bot authority owns the clock
           seat.adapter.render(playerFrame);
         }
         frame = requestAnimationFrame(draw);
