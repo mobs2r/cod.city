@@ -10,6 +10,8 @@ import { hiddenWorldLodSurfaces, anglesToAxis } from '../web/game/kino-renderer.
 import { createEntityCollision } from '../web/game/kino-entity-collision.mjs';
 import { createCampaignBrushes } from '../web/game/campaign-brushes.mjs';
 import * as THREE from '../web/vendor/three/three.module.js';
+import { readNativeT4Animation } from '../web/runtime/native-t4-animation.mjs';
+import { t4ScriptString } from '../web/runtime/native-t4-actors.mjs';
 
 // The World at War session fetches every executable, zone and the loose
 // MapEnts file by the route in build/native-t4-status.json. A real server must
@@ -66,6 +68,13 @@ test('T4 routes serve verified bytes to loopback only, and the session loads Mak
     assert.throws(() => session.loadCharacter('charw_jap_impinf_officer_1'), /not a verified/);
     const world = await session.loadWorld();
     assert.equal(world.surfaces.length, 2303); assert.equal(world.complete, true); assert.equal(world.brushModels.length, 204);
+    const intro = session.database.findAsset(4, 'int_makinraid_intro');
+    assert.ok(intro, 'original player intro clip exists in the Makin DB');
+    const camera = readNativeT4Animation(session.database.memory, intro.address, id => t4ScriptString(session.database.memory, id));
+    assert.equal(camera.numFrames, 2041); assert.equal(camera.framerate, 30);
+    assert.equal(camera.numBones, 59); assert.ok(camera.boneNames.includes('tag_player'));
+    assert.ok(camera.notifies.some(n => n.name === 'attach_helmet'));
+    assert.equal(camera.notifies.at(-1).seconds, camera.duration);
     assert.equal(world.surfaces.reduce((n, s) => n + s.triangleCount, 0), mak.world.triangles);
     assert.equal(world.lodChains.length, 131);
     const hidden = hiddenWorldLodSurfaces(world.lodChains);
