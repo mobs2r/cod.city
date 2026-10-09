@@ -21,6 +21,8 @@ import { updateMenuTicker } from './menu-ticker.mjs';
 import { PLAYLISTS, createMatchConfig } from './game/session.mjs';
 import { BOT_LOBBY_OPTIONS, normalizeBotSettings } from './game/mp-bot-settings.mjs';
 import { launchAvailability, launchMatch } from './game/match-runtime.mjs';
+import { launchLocalMatch } from './game/local-match.mjs';
+import { mountLocalJoin } from './local-join.mjs';
 import { renderCodMenu, focusCodMenu } from './cod-menu.mjs';
 import { createMatchmaking } from './matchmaking.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
@@ -39,7 +41,7 @@ const state = {
   profile: readProfile(storage), profileTab: 'overview', editingClass: 0,
   loading: true, launching: false, session: null, discBusy: false,
   channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '',
-  account: null, accountProgress: null, bots: normalizeBotSettings(),
+  account: null, accountProgress: null, localJoin: null, bots: normalizeBotSettings(),
 };
 // DiRECTOR: a Zombies and Survival blend with one overhead director player. Its gameplay is in
 // development; the menu can already find a 2-5 player DiRECTOR lobby.
@@ -176,7 +178,11 @@ function mapChoices(mode) {
   for (const choice of choices) occurrences.set(choice.name, (occurrences.get(choice.name) ?? 0) + 1);
   return choices.map(choice => occurrences.get(choice.name) > 1 ? { ...choice, name: choice.name + ' · ' + sources.get(choice.source).title.replace(/^CoD:?\s*/, '') } : choice);
 }
-function selectedMap(mode) { return mapChoices(mode).find(map => map.id === state.maps[mode]) ?? mapChoices(mode)[0]; }
+// Maps listed for what is coming, not playable yet. Survival's Underground needs the MW3 maps decoded;
+// the stand-in maps play Survival now (the adapter would otherwise run Underground as Nuketown).
+const COMING_SOON = new Set(['survival:mp_underground']);
+const comingSoon = (mode, map = selectedMap(mode)) => COMING_SOON.has(mode + ':' + map?.mapId);
+function selectedMap(mode) { const choices = mapChoices(mode); return choices.find(map => map.id === state.maps[mode]) ?? choices.find(map => !COMING_SOON.has(mode + ':' + map.mapId)) ?? choices[0]; }
 function matchConfig(mode) {
   const map = selectedMap(mode);
   return createMatchConfig({ mode, mapId: map.mapId, source: map.source, playlist: state.playlist, profile: state.profile, appearance: readCustomization(storage), account: state.account, progress: state.accountProgress, players: state.netMatch ? matchNet()?.players.length ?? 1 : 1, bots: state.bots });
@@ -218,7 +224,7 @@ function seedLocalDevProfile(status) {
 }
 function availability(mode) { return launchAvailability(matchConfig(mode), { slices: state.slices, adapter: adapterFor(mode), preview: previewFor(mode) }); }
 // Closing the menu leaves the lobby, except when the menu closes because the match it found is starting.
-$('#mode-dialog').addEventListener('close', () => { if (matchmaking.state.phase !== 'idle' && !state.launching && !state.netMatch) matchmaking.leave(); state.menuScreen = 'main'; state.menuOverlay = null; });
+$('#mode-dialog').addEventListener('close', () => { if (matchmaking.state.phase !== 'idle' && !state.launching && !state.netMatch) matchmaking.leave(); state.menuScreen = 'main'; state.menuOverlay = null; syncLocalJoin(null); });
 function openMode(index) {
   if (HOME_CHANNELS[index]?.id === 'customize') { openCustomize(); return; }
   if (!modeOpen(HOME_CHANNELS[index]?.id)) { openProfile($('#mode-list').querySelector('[data-mode="' + HOME_CHANNELS[index]?.id + '"]')); return; }
@@ -238,7 +244,11 @@ const COOP_PLAYLISTS = {
 };
 const coopFor = mode => Object.values(COOP_PLAYLISTS).find(entry => entry.mode === mode) ?? null;
 function menuActions(modeId) {
-  const go = screen => { state.menuScreen = screen; clickSound(); renderModeView(); focusCodMenu($('#mode-view')); };
+  const go = screen => {
+    // Local versus plays the online playlists (TDM / FFA) over the in-memory relay.
+    if (screen === 'local' && modeId === 'multiplayer' && !MATCHMAKING_PLAYLISTS.includes(state.playlist)) state.playlist = 'tdm';
+    state.menuScreen = screen; clickSound(); renderModeView(); focusCodMenu($('#mode-view'));
+  };
   return {
     play: () => { state.launchError = ''; launchMode(modeId); },
     back: menuBack,
@@ -269,6 +279,9 @@ function menuActions(modeId) {
     },
     cancel: () => { matchmaking.cancel(); go(modeId === 'multiplayer' ? 'find' : 'main'); },
     leave: () => { matchmaking.leave(); go('main'); },
+    localStart: () => state.localJoin?.start(),
+    localWii: () => state.localJoin?.connectWii(),
+    localRemove: slot => state.localJoin?.remove(slot),
   };
 }
 // Stats (+) and Social (−) open over the current menu screen; pressing the same button again closes it.
@@ -332,21 +345,23 @@ function renderModeView() {
     return;
   }
   const mode = MODES[state.selected], map = selectedMap(mode.id), classEntry = loadoutForMode(state.profile, mode.id, unlocks().level);
-  const launch = availability(mode.id), playable = !state.loading && launch.available, preview = playable && launch.preview;
+  const launch = availability(mode.id), soon = comingSoon(mode.id, map), playable = !state.loading && launch.available && !soon, preview = playable && launch.preview;
+  syncLocalJoin(mode.id);
   const playlist = PLAYLISTS.find(entry => entry.id === state.playlist);
   const weaponName = id => CLASS_WEAPONS.find(weapon => weapon.id === id)?.name ?? id;
   renderCodMenu($('#mode-view'), {
     mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
     map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name })),
     bots: { ...state.bots, options: BOT_LOBBY_OPTIONS },
-    playlist: { id: playlist.id, name: playlist.name, description: playlist.description }, playlists: PLAYLISTS.filter(entry => state.menuScreen !== 'find' || MATCHMAKING_PLAYLISTS.includes(entry.id)).map(entry => ({ id: entry.id, name: entry.name, description: entry.description })),
+    playlist: { id: playlist.id, name: playlist.name, description: playlist.description }, playlists: PLAYLISTS.filter(entry => !['find', 'local'].includes(state.menuScreen) || MATCHMAKING_PLAYLISTS.includes(entry.id)).map(entry => ({ id: entry.id, name: entry.name, description: entry.description })),
     classes: state.profile.classes.map((entry, index) => ({ id: index, name: entry.name })), selectedClass: state.profile.selectedClass,
     classesLocked: !unlocks().classes,
     loadout: classEntry ? weaponName(classEntry.primary) + ' + ' + weaponName(classEntry.secondary) : null,
     launch: { disabled: !playable || state.launching, label: state.launching ? 'Loading…' : 'Play',
-      status: state.launchError || (state.loading ? 'Checking available matches…' : preview ? (devPreview() ? 'LOCAL DEVELOPMENT BUILD · ' : 'LOCAL ASSET PREVIEW · ') + (launch.stage.summary ?? 'original map, collision, spawn and original weapon stats') + '.' : playable ? 'Ready for a local match.' : 'Not playable in this build yet.') },
+      status: state.launchError || (soon ? map.name.replace(/\s*\(coming soon\)$/i, '') + ' is coming soon. Pick another map to play Survival now.' : state.loading ? 'Checking available matches…' : preview ? (devPreview() ? 'LOCAL DEVELOPMENT BUILD · ' : 'LOCAL ASSET PREVIEW · ') + (launch.stage.summary ?? 'original map, collision, spawn and original weapon stats') + '.' : playable ? 'Ready for a local match.' : 'Not playable in this build yet.') },
     testToggle: preview && devPreview() ? { checked: !!state.testUnlimitedPoints } : null,
     coop: coopFor(mode.id),
+    localPlay: localPlayOpen(mode.id), local: localView(),
   }, menuActions(mode.id));
 }
 // One step back through the cod.city menu: Stats/Social close first, then lobby/search ->
@@ -405,7 +420,7 @@ function endNetMatch() {
 }
 async function launchMode(mode) {
   if (!modeOpen(mode)) { openProfile(); return; }
-  if (state.launching || !availability(mode).available) return;
+  if (state.launching || !availability(mode).available || (!state.netMatch && comingSoon(mode))) return;
   state.launching = true; renderModeView();
   const root = document.createElement('section'); root.className = 'city-match';
   root.innerHTML = '<canvas tabindex="0" aria-label="Game view"></canvas><button class="city-button city-match-leave" aria-label="Leave match">Back to channels</button>';
@@ -451,6 +466,57 @@ async function launchMode(mode) {
     state.launchError = 'Could not start: ' + error.message;
     // A found match that can't start here goes back to the menu with the reason.
     if (state.netMatch) { state.menuScreen = 'notice'; endNetMatch(); }
+  } finally { state.launching = false; if ($('#mode-dialog').open) renderModeView(); }
+}
+// Local play (split screen, 2-4 players on this PC): Zombies co-op on Kino and
+// TDM / FFA on the ready multiplayer maps. Each player runs the online adapter
+// over an in-memory relay (game/local-match.mjs).
+const LOCAL_MODES = ['zombies', 'multiplayer'];
+function localPlayOpen(mode) {
+  if (!LOCAL_MODES.includes(mode) || state.loading || state.netMatch) return false;
+  const config = { ...matchConfig(mode), players: 2, ...(mode === 'multiplayer' ? { playlist: MATCHMAKING_PLAYLISTS.includes(state.playlist) ? state.playlist : 'tdm' } : {}) };
+  return launchAvailability(config, { slices: state.slices, adapter: adapterFor(mode), preview: previewFor(mode) }).available;
+}
+// The join screen's slots; while the match loads, the last slots stay up with a loading note.
+function localView() {
+  if (state.menuScreen !== 'local') return null;
+  if (state.localJoin) return (state.localView = state.localJoin.view());
+  return state.localView ? { ...state.localView, ready: false, note: state.launching ? 'Loading local play… every player loads the map in turn.' : state.localView.note } : null;
+}
+function syncLocalJoin(mode) {
+  const wanted = mode && state.menuScreen === 'local' && $('#mode-dialog').open && !state.session && !state.launching;
+  if (!wanted) { state.localJoin?.dispose(); state.localJoin = null; return; }
+  if (state.localJoin) return;
+  state.localJoin = mountLocalJoin({ mode, storage,
+    onChange: () => { if (state.localJoin && $('#mode-dialog').open) renderModeView(); },
+    onBack: () => menuBack(),
+    onStart: players => launchLocal(mode, players) });
+}
+async function launchLocal(mode, players) {
+  if (state.launching || state.session || !localPlayOpen(mode)) return;
+  state.launching = true; syncLocalJoin(null); renderModeView();
+  const root = document.createElement('section'); root.className = 'city-match';
+  root.innerHTML = '<button class="city-button city-match-leave" aria-label="Leave match">Back to channels</button>';
+  document.body.append(root); document.body.classList.add('match-loading');
+  const backToLocal = () => { state.modePage = 'lobby'; state.menuScreen = 'local'; renderModeView(); showDialog('mode-dialog'); focusCodMenu($('#mode-view')); };
+  const leave = () => { state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('in-match', 'match-loading'); };
+  root.querySelector('button').onclick = () => { leave(); backToLocal(); };
+  // End screens: Back to menu (and a client's Restart) return to the join screen; the host restarts in place.
+  root.addEventListener('codcity:match-exit', () => { leave(); backToLocal(); });
+  try {
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Loading took longer than the limit and was stopped. Check the console for the stage that stalled.')), LAUNCH_TIMEOUT_MS * players.length); });
+    try {
+      state.session = await Promise.race([launchLocalMatch(matchConfig(mode), { players, slices: state.slices, createAdapter: () => adapterFor(mode, true), root, preview: previewFor(mode), test: { unlimitedPoints: devPreview() && !!state.testUnlimitedPoints },
+        onResult: result => { const settled = settleMatch(state.profile, result); state.profile = settled.profile; channels.render(HOME_CHANNELS); return { ...settled.receipt, saved: persistProfile() }; },
+        onRuntimeError: error => { leave(); console.error(error); } }), timeout]);
+    } finally { clearTimeout(timer); }
+    if (!root.isConnected) { state.session?.dispose(); state.session = null; return; }
+    $('#mode-dialog').close(); document.body.classList.remove('match-loading'); document.body.classList.add('in-match');
+  } catch (error) {
+    console.error('Local match launch failed:', error);
+    state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('match-loading');
+    state.launchError = 'Could not start local play: ' + error.message;
   } finally { state.launching = false; if ($('#mode-dialog').open) renderModeView(); }
 }
 function persistProfile() {
@@ -634,7 +700,8 @@ function updateClock() {
   updateMenuTicker($('#home-ticker-track'),CODCITY_VERSION,{name:state.profile.name,...state.profile.stats,level:currentRank().level});
 }
 updateClock(); setInterval(updateClock, 1000);
-mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.session });
+// The local-play join screen reads every pad itself (A joins, B leaves).
+mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.session && !state.localJoin });
 async function loadCatalog() {
   const results = await Promise.allSettled([fetch('/build/product-scope.json', { cache: 'no-store' }), fetch('/api/playable-slices', { cache: 'no-store' }), fetch('/api/channel-art', { cache: 'no-store' }), fetch('/api/access/status', { cache: 'no-store', credentials: 'same-origin' })]);
   try {
