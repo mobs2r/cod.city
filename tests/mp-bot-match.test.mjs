@@ -175,3 +175,16 @@ test('fillBots (local play hook): one bot set fills a split-screen match and hit
   await assert.rejects(() => fillBots({ mode: 'ctf', humanSlots: [{ id: 'a' }] }), /No bot mode/);
   host.dispose();
 });
+
+test('local split-screen: P1 hosts the bots over the local relay and the other seats draw them', async () => {
+  const { createLocalRelay } = await import('../web/game/local-players.mjs');
+  const relay = createLocalRelay({ playlist: 'tdm', players: [{ id: 'local-p1', team: 'a' }, { id: 'local-p2', team: 'b' }], schedule: fn => fn() });
+  const rules = () => new MultiplayerRules('tdm', [{ id: 'local-p1', team: 0 }, { id: 'local-p2', team: 1 }]);
+  const r1 = rules(), r2 = rules(), p1 = human([0, 512, 0]), p2 = human([1024, 512, 0]), spawned = [];
+  const host = await createBotMatchHost({ mode: 'tdm', settings: { lobbySize: 4 }, entities: ents, mapId: 'arena', data: arena(), trace: blind, random: seeded(3), net: relay.link('local-p1'), localId: 'local-p1', rules: () => r1, local: p1.local, createBots: createMpBots,
+    remotes: () => [{ id: 'local-p2', position: p2.position, alive: p2.alive, health: p2.health }] });
+  const view = createBotMatchView({ mode: 'tdm', entities: ents, net: relay.link('local-p2'), hostId: 'local-p1', localId: 'local-p2', rules: () => r2, local: p2.local, infantry: { spawn: async o => { spawned.push(o.name); return { id: spawned.length, setTransform() {}, setAnim() {}, remove() {} }; } } });
+  host.step(.2); await new Promise(r => setTimeout(r, 0));
+  assert.equal(spawned.length, 2, 'seat 2 draws the two bots that fill the lobby');
+  view.dispose(); host.dispose(); relay.dispose();
+});
