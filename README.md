@@ -1,5 +1,15 @@
 # cod.city
 
+## Local development location
+
+The active Windows checkout for this instance is `D:/cod-city-repo`. Prepared
+game data is kept in `D:/cod-city/.runtime` (linked into the checkout); the older
+C:/OneDrive workspace is a recovery copy. Keep new work and build output on D:.
+Run `./Start-Local.ps1`, or `node server.mjs --port 4173` from this checkout.
+The live code deploys from this repository's `main` branch. Do not run the old
+disc-extraction launchers just to open a preview. Other hosts can choose their
+own working directory.
+
 The name is now **cod.city**. The dark/green home screen has animated, labelled
 channels, saved draggable slots, a hand cursor, optional CRT scanlines, and a
 seven-segment clock with seconds and the date. The top header/status copy is

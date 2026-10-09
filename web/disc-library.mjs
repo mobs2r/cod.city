@@ -13,6 +13,16 @@ export const offlineModes = status => [...new Set(status.flatMap(disc => disc.mo
 const MODE_NAMES = { zombies: 'Zombies', survival: 'Survival', coop: 'Campaign', multiplayer: 'Multiplayer' };
 export const modeNames = modes => modes.map(mode => MODE_NAMES[mode] ?? mode).join(', ');
 
+// Show only files the player actually opened, not a wall of absent donor titles.
+export function localFileEntries(status = [], packLoaded = false) {
+  const entries = packLoaded ? [{ title: 'Game folder', status: 'Zombies & Survival preview', ready: true }] : [];
+  for (const disc of status) {
+    const modes = Array.isArray(disc.modes) ? disc.modes : [];
+    entries.push({ title: DISC_TITLES[disc.discId]?.title ?? disc.title ?? 'Disc', status: modes.length ? modeNames(modes) : 'Files missing', ready: modes.length > 0 });
+  }
+  return entries;
+}
+
 // One line per picked disc or image for the picker's feedback.
 export function describeLoad(result) {
   const name = result.title ?? (result.discId ? 'Unknown disc ' + result.discId : 'Unrecognised file');

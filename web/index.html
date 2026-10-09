@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="/web/cod-menu.css" />
     <link rel="stylesheet" href="/web/brand.css" />
     <link rel="stylesheet" href="/web/home-footer.css" />
+    <link rel="stylesheet" href="/web/local-files.css" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -68,13 +69,13 @@
     <dialog id="mode-dialog" class="city-dialog lobby-dialog" aria-label="Game menu"><section id="mode-view"></section></dialog>
     <dialog id="profile-dialog" class="city-dialog" aria-label="iLL profile"><section id="profile-view"></section></dialog>
     <dialog id="customize-dialog" class="city-dialog" aria-label="Customize player"><section id="customize-view"></section></dialog>
-    <dialog id="disc-dialog" class="city-dialog compact-dialog" aria-label="Local discs">
+    <dialog id="disc-dialog" class="city-dialog compact-dialog local-files" aria-label="Local files">
       <header class="city-dialog-head"><div><small>SD CARD</small><h1>Local files</h1></div><button data-close="disc-dialog" aria-label="Close local discs">×</button></header>
       <div class="city-dialog-body">
-        <p class="subtle">Open a compiled asset pack for the Zombies & Survival preview. Your files stay on this device; nothing is uploaded.</p>
-        <div class="disc-pickers"><label class="disc-picker">Open asset pack<input id="local-pack-folder" type="file" webkitdirectory multiple></label></div>
-        <p id="disc-feedback" role="status" aria-live="polite"></p><div id="disc-list"></div>
-        <details><summary>Disc library</summary><div class="disc-pickers"><label class="disc-picker">Choose disc folder<input id="disc-folder" type="file" webkitdirectory multiple></label><label class="disc-picker disc-picker-alt">Choose disc image<input id="disc-image" type="file" accept=".rvz,.iso,.wbfs" multiple></label></div><p class="fine-print">Disc imports are stored locally. Raw RVZ, ISO and WBFS images cannot launch matches yet; hosted previews require a compiled asset pack. Online play still needs an iLL sign-in.</p></details>
+        <p class="subtle">Choose your compiled game folder. Files stay on this device.</p>
+        <label class="disc-picker game-folder-picker">Open game folder<input id="local-pack-folder" aria-label="Open game folder" type="file" webkitdirectory multiple></label>
+        <p id="disc-feedback" role="status" aria-live="polite"></p><div id="disc-list" hidden></div>
+        <details><summary>Disc imports</summary><div class="disc-pickers"><label class="disc-picker">Disc folder<input id="disc-folder" aria-label="Disc folder" type="file" webkitdirectory multiple></label><label class="disc-picker disc-picker-alt">Disc image<input id="disc-image" aria-label="Disc image" type="file" accept=".rvz,.iso,.wbfs" multiple></label></div><p class="fine-print">Raw disc images are library imports only. To play, open a compiled game folder.</p></details>
       </div>
     </dialog>
     <dialog id="settings-dialog" class="city-dialog compact-dialog" aria-label="User settings">

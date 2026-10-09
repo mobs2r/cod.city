@@ -1,0 +1,12 @@
+.local-files .city-dialog-body{display:grid;gap:18px}
+.local-files .city-dialog-body>p{margin:0}
+.local-files .game-folder-picker{display:flex;margin:0;padding:16px!important;border-style:solid;border-color:#8acbb280;background:#8acbb218;font-size:16px!important}
+.local-files #disc-feedback:empty{display:none}
+.local-files #disc-list[hidden]{display:none}
+.local-files details{border-top:1px solid #8acbb230;padding-top:16px}
+.local-files summary{font-size:13px;color:#9cb8ac;cursor:pointer}
+.local-files .disc-pickers{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.local-files .disc-pickers .disc-picker{margin:0;padding:14px!important;border-width:1px}
+.local-files .fine-print{margin:14px 0 0;font-size:12px;line-height:1.6}
+.local-files .disc-row{padding:10px 0;flex-wrap:wrap;gap:4px 16px}
+@media(max-width:460px){.local-files .disc-pickers{grid-template-columns:1fr}}

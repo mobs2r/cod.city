@@ -15,7 +15,7 @@ import { mountCustomizationMenu } from './customization-menu.mjs';
 import { readCustomization, saveCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode } from './profile.mjs';
-import { discSource, DISC_TITLES, offlineModes, modeNames, describeLoad } from './disc-library.mjs';
+import { discSource, DISC_TITLES, offlineModes, modeNames, describeLoad, localFileEntries } from './disc-library.mjs';
 import { clockMarkup, clockValues } from './clock.mjs';
 import { updateMenuTicker } from './menu-ticker.mjs';
 import { PLAYLISTS, createMatchConfig } from './game/session.mjs';
@@ -495,10 +495,10 @@ function renderProfile() {
   });
 }
 function renderDiscs() {
-  $('#disc-list').innerHTML = (localPackLoaded() ? '<div class="disc-row is-ready"><span>Local asset pack</span><b>Zombies & Survival preview</b></div>' : '') + Object.entries(DISC_TITLES).map(([id, entry]) => {
-    const disc = state.discStatus.find(item => item.discId === id);
-    const text = !disc ? 'Not loaded' : disc.modes.length ? 'Ready: ' + modeNames(disc.modes) : 'Loaded, files missing';
-    return '<div class="disc-row' + (disc?.modes.length ? ' is-ready' : '') + '"><span>' + escapeHTML(entry.title) + '</span><b>' + escapeHTML(text) + '</b></div>';
+  const entries = localFileEntries(state.discStatus, localPackLoaded());
+  $('#disc-list').hidden = !entries.length;
+  $('#disc-list').innerHTML = entries.map(entry => {
+    return '<div class="disc-row' + (entry.ready ? ' is-ready' : '') + '"><span>' + escapeHTML(entry.title) + '</span><b>' + escapeHTML(entry.status) + '</b></div>';
   }).join('');
 }
 // The SD card shows how many discs are ready; its label names them for screen readers.
@@ -523,7 +523,7 @@ $('#local-pack-folder').addEventListener('change', async event => {
     emblemImages = null;
     await loadCatalog();
     await refreshDiscs();
-    $('#disc-feedback').textContent = 'Zombies & Survival preview ready. Nothing uploaded. Select this folder again after refreshing.';
+    $('#disc-feedback').textContent = 'Game folder ready. Reopen it after refreshing.';
   } catch (error) { $('#disc-feedback').textContent = error.message; }
   finally { state.discBusy = false; inputs.forEach(node => { node.disabled = false; }); event.target.value = ''; }
 });
