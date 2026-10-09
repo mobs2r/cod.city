@@ -10,6 +10,7 @@
 // Remote players are drawn as original bodies (bodyFor) animated by the pb_*
 // clips. The relay is not authoritative (MATCHMAKING.md).
 import { selectPlayerClip } from './mp-player-anim.mjs';
+import { directorSnapshotParts, createDirectorSnapshotAssembler } from './director-snapshot.mjs';
 
 export const COOP_STATE_HZ = 20, COOP_SNAPSHOT_HZ = 10;
 const PART_BYTES = 3200; // well under the 4096-byte relay frame limit
@@ -54,14 +55,14 @@ export function createSnapshotAssembler() {
   };
 }
 
-export function createCoopSession({ net, actors = null, motion = null, bodyFor = () => null, onEvent = () => {}, onSnapshot = () => {}, onHit = () => {}, onPoints = () => {}, onHitResult = () => {}, random = Math.random }) {
+export function createCoopSession({ net, actors = null, motion = null, bodyFor = () => null, onEvent = () => {}, onSnapshot = () => {}, onHit = () => {}, onPoints = () => {}, onHitResult = () => {}, random = Math.random, sendState = true, directorSnapshots = false }) {
   const localId = net.you, isHost = net.players.find(p => p.id === localId)?.host !== false;
   const index = id => Math.max(0, net.players.findIndex(p => p.id === id));
   const remotes = new Map();
   const hostId = net.players.find(p => p.host)?.id, pendingHits = new Map(), lastHitRequest = new Map();
   let hitSequence = 0;
   let sendTimer = 0, snapTimer = 0, seq = 0, unsubscribe = () => {};
-  const assemble = createSnapshotAssembler();
+  const assemble = directorSnapshots ? createDirectorSnapshotAssembler() : createSnapshotAssembler();
   function remote(id) {
     if (!remotes.has(id)) remotes.set(id, { id, name: net.players.find(p => p.id === id)?.name ?? 'Player', state: null, handle: null, spawning: false, shown: null, time: 0, remap: null });
     return remotes.get(id);
@@ -100,6 +101,11 @@ export function createCoopSession({ net, actors = null, motion = null, bodyFor =
     else if (msg.kind === 'coop' && typeof d.e === 'string') onEvent(d.e, d, msg.from);
   }
   unsubscribe = net.onRelay(onRelay) ?? (() => {});
+  function publishSnapshot(snapshot) {
+    if (!isHost || !snapshot) return;
+    for (const part of (directorSnapshots ? directorSnapshotParts : snapshotParts)(snapshot, seq++)) net.relay('zsnap', part);
+    snapTimer = 1 / COOP_SNAPSHOT_HZ;
+  }
   return {
     localId, isHost, get remotes() { return remotes; },
     playerIndex: index,
@@ -111,12 +117,15 @@ export function createCoopSession({ net, actors = null, motion = null, bodyFor =
     teammates() { return [...remotes.values()].filter(r => r.state).map(r => ({ id: r.id, name: r.name, ...r.state })); },
     step(dt, local, { snapshot = null } = {}) {
       sendTimer -= dt;
-      if (sendTimer <= 0) { sendTimer = 1 / COOP_STATE_HZ; net.relay('state', coopStateMessage(local)); }
+      if (sendState && sendTimer <= 0) { sendTimer = 1 / COOP_STATE_HZ; net.relay('state', coopStateMessage(local)); }
       if (isHost && snapshot) {
         snapTimer -= dt;
-        if (snapTimer <= 0) { snapTimer = 1 / COOP_SNAPSHOT_HZ; try { const snap = snapshot(); if (snap) for (const part of snapshotParts(snap, seq++)) net.relay('zsnap', part); } catch (error) { console.error(error); } }
+        if (snapTimer <= 0) { snapTimer = 1 / COOP_SNAPSHOT_HZ; try { publishSnapshot(snapshot()); } catch (error) { console.error(error); } }
       }
     },
+    // A terminal campaign transition must be delivered before simulation stops,
+    // even if the regular 10 Hz snapshot deadline has not arrived.
+    publishSnapshot,
     event(e, data = {}) { net.relay('coop', { ...data, e }); },
     // Client: a hit on a host actor (its handle id from the snapshot).
     hit(data) {

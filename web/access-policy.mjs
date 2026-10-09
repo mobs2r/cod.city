@@ -13,7 +13,7 @@ export function hasGameAccess(status, now = Date.now()) {
       ['steam', 'xbox', 'psn'].includes(access.titles[title].provider));
 }
 export function channelAccessible(channel, status, now = Date.now()) {
-  return channel === 'customize' || ['multiplayer', 'zombies', 'survival', 'coop'].includes(channel) && hasGameAccess(status, now);
+  return channel === 'customize' || ['multiplayer', 'zombies', 'survival', 'coop', 'director'].includes(channel) && hasGameAccess(status, now);
 }
 
 // Local development only: the server attests it is bound to loopback, was
@@ -44,6 +44,6 @@ export function discOpensChannel(channel, discs = []) {
 }
 export function channelOpen(channel, status, hostname, now = Date.now(), { discs = [] } = {}) {
   if (channel === 'customize') return true;
-  if (!['multiplayer', 'zombies', 'survival', 'coop'].includes(channel)) return false;
+  if (!['multiplayer', 'zombies', 'survival', 'coop', 'director'].includes(channel)) return false;
   return gameChannelsOpen(status, hostname, now) || discOpensChannel(channel, discs);
 }

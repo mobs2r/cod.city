@@ -14,7 +14,7 @@ import { encodePNG } from './channel-art.mjs';
 // loader; output: build/kino-prop-bundles/<model>.json (+ .bin, .png),
 // served to the loopback developer only (/build/kino-*).
 const root = new URL('../', import.meta.url), host = new URL('.runtime/host/SC7E52/DATA/', root), out = new URL('build/kino-prop-bundles/', root);
-export const PROP_BUNDLES = Object.freeze(['zombie_treasure_box', 'zombie_treasure_box_lid', 'zombie_teddybear']);
+export const PROP_BUNDLES = Object.freeze(['zombie_treasure_box', 'zombie_treasure_box_lid', 'zombie_teddybear', 'zombie_vending_jugg', 'zombie_vending_sleight', 'zombie_vending_doubletap', 'zombie_vending_revive', 'zombie_3rd_perk_bottle_jugg', 'zombie_3rd_perk_bottle_sleight', 'zombie_3rd_perk_bottle_doubletap', 'zombie_3rd_perk_bottle_revive']);
 const sha = b => createHash('sha256').update(b).digest('hex');
 const manifest = JSON.parse(await readFile(new URL('build/native-database-status.json', root), 'utf8'));
 const [dol, rel, fst] = await Promise.all(['sys/main.dol', 'files/wii_t5zombie_revf_rel.rel', 'sys/fst.bin'].map(p => readFile(new URL(p, host))));

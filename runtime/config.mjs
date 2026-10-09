@@ -20,6 +20,16 @@ export function originOf(value, name) {
   return url.origin;
 }
 const list = value => String(value ?? '').split(',').map(s => s.trim()).filter(Boolean);
+export function voiceIceServers(value = '') {
+  if (!value) return [];
+  let servers; try { servers = JSON.parse(value); } catch { throw Error('CODCITY_VOICE_ICE_SERVERS must be a JSON array'); }
+  if (!Array.isArray(servers) || servers.length > 8) throw Error('Invalid voice ICE configuration');
+  return servers.map(s => {
+    const urls = typeof s.urls === 'string' ? [s.urls] : s.urls;
+    if (!Array.isArray(urls) || !urls.length || urls.length > 4 || urls.some(url => typeof url !== 'string' || !/^(stun|stuns|turn|turns):[^\s]{1,256}$/.test(url))) throw Error('Invalid voice ICE URL');
+    return { urls, ...(typeof s.username === 'string' ? { username: s.username.slice(0, 256) } : {}), ...(typeof s.credential === 'string' ? { credential: s.credential.slice(0, 512) } : {}) };
+  });
+}
 
 export function loadConfig(env = process.env, args = []) {
   const portIndex = args.indexOf('--port');
@@ -31,6 +41,7 @@ export function loadConfig(env = process.env, args = []) {
     // Container hosts (Railway) inject PORT and need a non-loopback bind.
     host: env.HOST || (hosted ? '0.0.0.0' : '127.0.0.1'),
     hosted,
+    voiceIceServers: voiceIceServers(env.CODCITY_VOICE_ICE_SERVERS),
     // Hostnames allowed to open the matchmaking WebSocket when hosted.
     publicHosts: list(env.PUBLIC_HOSTS ?? env.RAILWAY_PUBLIC_DOMAIN),
     // Illicit API: identity (Steam/Xbox/PSN sign-in) and the omerta.chat coin ledger.

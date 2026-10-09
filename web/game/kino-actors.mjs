@@ -17,9 +17,9 @@ export async function loadKinoActorData(fetcher = fetch) {
   return data.actors;
 }
 
-export function createActorService({ THREE, scene, session, actors, makeTexture, materialPresentation }) {
+export function createActorService({ THREE, scene, session, actors, makeTexture, materialPresentation, idStart = 1 }) {
   const COLOR_MAP = 2695565377, live = new Map(), meshCache = new Map();
-  let nextId = 1;
+  let nextId = idStart;
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
 
   // One skinned geometry set per character model (shared by every instance).

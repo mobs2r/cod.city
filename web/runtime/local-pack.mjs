@@ -1,6 +1,6 @@
 // Local asset routing only. Identity, entitlements, purchases and network play
 // always go to the real server; a pack cannot supply those responses.
-export const packRoute = p => /^\/api\/(native-(kino|mp|t4)|playable-slices|slice(?:\/files\/[a-z0-9-]+)?|customization\/(catalog|files\/[a-z0-9_-]+)|channel-art(?:\/[a-z0-9-]+)?)$/.test(p) || /^\/build\/[a-z0-9_-]+\.(json|bin)$/.test(p) || /^\/build\/kino-prop-bundles\/[a-z0-9_-]+\.(json|bin|png)$/.test(p);
+export const packRoute = p => /^\/api\/(native-(kino|mp|t4)|playable-slices|slice(?:\/files\/[a-z0-9-]+)?|customization\/(catalog|files\/[a-z0-9_-]+)|channel-art(?:\/[a-z0-9-]+)?)$/.test(p) || /^\/build\/[a-z0-9_-]+\.(json|bin)$/.test(p) || /^\/build\/kino-(prop-bundles|director-actors)\/[a-z0-9_-]+\.(json|bin|png)$/.test(p);
 export function validatePack(index) {
   if (index?.schema !== 1 || index.product !== 'cod.city' || !Array.isArray(index.files) || !index.files.length || index.files.length > 20000) throw Error('Invalid cod.city asset pack');
   const seen = new Set();

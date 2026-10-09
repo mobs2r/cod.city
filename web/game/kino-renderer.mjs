@@ -83,6 +83,12 @@ export function materialPresentation(name, hasAlpha) {
   return { alphaTest: hasAlpha ? .5 : 0 };
 }
 
+// Director roof cuts must not slice hills into holes or expose the retail
+// sky brush as a flat coloured floor. These are authored world-material names.
+export function directorWorldPresentation(name = '') {
+  return { sky: /^wc?\/sky(?:_|\/)/i.test(name), terrain: /_ter_/i.test(name) };
+}
+
 // Original material draw state (GfxStateBits loadBits, IW layout, read by
 // createNativeMaterialReader): loadBits[0] src blend (bits 0-3), dst blend
 // (4-7), blend op (8-10, 0 = no blending), alpha test (0x3800: 0x800 off,
@@ -306,6 +312,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   for (const batch of buildWorldBatches(staticWorld)) {
     const mesh = batchMesh(batch);
     if (!mesh) { stats.hiddenToolBatches = (stats.hiddenToolBatches ?? 0) + 1; continue; }
+    mesh.userData.directorWorld = directorWorldPresentation(batch.name);
     scene.add(mesh); stats.batches++; stats.triangles += batch.triangles; stats.surfaces += batch.surfaces;
   }
   // script_brushmodel placement: model-local surfaces under an entity transform.
@@ -426,6 +433,8 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const viewmodelMount = new THREE.Group(); viewmodelMount.position.set(...VIEWMODEL_OFFSET); viewScene.add(viewmodelMount);
   if (viewmodel?.root) viewmodelMount.add(viewmodel.root);
   let width = 0, height = 0, flashLife = 0, last = performance.now();
+  const overhead = new THREE.OrthographicCamera(-1000, 1000, 1000, -1000, 1, 20000); overhead.up.set(0, 1, 0);
+  const cutaway = new THREE.Plane(new THREE.Vector3(0, 0, -1), 110);
   const verticalFov = (horizontalDeg4x3, aspect) => 2 * Math.atan(Math.tan(horizontalDeg4x3 * Math.PI / 360) / (4 / 3)) * 180 / Math.PI;
   return {
     stats,
@@ -441,6 +450,23 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
       const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
       if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); camera.aspect = viewCamera.aspect = w / h; }
+      if (cameraFrame.overhead) {
+        const { center, span, cut } = cameraFrame.overhead, half = span / 2;
+        overhead.left = -half * w / h; overhead.right = half * w / h; overhead.top = half; overhead.bottom = -half; overhead.updateProjectionMatrix();
+        overhead.position.set(center[0], center[1], center[2] + 10000); overhead.lookAt(center[0], center[1], center[2]);
+        cutaway.constant = cut; renderer.localClippingEnabled = true; if (skybox) skybox.visible = false;
+        const skyBrushes = [];
+        scene.traverse(object => {
+          if (!object.isMesh) return;
+          if (object.userData.directorWorld?.sky) { skyBrushes.push([object,object.visible]); object.visible = false; }
+          for (const material of (Array.isArray(object.material) ? object.material : [object.material])) if (material) material.clippingPlanes = object.userData.directorWorld?.terrain ? [] : [cutaway];
+        });
+        const fog = scene.fog, exposure = renderer.toneMappingExposure;
+        scene.fog = null; renderer.toneMappingExposure = 1.8; renderer.clear(); renderer.render(scene, overhead);
+        scene.fog = fog; renderer.toneMappingExposure = exposure; renderer.localClippingEnabled = false;
+        for (const [object,visible] of skyBrushes) object.visible = visible;
+        if (skybox) skybox.visible = true; return;
+      }
       camera.fov = verticalFov(cameraFrame.fov, camera.aspect); camera.updateProjectionMatrix();
       viewCamera.fov = verticalFov(cameraFrame.viewmodelFov ?? 65, camera.aspect); viewCamera.updateProjectionMatrix();
       const [x, y, z] = cameraFrame.position, f = cameraFrame.forward;

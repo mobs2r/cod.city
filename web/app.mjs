@@ -22,7 +22,7 @@ import { PLAYLISTS, createMatchConfig } from './game/session.mjs';
 import { launchAvailability, launchMatch } from './game/match-runtime.mjs';
 import { renderCodMenu, focusCodMenu } from './cod-menu.mjs';
 import { createMatchmaking } from './matchmaking.mjs';
-import { setMatchNet } from './game/match-net.mjs';
+import { setMatchNet, matchNet } from './game/match-net.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { loadLocalPack, localPackLoaded, localPackMode } from './runtime/local-pack.mjs';
 import { settleMatch } from './game/match-results.mjs';
@@ -87,7 +87,7 @@ const bootPortal = mountBootPortal({
 });
 const channels = mountChannels($('#mode-list'), {
   open: openMode, art: mode => channelArtwork(mode.id, state.channelArt),
-  accessible: id => id === 'director' || modeOpen(id),
+  accessible: id => modeOpen(id),
   announce: message => { $('#channel-announcement').textContent = message; },
 });
 channels.render(HOME_CHANNELS);
@@ -175,7 +175,7 @@ function mapChoices(mode) {
 function selectedMap(mode) { return mapChoices(mode).find(map => map.id === state.maps[mode]) ?? mapChoices(mode)[0]; }
 function matchConfig(mode) {
   const map = selectedMap(mode);
-  return createMatchConfig({ mode, mapId: map.mapId, source: map.source, playlist: state.playlist, profile: state.profile, appearance: readCustomization(storage), players: 1 });
+  return createMatchConfig({ mode, mapId: map.mapId, source: map.source, playlist: state.playlist, profile: state.profile, appearance: readCustomization(storage), players: state.netMatch ? matchNet()?.players.length ?? 1 : 1 });
 }
 // Each launch gets a fresh adapter; a probe instance only answers capability
 // questions. Only Kino has an adapter, and it is a labelled Stage 1.1 preview.
@@ -210,6 +210,7 @@ function availability(mode) { return launchAvailability(matchConfig(mode), { sli
 $('#mode-dialog').addEventListener('close', () => { if (matchmaking.state.phase !== 'idle' && !state.launching && !state.netMatch) matchmaking.leave(); state.menuScreen = 'main'; state.menuOverlay = null; });
 function openMode(index) {
   if (HOME_CHANNELS[index]?.id === 'customize') { openCustomize(); return; }
+  if (!modeOpen(HOME_CHANNELS[index]?.id)) { openProfile($('#mode-list').querySelector('[data-mode="' + HOME_CHANNELS[index]?.id + '"]')); return; }
   if (HOME_CHANNELS[index]?.id === 'director') {
     state.modePage = 'reserved'; state.menuScreen = 'main'; state.menuOverlay = null; renderModeView();
     showDialog('mode-dialog', $('#mode-list').querySelector('[data-mode="director"]')); focusCodMenu($('#mode-view')); return;
@@ -294,7 +295,7 @@ function renderDirectorView() {
     mode: { id: 'director', title: 'DiRECTOR', tone: 'red' }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
     map: { id: '', name: '' }, maps: [], playlist: { id: 'director', name: 'DiRECTOR', description: 'One director, up to four players.' }, playlists: [],
     classes: [], selectedClass: 0, loadout: null, launch: { disabled: true, label: 'Play', status: '' }, testToggle: null,
-    directorText: 'A Zombies and Survival blend where one player directs the match from overhead. The gameplay is in development.',
+    directorText: 'One overhead Director. Up to four survivors. Ten escalating rounds, limited deployment credits and powered sector defenses. The first player in the lobby directs.',
   }, menuActions('director'));
 }
 function renderModeView() {
@@ -353,12 +354,16 @@ function menuBack() {
 // finished countdown starts the match when this build can run multiplayer.
 const matchmaking = createMatchmaking();
 matchmaking.subscribe(mm => {
+  if (state.netMatch && matchNet()?.playlist === 'director') {
+    if (mm.phase === 'idle') { document.querySelector('.city-match')?.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action: 'leave' } })); return; }
+    if (mm.matchId === state.netMatch) { const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host})=>({id,name,team,role,host}))); }
+  }
   const inMenu = $('#mode-dialog').open && ['lobby', 'reserved'].includes(state.modePage);
   if ((mm.signInRequired || mm.unavailable) && state.menuScreen === 'searching') state.menuScreen = 'notice';
   if (mm.phase === 'lobby' && state.menuScreen === 'searching') state.menuScreen = 'lobby';
   if (mm.phase === 'starting' && !state.launching && !state.session && !state.netMatch) {
-    if (state.modePage === 'reserved') matchmaking.hold('DiRECTOR can’t start yet: the mode is still in development.');
-    else {
+    {
+      if (state.modePage === 'reserved') state.playlist = 'director';
       const mode = COOP_PLAYLISTS[mm.playlist?.id]?.mode ?? 'multiplayer', name = MODES.find(entry => entry.id === mode)?.title ?? mode;
       if (availability(mode).available) { startNetMatch(mm, mode); launchMode(mode); }
       else matchmaking.hold(name + ' can’t start yet: this build can’t run it online.');
@@ -380,6 +385,7 @@ function startNetMatch(mm, mode = 'multiplayer') {
 function endNetMatch() {
   if (!state.netMatch) return;
   state.netMatch = null; setMatchNet(null);
+  if (state.playlist === 'director') state.playlist = 'tdm';
   if (matchmaking.state.phase !== 'idle') matchmaking.leave();
 }
 async function launchMode(mode) {
@@ -395,9 +401,9 @@ async function launchMode(mode) {
   // fresh match of the same mode (new adapter, so everything resets).
   // In co-op the game restarts in place over the relay, so only a solo match relaunches here.
   root.addEventListener('codcity:match-exit', event => {
-    const solo = !state.netMatch; leave();
+    const solo = !state.netMatch, returnToDirector = state.playlist === 'director'; leave();
     if (solo && event.detail?.action === 'restart') setTimeout(() => launchMode(mode), 0);
-    else { state.modePage = 'lobby'; state.menuScreen = 'main'; renderModeView(); showDialog('mode-dialog'); focusCodMenu($('#mode-view')); }
+    else { state.modePage = returnToDirector ? 'reserved' : 'lobby'; state.menuScreen = 'main'; renderModeView(); showDialog('mode-dialog'); focusCodMenu($('#mode-view')); }
   });
   try {
     state.adapter = adapterFor(mode, true);

@@ -35,6 +35,14 @@ import { AI_HOOK_VERSION, loadAIModule, validateAIInstance } from './ai-hooks.mj
 import { loadKinoMap, createOffhand } from './kino-buyables.mjs';
 import { createPlaceableBox, chestPieceOffsets, loadPropBundles } from './mp-box.mjs';
 import { createMapTriggers } from './map-triggers.mjs';
+import { createDirectorNet } from './director-net.mjs';
+import { mountDirectorUI, mountSectorMenu } from './director-ui.mjs';
+import { createSectorWorld } from './sector-world.mjs';
+import { createDirectorVoice } from './director-voice.mjs';
+import { PERK_RELOAD_MULTIPLIER, PERK_RATE_MULTIPLIER, JUGGERNAUT_HEALTH } from './kino-perks.mjs';
+import { loadDirectorActors } from './director-actors.mjs';
+import { createKinoSnapshotView, loadKinoCoopMotions } from './kino-coop-view.mjs';
+import { createDirectorCampaign, directorSectors } from './director-campaign.mjs';
 
 export async function loadMpActorData(fetcher = fetch) {
   const r = await fetcher('/build/mp-actors.json', { cache: 'no-store' });
@@ -127,6 +135,49 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let ai = null, sw = null, economy = null, effects = null, shock = null, box = null, offhand = null, focus = null, surv = { health: SURVIVAL_PLAYER.maxHealth, t: 0, lastDamage: -Infinity, downed: false, indicator: null };
   let survCoop = null, survEnd = null, resetSurvival = null, inputRef = null; // Survival co-op (survival-coop.mjs) and the end screen
   let recorder, finishResult = () => null, feedback, presentation, endSpawn;
+  let directorNet = null, directorUI = null, sectorWorld = null, sectorMenu = null, paVoice = null, isDirector = false, directorMode = false, directorRound = 1, sectorHudKey = '', sectorBundles = null, zombieActors = null, offDirectorEvents = null;
+  let survivalSectors = null, drink = null, previousPerks = [], sectorSequence = 0;
+  const navigationGraphs = new Set(), soloFriendlies = new Map(), supportTimers = new Map();
+  const pendingDirectorDamage = new Map(); let directorDamageTimer = 0;
+  const sectorTrace = request => { const hit = clip.trace(request); return sectorWorld ? sectorWorld.trace(request, hit) : hit; };
+  const registerNavigation = graph => { navigationGraphs.add(graph); sectorWorld?.syncNavigation(graph); };
+  const directorPlayers = () => { const roleOf = roleFromLobby(net); return [...(netMatch?.remotes.values() ?? [])].filter(r => r.state && roleOf(r.id) !== 'director').map(r => ({ id: r.id, name: net?.players.find(p => p.id === r.id)?.name, position: r.state.pos, role: roleOf(r.id), downed: !r.alive, health: r.state.health })); };
+  const campaignState = () => ai?.state.campaign ?? directorNet?.campaign ?? survivalSectors?.state ?? null;
+  function sectorFocus(position) { const c = campaignState(); return c?.sectors.find(s => Math.hypot(...s.origin.map((n, i) => n - position[i])) <= 150) ?? null; }
+  function openSector(sector) {
+    if (sectorMenu || (!directorNet && !survivalSectors)) return;
+    const wallet = campaignState()?.survivors.find(p => p.id === localId);
+    const close = () => { sectorMenu?.dispose(); sectorMenu = null; hud?.parentElement?.querySelector('canvas')?.dispatchEvent(new CustomEvent('codcity:recapture', { bubbles: true })); };
+    try { hud.ownerDocument.exitPointerLock?.(); } catch {}
+    sectorMenu = mountSectorMenu({ root: hud.parentElement, sector, wallet, request: d => {
+      if (directorNet) return directorNet.request(d);
+      survivalSectors.setPoints('local', economy.points);
+      const result = survivalSectors.buy('local', { ...d, req: `s${++sectorSequence}` }, { position: pmove.getState().position, downed: surv.downed });
+      if (result.ok) { economy.spend(result.cost); if (d.action === 'salvage') { const actor = soloFriendlies.get(d.item); if (actor) ai?.despawn(actor); soloFriendlies.delete(d.item); } }
+      return Promise.resolve(result);
+    }, close });
+  }
+  function updateDirectorHud() {
+    const c = campaignState(); if (!c || !hud) return;
+    sectorWorld?.update(isDirector ? { ...c, traps: [] } : c);
+    if (c.round > directorRound) { directorRound = c.round; netMatch?.roundRespawn(); inventory.refillAll(); recorder?.round(c.round - 1); }
+    if (c.phase === 'recovery' || c.phase === 'over' && c.winner === 'survivors' || c.phase === 'over' && isDirector) recorder?.round(c.round);
+    const wallet = c.survivors.find(p => p.id === localId), perks = wallet?.perks ?? [];
+    const newPerk = perks.find(p => !previousPerks.includes(p)); previousPerks = [...perks];
+    if (!isDirector && newPerk && sectorWorld) { inventory.drink(2); drink = { mesh: sectorWorld.bottle(newPerk), t: 0 }; drink.mesh.position.set(10, 1, -4); renderer.setViewmodel(drink.mesh); }
+    netMatch?.setMaxHealth(perks.includes('juggernog') ? JUGGERNAUT_HEALTH : 100);
+    inventory.setPerkScales({ reload: perks.includes('speedcola') ? PERK_RELOAD_MULTIPLIER : 1, rate: perks.includes('doubletap') ? PERK_RATE_MULTIPLIER : 1 });
+    const near = sectorFocus(pmove.getState().position);
+    const key = `${c.round}|${c.phase}|${c.remaining}|${wallet?.points}|${near?.id}|${netMatch?.alive}`;
+    if (!isDirector && key !== sectorHudKey) {
+      sectorHudKey = key;
+      const pts = hud.querySelector('[data-points-box]'); pts.hidden = false; hud.querySelector('[data-points]').textContent = wallet?.points ?? 0;
+      const clock = hud.querySelector('[data-clock]'); if (clock) clock.textContent = `ROUND ${c.round} · ${c.phase.toUpperCase()}${c.phase === 'cleanup' ? '' : ` ${c.remaining}s`}`;
+      const hint = hud.querySelector('[data-hint]'); hint.hidden = !near && netMatch?.alive; hint.textContent = netMatch?.alive ? near ? `E · ${near.name} power hub` : '' : 'Eliminated · return next round';
+      hud.querySelector('[data-score-allies]')?.setAttribute('hidden', ''); hud.querySelector('[data-score-axis]')?.setAttribute('hidden', '');
+    }
+    if (c.phase === 'over' && !survEnd) { directorNet?.flush(); if (rules) rules.finish(c.winner === 'director' ? net?.players.find(p => p.role === 'director')?.id : 'survivors'); showSurvivalEnd(c.round); }
+  }
   const worldModels = new Map();
   // Survival game over: Restart / Back to menu (co-op: only the host restarts,
   // relayed so both reset in place; solo Restart relaunches the mode).
@@ -134,8 +185,13 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     if (survEnd || !hud?.parentElement) return;
     const parent = hud.parentElement, canvasEl = parent.querySelector('canvas');
     const player = rules?.players.get(localId);
-    const outcome = survival ? 'defeat' : multiplayerOutcome(rules, localId);
-    const result = recorder?.finish({ reached: wave, outcome, player: survival ? null : player }), receipt = result ? finishResult(result) : null;
+    const c = campaignState(), outcome = directorMode ? ((c?.winner === 'director') === isDirector ? 'victory' : 'defeat') : survival ? 'defeat' : multiplayerOutcome(rules, localId);
+    const result = recorder?.finish({ reached: wave, outcome, player: survival || directorMode ? null : player }), receipt = result ? finishResult(result) : null;
+    if (directorMode) {
+      paVoice?.stop(); sectorMenu?.dispose(); sectorMenu = null;
+      directorUI?.dispose(); directorUI = null;
+      directorNet?.clearActors(); ai?.dispose();
+    }
     parent.classList.add('is-ended');
     try { if (parent.ownerDocument.pointerLockElement) parent.ownerDocument.exitPointerLock(); } catch {}
     hud.querySelector('[data-capture]')?.setAttribute('hidden', '');
@@ -200,12 +256,13 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   const debugFire = createDebugFire();
   const listeners = new Map(), on = (event, fn) => { if (!listeners.has(event)) listeners.set(event, []); listeners.get(event).push(fn); }, fire = (event, data) => { for (const fn of listeners.get(event) ?? []) try { fn(data); } catch (error) { console.error(error); } };
   function damageSurvivor(amount, info = {}) {
-    if (surv.downed) return { health: 0, downed: true };
+    if (surv.downed || surv.reviveAt) return { health: surv.health, downed: surv.downed };
     surv.health = Math.max(0, surv.health - Math.max(0, Number(amount) || 0)); surv.lastDamage = surv.t;
     const p = pmove.getState(), angle = damageIndicatorAngle(p.position, (lastCamera?.yaw ?? 0) * 180 / Math.PI, { point: info.point ?? info.attackerOrigin ?? null, direction: info.direction ?? null });
     if (angle !== null) surv.indicator = { angle, until: surv.t + 1.2 };
     fire('player_damage', { amount, health: surv.health, ...info });
     if (surv.health <= 0) recorder?.down();
+    if (surv.health <= 0 && survivalSectors?.state.survivors[0]?.perks.includes('quickrevive')) { survivalSectors.clearPerks('local'); surv.reviveAt = surv.t + 8; inventory.drink(8); useNotice = { text: 'Quick Revive · recovering', until: surv.reviveAt }; return { health: 0, downed: false }; }
     if (surv.health <= 0 && survCoop) { surv.downed = true; survCoop.lastStand.down(); return { health: 0, downed: true }; } // co-op last stand
     if (surv.health <= 0) { surv.downed = true; fire('player_downed', {}); try { ai?.onPlayerDowned?.(); } catch (error) { console.error(error); } }
     return { health: surv.health, downed: surv.downed };
@@ -214,6 +271,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   const movement = {
     step(packet, dt) {
       lastPacket = packet;
+      if (isDirector || sectorMenu || surv.reviveAt) { const p = pmove.getState(); return { ...p, ...inventory.state, fireAccepted: false }; }
       if (survCoop) packet = survCoop.filterPacket(packet);
       // Dead players hold still until the respawn (no movement or firing).
       if (netMatch && !netMatch.alive) { const p = pmove.getState(); return { ...p, ...inventory.state, fireAccepted: false }; }
@@ -230,6 +288,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   function aimSettings() { const s = inventory.current?.stats; return { adsFov: s?.adsZoomFov1, adsInSeconds: s?.adsTransInTime / 1000, adsOutSeconds: s?.adsTransOutTime / 1000 }; }
   const weaponMovement = createWeaponMovement();
   function stepWeaponPresentation(packet, dt, player, w) {
+    if (drink) { drink.t += dt; drink.mesh.position.z = -4 + Math.sin(Math.min(1, drink.t / 2) * Math.PI) * 5; drink.mesh.rotation.y = -Math.sin(Math.min(1, drink.t / 2) * Math.PI) * .65; if (inventory.drinking) return; drink = null; shownWeapon = null; }
     renderer?.setViewmodelMotion(weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt));
     const held = inventory.current?.name;
     if (!started) { started = true; if (shown) { const action = shown.viewmodel.supports('first_raise') ? 'first_raise' : 'idle'; shown.viewmodel.play(action, action === 'first_raise' ? { duration: Math.max(.01, (inventory.current?.stats.firstRaiseTime || 500) / 1000) } : {}); shown.raisedBefore = true; } }
@@ -243,6 +302,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   // original hit boxes and the AI's own hitTest.
   function survivalShot(request, w) {
     let h = actorService?.hitTest(request.start, request.end) ?? null;
+    const z = zombieActors?.hitTest(request.start, request.end); if (z && (!h || z.fraction < h.fraction)) h = z;
     const a = ai?.hitTest ? ai.hitTest({ start: request.start, end: request.end }) : null;
     if (a && (!h || a.fraction < h.fraction)) h = a;
     return h && h.fraction < w.fraction ? { ...w, fraction: h.fraction, normal: [0, 0, 1], contents: 0, surfaceFlags: 0, startSolid: false, allSolid: false, actor: h } : w;
@@ -264,17 +324,20 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   return {
     id: STAGE.id,
     previewStage: STAGE,
+    get freePointer() { return isDirector; },
     // Capability report: networked play runs over the matchmaking relay
     // (non-authoritative); the slice stays a labelled preview (gameplayReady false).
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: true, playlists: survival ? [] : ['tdm', 'ffa', 'director'], campaignTriggers: false },
     movement,
     async initialize(matchConfig, slice, { canvas, preview = false, test = {}, onResult = () => null } = {}) {
       config = matchConfig;
+      directorMode = config.playlist === 'director';
       const entry = mpMap(survival ? survivalMapFor(config.mapId) : config.mapId);
       const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,matchNet()); return createMatchRecorder({ mode, map: entry?.title ?? config.mapId, assisted: test.unlimitedPoints === true }); };
       recorder = newRecorder(); finishResult = onResult;
       if (config.mode !== mode || !entry) throw new Error(survival ? 'This adapter runs Survival on a verified multiplayer map stand-in.' : 'This adapter runs the verified multiplayer maps only.');
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
+      if ((directorMode || survival) && !document.querySelector('link[data-director-style]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./director.css', import.meta.url).href; link.dataset.directorStyle = ''; document.head.append(link); }
       if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup(entry.title, STAGE, survival)); hud = canvas.parentElement.querySelector('.mp-hud'); }
       if (typeof document !== 'undefined') { loading = showLoadingScreen({ title: entry.title, mode: (survival ? 'SURViVAL · ' : 'MULTiPLAYER · ') + STAGE.label }); setLoading('Verifying original files… (the original Wii database code runs in this tab and may pause briefly)', .02); }
       THREE = await import('../vendor/three/three.module.js');
@@ -302,16 +365,16 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       // AI actors (survival / DiRECTOR) and remote players share the actor
       // service; a hit box owned by a remote player carries its playerId.
       const shotTrace = request => {
-        const w = clip.trace(request);
+        const w = sectorTrace(request);
         if (request.mask !== MASK_SHOT) return w;
-        let best = ai || survival ? survivalShot(request, w) : w;
+        let best = ai || survival || directorMode ? survivalShot(request, w) : w;
         if (best.actor && netMatch) { const id = netMatch.playerOfActor(best.actor.actorId); if (id) best = { ...best, actor: { ...best.actor, playerId: id } }; }
         const h = netMatch?.hitTest(request.start, request.end);
         if (h && h.fraction < best.fraction) best = { ...w, fraction: h.fraction, normal: [0, 0, 1], contents: 0, surfaceFlags: 0, startSolid: false, allSolid: false, actor: h };
         return best;
       };
       inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); }, meleeWeapon: stats.knife_mp ? 'knife_mp' : null });
-      pmove = createKinoPmove({ trace: request => clip.trace(request), accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
+      pmove = createKinoPmove({ trace: sectorTrace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         weaponSpeedScale: ads => { const s = inventory.current?.stats, m = shock?.state().movement ?? 1; if (!s) return m; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * m; } });
       setLoading('Loading original weapons…', .92);
       rigs = createRigLibrary(THREE, config.player.appearance);
@@ -328,6 +391,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       // animated by the original pb_* clips, over the matchmaking relay.
       net = survival ? null : matchNet(); localId = net?.you ?? 'local';
       const roleOf = roleFromLobby(net);
+      isDirector = directorMode && roleOf(localId) === 'director';
       const aiMode = survival ? 'survival' : config.playlist === 'director' ? 'director' : null;
       let playerMotion = null, dogMotion = null, actorData = null;
       try {
@@ -335,12 +399,13 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         actorData = actors; playerMotion = pm; dogMotion = dm;
         actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
       } catch (error) { console.error('Original actors are unavailable:', error); }
+      if (directorMode) try { zombieActors = await loadDirectorActors({ THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation }); } catch (error) { console.warn('Cross-map zombies unavailable:', error.message); }
       // Bodies this map's own zones carry and the decoders can read (CIA, winter or Cuban sets).
       let resolved = { models: {}, missing: ['soldier', 'juggernaut'] };
       if (actorService) resolved = resolveInfantryModels(name => { try { return !!actorData?.[name] && !actorData[name].absent && !!session.database.findAsset(5, name) && !!session.loadCharacter(name); } catch { return false; } });
       const teamBodies = resolved.models.soldier?.[0] ? { 0: resolved.models.soldier[0], 1: resolved.models.juggernaut?.[0] ?? resolved.models.soldier[0], ffa: resolved.models.soldier[0] } : undefined;
-      if (!survival) netMatch = createMpNetMatch({ net, localId, actors: actorService, motion: playerMotion, bodies: teamBodies, stats, rules: () => rules,
-        onLocalDeath: () => { renderer.setViewmodel(null); shown = null; shownWeapon = null; },
+      if (!survival) netMatch = createMpNetMatch({ net, localId, actors: actorService, motion: playerMotion, bodies: teamBodies, stats, rules: () => rules, roundSurvival: directorMode,
+        onLocalDeath: () => { recorder?.down(); renderer.setViewmodel(null); shown = null; shownWeapon = null; drink = null; },
         onLocalRespawn: () => { const s = chooseMpSpawn(spawns, { playlist: config.playlist, team: rules?.players.get(localId)?.team ?? 0, initial: false, lands }); pmove.teleport(s.origin); inventory.refillAll(); return s; },
         onFeed: f => { feed.unshift({ ...f, until: performance.now() + 5000 }); feed.length = Math.min(feed.length, 4); },
         onDamage: () => { const v = hud?.querySelector('[data-hurt]'); if (v) { v.style.opacity = '.6'; setTimeout(() => { v.style.opacity = '0'; }, 250); } } });
@@ -358,9 +423,10 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         try {
           const kinoMap = await loadKinoMap(), chest = kinoMap.chests.find(c => c.name.includes('start_chest')) ?? kinoMap.chests[0];
           const bundles = await loadPropBundles(THREE).catch(error => { console.error('Original box models are unavailable:', error); return null; });
+          sectorBundles = bundles;
           box = createPlaceableBox({ THREE, scene: renderer.scene, stats, offsets: chestPieceOffsets(chest), bundles, worldModel: name => worldModelInstance(name), equippable: n => !!(stats[n]?.rig || stats[n]?.rigStandIn), displayName });
         } catch (error) { console.error('Mystery Box is unavailable:', error); box = null; }
-        const buildSurvival = async () => { if (actorService && (isHost || coopNet)) try {
+        const buildSurvival = async () => { if (actorService && (isHost || coopNet || directorMode)) try {
           if (resolved.missing.length) console.warn(`${entry.map}: no decodable ${resolved.missing.join('/')} body in this map's zones; those spawns will report an error.`);
           sw = createSurvivalWorld({ actors: actorService, motions: { player: playerMotion, dog: dogMotion }, effects, models: resolved.models, onHud: state => { this.survivalHud = state; } });
           if (coopNet && !survCoop) survCoop = createSurvivalCoop({ net: coopNet, actors: actorService, playerMotion, sw, bodyFor: i => { const m = i % 2 ? teamBodies?.[1] : teamBodies?.[0]; return m ? { model: m } : null; }, game: {
@@ -376,30 +442,53 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
             restart: () => resetSurvival?.(),
           } });
           else if (survCoop) survCoop.setWorld?.(sw);
+          if (directorMode && !isHost) return; // snapshots, never a second AI authority
           if (coopNet && !isHost) return; // the client draws the host's AI
           const mod = await loadAIModule(aiMode);
           if (mod?.createAI) {
             const world = {
               version: AI_HOOK_VERSION, mode: aiMode, THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, actors: actorService, session,
               mapId: entry.map, map: { id: entry.map, name: entry.map, standIn: survival, title: entry.title },
-              trace: request => clip.trace(request), traceWorld: request => session.trace(request), entities: entities.entities, spawns, triggers: mapTriggers,
-              player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: surv.health, maxHealth: SURVIVAL_PLAYER.maxHealth, downed: surv.downed, role: roleOf(localId), targetable: roleOf(localId) !== 'director' }; },
+              trace: sectorTrace, traceWorld: request => session.trace(request), registerNavigation, entities: entities.entities, spawns, triggers: mapTriggers,
+              player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: surv.health, maxHealth: SURVIVAL_PLAYER.maxHealth, downed: surv.downed, role: roleOf(localId), targetable: roleOf(localId) !== 'director' && !surv.reviveAt }; },
                 damage: (amount, info) => roleOf(localId) === 'director' ? { health: surv.health, downed: false } : damageSurvivor(amount, info), shellshock: (seconds, name) => shock.start(seconds, name) },
               economy: { add: (points, reason) => economy.add(points, reason), spend: points => economy.spend(points), get points() { return economy.points; } },
               infantry: sw.infantry, shop: sw.shop, waves: sw.waves,
+              zombieActors,
+              unitReady: kind => resolved.models[kind.startsWith('jug_') ? 'juggernaut' : kind.startsWith('dog') ? 'dog' : kind === 'chopper' ? 'chopper' : 'soldier']?.length > 0,
               box: box && { place: (origin, yaw) => box.place(origin, yaw), get moves() { return box.moves; }, fireSale: seconds => box.fireSale(seconds), get fireSaleActive() { return box.fireSaleActive; } },
               // DiRECTOR host: the match link, other players, and damage to them.
               // The director (lobby role) is never a target: left out here, and the
               // local player reports targetable:false and takes no damage when directing.
-              matchNet: net, players: () => [...(netMatch?.remotes.values() ?? [])].filter(r => r.state && roleOf(r.id) !== 'director').map(r => ({ id: r.id, position: r.state.pos, role: roleOf(r.id), downed: !r.alive })),
-              damageRemotePlayer: (id, amount, info = {}) => net?.relay('hit', { target: id, weapon: String(info.weapon ?? 'director').slice(0, 32), damage: Math.max(0, Math.min(1000, Math.round(amount))), location: info.hitLocation ?? 'torso_upper' }),
+              matchNet: net, players: directorPlayers,
+              damageRemotePlayer: (id, amount, info = {}) => {
+                const hit = { target: id, weapon: String(info.weapon ?? 'director').slice(0, 32), damage: Math.max(0, Math.min(1000, Math.round(amount))), location: info.hitLocation ?? 'torso_upper' };
+                if (directorMode) { hit.damage = Math.min(1000, hit.damage + (pendingDirectorDamage.get(id)?.damage ?? 0)); pendingDirectorDamage.set(id, hit); } else net?.relay('hit', hit);
+              },
               ...(survCoop ? survCoop.aiWorld : {}),
               on, emit: (event, data) => { sw.onEvent(event, data); fire('hud_' + event, data); if (event === 'wave_end') recorder?.round(data.wave); if (event === 'game_over' && survival) showSurvivalEnd(data?.wave ?? data?.round ?? 0); }, random: Math.random,
             };
-            ai = validateAIInstance(await mod.createAI(world));
+            ai = validateAIInstance(await mod.createAI(world, directorMode ? { campaign: true } : {}));
           }
         } catch (error) { console.error(`${aiMode} AI failed to start; continuing without it.`, error); ai = null; } };
         await buildSurvival();
+        if (survival && !coopNet && ai) {
+          sectorWorld = createSectorWorld({ THREE, scene: renderer.scene, trace: request => clip.trace(request), bundles: sectorBundles });
+          survivalSectors = createDirectorCampaign({ sectors: directorSectors(ai.debugGraph.nodes, spawn.origin), players: ['local'], supportReady: kind => kind !== 'squad' || !!resolved.models.soldier?.length, install(item, sector) { if (item.kind === 'squad') try { soloFriendlies.set(item.id, ai.spawnActor({ friendly: true, origin: sector.origin, scale: 1 + sector.level * .25 })); } catch { return false; } return true; } });
+          survivalSectors.setPoints('local', economy.points); sectorWorld.update(survivalSectors.state); for (const graph of navigationGraphs) sectorWorld.syncNavigation(graph);
+        }
+        if (directorMode) {
+          if (!net || !sw || (isHost && !ai)) throw Error('DiRECTOR needs a network lobby and a ready native AI map.');
+          const zombieView = !isHost && zombieActors ? createKinoSnapshotView({ actors: zombieActors, motions: await loadKinoCoopMotions() }) : null;
+          directorNet = createDirectorNet({ net, sw, ai: () => ai, players: directorPlayers, stats, zombieView, onHitResult: hit => { feedback?.hit(hit.killed, hit.hitLocation); if (hit.killed) recorder?.kill(hit); } });
+          offDirectorEvents = net.onRelay(message => { if (message.from !== net.players.find(p => p.host)?.id || message.kind !== 'coop') return; const d = message.data ?? {}; if (d.e === 'director_revive' && d.target === localId) netMatch.roundRespawn(); else if (d.e === 'sector_heal' && d.target === localId) netMatch.heal(Math.min(10, Math.max(0, Number(d.amount) || 0))); else if (d.e === 'director_mysterybox' && Array.isArray(d.origin)) box?.place(d.origin, d.yaw); else if (['ai_fire', 'ai_explosion'].includes(d.e)) sw.onEvent(d.e, d); });
+          sectorWorld = createSectorWorld({ THREE, scene: renderer.scene, trace: request => clip.trace(request), bundles: sectorBundles });
+          sectorWorld.update(campaignState()); for (const graph of navigationGraphs) sectorWorld.syncNavigation(graph);
+          let iceServers = []; try { const response = await fetch('/api/voice-config'); if (response.ok) iceServers = (await response.json()).iceServers ?? []; } catch {}
+          paVoice = createDirectorVoice({ net, position: () => pmove.getState().position, speakers: () => sectorWorld.speakers, iceServers, onStatus: text => { useNotice = { text, until: surv.t + 8 }; } });
+          if (isDirector) { renderer.setViewmodel(null); directorUI = mountDirectorUI({ canvas, root: canvas.parentElement, ai, players: directorPlayers, voice: paVoice }); }
+          else { const button = document.createElement('button'); button.className = 'director-pa-listen'; button.textContent = 'Enable nearby wall PA'; button.onclick = async () => { try { if (paVoice.enabled) { paVoice.stop(); button.textContent = 'Enable nearby wall PA'; } else { await paVoice.start(); button.textContent = 'Mute wall PA'; } } catch (error) { button.textContent = error.message; } }; canvas.parentElement.append(button); }
+        }
         // Survival restart in place (co-op: the host's Restart, relayed to the other player).
         resetSurvival = async () => {
           recorder = newRecorder(); hud?.parentElement?.classList.remove('is-ended');
@@ -433,10 +522,12 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     step(command, dt, matchRules, frame) {
       rules = matchRules;
       if (survEnd) return;
+      directorUI?.step(dt); directorNet?.step(dt); paVoice?.step();
       recorder?.tick(dt);
       presentation?.tick(dt,inventory.current?.name);
       for (const hit of inventory.takeHits()) {
         if (hit.actor?.playerId) { if (netMatch?.reportHit(hit)) feedback?.hit(false, hit.actor.hitLocation); }
+        else if (hit.actor && directorNet?.hit(hit)) { /* Director host applies survivor shots */ }
         else if (hit.actor && survCoop?.hit(hit, hit.damage)) { /* co-op client: the host applies it */ }
         else if (hit.actor && ai) { try { const r = ai.damageActor(hit.actor.actorId, { amount: hit.damage, weapon: hit.weapon, hitLocation: hit.actor.hitLocation, bone: hit.actor.bone, point: hit.point, distance: hit.distance, mod: hit.mod ?? methodOfDeath(stats[hit.weapon]) }); feedback?.hit(r?.killed, hit.actor.hitLocation); if (r?.killed) recorder?.kill(hit.actor); } catch (error) { console.error(error); } }
         else if (!hit.actor) renderer.addImpact(hit);
@@ -444,15 +535,40 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const p = pmove.getState();
       // Survival / DiRECTOR: regeneration, AI, the box and use prompts.
       surv.t += dt;
+      if (surv.reviveAt && surv.t >= surv.reviveAt) { surv.reviveAt = null; surv.health = 100; pmove.teleport(spawn.origin); }
       if (!surv.downed && surv.health < SURVIVAL_PLAYER.maxHealth && surv.t - surv.lastDamage > SURVIVAL_PLAYER.regenDelay) surv.health = SURVIVAL_PLAYER.maxHealth;
       if (ai) try { ai.step(dt); } catch (error) { console.error(error); }
+      if (directorMode && isDirector && (directorDamageTimer -= dt) <= 0) { directorDamageTimer = .1; for (const hit of pendingDirectorDamage.values()) net.relay('hit',hit); pendingDirectorDamage.clear(); }
+      if (directorMode) { updateDirectorHud(); if (!isDirector && netMatch?.alive && command?.pressed?.use) { const sector = sectorFocus(p.position); if (sector) openSector(sector); } }
+      if (survivalSectors) {
+        survivalSectors.setPoints('local', economy.points); sectorWorld.update(survivalSectors.state);
+        const c = survivalSectors.state, perks = c.survivors[0].perks, newPerk = perks.find(p => !previousPerks.includes(p)); previousPerks = [...perks];
+        if (newPerk) { inventory.drink(2); drink = { mesh: sectorWorld.bottle(newPerk), t: 0 }; drink.mesh.position.set(10, 1, -4); renderer.setViewmodel(drink.mesh); }
+        const max = perks.includes('juggernog') ? JUGGERNAUT_HEALTH : 100;
+        if (!surv.reviveAt && surv.t - surv.lastDamage > 2.5 && !surv.downed) surv.health = max;
+        inventory.setPerkScales({ reload: perks.includes('speedcola') ? PERK_RELOAD_MULTIPLIER : 1, rate: perks.includes('doubletap') ? PERK_RATE_MULTIPLIER : 1 });
+        for (const sector of c.sectors) for (const item of sector.installations) {
+          if (item.kind === 'squad') {
+            let id = soloFriendlies.get(item.id), actor = ai.state.actors.find(a => a.id === id);
+            if (actor && actor.state !== 'dead') supportTimers.set(item.id, surv.t + 60 / (1 + sector.level * .25));
+            else if (sector.powered && sector.level > 0 && surv.t >= (supportTimers.get(item.id) ?? 0)) { if (id) ai.despawn(id); id = ai.spawnActor({ friendly: true, origin: sector.origin, scale: 1 + sector.level * .25 }); soloFriendlies.set(item.id, id); supportTimers.set(item.id, surv.t + 60 / (1 + sector.level * .25)); }
+            if (id) ai.setActorActive(id, sector.powered);
+          }
+          if (!sector.powered || surv.t < (supportTimers.get(`${item.id}:effect`) ?? 0)) continue;
+          if (item.kind === 'medic' && !surv.downed && !surv.reviveAt && Math.hypot(...p.position.map((n,i)=>n-sector.origin[i])) < 150) surv.health = Math.min(max, surv.health + 10);
+          if (item.kind === 'sentry') { const start = [sector.origin[0],sector.origin[1],sector.origin[2]+55], target = ai.state.actors.find(a => !a.friendly && a.state !== 'dead' && Math.hypot(...a.pos.map((n,i)=>n-start[i]))<1000 && sectorTrace({start,end:[a.pos[0],a.pos[1],a.pos[2]+40],mask:1}).fraction > .99); if (target) { ai.damageActor(target.handle ?? target.id,{amount:22+sector.level*6,friendlyAttack:true}); sw.onEvent('ai_fire',{start,end:[target.pos[0],target.pos[1],target.pos[2]+40],hit:true}); } }
+          supportTimers.set(`${item.id}:effect`, surv.t + (item.kind === 'sentry' ? .25 : 1));
+        }
+        if (!surv.downed && command?.pressed?.use) { const sector = sectorFocus(p.position); if (sector) openSector(sector); }
+        const near = sectorFocus(p.position); if (near && !sectorMenu) useNotice = { text: `E · ${near.name} power hub`, until: surv.t + .15 };
+      }
       if (box && economy) {
         box.step(dt, ctx()); updateFocus(p, frame.camera);
         if (command?.pressed?.use && focus) { const r = focus.use(ctx()); if (r && !r.bought && r.reason === 'no_money') useNotice = { text: survival ? 'Not enough money' : 'Not enough points', until: surv.t + 1.5 }; }
       }
       if (command?.pressed?.use && !focus && sw?.hud.intermission !== null && sw?.hud.intermission !== undefined) { try { ai?.skipIntermission?.(); } catch (error) { console.error(error); } }
       netMatch?.step(dt, { pos: p.position, vel: p.velocity, yaw: (frame.camera?.yaw ?? 0) * 180 / Math.PI, pitch: (frame.camera?.pitch ?? 0) * 180 / Math.PI, stance: p.stance, weapon: inventory.current?.name, ads: !!command?.ads, firing: !!command?.fire, sprint: !!p.sprint });
-      if (netMatch?.alive && !shown && inventory.current && !presenting) presentWeapon(inventory.current.name);
+      if (!isDirector && netMatch?.alive && !shown && inventory.current && !presenting) presentWeapon(inventory.current.name);
       lastCamera = frame.camera;
     },
     render(frame) {
@@ -461,11 +577,13 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const now = performance.now(), dt = lastRender === null ? 0 : Math.min(.25, Math.max(0, (now - lastRender) / 1000)); lastRender = now;
       try { netMatch?.render(dt); survCoop?.render(dt); } catch (error) { console.error(error); }
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
+      directorNet?.render(dt);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
-      renderer.render(survEnd?.camera({ ...frame.camera, viewmodelFov: 65 },dt) ?? { ...frame.camera, viewmodelFov: 65 });
+      renderer.render(survEnd?.camera({ ...frame.camera, viewmodelFov: 65 },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : { ...frame.camera, viewmodelFov: 65 }));
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock?.filter() ?? '';
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
-      if (hud && (economy || sw)) renderModeHud();
+      if (hud && !directorMode && (economy || sw)) renderModeHud();
+      if (directorMode) updateDirectorHud();
       if (survEnd) survEnd.poll({ wii: inputRef?.wiimote?.state ?? null, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const cross = hud?.querySelector('.kino-crosshair'), ptr = frame.camera.pointer;
       feedback?.render(ptr, inventory.state); if (cross) cross.classList.toggle('is-ads', !!frame.viewmodel.command.ads);
@@ -482,16 +600,17 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         hud.querySelector('[data-stock]').textContent = w.stock;
         hud.querySelector('[data-weapon]').textContent = w.weapon ? displayName(w.weapon) : '';
         const clockEl = hud.querySelector('[data-clock]'), alliesEl = hud.querySelector('[data-score-allies]'), axisEl = hud.querySelector('[data-score-axis]');
-        if (clockEl) clockEl.textContent = clock; if (alliesEl) alliesEl.textContent = rules?.scores?.[0] ?? 0; if (axisEl) axisEl.textContent = rules?.scores?.[1] ?? 0;
+        if (clockEl && !directorMode) clockEl.textContent = clock; if (alliesEl) alliesEl.textContent = rules?.scores?.[0] ?? 0; if (axisEl) axisEl.textContent = rules?.scores?.[1] ?? 0;
         const f = hud.querySelector('[data-feed]'); f.textContent = feedText; f.hidden = !feedText;
         // Status (respawning, match over) owns the hint line; otherwise the mode HUD's prompts do.
-        const st = hud.querySelector('[data-hint]'); if (status || !(economy || sw)) { st.hidden = !status; st.textContent = status; } else if (st.dataset.status) { modeHudKey = ''; }
+        const st = hud.querySelector('[data-hint]'); if (!directorMode && (status || !(economy || sw))) { st.hidden = !status; st.textContent = status; } else if (st.dataset.status) { modeHudKey = ''; }
         st.dataset.status = status;
       }
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || !!survEnd); },
     attachInput(input) {
       inputRef = input;
+      if (isDirector) return;
       input.setAimGeometry(() => { const c = lastCamera ?? { fov: 65 }, el = hud?.parentElement?.querySelector('canvas'), aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9; return { hfov: 2 * Math.atan(Math.tan((c.fov ?? 65) * Math.PI / 360) / (4 / 3) * aspect) * 180 / Math.PI, aspect }; });
       const status = hud?.querySelector('[data-wii-status]'), button = hud?.querySelector('[data-wii-connect]'), toggle = hud?.querySelector('[data-pointer-mode]'), driver = createWiimoteDriver();
       if (button) {
@@ -506,6 +625,8 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       presentation?.dispose();
       if (disposed) return; disposed = true; loading?.done(); loading = null;
       try { ai?.dispose(); } catch (error) { console.error(error); }
+      directorUI?.dispose(); directorNet?.dispose(); sectorMenu?.dispose(); sectorWorld?.dispose(); paVoice?.dispose(); hud?.parentElement?.querySelector('.director-pa-listen')?.remove();
+      offDirectorEvents?.(); zombieActors?.dispose();
       try { survCoop?.dispose(); survEnd?.dispose(); } catch (error) { console.error(error); }
       try { sw?.dispose(); box?.dispose(); effects?.dispose(); netMatch?.dispose(); actorService?.dispose(); } catch (error) { console.error(error); }
       try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityMp; } } }

@@ -42,12 +42,12 @@ export function createDirectorCore(env, rules = DIRECTOR_RULES) {
 
   function place({ what, pos, yaw = 0 } = {}) {
     regen();
-    const key = resolve(what), def = rules.kinds[key];
+    const key = resolve(what), def = Object.hasOwn(rules.kinds, key) && rules.kinds[key];
     if (!def) return reject(what, 'unknown');
     if (!Array.isArray(pos) || pos.length !== 3 || !pos.every(Number.isFinite)) return reject(key, 'bad_position');
     const now = env.now();
     if ((cooldowns.get(key) ?? 0) > now) return reject(key, 'cooldown');
-    if (budget < def.cost) return reject(key, 'budget');
+    if ((env.balance?.() ?? budget) < def.cost) return reject(key, 'budget');
     const snapped = env.nav(pos); if (!snapped) return reject(key, 'not_walkable');
     const near = env.players().some(p => Math.hypot(p.position[0] - snapped[0], p.position[1] - snapped[1]) < (def.kind === 'trap' ? rules.minTrapPlayerDistance : rules.minPlayerDistance));
     if (near) return reject(key, 'too_close');
@@ -59,13 +59,14 @@ export function createDirectorCore(env, rules = DIRECTOR_RULES) {
       if (traps.filter(t => !t.done).length >= rules.maxTraps) return reject(key, 'trap_limit');
       id = 'trap:' + nextTrap++; traps.push({ id, type: key, pos: snapped, yaw, placed: now, triggered: null, done: false });
     } else {
-      if (env.alive() >= rules.maxAlive) return reject(key, 'actor_limit');
-      id = env.spawn({ ...def, type: def.ref ?? key }, snapped, yaw);
+      if (env.alive() >= (env.maxAlive?.() ?? rules.maxAlive)) return reject(key, 'actor_limit');
+      id = env.spawn({ ...def, type: def.ref ?? key, upgradeKey: key }, snapped, yaw);
       if (id === null || id === undefined) return reject(key, 'spawn_failed');
     }
-    budget -= def.cost; cooldowns.set(key, now + def.cooldown);
+    if (env.spend) env.spend(def.cost); else budget -= def.cost;
+    cooldowns.set(key, now + def.cooldown);
     env.emit?.('director_placed', { what: key, id, pos: snapped, yaw, budget: Math.floor(budget) });
-    return { ok: true, id, budget: Math.floor(budget) };
+    return { ok: true, id, budget: Math.floor(env.balance?.() ?? budget) };
   }
 
   // Trap arming, detection and explosions against the players.
@@ -98,7 +99,7 @@ export function createDirectorCore(env, rules = DIRECTOR_RULES) {
   }
   // Removes an armed trap (director_cancel); no refund (design).
   function cancelTrap(id) { const t = traps.find(x => x.id === id && !x.done); if (!t) return false; t.done = true; env.emit?.('director_cancelled', { id }); return true; }
-  return { place, step, cancelTrap, get budget() { regen(); return Math.floor(budget); }, get income() { return rules.budget.regen; }, get max() { return rules.budget.max; },
+  return { place, step, cancelTrap, get budget() { regen(); return Math.floor(env.balance?.() ?? budget); }, get income() { return env.balance ? 0 : rules.budget.regen; }, get max() { return rules.budget.max; },
     get traps() { return traps.filter(t => !t.done).map(t => ({ ...t })); }, cost: what => rules.kinds[resolve(what)]?.cost ?? null,
     cooldown: what => Math.max(0, (cooldowns.get(resolve(what)) ?? 0) - env.now()) };
 }
@@ -113,7 +114,7 @@ export function directorKindFor({ kind, classname = '' }, { zombiesMap = false }
   if (kind === 'zombie') return /quad/.test(c) ? 'quad' : 'zombie';
   if (kind === 'soldier') return SOLDIER_CLASSES[c] ?? (Object.values(SOLDIER_CLASSES).includes(c) ? c : 'regular');
   if (kind === 'juggernaut') return JUG_CLASSES[c] ?? (/riot/.test(c) ? 'jug_riotshield' : /explosive/.test(c) ? 'jug_explosive' : 'jug_regular');
-  if (kind === 'dog') return /splode/.test(c) ? 'dog_splode' : zombiesMap ? 'dog' : 'dog_reg';
+  if (kind === 'dog') return /splode/.test(c) ? 'dog_splode' : c === 'dog_reg' ? 'dog_reg' : zombiesMap ? 'dog' : 'dog_reg';
   if (kind === 'trap') return /betty|bouncing|mine/.test(c) ? 'betty' : 'claymore';
   if (kind === 'chopper') return 'chopper';
   return null; // mysterybox handled by the host

@@ -26,6 +26,7 @@ extracted/
 .research/
 crashes/
 build/kino-prop-bundles/
+build/kino-director-actors/
 build/screenshots/
 build/*.bin
 build/*.tmp

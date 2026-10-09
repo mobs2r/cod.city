@@ -228,6 +228,11 @@ const server = createServer(async (request, response) => {
     json(response, 200, publicConfig(config));
     return;
   }
+  if (requestUrl.pathname === '/api/voice-config' && request.method === 'GET') {
+    if (!localDevelopmentStatus(request, { bindHost: host }).unlocked && !omerta.fromRequest(request)) { json(response, 401, { error: 'Sign in to enable match voice.' }); return; }
+    response.setHeader('Cache-Control', 'no-store');
+    json(response, 200, { iceServers: config.voiceIceServers }); return;
+  }
 
   if (requestUrl.pathname === '/api/account/redeem' && request.method === 'POST') {
     try {
@@ -493,7 +498,7 @@ server.on('upgrade', (request, socket) => {
   if (url.pathname !== '/api/matchmaking' || !sameOriginUpgrade(request)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
   const local = localDevelopmentStatus(request, { bindHost: host }).unlocked;
   const account = omerta.fromRequest(request);
-  const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 40, onMessage: (message, c) => matchmaking.message(c, message), onClose: c => matchmaking.disconnect(c) });
+  const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 240, onMessage: (message, c) => matchmaking.message(c, message), onClose: c => matchmaking.disconnect(c) });
   if (!conn) return;
   // Online play needs a verified Illicit identity; until the trusted session
   // exchange exists, non-loopback clients are told to sign in and closed.

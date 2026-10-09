@@ -101,6 +101,7 @@ export async function createAI(world, options = {}) {
   const random = world.random ?? Math.random, motion = data.motion, sources = data.sources;
   const paths = world.paths ?? data.paths;
   const graph = createPathGraph(paths, { ground: data.blockers.nodeGround }), nodes = graph.nodes;
+  world.registerNavigation?.(graph);
   const nav = applyBlockers(graph, data.blockers, sources);
   // theater_ignore_spawner: quads wait for curtains_done; a special quad round
   // uses quads only; foyer/dining quads wait for lobby_occupied/dining_occupied.
@@ -614,7 +615,7 @@ export async function createAI(world, options = {}) {
     if (z.kind === 'dog') onDogDeath(z);
     corpses.push(z); while (corpses.length > MAX_CORPSES) { const c = corpses.shift(); if (actors.has(c.id)) remove(c); }
     // zombie_death_points -> powerup_drop (player kills only).
-    if (info.byPlayer) {
+    if (info.byPlayer && options.powerups !== false) {
       const tornWindows = windows.filter(allDestroyed).length;
       const p = powerups.drop(z.pos, { inside: o => zones.zoneAt([o[0], o[1], o[2] - 40]) !== null, tornWindows, boxMoves: world.box?.moves ?? 0, fireSaleActive: !!world.box?.fireSaleActive });
       if (p) spawnPowerupVisual(p);
@@ -624,7 +625,7 @@ export async function createAI(world, options = {}) {
     const z = byHandle.get(actorId) ?? (world.actors ? null : actors.get(actorId));
     if (!z || z.state === 'dead' || ended) return { killed: false, points: 0 };
     const insta = instaKillOn(), lethal = insta || amount >= z.health;
-    if (z.kind === 'zombie') gibOnDamage(z, { amount, mod, weapon, hitLocation, point, after: lethal ? 0 : z.health - amount });
+    if (z.kind === 'zombie' && options.gibs !== false) gibOnDamage(z, { amount, mod, weapon, hitLocation, point, after: lethal ? 0 : z.health - amount });
     let points;
     if (lethal) {
       points = killPoints({ mod, hitLocation, weapon, scalar: scalar(), instaKill: insta }, vars);
@@ -914,7 +915,7 @@ export async function createAI(world, options = {}) {
     }
     updatePlayer(time);
     // Co-op: the game ends when every player is down at once.
-    if (targets.length > 1 && targets.every(t => t.downed)) { endGame(); return; }
+    if (options.manageGameOver !== false && targets.length > 1 && targets.every(t => t.downed)) { endGame(); return; }
     if (downedHold > 0) { downedHold -= dt; if (downedHold <= 0) { poi = null; emit('player_revived', {}); } }
     stepRounds(dt); stepPowerups(dt); stepTraps();
     for (const z of [...actors.values()]) {

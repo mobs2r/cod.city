@@ -43,6 +43,7 @@ export async function createAI(world, options = {}) {
   const emit = (e, p) => { if (e === 'ai_fire' && !world.infantry && world.THREE && world.scene) tracers.push(tracer(world.THREE, world.scene, p)); try { world.emit?.(e, p); } catch (error) { console.error(error); } };
   const paths = world.paths ?? data.pack.paths;
   const graph = createPathGraph(paths, { ground: data.pack.nodeGround ?? data.blockers?.nodeGround }), nodes = graph.nodes;
+  world.registerNavigation?.(graph);
   const nav = data.blockers && data.pack.sources ? applyBlockers(graph, data.blockers, data.pack.sources) : null;
   const allow = (from, link) => !(link.negotiation && (nav?.isMantle(from, link.to) || /^zombie_wall_crawl/.test(nodes[from].animscript ?? '')));
   const tables = parseSurvivalTables(data.tables, { waves: data.pack.waves ?? 'sp/survival_waves.csv' });
@@ -64,8 +65,16 @@ export async function createAI(world, options = {}) {
     graph, allow, trace, random, claimed, grenades, emit, time: () => time, targets: () => targets(),
     // The nearest targetable player: the local one unless it is the director (targetable false),
     // plus the other players in a multiplayer match (world.players(), never the director).
-    target: a => { if (ended) return null; const list = targets(); if (!a || list.length < 2) return list[0] ?? null; return list.reduce((b, t) => d3(t.position, a.pos) < d3(b.position, a.pos) ? t : b); },
+    target: a => {
+      if (ended) return null;
+      const combatants = [...actors.values()].filter(x => x.state !== 'dead' && (x.def.friendly === true) !== (a?.def.friendly === true)).map(x => ({ id: `actor:${x.id}`, actor: x.id, isPlayer: false, position: x.pos, eyeHeight: 60, velocity: x.visualVel ?? [0, 0, 0] }));
+      if (a?.disabled) return null;
+      const list = a?.def.friendly ? [...combatants, ...(world.enemyActors?.() ?? [])] : [...targets(), ...combatants];
+      if (!a || list.length < 2) return list[0] ?? null; return list.reduce((b, t) => d3(t.position, a.pos) < d3(b.position, a.pos) ? t : b);
+    },
     damageTarget(amount, info, target) {
+      if (target?.external) { world.damageEnemyActor?.(target.external, amount, info); return; }
+      if (target?.actor) { damageActor(target.actor, { ...info, amount, friendlyAttack: true, internalActor: true }); return; }
       if (target?.remote) { try { world.damageRemotePlayer?.(target.id, amount, info); } catch (error) { console.error(error); } return; }
       if (!world.player?.damage || player()?.targetable === false) return;
       damageLog.push({ t: Math.round(time * 100) / 100, amount: Math.round(amount), attacker: info?.attacker ?? null, mod: info?.mod ?? null }); if (damageLog.length > 12) damageLog.shift();
@@ -93,12 +102,14 @@ export async function createAI(world, options = {}) {
       a.speed = (dogMotion ? dogMotion.speed('zombie_dog_run') : 300) * DOG.speedScale * (def.speed ?? 1);
     } else if (def.kind === 'chopper') a = createChopper({ id, def, origin, yaw });
     else a = createInfantry(env, def, { origin, yaw, id });
+    if (a.weapon) a.weapon = { ...a.weapon, damage: a.weapon.damage * (def.damageScale ?? 1) };
+    if (def.friendly) a.grenadeAt = Infinity; // squad support never grenades its own survivors
     a.spawnedAt = time;
     actors.set(id, a); spawnVisual(a);
     return a;
   }
   function remove(a) { a.removed = true; actors.delete(a.id); if (a.handle) { byHandle.delete(a.handle.id); try { a.handle.remove(); } catch {} } if (a.standIn) world.scene.remove(a.standIn); }
-  const alive = () => [...actors.values()].filter(a => a.state !== 'dead').length;
+  const alive = () => [...actors.values()].filter(a => a.state !== 'dead' && !a.def.friendly).length;
 
   // A fresh path starts at the last node reached; skip it when it is behind.
   const startIndex = (a, path) => path && path.length > 1 && d2(a.pos, nodes[path[1]].origin) < d2(nodes[path[0]].origin, nodes[path[1]].origin) ? 1 : 0;
@@ -124,14 +135,14 @@ export async function createAI(world, options = {}) {
 
   // ---- damage ----
   function onDeath(a, info) {
-    kills++; if (info.hitLocation === 'head' || info.hitLocation === 'helmet') headshots++;
+    if (!a.def.friendly) { kills++; if (info.hitLocation === 'head' || info.hitLocation === 'helmet') headshots++; }
     // Martyrdom (C4 on death) and martyrdom dogs explode; chemical guys leave VX gas.
     if (a.def.ref === 'martyrdom' || a.def.ref === 'dog_splode') { grenades.push({ owner: a.id, from: a.pos, to: a.pos.slice(), thrown: time, explodeAt: time + MARTYRDOM.fuse, kind: 'martyrdom', ...MARTYRDOM }); emit('ai_martyrdom', { origin: a.pos }); }
     if (a.def.ref === 'chemical') { clouds.push({ origin: a.pos.slice(), until: time + CHEMICAL.duration }); emit('ai_gas', { origin: a.pos, radius: CHEMICAL.radius, duration: CHEMICAL.duration }); }
     a.diedAt = time;
   }
   function damageActor(actorId, info = {}) {
-    const a = byHandle.get(actorId) ?? actors.get(actorId);
+    const a = info.internalActor ? actors.get(actorId) : byHandle.get(actorId) ?? actors.get(actorId);
     if (!a || a.state === 'dead' || ended) return { killed: false, points: 0 };
     a.health -= info.amount ?? 0;
     if (a.anim && a.kind !== 'dog') a.anim.pain = true;
@@ -140,7 +151,7 @@ export async function createAI(world, options = {}) {
     else if (a.kind === 'dog') { a.state = 'dead'; a.anim?.play(['zombie_dog_death_front', 'zombie_dog_death_hit_left', 'zombie_dog_death_hit_right', 'zombie_dog_death_hit_back'][Math.floor(random() * 4)], { blend: .1, restart: true }); }
     else killInfantry(env, a, info);
     onDeath(a, info);
-    const points = a.def.reward ?? 0; waveReward += points;
+    const points = a.def.friendly || info.friendlyAttack ? 0 : a.def.reward ?? 0; waveReward += points;
     // Cash goes to the shooter: a remote player's kill (co-op host) through world.awardPoints.
     if (info.playerId && info.playerId !== 'local') { emit('survival_points', { player: info.playerId, points }); try { world.awardPoints?.(info.playerId, points, 'survival_kill'); } catch (error) { console.error(error); } }
     else try { world.economy?.add(points, 'survival_kill'); } catch (error) { console.error(error); }
@@ -250,11 +261,12 @@ export async function createAI(world, options = {}) {
     time += dt; traceBudget = 32;
     if (Math.floor(time) !== Math.floor(time - dt)) refreshFlags();
     // Co-op: everyone down at once is game over.
-    if (!ended && (world.players?.() ?? []).some(p => p.role !== 'director') && !targets().length) { ended = true; phase = 'over'; emit('game_over', { wave, round: wave }); }
+    if (options.manageGameOver !== false && !ended && (world.players?.() ?? []).some(p => p.role !== 'director') && !targets().length) { ended = true; phase = 'over'; emit('game_over', { wave, round: wave }); }
     stepWaves(dt);
     for (const a of [...actors.values()]) {
       if (a.kind === 'chopper') { stepChopper(env, a, dt); if (a.state === 'dead' && time - a.diedAt > CHOPPER.crash) remove(a); continue; }
       if (a.state === 'dead') { a.anim?.advance?.(dt); if (time - a.diedAt > 4) remove(a); continue; }
+      if (a.disabled) { a.visualVel = [0, 0, 0]; continue; }
       if (a.kind === 'dog') stepDog(a, dt); else { stepInfantry(env, a, dt); if (a.def.ref === 'claymore') stepClaymoreGuy(a); }
     }
     stepClaymores();
@@ -292,19 +304,22 @@ export async function createAI(world, options = {}) {
     return best;
   }
   // DiRECTOR: any enemy type from the tables (or 'soldier'/'dog'/'juggernaut') at a point.
-  function spawnActor({ type = 'regular', origin, yaw = 0 } = {}) {
+  function spawnActor({ type = 'regular', origin, yaw = 0, scale = 1, friendly = false } = {}) {
     const ref = type === 'soldier' ? 'regular' : type === 'dog' ? 'dog_reg' : type === 'juggernaut' ? 'jug_regular' : type;
     const def = tables.enemyTypes[ref]; if (!def) throw new Error(`Unknown survival actor type ${type}.`);
     // A placed chopper starts high above its point and climbs into the orbit.
     const at = def.kind === 'chopper' ? [origin[0], origin[1], origin[2] + CHOPPER.altitude] : origin;
-    return spawnEnemy({ ...def, role: 'director' }, at, yaw).id;
+    const safeScale = Number.isFinite(scale) ? Math.min(4, Math.max(1, scale)) : 1;
+    return spawnEnemy({ ...def, role: 'director', friendly: !!friendly, health: Math.round(def.health * safeScale), damageScale: 1 + (safeScale - 1) * .35 }, at, yaw).id;
   }
   refreshFlags();
   const instance = {
     step, render, damageActor, hitTest, spawnActor, debugGraph: graph,
+    despawn(id) { const a = actors.get(id); if (!a) return false; remove(a); return true; },
+    setActorActive(id, active) { const a = actors.get(id); if (a) a.disabled = !active; },
     debugDamage() { return damageLog.slice(); },
     // Host-authoritative co-op: clients render from these (~10 Hz relay).
-    snapshot() { return { t: Math.round(time * 1000) / 1000, wave, phase: ended ? 'over' : phase, actors: [...actors.values()].map(a => ({ id: a.id, kind: a.kind, ref: a.def.ref, handle: a.handle?.id ?? null, pos: a.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(a.yaw), anim: a.kind === 'chopper' ? null : { vel: a.visualVel ?? [0, 0, 0], stance: a.anim?.stance ?? 'stand', fire: !!a.anim?.fire, melee: !!(a.anim?.melee || a.biting), reload: !!a.anim?.reload }, dead: a.state === 'dead' })), grenades: grenades.map(g => ({ kind: g.kind, to: g.to, in: Math.max(0, g.explodeAt - time) })) }; },
+    snapshot() { return { t: Math.round(time * 1000) / 1000, wave, phase: ended ? 'over' : phase, actors: [...actors.values()].map(a => ({ id: a.id, kind: a.kind, ref: a.def.ref, friendly: !!a.def.friendly, handle: a.handle?.id ?? null, pos: a.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(a.yaw), anim: a.kind === 'chopper' ? null : { vel: a.visualVel ?? [0, 0, 0], stance: a.anim?.stance ?? 'stand', fire: !!a.anim?.fire, melee: !!(a.anim?.melee || a.biting), reload: !!a.anim?.reload }, dead: a.state === 'dead' })), grenades: grenades.map(g => ({ kind: g.kind, to: g.to, in: Math.max(0, g.explodeAt - time) })) }; },
     debugActor(id) { const a = actors.get(id); return a && { node: a.node ?? null, path: a.path?.length ?? null, pathIndex: a.pathIndex ?? null, seen: !!a.seen, move: a.anim?.move ?? null, goal: a.goal ?? a.fixedGoal ?? null, cover: a.cover ?? null }; },
     onPlayerDowned() { handleDowned(); },
     skipIntermission() { if (phase === 'intermission') phaseTimer = 0; },
@@ -313,7 +328,7 @@ export async function createAI(world, options = {}) {
     // Live grenades (frags, martyrdom C4, tripped claymores): where they land and when they go off (HUD grenade indicator).
     get grenades() { return grenades.map(g => ({ kind: g.kind, to: g.to.slice(), explodeAt: g.explodeAt, in: Math.max(0, g.explodeAt - time) })); },
     get state() { return { mode: 'survival', wave, phase: ended ? 'over' : phase, squadsLeft: squads.length, alive: alive(), kills, headshots, reward: waveReward, enemies: composition?.enemies.length ?? 0,
-      actors: [...actors.values()].map(a => ({ id: a.id, handle: a.handle?.id ?? null, kind: a.kind, ref: a.def.ref, state: a.state, pos: a.pos.map(Math.round), health: Math.round(a.health) })) }; },
+      actors: [...actors.values()].map(a => ({ id: a.id, handle: a.handle?.id ?? null, kind: a.kind, ref: a.def.ref, friendly: !!a.def.friendly, state: a.state, pos: a.pos.map(Math.round), health: Math.round(a.health) })) }; },
     dispose() { for (const a of [...actors.values()]) remove(a); for (const c of claymores) if (c.view) world.scene?.remove(c.view); claymores.length = 0; },
   };
   if (typeof window !== 'undefined' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(window.location?.hostname ?? '')) window.__codCitySurvival = instance;

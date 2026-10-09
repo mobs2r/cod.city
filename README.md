@@ -1,5 +1,10 @@
 # cod.city
 
+DiRECTOR now has a local two-client RTS/FPS campaign: overhead deployment,
+ten escalating rounds, powered sector defenses, purchasable perks and opt-in
+wall PA. It remains locked by default. See [DiRECTOR.md](DiRECTOR.md) for controls,
+asset preparation, host configuration and the current implementation boundaries.
+
 ## Local development location
 
 The active Windows checkout for this instance is `D:/cod-city-repo`. Prepared

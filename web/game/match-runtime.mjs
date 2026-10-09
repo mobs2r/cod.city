@@ -37,10 +37,12 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
     if (disposed) throw new Error('Match cancelled.');
     controller = new FPSController({ ...initial.controllerSettings, movement: adapter.movement });
     const rules = config.mode === 'multiplayer' ? new MultiplayerRules(config.playlist, initial.players, { initialInfected: initial.initialInfected }) : null;
-    controls = input.attach(canvas, { onCaptureError, unlockedFallback: true, onLockChange: locked => { input.active = locked; adapter.setCaptured?.(locked); if (!locked) onPause(); } });
+    controls = adapter.freePointer ? { capture: () => canvas.focus(), dispose() {} } : input.attach(canvas, { onCaptureError, unlockedFallback: true, onLockChange: locked => { input.active = locked; adapter.setCaptured?.(locked); if (!locked) onPause(); } });
     // Adapters wire input options (Wii Remote over WebHID, DolphinBar pointer
     // mode, pointer aim geometry) without owning the input object.
     adapter.attachInput?.(input);
+    const recapture = () => controls.capture(); canvas.addEventListener('codcity:recapture', recapture);
+    const previousDispose = controls.dispose.bind(controls); controls.dispose = () => { canvas.removeEventListener('codcity:recapture', recapture); previousDispose(); };
     const draw = now => {
       if (disposed) return;
       try {
@@ -48,7 +50,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
       const pad = [...(navigator.getGamepads?.() ?? [])].find(pad => pad?.connected && pad.mapping === 'standard');
       const command = input.sample(dt, pad);
       const playerFrame=controller.advance(command,dt);
-      if (input.active) { adapter.step(command, dt, rules, playerFrame); rules?.tick(dt); }
+      if (input.active || adapter.freePointer) { adapter.step(command, dt, rules, playerFrame); if (config.playlist !== 'director') rules?.tick(dt); }
       adapter.render(playerFrame); frame = requestAnimationFrame(draw);
       } catch(error) {dispose();onRuntimeError(error);}
     };

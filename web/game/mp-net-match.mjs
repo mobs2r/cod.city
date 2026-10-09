@@ -26,9 +26,9 @@ export function locationMultiplier(stats, location) {
 // DiRECTOR: the director (lobby players[].role) plays from an overhead camera
 // and has no body: no actor, no hit box, and hits addressed to them are ignored.
 export const roleFromLobby = net => id => net?.players?.find(p => p.id === id)?.role ?? 'player';
-export function createMpNetMatch({ net, localId, actors = null, motion = null, bodies = TEAM_BODIES, stats, rules, random = Math.random, roleOf = roleFromLobby(net), onLocalDeath = () => {}, onLocalRespawn = () => {}, onFeed = () => {}, onDamage = () => {} }) {
+export function createMpNetMatch({ net, localId, actors = null, motion = null, bodies = TEAM_BODIES, stats, rules, random = Math.random, roleOf = roleFromLobby(net), onLocalDeath = () => {}, onLocalRespawn = () => {}, onFeed = () => {}, onDamage = () => {}, roundSurvival = false }) {
   const remotes = new Map(), actorToPlayer = new Map(), isDirector = id => roleOf(id) === 'director';
-  let health = MP_MAX_HEALTH, alive = true, deadFor = 0, sendTimer = 0, unsubscribe = () => {};
+  let maxHealth = MP_MAX_HEALTH, health = MP_MAX_HEALTH, alive = true, deadFor = 0, sendTimer = 0, unsubscribe = () => {}, sinceDamage = Infinity;
   const team = id => rules()?.players.get(id)?.team;
   function remote(id) {
     if (!remotes.has(id)) {
@@ -54,16 +54,19 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
     } catch (error) { console.error(error); } finally { r.spawning = false; }
   }
   function onRelay(msg) {
-    if (!msg || msg.from === localId) return;
+    if (!msg || msg.from === localId || (net && !net.players.some(p => p.id === msg.from))) return;
     const r = remote(msg.from), d = msg.data ?? {};
-    if (msg.kind === 'state') { const s = readState(d); if (s) { r.state = s; ensureActor(r); } }
+    if (msg.kind === 'state') { const s = readState(d); if (s) { r.state = s; if (roundSurvival && !s.alive) r.alive = false; ensureActor(r); } }
     else if (msg.kind === 'hit' && d.target === localId && alive && !isDirector(localId)) {
+      if (roundSurvival && !isDirector(msg.from)) return;
       const damage = Math.max(0, Math.min(1000, Number(d.damage) || 0));
+      sinceDamage = 0;
       health -= damage; onDamage({ amount: damage, from: msg.from, location: d.location, health: Math.max(0, health) });
       if (health <= 0) die(msg.from, d.weapon);
     }
     else if (msg.kind === 'kill') {
       const victim = String(d.victim ?? ''), killer = d.killer == null ? null : String(d.killer);
+      if (roundSurvival && (victim !== msg.from || isDirector(victim))) return;
       const rr = rules(); if (rr?.players.has(victim)) rr.kill(killer && rr.players.has(killer) ? killer : null, victim);
       if (remotes.has(victim)) { const v = remotes.get(victim); v.alive = false; const list = DEATHS[v.state?.stance === 'crouch' ? 'crouch' : v.state?.stance === 'prone' ? 'prone' : 'stand']; v.death = { clip: list[Math.floor(random() * list.length)], time: 0 }; }
       onFeed({ killer, victim, weapon: typeof d.weapon === 'string' ? d.weapon : '' });
@@ -89,6 +92,7 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
     },
     // A local bullet hit a remote player: shooter-reported, original multipliers.
     reportHit(hit) {
+      if (roundSurvival) return null; // survivors cooperate; Director has no body
       const target = hit.actor?.playerId; if (!target || !alive || isDirector(target)) return null;
       const t = team(target), me = team(localId);
       if (rules()?.definition.teams && t !== undefined && t === me) return null; // no friendly fire
@@ -97,13 +101,18 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       return { target, damage, location: hit.actor.hitLocation };
     },
     step(dt, local) {
+      sinceDamage += dt;
+      if (roundSurvival && alive && sinceDamage > 2.5) health = maxHealth;
       if (!alive) {
         deadFor += dt;
-        if (deadFor >= RESPAWN_SECONDS && rules()?.respawn(localId) !== false) { alive = true; health = MP_MAX_HEALTH; const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); }
+        if (!roundSurvival && deadFor >= RESPAWN_SECONDS && rules()?.respawn(localId) !== false) { alive = true; health = MP_MAX_HEALTH; const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); }
       }
       sendTimer -= dt;
       if (net && sendTimer <= 0) { sendTimer = 1 / STATE_HZ; net.relay('state', stateMessage({ ...local, health, alive })); }
     },
+    roundRespawn() { if (alive || !roundSurvival) return false; rules()?.respawn(localId); alive = true; health = maxHealth; const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); return true; },
+    setMaxHealth(value) { if (Number.isFinite(value) && value >= 100 && value <= 250) { maxHealth = value; health = Math.min(health, maxHealth); } },
+    heal(amount) { if (alive && Number.isFinite(amount) && amount > 0) health = Math.min(maxHealth, health + amount); },
     // Animate remote bodies: latest state, eased position, pb_* clip by state.
     render(dt) {
       const pose = (r, sampled) => {

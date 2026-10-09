@@ -5,6 +5,8 @@
 // never carries or serves asset data.
 import { randomUUID } from 'node:crypto';
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
+import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
+import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
 
 export const PLAYLISTS = Object.freeze({
   tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
@@ -14,7 +16,7 @@ export const PLAYLISTS = Object.freeze({
   zombies: { id: 'zombies', name: 'Zombies Co-op', teams: false, min: 2, max: 4, coop: 'zombies', map: { id: 'zombie_theater', name: 'Kino der Toten' } },
   survival_coop: { id: 'survival_coop', name: 'Survival Co-op', teams: false, min: 2, max: 2, coop: 'survival' },
 });
-const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'coop', 'zsnap', 'zhit', 'zresult', 'points']);
+const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points']);
 // Co-op channel (co-op playlists only): the host relays AI snapshots (zsnap) and
 // awarded points; clients send their shots on actors to the host (zhit);
 // coop carries world events (doors, box, revives, downs) to everyone.
@@ -28,6 +30,9 @@ export const DIRECTOR_KINDS = Object.freeze({
   director_cancel: { from: 'director', to: 'host' },
   director_result: { from: 'host', to: 'all' },
   director_budget: { from: 'host', to: 'all' },
+  director_action: { from: 'director', to: 'host' },
+  sector_action: { from: 'player', to: 'host' },
+  director_action_result: { from: 'host', to: 'all' },
 });
 export const DIRECTOR_ENTITIES = Object.freeze(['zombie', 'soldier', 'juggernaut', 'dog', 'chopper', 'trap', 'mysterybox']);
 export const DIRECTOR_REASONS = Object.freeze(['budget', 'invalid_position', 'cooldown', 'limit', 'unknown_kind', 'not_ready', 'cancelled', 'invalid']);
@@ -37,6 +42,9 @@ const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
 // Returns the normalized payload, or null when the message is malformed.
 export function validateDirectorMessage(kind, d) {
   if (!d || typeof d !== 'object') return null;
+  if (kind === 'director_action') return directorCommand(d);
+  if (kind === 'sector_action') return directorCommand(d, true);
+  if (kind === 'director_action_result') return directorActionResult(d);
   if (kind === 'director_place') {
     if (!REQ.test(d.req ?? '') || !DIRECTOR_ENTITIES.includes(d.kind) || !CLASSNAME.test(d.classname ?? '') || !Array.isArray(d.origin) || d.origin.length !== 3 || !d.origin.every(coord) || !Number.isFinite(d.yaw) || !int(d.cost, 100000)) return null;
     return { req: d.req, kind: d.kind, classname: d.classname, origin: d.origin.slice(), yaw: ((d.yaw % 360) + 360) % 360, cost: d.cost };
@@ -104,8 +112,12 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     client.phase = 'idle'; client.lobbyId = null; client.note = '';
     if (lobby) {
       lobby.members = lobby.members.filter(m => m !== client);
+      if (lobby.matchId && lobby.playlist.id === 'director' && (client.host || !lobby.members.some(m => m.role === 'player'))) {
+        for (const member of lobby.members) { member.phase = 'idle'; member.lobbyId = null; member.note = 'Director match closed: a required player disconnected.'; push(member); }
+        lobbies.delete(lobby.id); return;
+      }
       if (!lobby.members.some(m => !m.bot)) lobbies.delete(lobby.id);
-      else { assignTeams(lobby); if (!lobby.matchId) refreshCountdown(lobby); broadcast(lobby); }
+      else { if (!lobby.matchId || lobby.playlist.id !== 'director') assignTeams(lobby); if (!lobby.matchId) refreshCountdown(lobby); broadcast(lobby); }
     }
   }
 
@@ -128,10 +140,22 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return;
     }
     if (!lobby?.matchId || !RELAY_KINDS.has(message.kind) || typeof message.data !== 'object' || message.data === null || Array.isArray(message.data)) return;
+    if (message.kind === 'director_voice') {
+      if (lobby.playlist.id !== 'director') return;
+      const data = directorVoiceSignal(message.data), target = data && lobby.members.find(m => m.id === data.to);
+      if (!target || target === client || (client.role !== 'director' && target.role !== 'director') || (data.type === 'offer' && client.role !== 'director') || (['answer', 'ready'].includes(data.type) && target.role !== 'director')) return;
+      if (!target.bot && !target.conn.closed) target.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
+      return;
+    }
     const coop = COOP_KINDS[message.kind];
     if (coop) {
-      if (!PLAYLISTS[lobby.playlist.id]?.coop || (coop.from === 'host' && !client.host)) return;
-      const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+      if ((!PLAYLISTS[lobby.playlist.id]?.coop && lobby.playlist.id !== 'director') || (coop.from === 'host' && !client.host)) return;
+      // Director world events are host-only. Survivors cannot spoof damage,
+      // sector power, rewards or phase transitions through the generic channel.
+      if (lobby.playlist.id === 'director' && ((message.kind === 'coop' && !client.host) || (message.kind === 'zhit' && client.role !== 'player'))) return;
+      const chunked = lobby.playlist.id === 'director' && message.kind === 'zsnap';
+      if (chunked && !validDirectorSnapshotPart(message.data)) return;
+      const data = chunked ? { seq: message.data.seq, part: message.data.part, parts: message.data.parts, chunk: message.data.chunk } : JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
       const targets = coop.to === 'host' ? lobby.members.filter(m => m.host && m !== client) : lobby.members.filter(m => m !== client);
       for (const m of targets) if (!m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
       return;
@@ -140,7 +164,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     if (director) {
       // DiRECTOR only, sender role enforced, strict fields, routed by role.
       if (lobby.playlist.id !== 'director') return;
-      if (director.from === 'director' ? client.role !== 'director' : !client.host) return;
+      if (director.from === 'director' ? client.role !== 'director' : director.from === 'player' ? client.role !== 'player' : !client.host) return;
       const data = validateDirectorMessage(message.kind, message.data);
       if (!data) {
         // A malformed request is answered to the director so its UI can recover.
@@ -182,7 +206,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     tick() {
       for (const c of clients.values()) {
         if (c.phase !== 'searching') continue;
-        if (c.local && !PLAYLISTS[c.playlist.id]?.coop && testFill(c) && now() - c.searchStart >= TEST_FILL_AFTER * 1000) {
+        if (c.local && !PLAYLISTS[c.playlist.id]?.coop && !PLAYLISTS[c.playlist.id]?.director && testFill(c) && now() - c.searchStart >= TEST_FILL_AFTER * 1000) {
           const p = PLAYLISTS[c.playlist.id], names = botNames(p.min - 1 + Math.min(3, p.max - p.min));
           const bots = names.map(name => ({ id: randomUUID(), bot: true, profile: { name, clan: 'BOT', level: 1 + Math.floor(random() * 50) }, conn: { closed: true }, phase: 'lobby' }));
           createLobby(c.playlist, [c, ...bots], true);

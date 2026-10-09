@@ -30,7 +30,7 @@ function screenMarkup(view) {
   }
   if (mode.id === 'director' && screen === 'main') {
     return { header: mode.title, rows: item('find', 'Find match', 'Join a 2–5 player DiRECTOR lobby. The host directs from overhead.', ' data-find="director"') + back(),
-      info: ['Mode: In development'], blurb: view.directorText };
+      info: ['10 rounds · 1 Director vs 1–4 survivors'], blurb: view.directorText };
   }
   if (mode.id !== 'multiplayer' && mode.id !== 'director' && screen === 'main' || screen === 'private') {
     const mp = mode.id === 'multiplayer';
