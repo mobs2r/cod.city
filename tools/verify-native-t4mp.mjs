@@ -2,6 +2,8 @@ import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { probeT4mpZones, T4MP_ZONE_CHAIN } from './probe-t4mp-zones.mjs';
 import { readNativeWorldT4 } from '../web/runtime/native-world-t4.mjs';
+import { t4mpZoneId, t4mpStreamId } from '../web/runtime/native-t4mp-routes.mjs';
+export { t4mpZoneId, t4mpStreamId };
 
 // Verification record for the World at War multiplayer (T4 MP) native DB
 // subset only: build/native-t4mp-status.json. Hashes the subset WASM, loader
@@ -19,8 +21,6 @@ const maps = [...new Set(['mp_asylum', ...Object.keys(previous.maps ?? {}), ...p
 const sources = {};
 for (const path of HASHED) sources[path] = sha(await readFile(new URL(path, root)).catch(() => Buffer.alloc(0)));
 async function descriptor(id, url) { const bytes = await readFile(url); return { id, route: `/api/slice/files/${id}`, bytes: bytes.length, sha256: sha(bytes) }; }
-export const t4mpZoneId = name => `waw-mp-${name.replace(/_/g, '-')}`;
-export const t4mpStreamId = (map, file) => `waw-mp-${map.replace(/_/g, '-')}-${file.replace(/\.sgm$/i, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
 const results = {};
 for (const map of maps) {
   const report = await probeT4mpZones(map);

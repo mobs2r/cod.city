@@ -61,7 +61,7 @@ export const DEFAULT_ZONE_ARENA_END = 0x93000000;
 // loaded byte at +68; a profile may instead confirm the requested flags.
 export const DEFAULT_ZONE_RECORD = Object.freeze({ stride: 72, loadedByte: 68, flagsOffset: null });
 
-export function createNativeDatabaseCore(runtime, dol, rel, { profile = ZOMBIE_DB_PROFILE, onDispatch, zoneArenaSplit = 0x90800000 } = {}) {
+export function createNativeDatabaseCore(runtime, dol, rel, { profile = ZOMBIE_DB_PROFILE, onDispatch, zoneArenaSplit = profile?.memory?.zoneArenaSplit ?? 0x90800000 } = {}) {
   const P = profile.code, D = profile.data, O = profile.dol ?? ZOMBIE_DB_PROFILE.dol;
   if (!Number.isInteger(zoneArenaSplit) || zoneArenaSplit % 0x100000 || zoneArenaSplit < 0x90600000 || zoneArenaSplit > 0x91000000) throw new Error('Invalid native zone arena split.');
   const zoneArenaEnd = profile.memory?.zoneArenaEnd ?? DEFAULT_ZONE_ARENA_END;
@@ -116,7 +116,9 @@ export function createNativeDatabaseCore(runtime, dol, rel, { profile = ZOMBIE_D
       call(P.heapInit, [name, 1, 12]);
       call(P.allocatePools); call(P.initializePools);
       call(P.dbThreadInit);
-      set(D.threadData + 16, get(0x800000e4));
+      // Sys_IsDatabaseThread's slot in the thread table: +16 (BO, WaW campaign); the WaW MP REL
+      // reads +8 (0x80970E00, called by DB_FindXAssetHeader 0x808C9298), profile memory.dbThreadOffset.
+      set(D.threadData + (profile.memory?.dbThreadOffset ?? 16), get(0x800000e4));
       call(P.threadRole, [profile.memory?.threadRole ?? 4]); // the loading thread's role (database thread)
       D.events.forEach((event, i) => { set(event + 24, D.eventLabels[i]); call(P.eventInit, [[0, 1, 1, 1][i], [0, 1, 1, 1][i], event]); });
       poolsInitialized = true;

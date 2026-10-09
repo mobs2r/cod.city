@@ -4,20 +4,20 @@
   "disc": "RVYE52",
   "rel": "cod5mp_revf_rel.rel",
   "sources": {
-    "web/runtime/native-database-core.mjs": "5791a5e118e9a5175406e121ab7edae06893f3d1b211bf47ca6431dd29d88997",
+    "web/runtime/native-database-core.mjs": "1205a01c505808583db8490e5fbf15b6e92ba7a5440bdd0f290e571070ff2fe8",
     "web/runtime/native-world.mjs": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe",
     "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
-    "web/runtime/native-map-ents.mjs": "7c2546ba4073712ae3eac2643271bd95dfe529a1cbf4d9769d75c7655d329abb",
+    "web/runtime/native-map-ents.mjs": "fc851a503a889f1c02b5d8d16f6d0bdb3a8ea4e877429d8f501f4eb12967627e",
     "web/runtime/native-world-t4.mjs": "615d8dd05657c5fba705a2cdf0542018da7bc3048b08b208ec44854d2e194834",
     "web/runtime/gx-texture.mjs": "a223913f62853f02eeb8a14d117c6499a8d1c7929ea266d8a3bfad7a6e52c34e",
-    ".runtime/database-t4mp-subset-wasm/database-t4mp-subset.wasm": "2adf5f86fd7d785a7676916ec2b60f9b75ab754c3a780a40c86736c5f0d9add0",
+    ".runtime/database-t4mp-subset-wasm/database-t4mp-subset.wasm": "4135588589e3fe66565d13e9e098689128127ad7d036707c0b038cab69534857",
     ".runtime/database-t4mp-subset-wasm/database-t4mp-subset.mjs": "3ff11a06ad329701745542a56495770f60fd65bdf4a674ff08c159a7ac3e1b0e",
-    "build/native-t4mp-profile.json": "d237033d8e6806e4ac219a24cd8e69e00fd7720aca466883d059856c36feb31d",
-    "build/database-t4mp-subset-growth.json": "2a513e222873c7374efdfaed9391973e89204ad616f2b4e40eafe7f403d0dfc8",
+    "build/native-t4mp-profile.json": "aba639df5cbe3f4663212bb179cb1c83da6765ac1d351b6a8adb0ca48b14748a",
+    "build/database-t4mp-subset-growth.json": "2985abe9aaac7212f673d2d3b8d67519b3459ef71c326695e58e474698d09e5f",
     "build/t4mp-rel-address-map.json": "1b2feb420d74cc0659b3bf9ae212c16349c1cf72e841544fb1987d8f62e0aafa",
     "tools/probe-t4mp-zones.mjs": "ce2369c3b661db586c369ac5a958459bd4c8e243ef4dbdf0b30bfc3ca18593e6",
-    "tools/build-t4mp-database.mjs": "44a58ae988950eaa19766e25a6bf87ffdc2d98ae7ce336828a1fb2ba45761572",
-    "tools/verify-native-t4mp.mjs": "5c8139d270748dfc9ae3d3d43aaab64de85e57c268ebb107955a68a2d2df3e8b",
+    "tools/build-t4mp-database.mjs": "82eeeda45ea1939cd087179e779dc97f3ca7ea95774393a84bc7ad164b78f517",
+    "tools/verify-native-t4mp.mjs": "76c733624b0df3571689d146fe2a335cb497636f11facbf11638e773466ce8a8",
     "runtime/recomp/subset_chassis.c": "044687d225eff8bba00cbb77f2a2264a54383243ca7f8e6b489cb7466dc18ead"
   },
   "executable": {
@@ -48,8 +48,8 @@
     "wasm": {
       "id": "database-t4mp-subset-wasm",
       "route": "/api/slice/files/database-t4mp-subset-wasm",
-      "bytes": 9257594,
-      "sha256": "2adf5f86fd7d785a7676916ec2b60f9b75ab754c3a780a40c86736c5f0d9add0"
+      "bytes": 10801080,
+      "sha256": "4135588589e3fe66565d13e9e098689128127ad7d036707c0b038cab69534857"
     }
   },
   "profile": {
@@ -119,7 +119,9 @@
     },
     "memory": {
       "zoneArenaEnd": 2473590784,
-      "zoneDispatchLimit": 268435456
+      "zoneDispatchLimit": 268435456,
+      "dbThreadOffset": 8,
+      "zoneArenaSplit": 2423259136
     },
     "collision": {
       "initializeHunk": 2157628468,
@@ -134,7 +136,7 @@
   },
   "maps": {
     "mp_asylum": {
-      "status": "stopped",
+      "status": "zones-loaded",
       "zones": [
         {
           "id": "waw-mp-code-post-gfx-mp",
@@ -155,17 +157,379 @@
           "zone": 2,
           "assets": 53,
           "dvdReads": 10
+        },
+        {
+          "id": "waw-mp-common-mp",
+          "route": "/api/slice/files/waw-mp-common-mp",
+          "bytes": 13425440,
+          "sha256": "add281b5af4ea5cdfd816ca7f2dc9aec8f356292fd951a2040cf3b2b22d7f481",
+          "file": "common_mp.ff",
+          "zone": 3,
+          "assets": 6263,
+          "dvdReads": 52
+        },
+        {
+          "id": "waw-mp-common-level-temp-mp",
+          "route": "/api/slice/files/waw-mp-common-level-temp-mp",
+          "bytes": 485152,
+          "sha256": "7d169e239ac4eb0f6cc851f9846324e1703daec4a78b524f8ec3fd96d2295e68",
+          "file": "common_level_temp_mp.ff",
+          "zone": 4,
+          "assets": 220,
+          "dvdReads": 2
+        },
+        {
+          "id": "waw-mp-mp-asylum",
+          "route": "/api/slice/files/waw-mp-mp-asylum",
+          "bytes": 4940832,
+          "sha256": "c7e589d78c04de5b0402f0de77034a10777b05cfdf2948f42c841462145e9955",
+          "file": "mp_asylum.ff",
+          "zone": 5,
+          "assets": 1113,
+          "dvdReads": 19
         }
       ],
-      "collision": null,
-      "mapEnts": null,
-      "world": null,
-      "stoppedIn": "common_mp",
-      "message": "Native database did not return cleanly after 268435457 dispatches (stack 0x817fedd0, profile t4-multiplayer).",
-      "pc": "0x80970E10",
-      "missing": null,
-      "nativeError": null,
-      "verifiedAt": "2026-10-09T16:08:45.814Z",
+      "collision": {
+        "name": "maps/mp/mp_asylum.d3dbsp",
+        "checksum": 0,
+        "subModels": 76,
+        "entities": 1095,
+        "spawn": [
+          350,
+          -1710.5,
+          49
+        ],
+        "spawnClass": "mp_tdm_spawn",
+        "hull": {
+          "fraction": 1,
+          "normal": [
+            0,
+            0,
+            0
+          ],
+          "startSolid": false
+        },
+        "model": {
+          "fraction": 1,
+          "startSolid": false
+        },
+        "addresses": "profile.collision"
+      },
+      "mapEnts": {
+        "id": "waw-mp-mp-asylum-mapents",
+        "route": "/api/slice/files/waw-mp-mp-asylum-mapents",
+        "bytes": 116101,
+        "sha256": "1ec1a80892106d5fa8578d045eab3ce9ab8f1a940295d9c8d181526ccfe3a749",
+        "name": "maps/mp/mp_asylum.d3dbsp",
+        "entities": 1095
+      },
+      "world": {
+        "name": "maps/mp/mp_asylum.d3dbsp",
+        "surfaceCount": 2086,
+        "complete": false,
+        "triangles": 126699,
+        "materials": 312,
+        "images": 109,
+        "brushModels": 76,
+        "undecodedImages": 0,
+        "streams": [
+          {
+            "name": "as_bake_01_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-bake-01-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-bake-01-0022",
+            "bytes": 43488,
+            "sha256": "26bfa887a96938bfb58076207ef625993864b7ab19cea0aee78d40a019afb1b1"
+          },
+          {
+            "name": "as_bake_02_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-bake-02-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-bake-02-0022",
+            "bytes": 47488,
+            "sha256": "2518f43162ca3defb4ed06707f29457408ae7eb4b491e6219fe28191eef964dc"
+          },
+          {
+            "name": "as_by_01_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-by-01-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-by-01-0022",
+            "bytes": 139232,
+            "sha256": "daf5ca6287b1220314a8ec710ef517ba718c7f99f82c22483d68726008fb594b"
+          },
+          {
+            "name": "as_by_02_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-by-02-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-by-02-0022",
+            "bytes": 166368,
+            "sha256": "efd4f250d06166f56dd4c19a93fe982d2daabbc537423e3c3c75e5226af3d175"
+          },
+          {
+            "name": "as_by_03_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-by-03-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-by-03-0022",
+            "bytes": 27968,
+            "sha256": "117a98535586996c61404c71010539f1bf5de162ecfd63c067cea0ee82b775c7"
+          },
+          {
+            "name": "as_by_04_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-by-04-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-by-04-0022",
+            "bytes": 115840,
+            "sha256": "b3895b4d873ce6672cd644946d5fba60f43409ad0aa344bd77041a49db046836"
+          },
+          {
+            "name": "as_cy_01_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-cy-01-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-cy-01-0022",
+            "bytes": 82240,
+            "sha256": "2e01c4a5239b8a10744b9564369315d8c861630103a61949526b1bdf32abfb39"
+          },
+          {
+            "name": "as_cy_03_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-cy-03-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-cy-03-0022",
+            "bytes": 77792,
+            "sha256": "a818089529dd2d3cd0b405144a6a1db9abe31d1dff3acba5563527f0d8296857"
+          },
+          {
+            "name": "as_cy_05_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-cy-05-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-cy-05-0022",
+            "bytes": 139904,
+            "sha256": "5dea2d36c767ca01e27d09b250776ceb38dc48657e380e8dcd422d32371ef3f6"
+          },
+          {
+            "name": "as_cy_06_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-cy-06-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-cy-06-0022",
+            "bytes": 70208,
+            "sha256": "e5f3b9d8da7a8c7f316aded45b5cb898e53eb9d28054d0f07f25f1bcd3c5dc73"
+          },
+          {
+            "name": "as_cy_07_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-cy-07-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-cy-07-0022",
+            "bytes": 67168,
+            "sha256": "ea03327502d4bbf817d08e86c930d41d6d024705a18edd0eebf302b4aa8cc6f0"
+          },
+          {
+            "name": "as_ex_02_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-02-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-02-0022",
+            "bytes": 244832,
+            "sha256": "88df4f50f664fdeae536b6dc2d1e3ae542a0d1417e5c891903c8c0eba4216216"
+          },
+          {
+            "name": "as_ex_03_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-03-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-03-0022",
+            "bytes": 299040,
+            "sha256": "97f3cd1ba5ffaf53c32e2d8d583da38a8c442c145ab5d8acb00c20962e699fbd"
+          },
+          {
+            "name": "as_ex_04_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-04-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-04-0022",
+            "bytes": 159648,
+            "sha256": "5817d452a9e301541b23f82e9737894bb48234fd2ffb8f8e96d26178cd8de8a4"
+          },
+          {
+            "name": "as_ex_05_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-05-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-05-0022",
+            "bytes": 225088,
+            "sha256": "ca7c770f3d8ad28abe5ce308f6f97830ec45ffcd7992d142fcb1500ee88410e2"
+          },
+          {
+            "name": "as_ex_06_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-06-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-06-0022",
+            "bytes": 132832,
+            "sha256": "a10f6c574373eee26e7c74b96c24405ae263ff71ffa356565a6b42aacf0bf9f1"
+          },
+          {
+            "name": "as_ex_07_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-07-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-07-0022",
+            "bytes": 122432,
+            "sha256": "ff394ebbdfee4269b00de1dc2a30edd8e78fce31159258fcc035accc34078cf0"
+          },
+          {
+            "name": "as_ex_08_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-08-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-08-0022",
+            "bytes": 29760,
+            "sha256": "7aa59dcef84e002f1008ed678f7751a848fcdac92778bccab05741f4b68b3047"
+          },
+          {
+            "name": "as_ex_09_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-09-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-09-0022",
+            "bytes": 291136,
+            "sha256": "a24c1363414fd2904285db9ea9ad2055e80a0d8f9eec0133437c749b5c215533"
+          },
+          {
+            "name": "as_ex_10_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-10-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-10-0022",
+            "bytes": 301952,
+            "sha256": "88bff0a87735ff26c77e897dc70bd89a60fff08d0a5dbafbae777415f6a8ebd7"
+          },
+          {
+            "name": "as_ex_11_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-11-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-11-0022",
+            "bytes": 232064,
+            "sha256": "ff931ae02cb403c7fdd4b7b6fe9e52a92e7fee140f7241f443a9f5065dfc3816"
+          },
+          {
+            "name": "as_ex_12_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-ex-12-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-ex-12-0022",
+            "bytes": 75712,
+            "sha256": "3fb070bfb789664181090408f7a585393e431efebe34d6f5b592623ab9891b50"
+          },
+          {
+            "name": "as_f1_01_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f1-01-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f1-01-0022",
+            "bytes": 69376,
+            "sha256": "e75d186b0ae56b0cd29588690077ea9e49517ada4c85551071fdec4e9f6112e4"
+          },
+          {
+            "name": "as_f1_02_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f1-02-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f1-02-0022",
+            "bytes": 40576,
+            "sha256": "f90d334bd0e70ca1860ab5713a5191e6d27897d28b5a4430473897add7f306f8"
+          },
+          {
+            "name": "as_f1_03_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f1-03-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f1-03-0022",
+            "bytes": 106112,
+            "sha256": "04141d6bb4aa10b43b495a10efe33ba6cb8db7208113689c3aad327bcd1a1630"
+          },
+          {
+            "name": "as_f2_01_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f2-01-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f2-01-0022",
+            "bytes": 41408,
+            "sha256": "2508aae264a4ace88b0003db896bec975848c193e5ad1012a98a8b37b8235363"
+          },
+          {
+            "name": "as_f2_02_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f2-02-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f2-02-0022",
+            "bytes": 83392,
+            "sha256": "07b2eb70866b5290ffe4ae615895c5f56b0a1a3857654ef5fc0bb1ff3ebeb200"
+          },
+          {
+            "name": "as_f2_03_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f2-03-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f2-03-0022",
+            "bytes": 139168,
+            "sha256": "ad51f188bc9861bf56d8d64bb4b1918ce80a6adca2c1ccb2ea522c6627b26e34"
+          },
+          {
+            "name": "as_f2_04_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f2-04-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f2-04-0022",
+            "bytes": 104928,
+            "sha256": "0371dc31aa20e11cf4716db1ada16b2a511c232156a8dc717fcb17fbaef7f3f2"
+          },
+          {
+            "name": "as_f2_05_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f2-05-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f2-05-0022",
+            "bytes": 65792,
+            "sha256": "e755324e3f88acfa5a1deed27157f044d92b5a90992d7290c767ba5fcab89c8e"
+          },
+          {
+            "name": "as_f2_06_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f2-06-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f2-06-0022",
+            "bytes": 39776,
+            "sha256": "fffa8af5077e9814eb50e417c47eaebaa007af3fb6c842ac97f509450664ff85"
+          },
+          {
+            "name": "as_f2_07_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f2-07-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f2-07-0022",
+            "bytes": 91072,
+            "sha256": "b26f36e3a540f2cf35bba059de5e69acdefe9a4c5541a6031803e0e52355e908"
+          },
+          {
+            "name": "as_f2_08_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-f2-08-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-f2-08-0022",
+            "bytes": 104320,
+            "sha256": "8dc78363322ad67f44a61a3cda4e44a862aee8912088101ac91ff35ecffaee14"
+          },
+          {
+            "name": "as_fy_01_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-fy-01-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-fy-01-0022",
+            "bytes": 76288,
+            "sha256": "a59b19a65e758b1be1cdbe2eb81d6c618a79af1f54e3d975e6632b326b255899"
+          },
+          {
+            "name": "as_fy_02_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-fy-02-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-fy-02-0022",
+            "bytes": 109888,
+            "sha256": "a6af341971095d73acfdba8c3f10dabc5f3958c88af21c5d4cd813b3722a28a5"
+          },
+          {
+            "name": "as_fy_03_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-fy-03-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-fy-03-0022",
+            "bytes": 124128,
+            "sha256": "773f9b2efe08861115db42608ed7af486e59b0f49c8a0ceb0f4f1b1377c3d4e1"
+          },
+          {
+            "name": "as_fy_04_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-fy-04-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-fy-04-0022",
+            "bytes": 142112,
+            "sha256": "bcb61fe505d92bb045b692d00ed2c0ae0f87a82ce287be27784fa1b251fd8336"
+          },
+          {
+            "name": "as_fy_05_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-fy-05-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-fy-05-0022",
+            "bytes": 13088,
+            "sha256": "ee9604a470f5f379dc263378408d5973804057f6a0b9d06c35e95defa30675a4"
+          },
+          {
+            "name": "as_np_01_0027.sgm",
+            "id": "waw-mp-mp-asylum-as-np-01-0027",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-np-01-0027",
+            "bytes": 172800,
+            "sha256": "14f011238d991f8d6ff99b6a7a6318a91188f36bdd063a08e8291657a36d8e65"
+          },
+          {
+            "name": "as_np_02_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-np-02-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-np-02-0022",
+            "bytes": 69632,
+            "sha256": "7475653fc5fc3d9e1c7fb93f258edff354cf8fe6c2dece5ecb31e74ed5ea318d"
+          },
+          {
+            "name": "as_np_03_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-np-03-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-np-03-0022",
+            "bytes": 61856,
+            "sha256": "9c21beb70b01c46d233e52b665e5244d72dcb1f8ccdc1873c0b78e5d3558b8fc"
+          },
+          {
+            "name": "as_rf_01_0022.sgm",
+            "id": "waw-mp-mp-asylum-as-rf-01-0022",
+            "route": "/api/slice/files/waw-mp-mp-asylum-as-rf-01-0022",
+            "bytes": 56960,
+            "sha256": "2eaa77a62216c1801e83645900f448d373efb56134f3b7c82c9a4ed2cf5d6aca"
+          }
+        ]
+      },
+      "verifiedAt": "2026-10-09T21:21:33.272Z",
       "gameplayReady": false
     }
   },
