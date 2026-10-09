@@ -20,6 +20,7 @@ import { anglesToAxis } from '../web/game/kino-renderer.mjs';
 //   node tools/ai-sim-waw-mission.mjs [level] [wallSeconds=120] [maxSimSeconds=900]
 // Safeguards: a wall-clock cap and a step cap (after the zones load), a progress line on stderr every
 // 10 simulated seconds (stage, player, actors, slowest step), and a bounded walk per target.
+// DEBUG_EVENTS=1 also prints every trigger, spawn and flag event on stderr.
 const root = new URL('../', import.meta.url), host = new URL('.runtime/host/RVYE52/DATA/', root), level = process.argv[2] ?? 'mak';
 const ROUTES = {}; ROUTES.mak = [
   ['hut escape', [1106, 1107, 1113]], ['village huts', [1115, 1121, 2013, 1127, 1133]], ['mg hut / held guy', [1141, 1149, 1156]],
@@ -103,7 +104,7 @@ try {
   const world = { random: (() => { let x = 5; return () => (x = (x * 16807) % 2147483647) / 2147483647; })(), triggers, trace,
     player: { state: () => ({ position: player.position, eyeHeight: 60, stance: 'stand', velocity: [0, 0, 0], health: 100, downed: false }), damage: () => { player.hits++; return { downed: false }; }, shellshock() {} },
     interactiveUse: level === 'mak', on: (name, fn) => { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); },
-    emit: (e, d) => { if (process.env.DEBUG_EVENTS && /trigger|ai_spawn|flag/.test(e)) console.error("EV", Math.round(t), e, JSON.stringify(d).slice(0, 120)); events.push([e, d, t]); objectives?.event(e, d); campaignBrushes?.event(e, d); } };
+    emit: (e, d) => { if (process.env.DEBUG_EVENTS && /trigger|ai_spawn|flag/.test(e)) console.error('EV', Math.round(t), e, JSON.stringify(d).slice(0, 120)); events.push([e, d, t]); objectives?.event(e, d); campaignBrushes?.event(e, d); } };
   const ai = await createAI(world, { level, data: { pack, nodeGround, entities }, tracePaths: !!process.env.TRACE_PATHS });
   // The player's anti-tank fire (panzerschreck / satchel stand-in, APPROXIMATED 2500 per hit every 3 s) at the nearest
   // enemy vehicle within 1500 with a clear line; 'ride' actions put the player on a vehicle.
