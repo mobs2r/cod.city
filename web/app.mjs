@@ -12,7 +12,7 @@ import { createMpAdapter } from './game/mp-adapter.mjs';
 import { createCampaignAdapter } from './game/campaign-adapter.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
 import { mountCustomizationMenu } from './customization-menu.mjs';
-import { readCustomization, emblemSVG } from './customization.mjs';
+import { readCustomization, saveCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode } from './profile.mjs';
 import { discSource, DISC_TITLES, offlineModes, modeNames, describeLoad } from './disc-library.mjs';
@@ -37,6 +37,7 @@ const state = {
   profile: readProfile(storage), profileTab: 'overview', editingClass: 0,
   loading: true, launching: false, session: null, discBusy: false,
   channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '',
+  account: null,
 };
 // DiRECTOR: a Zombies and Survival blend with one overhead director player. Its gameplay is in
 // development; the menu can already find a 2-5 player DiRECTOR lobby.
@@ -408,6 +409,12 @@ async function launchMode(mode) {
         onResult: result => {
           const settled = settleMatch(state.profile, result);
           state.profile = settled.profile;
+          if (state.netMatch && state.account?.verified) {
+            fetch('/api/matches/complete', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ match_id: state.netMatch, result }) })
+              .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || 'Persistent match sync failed'); return data; })
+              .then(data => { if (data?.drops?.length) console.info(`Omerta awarded ${data.drops.length} Cod.City drop(s).`); })
+              .catch(error => console.warn(error.message));
+          }
           return { ...settled.receipt, saved: persistProfile() };
         },
         onRuntimeError: error => { leave(); console.error(error); } }), timeout]);
@@ -613,4 +620,32 @@ async function loadCatalog() {
   state.loading = false;
   if ($('#mode-dialog').open) renderModeView();
 }
+async function connectOmertaAccount() {
+  const params = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.hash);
+  const ticket = params.get('omerta_ticket');
+  if (ticket) {
+    params.delete('omerta_ticket');
+    history.replaceState(null, '', location.pathname + location.search + (params.size ? '#' + params.toString() : ''));
+    try {
+      const response = await fetch('/api/account/redeem', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Omerta sign-in failed.');
+    } catch (error) { state.launchError = error.message; }
+  }
+  try {
+    const response = await fetch('/api/account', { cache: 'no-store', credentials: 'same-origin' });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (!data.signedIn || !data.account?.verified) return;
+    state.account = data.account;
+    state.profile = normalizeProfile({ ...state.profile, name: data.account.name || state.profile.name });
+    persistProfile();
+    const remote = data.locker?.customization;
+    if (remote) {
+      const current = readCustomization(storage);
+      saveCustomization(storage, { ...current, ...remote, weapon: current.weapon, weaponSkins: { ...current.weaponSkins, ...remote.weaponSkins }, playercard: { ...current.playercard, name: data.account.name || current.playercard.name } });
+    }
+  } catch { /* Omerta being unavailable leaves the local shell usable. */ }
+}
+await connectOmertaAccount();
 await loadCatalog();

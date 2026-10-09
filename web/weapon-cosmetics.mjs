@@ -1,5 +1,6 @@
 import { canonicalWeaponId } from './game/armory-catalog.mjs';
 import { validateSkinBindings, configureMaskedFinish } from './customization-preview.mjs';
+import { proceduralFinish, createProceduralFinishTexture } from './procedural-finishes.mjs';
 
 export function resolveWeaponCosmetic(catalog,id,appearance={}) {
   const key=canonicalWeaponId({id});
@@ -8,17 +9,17 @@ export function resolveWeaponCosmetic(catalog,id,appearance={}) {
   const skins=appearance.weaponSkins??{};
   const saved=Object.entries(skins).filter(([other,skin])=>skin!=='standard'&&canonicalWeaponId({id:other})===key);
   const finishId=(skins[id]&&skins[id]!=='standard'?skins[id]:saved[0]?.[1])??'standard';
-  const finish=(catalog.finishes??[]).find(f=>f.id===finishId&&(f.id==='standard'||f.available))??null;
+  const finish=(catalog.finishes??[]).find(f=>f.id===finishId&&(f.id==='standard'||f.available))??proceduralFinish(finishId);
   return {weapon,finish,finishId:finish?.id??'standard'};
 }
 
 // Shared by the animated first-person rig and the held end-scene weapon.
 // image(route, sha256, color, sampler) remains owned/disposed by each rig.
-export async function applyWeaponFinish({entry,bundle,finish,materials,image}) {
+export async function applyWeaponFinish({THREE,entry,bundle,finish,materials,image,resources=[]}) {
   const bindings=validateSkinBindings(entry,bundle.surfaces.length);
   if(bindings.some(b=>b.textureIndex!==(bundle.surfaces[b.surfaceIndex].textureIndex??0)))throw Error('Original paint-mask atlas mismatch');
   if(!finish||finish.id==='standard')return [];
-  const paint=await image(finish.route,finish.sha256,true,20),painted=[];
+  const paint=finish.procedural?createProceduralFinishTexture(THREE,finish):await image(finish.route,finish.sha256,true,20),painted=[];if(finish.procedural)resources.push(paint);
   for(const [i,s]of bundle.surfaces.entries()){
     if(!s.normals.length||/glass|lens|reticle/i.test(bundle.materials?.[i]?.name??''))continue;
     const binding=bindings.find(b=>b.surfaceIndex===i),sampler=bundle.materials?.[i]?.links?.find(l=>l.semantic===14)?.samplerState??null;

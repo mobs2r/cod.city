@@ -25,7 +25,7 @@ export async function loadPlayerWeapon(THREE, entry, finish, get) {
       const map = await image(texture, true, links.find(l => l.semantic === 3 && l.nameHash === 2695565377)?.samplerState ?? null);
       const material = surface.normals.length ? new THREE.MeshStandardMaterial({ map, roughness:.78,metalness:.15,side:THREE.DoubleSide }) : new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,transparent:true}); materials.push(material);
     }
-    await applyWeaponFinish({entry,bundle,finish,materials,image:(route,sha256,color,sampler)=>image({route,sha256},color,sampler)});
+    await applyWeaponFinish({THREE,entry,bundle,finish,materials,resources:textures,image:(route,sha256,color,sampler)=>image({route,sha256},color,sampler)});
     rig = createWeaponRig(THREE, bundle, materials, materials, { hiddenBoneIndices: entry.visibility?.hiddenBoneIndices ?? [] });
     const origin = bundle.bindPose[Math.max(0, bundle.boneNames?.indexOf('j_gun') ?? 0)];
     const mount = new THREE.Group(); mount.matrixAutoUpdate = false; mount.add(rig.root);mount.userData.finishId=finish?.id??'standard';

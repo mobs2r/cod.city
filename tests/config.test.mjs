@@ -12,7 +12,8 @@ test('local development runs on the public defaults without any variables', () =
 
 test('a hosted instance refuses to start without ILLICIT_API_URL', () => {
   assert.throws(() => assertDeployable(loadConfig({ PORT: '8080' })), /ILLICIT_API_URL/);
-  const config = assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', RAILWAY_PUBLIC_DOMAIN: 'a.up.railway.app,b.example.test' }));
+  assert.throws(() => assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/' })), /CODCITY_API_SECRET/);
+  const config = assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', CODCITY_API_SECRET: 'a-secure-test-key-that-is-long', RAILWAY_PUBLIC_DOMAIN: 'a.up.railway.app,b.example.test' }));
   assert.equal(config.host, '0.0.0.0'); assert.equal(config.illicitApiUrl, 'https://api.example.test');
   assert.deepEqual(config.publicHosts, ['a.up.railway.app', 'b.example.test']);
 });

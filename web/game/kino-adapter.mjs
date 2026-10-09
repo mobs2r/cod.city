@@ -95,7 +95,7 @@ export function createRigLibrary(THREE, appearance = {}) {
       materials.push(m); resources.push(m);
     }
     const {finish,finishId}=resolveWeaponCosmetic(catalog,id,appearance);
-    await applyWeaponFinish({entry,bundle,finish,materials,image:(route,sha256,color,sampler)=>image({route,sha256},sampler,color)});
+    await applyWeaponFinish({THREE,entry,bundle,finish,materials,resources,image:(route,sha256,color,sampler)=>image({route,sha256},sampler,color)});
     const rig = createWeaponRig(THREE, bundle, materials, materials, { hiddenBoneIndices: entry.visibility?.hiddenBoneIndices ?? [] });rig.root.userData.finishId=finishId;
     const viewmodel = new WeaponViewmodel(motion.pack, motion.data);
     return { id, finishId, name: weaponDisplayName(entry), rig, motion, viewmodel, dispose() { rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); } };

@@ -6,6 +6,7 @@ import { hasGameAccess } from './web/access-policy.mjs';
 import { localDevelopmentStatus } from './runtime/local-development.mjs';
 import { acceptWebSocket } from './runtime/websocket.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
+import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
 import { createReadStream } from "node:fs";
@@ -23,6 +24,7 @@ const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl }
 // Identity/gameplay callbacks intentionally fail closed until the trusted
 // Illicit session and match service are connected. Never trust browser totals.
 const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
+const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret });
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
 // Railway and other container hosts route traffic to the process through the
 // injected PORT and require a non-loopback bind (runtime/config.mjs). Local
@@ -227,6 +229,28 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (requestUrl.pathname === '/api/account/redeem' && request.method === 'POST') {
+    try {
+      const input = await readJson(request), linked = await omerta.redeem(input.ticket);
+      response.setHeader('Set-Cookie', omerta.setCookie(linked.account));
+      json(response, 200, linked);
+    } catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'Could not connect to Omerta Chat.' }); }
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/account' && request.method === 'GET') {
+    const account = omerta.fromRequest(request);
+    if (!account) { json(response, 401, { signedIn: false }); return; }
+    try { json(response, 200, { signedIn: true, account, locker: await omerta.locker(account) }); }
+    catch (error) { json(response, error?.statusCode || 502, { signedIn: true, account, error: error?.message || 'Omerta locker unavailable.' }); }
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/account/signout' && request.method === 'POST') {
+    response.setHeader('Set-Cookie', omerta.clearCookie());
+    json(response, 200, { success: true }); return;
+  }
+
   if (retailRoute(requestUrl.pathname) && !retailAllowed(request)) {
     json(response, 403, { error: 'Retail data is only served to the local developer. Load your own disc in the browser.' });
     return;
@@ -234,12 +258,38 @@ const server = createServer(async (request, response) => {
 
   if (requestUrl.pathname === '/api/progression/status') {
     if (request.method !== 'GET') { json(response,405,{error:'Trusted server gameplay required; no client reward mutations'}); return; }
+    const account = omerta.fromRequest(request);
+    if (account) {
+      try {
+        const locker = await omerta.locker(account);
+        json(response, 200, { schema: 1, previewUnlocked: true, verified: true, accountId: account.linkId,
+          progress: { verified: true, account_id: account.linkId, level: locker.progress.level, xp: locker.progress.xp, matches: 0, kills: 0, bestZombieRound: 0 },
+          coinBalance: null, economy: 'omerta-inventory', progression: 'verified-server-gameplay' });
+      } catch { json(response, 200, { schema: 1, previewUnlocked: true, verified: true, accountId: account.linkId, progress: null, coinBalance: null, economy: 'omerta-inventory', progression: 'temporarily-unavailable' }); }
+      return;
+    }
     json(response,200,await cosmeticProgression.status(request)); return;
   }
 
   if (requestUrl.pathname === '/api/access/status') {
     if (request.method !== 'GET') { json(response, 405, { error: 'Method not allowed' }); return; }
-    json(response, 200, { ...await illicitStatus(), localDevelopment: localDevelopmentStatus(request, { bindHost: host }) });
+    const status = await illicitStatus(), account = omerta.fromRequest(request);
+    if (account) {
+      status.accountVerified = true;
+      status.identity = { ...status.identity, status: 'verified', sessionShared: true, account: { name: account.name, avatar: account.avatar } };
+    }
+    json(response, 200, { ...status, localDevelopment: localDevelopmentStatus(request, { bindHost: host }) });
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/matches/complete' && request.method === 'POST') {
+    const account = omerta.fromRequest(request);
+    if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
+    try {
+      const input = await readJson(request), match = matchmaking.verifiedResult(account, input.match_id, input.result);
+      if (!match) { json(response, 409, { error: 'Only a completed authenticated online match can award persistent drops.' }); return; }
+      json(response, 200, await omerta.reportMatch(account, match));
+    } catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'Could not record the match.' }); }
     return;
   }
   if (requestUrl.pathname === '/api/customization/catalog' || requestUrl.pathname.startsWith('/api/customization/files/')) {
@@ -442,15 +492,20 @@ server.on('upgrade', (request, socket) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
   if (url.pathname !== '/api/matchmaking' || !sameOriginUpgrade(request)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
   const local = localDevelopmentStatus(request, { bindHost: host }).unlocked;
+  const account = omerta.fromRequest(request);
   const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 40, onMessage: (message, c) => matchmaking.message(c, message), onClose: c => matchmaking.disconnect(c) });
   if (!conn) return;
   // Online play needs a verified Illicit identity; until the trusted session
   // exchange exists, non-loopback clients are told to sign in and closed.
-  if (!local) { conn.send({ type: 'state', phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: 'Sign in with Illicit (Steam, Xbox or PSN) to play online.', test: false, signInRequired: true }); conn.close(4401); return; }
-  matchmaking.connect(conn, { local });
+  if (!local && !account) { conn.send({ type: 'state', phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: 'Launch from Omerta Chat to play online.', test: false, signInRequired: true }); conn.close(4401); return; }
+  matchmaking.connect(conn, { local, account });
 });
 
 server.listen(port, host, () => {
   const displayHost = host === "0.0.0.0" ? "localhost" : host;
   console.log(`cod.city server: http://${displayHost}:${server.address().port}/`);
+  if (omerta.configured) {
+    const beat = () => omerta.heartbeat({ state: 'online', players_online: matchmaking.stats.clients, version: '0.7.0' }).catch(error => console.warn('Omerta heartbeat failed:', error.message));
+    beat(); setInterval(beat, 60000).unref();
+  }
 });

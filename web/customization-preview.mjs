@@ -3,6 +3,7 @@ import { createWeaponRig } from './game/weapon-rig.mjs';
 import { loadViewmodelMotion, WeaponViewmodel } from './game/viewmodel-motion.mjs';
 import { weaponDisplayName } from './game/armory-catalog.mjs';
 import { WeaponPreviewSequence } from './game/weapon-preview-sequence.mjs';
+import { PROCEDURAL_FINISHES, createProceduralFinishTexture } from './procedural-finishes.mjs';
 const route=r=>typeof r==='string'&&/^\/api\/customization\/files\/[a-z0-9_-]{1,140}$/i.test(r);
 const hash=h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
 const id=s=>typeof s==='string'&&/^[a-z0-9_-]{1,140}$/i.test(s);
@@ -12,7 +13,7 @@ export function validateSkinBindings(entry,surfaceCount=128){
   if(!Array.isArray(bindings)||bindings.length>128||new Set(bindings.map(b=>b.surfaceIndex)).size!==bindings.length||bindings.some(b=>!Number.isInteger(b.surfaceIndex)||b.surfaceIndex<0||b.surfaceIndex>=surfaceCount||!Number.isInteger(b.textureIndex)||b.textureIndex<0||b.textureIndex>=(entry.textures?.length??1)||b.semantic!==14||b.uvSet!==0||b.maskChannel!=='r'||!route(b.maskRoute)||!hash(b.maskSha256)))throw Error('Invalid original paint-mask binding');
   return bindings;
 }
-export function finishAvailable(entry,finish){return !!entry&&(finish?.id==='standard'||!!(finish?.available&&route(finish.route)&&hash(finish.sha256)));}
+export function finishAvailable(entry,finish){return !!entry&&(finish?.id==='standard'||finish?.procedural===true||!!(finish?.available&&route(finish.route)&&hash(finish.sha256)));}
 // T5 SamplerStateBits_e: clamp U/V at 0x20/0x40; 0x14 is repeat,
 // anisotropic4x + linear mipmaps. Corroboration (not a full Wii shader port):
 // https://github.com/Laupetin/OpenAssetTools/blob/main/src/Common/Game/T5/T5_Assets.h
@@ -30,7 +31,8 @@ export async function loadCustomizationCatalog(fetchImpl=fetch){
   if(c.images.some(i=>!['emblem','playercard','camo'].includes(i.kind)||!route(i.route)||!id(i.id)||typeof i.name!=='string')||c.weapons.some(w=>!route(w.route)||!route(w.textureRoute)||!id(w.id)||typeof w.name!=='string'||!hash(w.sha256)||!hash(w.textureSha256)||w.textures&&(!Array.isArray(w.textures)||!w.textures.length||w.textures.length>128||w.textures.some(t=>!route(t.route)||!hash(t.sha256)))||w.motion&&(!route(w.motion.route)||!route(w.motion.dataRoute)||!hash(w.motion.sha256)||!hash(w.motion.dataSha256))))throw Error('Invalid customization asset routes');
   for(const w of c.weapons)validateSkinBindings(w);
   if(c.players.length>128||c.players.some(p=>!id(p.id)||!route(p.route)||!hash(p.sha256)||typeof p.name!=='string'||!Array.isArray(p.textures)||!p.textures.length||p.textures.length>128||p.textures.some(t=>!route(t.route)||!hash(t.sha256))))throw Error('Invalid player asset routes');
-  if(c.finishes&&(!Array.isArray(c.finishes)||c.finishes.length>512||c.finishes.some(f=>!id(f.id)||typeof f.name!=='string'||f.available&&f.id!=='standard'&&(!route(f.route)||!hash(f.sha256)))))throw Error('Invalid shared finish catalog');return c;
+  if(c.finishes&&(!Array.isArray(c.finishes)||c.finishes.length>512||c.finishes.some(f=>!id(f.id)||typeof f.name!=='string'||f.available&&f.id!=='standard'&&(!route(f.route)||!hash(f.sha256)))))throw Error('Invalid shared finish catalog');
+  const original=new Map((c.finishes??[]).map(f=>[f.id,f]));for(const finish of PROCEDURAL_FINISHES)if(!original.has(finish.id))original.set(finish.id,finish);c.finishes=[...original.values()];return c;
 }
 export function validateWeaponBundle(bundle){
   if(bundle.schema!==1||!Array.isArray(bundle.bindPose)||!bundle.bindPose.length||bundle.bindPose.length>160||!Array.isArray(bundle.surfaces)||!bundle.surfaces.length||bundle.surfaces.length>128||!Number.isInteger(bundle.numRootBones)||bundle.numRootBones<1||bundle.numRootBones>bundle.bindPose.length||bundle.parents?.length!==bundle.bindPose.length-bundle.numRootBones)throw Error('Invalid weapon rig');
@@ -74,7 +76,7 @@ export async function mountCustomizationPreview(canvas,entry,status,isCurrent=()
       const m=s.normals.length?new THREE.MeshStandardMaterial({map,roughness:.85,metalness:.05,side:THREE.DoubleSide}):new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,transparent:true});materials.push(m);surfaceMaterials.push(m);
     }
     if(finish&&finish.id!=='standard'){
-      const paint=await image(finish.route,finish.sha256,true,20);
+      const paint=finish.procedural?createProceduralFinishTexture(THREE,finish):await image(finish.route,finish.sha256,true,20);if(finish.procedural)textures.push(paint);
       for(const [si,s]of bundle.surfaces.entries()){
         // Reticles and glass remain readable; the painted gun surfaces are shared.
         if(!s.normals.length||/glass|lens|reticle/i.test(bundle.materials?.[si]?.name??''))continue;

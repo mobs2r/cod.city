@@ -38,6 +38,9 @@ export function loadConfig(env = process.env, args = []) {
     illicitApiConfigured: Boolean(env.ILLICIT_API_URL),
     // Server-only key for read-only coin balances. Never sent to the browser.
     illicitApiKey: env.ILLICIT_API_KEY || null,
+    // Dedicated shared key for the Omerta <-> Cod.City launch, locker and
+    // match service. It also seals Cod.City's opaque local session cookie.
+    codcityApiSecret: env.CODCITY_API_SECRET || null,
     illicitSiteUrl: originOf(env.ILLICIT_SITE_URL || DEFAULTS.ILLICIT_SITE_URL, 'ILLICIT_SITE_URL'),
     omertaUrl: originOf(env.OMERTA_URL || DEFAULTS.OMERTA_URL, 'OMERTA_URL'),
     instanceName: (env.INSTANCE_NAME || 'cod.city').replace(/[<>&"']/g, '').slice(0, 40) || 'cod.city',
@@ -49,6 +52,9 @@ export function loadConfig(env = process.env, args = []) {
 export function assertDeployable(config) {
   if (config.hosted && !config.illicitApiConfigured) {
     throw Error('ILLICIT_API_URL is not set. cod.city needs the Illicit API for sign-in and access; set ILLICIT_API_URL (see .env.example).');
+  }
+  if (config.hosted && (!config.codcityApiSecret || config.codcityApiSecret.length < 24)) {
+    throw Error('CODCITY_API_SECRET is not set. cod.city needs the same dedicated secret configured on Omerta Chat.');
   }
   return config;
 }

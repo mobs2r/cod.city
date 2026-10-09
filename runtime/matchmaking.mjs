@@ -94,7 +94,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     } else { lobby.countdownEnd = null; lobby.note = `Need ${p.min - lobby.members.length} more`; }
   }
   function createLobby(playlist, members, test = false) {
-    const lobby = { id: randomUUID(), playlist, members: [], countdownEnd: null, map: null, note: '', test, matchId: null };
+    const lobby = { id: randomUUID(), playlist, members: [], countdownEnd: null, map: null, note: '', test, matchId: null, startedAt: null };
     lobbies.set(lobby.id, lobby);
     for (const m of members) { m.phase = 'lobby'; m.lobbyId = lobby.id; lobby.members.push(m); }
     assignTeams(lobby); refreshCountdown(lobby); broadcast(lobby); return lobby;
@@ -156,15 +156,17 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
   }
 
   return {
-    connect(conn, { local = false } = {}) {
-      const client = { id: randomUUID(), conn, phase: 'idle', playlist: null, profile: validProfile({}), lobbyId: null, searchStart: 0, team: null, host: false, role: 'player', note: '', local };
+    connect(conn, { local = false, account = null } = {}) {
+      const verifiedAccount = account?.verified === true && /^[0-9a-f-]{36}$/i.test(account.linkId || '') ? { linkId: account.linkId, name: clean(account.name, 24) || 'Omerta player' } : null;
+      const client = { id: randomUUID(), conn, phase: 'idle', playlist: null, profile: validProfile(account ? { name: account.name, level: account.level } : {}), lobbyId: null, searchStart: 0, team: null, host: false, role: 'player', note: '', local, account: verifiedAccount };
       clients.set(conn, client); push(client); return client;
     },
     message(conn, message) {
       const client = clients.get(conn); if (!client) return;
       if (message.type === 'search') {
         const p = PLAYLISTS[message.playlist?.id]; if (!p || client.phase !== 'idle') return;
-        client.playlist = { id: p.id, teams: p.teams }; client.profile = validProfile(message.profile);
+        client.playlist = { id: p.id, teams: p.teams };
+        client.profile = validProfile(client.account ? { ...message.profile, name: client.account.name } : message.profile);
         const open = [...lobbies.values()].find(l => l.playlist.id === p.id && !l.matchId && !l.test && l.members.length < p.max);
         if (open) return joinLobby(client, open);
         // Earliest searcher first: they host (and direct, in DiRECTOR).
@@ -187,9 +189,35 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         } else push(c);
       }
       for (const lobby of lobbies.values()) {
-        if (lobby.countdownEnd && !lobby.matchId && now() >= lobby.countdownEnd) { lobby.matchId = randomUUID(); lobby.members.forEach(m => { m.phase = 'starting'; }); }
+        if (lobby.countdownEnd && !lobby.matchId && now() >= lobby.countdownEnd) { lobby.matchId = randomUUID(); lobby.startedAt = now(); lobby.members.forEach(m => { m.phase = 'starting'; }); }
         broadcast(lobby);
       }
+    },
+    // A persistent result must belong to an authenticated player in a match ID
+    // this server issued. The browser may describe its score, but duration and
+    // the match identity come from the server and all counters are bounded.
+    verifiedResult(account, matchId, result = {}) {
+      if (!account?.verified || !/^[0-9a-f-]{36}$/i.test(account.linkId || '') || !/^[0-9a-f-]{36}$/i.test(matchId || '')) return null;
+      const lobby = [...lobbies.values()].find(entry => entry.matchId === matchId);
+      if (!lobby || !lobby.startedAt || lobby.test || !lobby.members.some(member => member.account?.linkId === account.linkId)) return null;
+      const duration = Math.max(0, Math.min(86400, Math.floor((now() - lobby.startedAt) / 1000)));
+      if (duration < 10 || result.completed !== true || result.assisted === true) return null;
+      const integer = (value, max) => Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : 0;
+      const killCap = Math.min(10000, duration * 2 + 20);
+      const kills = integer(result.kills, killCap), deaths = integer(result.deaths, killCap), headshots = Math.min(kills, integer(result.headshots, killCap));
+      const rounds = integer(result.rounds, 1000);
+      const outcome = ['victory', 'defeat', 'draw'].includes(result.outcome) ? result.outcome : 'defeat';
+      const xp = Math.min(2500, kills * (lobby.playlist.id === 'tdm' || lobby.playlist.id === 'ffa' ? 50 : 10) + headshots * 10 + rounds * 100 + (kills || rounds ? outcome === 'victory' ? 200 : 100 : 0));
+      return {
+        link_id: account.linkId,
+        match_id: lobby.matchId,
+        mode: lobby.playlist.id,
+        map: lobby.map?.name || lobby.map?.id || '',
+        result: outcome === 'victory' ? 'win' : outcome === 'draw' ? 'draw' : 'loss',
+        score: integer(result.score, 1e9), kills, deaths, assists: integer(result.assists, killCap), xp,
+        duration_seconds: duration,
+        played_at: new Date(now()).toISOString(),
+      };
     },
     get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
     botNames,
