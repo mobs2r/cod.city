@@ -28,8 +28,15 @@ import createSee1Script from './levels/see1.mjs';
 import createBer1Script from './levels/ber1.mjs';
 import createPel1Script from './levels/pel1.mjs';
 import createFullaheadBScript from './levels/fullahead_b.mjs';
+import createKowloonScript from './levels/kowloon.mjs';
+import createUnderwaterbaseBScript from './levels/underwaterbase_b.mjs';
+import createVorkutaAScript from './levels/vorkuta_a.mjs';
+import createRebirthAScript from './levels/rebirth_a.mjs';
+import createHueCityAScript from './levels/hue_city_a.mjs';
+import createWmdScript from './levels/wmd.mjs';
 // Per-level "script lite" (web/game/ai/levels/<level>.mjs): the few level-script beats needed to finish a mission.
-const LEVEL_SCRIPTS = { mak: createMakScript, oki2: createOki2Script, sniper: createSniperScript, see1: createSee1Script, pel1: createPel1Script, ber1: createBer1Script, fullahead_b: createFullaheadBScript };
+const LEVEL_SCRIPTS = { mak: createMakScript, oki2: createOki2Script, sniper: createSniperScript, see1: createSee1Script, pel1: createPel1Script, ber1: createBer1Script, fullahead_b: createFullaheadBScript,
+  kowloon: createKowloonScript, underwaterbase_b: createUnderwaterbaseBScript, vorkuta_a: createVorkutaAScript, rebirth_a: createRebirthAScript, hue_city_a: createHueCityAScript, wmd: createWmdScript };
 
 const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -289,10 +296,11 @@ export async function createAI(world, options = {}) {
     if (test) brushes.set(t.index, test); else brushMissAt.set(t.index, time + 2);
     return test;
   }
+  const offTriggers = new Set(); // trigger_off by the level script (a script fireTrigger still works)
   function stepTriggers() {
     const p = player(); if (!p) return;
     for (const t of pack.triggers) {
-      if (firedTriggers.has(t.index)) continue;
+      if (firedTriggers.has(t.index) || offTriggers.has(t.index)) continue;
       // trigger_use fires on the use press, not on presence: the game's 'use_complete' {target} (below), or a level script.
       if (t.classname === 'trigger_use') continue;
       // Real volumes from gameplay when present (world.triggers); the radius stand-in below otherwise.
@@ -387,6 +395,9 @@ export async function createAI(world, options = {}) {
     routeTo(a, pos) { const n = graph.nearest(pos, { maxDist: 800, maxDz: 200 }); return n >= 0 && a.node >= 0 && !!graph.findPath(a.node, n, { allow }); },
     goTo(a, pos, slack = 128) { const n = graph.nearest(pos, { maxDist: 600, maxDz: 160 }); if (n < 0) return false; const cur = a.fixedGoal >= 0 ? nodes[a.fixedGoal]?.origin : null; if (cur && d2(cur, pos) <= slack) return true; a.fixedGoal = linkedGoal(n); a.path = null; return true; },
     spawnGroup: targetname => instanceSpawnGroup(targetname),
+    // One more guy from a flood spawner group (a spawner whose last guy is dead; count ignored): BO defend_floodspawn / spawn_manager stand-in.
+    spawnOne(targetname) { for (const s of spawners) { if (s.targetname !== targetname || s.dead) continue; if ([...actors.values()].some(a => a.spawnerIndex === s.index && a.state !== 'dead')) continue; s.spawned = 0; const a = spawnFrom(s, { force: true }); if (a) return a.id; } return null; },
+    triggerOff(index) { offTriggers.add(index); }, triggerOn(index) { offTriggers.delete(index); },
     playersNear: (o, r) => playersAll().some(p => !p.downed && d2(p.position, o) <= r && Math.abs(p.position[2] - o[2]) < 200),
     axisNear: (o, r) => [...actors.values()].filter(a => a.team === 'axis' && a.state !== 'dead' && d2(a.pos, o) <= r).length,
     after(seconds, fn) { scriptHooks.timers.push({ at: time + seconds, fn }); },
