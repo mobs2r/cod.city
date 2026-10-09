@@ -713,8 +713,10 @@ export async function createAI(world, options = {}) {
   }
   function stepPowerups(dt) {
     if (tick % 30 === 0) powerups.trackScore(scoreTotal); // watch_for_drop: every 0.5 s
-    const grabbed = powerups.step(dt, player()?.position);
+    // Any player standing on a drop grabs it (co-op: every target, not only the shared reference).
+    const first = player(); let grabbed = powerups.step(dt, first?.position);
     if (grabbed) grabPowerup(grabbed);
+    for (const t of targets) if (t !== first && !t.downed && (grabbed = powerups.step(0, t.position))) grabPowerup(grabbed);
     while (nukeQueue.length && nukeQueue[0].at <= time) { const { z } = nukeQueue.shift(); if (actors.has(z.id)) kill(z); }
     if (nukeQueue.bonusAt && time >= nukeQueue.bonusAt && !nukeQueue.length) { nukeQueue.bonusAt = 0; award(roundUpScore(400) * scalar(), 'nuke_powerup'); }
     for (const p of powerups.active) { const v = powerupViews.get(p.id); if (v) { v.visible = p.visible; v.rotation.z = p.yaw * Math.PI / 180; } }

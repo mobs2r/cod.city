@@ -278,3 +278,21 @@ test('co-op: counts scale with players, zombies take the closest valid player, d
   for (let i = 0; i < 10; i++) ai.step(1 / 60);
   assert.equal(ai.state.phase, 'over');
 });
+
+test('co-op: any player standing on a powerup drop grabs it, not only the host', async () => {
+  const { world, s } = makeWorld(), far = s.position.map((n, i) => n + (i === 0 ? 3000 : 0)), grabs = [];
+  const mate = { id: 'c1', position: s.position.slice(), downed: false };
+  s.position = far;
+  world.players = () => [mate]; const emit = world.emit; world.emit = (e, d) => { if (e === 'powerup') grabs.push(d.name); emit(e, d); };
+  const ai = await createAI(world, { startDelay: 1e9 });
+  ai.debugDropPowerup('double_points', [mate.position[0] + 300, mate.position[1], mate.position[2] - 40]);
+  for (let i = 0; i < 10; i++) ai.step(1 / 60);
+  assert.deepEqual(grabs, [], 'nobody is on it yet');
+  mate.position = [mate.position[0] + 300, mate.position[1], mate.position[2]];
+  for (let i = 0; i < 10; i++) ai.step(1 / 60);
+  assert.deepEqual(grabs, ['double_points'], 'the teammate grabbed it');
+  mate.downed = true; ai.debugDropPowerup('insta_kill', [mate.position[0], mate.position[1], mate.position[2] - 40]);
+  for (let i = 0; i < 10; i++) ai.step(1 / 60);
+  assert.deepEqual(grabs, ['double_points'], 'a downed player cannot grab');
+  ai.dispose();
+});
