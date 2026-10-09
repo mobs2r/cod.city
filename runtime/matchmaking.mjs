@@ -4,6 +4,7 @@
 // The relay forwards small validated JSON between members of one match; it
 // never carries or serves asset data.
 import { randomUUID } from 'node:crypto';
+import { chatText, ownedTokens, sameChatTeam } from '../web/game/chat-protocol.mjs';
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
 import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
@@ -68,7 +69,7 @@ export function validateDirectorMessage(kind, d) {
 const BOT_NAMES = ['Woods', 'Mason', 'Hudson', 'Reznov', 'Bowman', 'Weaver', 'Kravchenko', 'Steiner', 'Dragovich'];
 const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max) : '';
 
-export function createMatchmaking({ readyMaps = () => [], testFill = () => false, now = () => Date.now(), random = Math.random } = {}) {
+export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random } = {}) {
   const clients = new Map(), lobbies = new Map();
   let rotation = 0;
   const pickMap = (p = null) => { if (p?.map) return { ...p.map }; const maps = readyMaps(p); if (!maps.length) return null; const m = maps[rotation++ % maps.length]; return { id: m.id, name: m.name }; };
@@ -140,6 +141,18 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return;
     }
     if (!lobby?.matchId || !RELAY_KINDS.has(message.kind) || typeof message.data !== 'object' || message.data === null || Array.isArray(message.data)) return;
+    if (message.kind === 'chat') {
+      const text = chatText(message.data.text), channel = message.data.channel;
+      if (!text || !['all', 'team'].includes(channel) || now() - (client.chatAt ?? -Infinity) < 700 || client.chatPending) return;
+      client.chatAt = now(); client.chatPending = true;
+      // Identity, team, and entitlement come from the server, never the payload.
+      Promise.resolve().then(() => chatEmotes(client.account ? { ...client.account, verified: true } : null)).catch(() => []).then(library => {
+        if (!lobby.members.includes(client) || client.lobbyId !== lobby.id || client.conn.closed) return;
+        const data = { channel, text, name: client.profile.name, emotes: ownedTokens(text, library) };
+        for (const m of lobby.members) if (!m.bot && !m.conn.closed && (channel === 'all' || sameChatTeam(lobby.playlist.id, client, m))) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'chat', data, t: now() });
+      }).finally(() => { client.chatPending = false; });
+      return;
+    }
     if (message.kind === 'director_voice') {
       if (lobby.playlist.id !== 'director') return;
       const data = directorVoiceSignal(message.data), target = data && lobby.members.find(m => m.id === data.to);

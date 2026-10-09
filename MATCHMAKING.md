@@ -178,3 +178,23 @@ The emblem editor saves a versioned `cod.city.emblem` JSON project including lay
 order, transforms, names, locks, color, opacity and playercard. Native artwork is
 referenced by catalog ID and needs the corresponding asset pack when reopening.
 PNG and SVG exports embed any artwork and are portable images, not project files.
+
+## In-match text chat
+
+`Y` opens all-chat; `U` opens team-chat. Enter sends, Escape closes and returns
+control. Combat continues while typing. The shared match runtime mounts the same
+mint chat and persistent pearl/mint wordmark in every engine adapter.
+
+The `chat` relay accepts only `{channel: 'all'|'team', text}` (240 characters).
+The server supplies the sender name, filters recipients by the actual team or
+Director/survivor role, echoes accepted messages to the sender and rate-limits
+sends. Free-for-all team chat is private to the sender; co-op teammates share it.
+
+`GET /api/account/emotes` resolves the signed Omerta account through
+`/api/integrations/codcity/emotes/:linkId`. Omerta checks the active link and
+linked Steam identity, refreshes stale backpack data and returns its full Steam
+library. Cod.City caches that result for 60 seconds and verifies each token
+before relaying it. Client-supplied entitlement lists and image URLs are ignored.
+The picker pages rendered images without truncating search results. Local dev
+identity alone never grants Steam emotes. Ownership follows Omerta's last
+successful inventory sync, including its retained-cache behavior on Steam errors.

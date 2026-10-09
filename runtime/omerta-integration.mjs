@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { steamLibrary } from '../web/game/chat-protocol.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -112,6 +113,18 @@ export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis
     return normalizeLocker(data);
   }
 
+  const emoteCache = new Map();
+  async function emotes(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) return [];
+    const cached = emoteCache.get(account.linkId);
+    if (cached && now() - cached.at < 60000) return cached.value;
+    const data = await request(`/api/integrations/codcity/emotes/${encodeURIComponent(account.linkId)}`);
+    const value = steamLibrary(data?.emotes);
+    if (emoteCache.size >= 500) emoteCache.delete(emoteCache.keys().next().value);
+    emoteCache.set(account.linkId, { at: now(), value });
+    return value;
+  }
+
   async function reportMatch(account, match) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(new Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
     return request('/api/integrations/codcity/matches', { method: 'POST', body: { ...match, link_id: account.linkId } });
@@ -125,7 +138,7 @@ export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis
   const setCookie = account => `${COOKIE}=${seal(account)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
   const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
-  return { configured, redeem, locker, reportMatch, heartbeat, fromRequest, setCookie, clearCookie, seal, open };
+  return { configured, redeem, locker, emotes, reportMatch, heartbeat, fromRequest, setCookie, clearCookie, seal, open };
 }
 
 export { COOKIE as CODCITY_SESSION_COOKIE, SESSION_SECONDS as CODCITY_SESSION_SECONDS, normalizeLocker };

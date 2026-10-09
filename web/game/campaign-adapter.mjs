@@ -44,7 +44,7 @@ function hudMarkup() {
     <div class="kino-ammo"><b data-clip>0</b><span>|</span><em data-stock>0</em><small data-weapon></small></div>
     <div class="kino-hint" data-hint hidden></div>
     <div class="kino-stage">${CAMPAIGN_PREVIEW_STAGE.label} · Makin · original World at War Wii map, collision and soldiers</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim · Click fire · R reload · Right-click aim · 1/2 switch · Space jump · C crouch · Z prone · Shift sprint · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><em data-wii-status></em></span></div>
   </div>`;

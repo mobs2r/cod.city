@@ -3,6 +3,7 @@
 // accelerometer + 10 bytes basic IR + 6 bytes extension; IR camera enabled
 // with the standard sensitivity blocks; Nunchuk initialised unencrypted
 // (0x55 -> 0xA400F0, 0x00 -> 0xA400FB). Report parsing is pure and tested.
+import { parseMotionPlus, parsePassthroughNunchuk, createGyroCalibration } from './wii-motion.mjs';
 export const WIIMOTE_FILTERS = Object.freeze([{ vendorId: 0x057e, productId: 0x0306 }, { vendorId: 0x057e, productId: 0x0330 }]);
 const BUTTON_BITS = Object.freeze({ left: [0, 0x01], right: [0, 0x02], down: [0, 0x04], up: [0, 0x08], plus: [0, 0x10], two: [1, 0x01], one: [1, 0x02], b: [1, 0x04], a: [1, 0x08], minus: [1, 0x10], home: [1, 0x80] });
 // IR sensitivity "level 3" blocks (WiiBrew, suggested by Nintendo/Marcan).
@@ -40,7 +41,7 @@ export function parseNunchuk(bytes, calibration = { cx: 128, cy: 128, range: 100
 export function parseReport37(data) {
   if (data.length < 21) throw new Error('Short Wiimote 0x37 report.');
   const buttons = parseButtons(data[0], data[1]);
-  const accel = [data[2] << 2 | (data[0] >> 5 & 3), data[3] << 1 | (data[1] >> 5 & 1), data[4] << 1 | (data[1] >> 6 & 1)];
+  const accel = [data[2] << 2 | (data[0] >> 5 & 3), data[3] << 2 | (data[1] >> 4 & 2), data[4] << 2 | (data[1] >> 5 & 2)];
   return { buttons, accel, ir: irPointer(parseBasicIR(data.subarray(5, 15))), nunchuk: parseNunchuk(data.subarray(15, 21)) };
 }
 
@@ -50,6 +51,16 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
   const send = (id, bytes) => device.sendReport(id, Uint8Array.from(bytes));
   const writeRegister = (address, data) => send(0x16, [0x04, address >> 16 & 255, address >> 8 & 255, address & 255, data.length, ...data, ...new Array(16 - data.length).fill(0)]);
   const wait = ms => new Promise(r => setTimeout(r, ms));
+  let pendingRead = null, motionPlus = false, initialising = false, extensionConnected = null;
+  const calibration = createGyroCalibration();
+  const disconnected = event => { if (event.device === device) { state = { ...state, connected: false, nunchuk: null, gyro: null, ir: null, shake: 0 }; emit(); } };
+  function readRegister(address, length) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pendingRead = null; reject(new Error('Extension did not respond')); }, 500);
+      pendingRead = { offset: address & 65535, resolve: value => { clearTimeout(timer); pendingRead = null; resolve(value); }, reject: () => { clearTimeout(timer); pendingRead = null; reject(new Error('Extension unavailable')); } };
+      send(0x17, [4, address >> 16 & 255, address >> 8 & 255, address & 255, length >> 8, length & 255]).catch(() => pendingRead?.reject());
+    });
+  }
   async function initialise() {
     await send(0x13, [0x04]); await wait(50); await send(0x1a, [0x04]); await wait(50);   // IR camera clock + enable
     await writeRegister(0xb00030, [0x08]); await wait(50);
@@ -58,23 +69,48 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
     await initialiseExtension();
   }
   async function initialiseExtension() {
-    await writeRegister(0xa400f0, [0x55]); await wait(50); await writeRegister(0xa400fb, [0x00]); await wait(50);
-    await send(0x12, [0x04, 0x37]);   // continuous reporting, mode 0x37
+    if (initialising) return;
+    initialising = true; motionPlus = false; calibration.reset();
+    state = { ...state, nunchuk: null, gyro: null };
+    try {
+      await writeRegister(0xa400f0, [0x55]); await wait(50); await writeRegister(0xa400fb, [0x00]); await wait(50);
+      try {
+        const id = await readRegister(0xa600fa, 6);
+        if (id[5] === 5) { await writeRegister(0xa600fe, [0x05]); await wait(100); motionPlus = true; }
+      } catch { /* Ordinary Remote + Nunchuk: keep its original report format. */ }
+      await send(0x12, [0x04, 0x37]);
+    } finally { initialising = false; }
   }
   let previousAccel = null;
   function onInput(event) {
     const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
-    if (event.reportId === 0x20) { initialiseExtension().catch(() => {}); return; } // status: extension changed
-    if (event.reportId !== 0x37) return;
+    if (event.reportId === 0x21 && pendingRead) {
+      if (data[2] & 15) pendingRead.reject();
+      else if ((data[3] << 8 | data[4]) === pendingRead.offset) pendingRead.resolve(data.slice(5, 5 + (data[2] >> 4) + 1));
+      return;
+    }
+    if (event.reportId === 0x20) {
+      const connected = !!(data[2] & 2);
+      if (extensionConnected !== null && extensionConnected !== connected && !initialising) initialiseExtension().catch(() => {});
+      extensionConnected = connected; return;
+    }
+    if (event.reportId !== 0x37 || data.length < 21) return;
     const r = parseReport37(data);
+    let gyro = null;
+    if (motionPlus) {
+      const ext = data.subarray(15, 21), report = parseMotionPlus(ext);
+      if (report) { gyro = { ...calibration.sample(report), at: performance.now() }; r.nunchuk = report.extension ? state.nunchuk : null; }
+      else { r.nunchuk = parsePassthroughNunchuk(ext); gyro = state.gyro; }
+    }
     // Shake (melee): a sharp change of the remote's acceleration vector.
     const jolt = previousAccel ? Math.hypot(...r.accel.map((v, i) => v - previousAccel[i])) : 0; previousAccel = r.accel;
-    state = { connected: true, ...r, shake: jolt };
+    state = { connected: true, ...r, gyro, motionPlus, at: performance.now(), shake: jolt };
     emit();
   }
   return {
     get supported() { return !!hid; },
     get state() { return state; },
+    calibrate() { calibration.reset(); state = { ...state, gyro: null }; emit(); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // Must run from a user gesture (Chrome shows the device picker).
     async connect() {
@@ -82,9 +118,10 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
       const [picked] = await hid.requestDevice({ filters: WIIMOTE_FILTERS });
       if (!picked) return false;
       device = picked; if (!device.opened) await device.open();
+      hid.addEventListener?.('disconnect', disconnected);
       device.addEventListener('inputreport', onInput); await initialise();
       state = { ...state, connected: true }; emit(); return true;
     },
-    async disconnect() { if (device) { device.removeEventListener('inputreport', onInput); try { await device.close(); } catch {} } device = null; state = { ...state, connected: false }; emit(); },
+    async disconnect() { hid?.removeEventListener?.('disconnect', disconnected); pendingRead?.reject(); if (device) { device.removeEventListener('inputreport', onInput); try { await device.close(); } catch {} } device = null; state = { ...state, connected: false, gyro: null, nunchuk: null, ir: null }; emit(); },
   };
 }

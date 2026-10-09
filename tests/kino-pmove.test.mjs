@@ -36,6 +36,27 @@ const yaw0 = { yaw: 0, forward: [1, 0, 0], right: [0, -1, 0] };
 const packet = (o = {}) => ({ moveX: 0, moveY: 0, pitch: 0, stance: 'stand', sprint: false, jumpRequested: false, pressed: {}, ...yaw0, ...o });
 const make = (boxes, origin = [0, 0, 40]) => createKinoPmove({ trace: boxWorld(boxes), accelerate, clipVelocity: clipVelocityCoD, spawn: { origin, angles: [0, 0, 0] } });
 
+test('mantle lifts onto a reachable ledge, blocks weapons, and clears safely', () => {
+  const pm = make([FLOOR, { min: [35, -100, 0], max: [200, 100, 48] }]);
+  let s = pm.step(packet({ moveY: 1, jumpRequested: true }), 1 / 60);
+  assert.equal(s.mantling, true); assert.equal(s.adsAllowed, false);
+  for (let i = 0; i < 40; i++) s = pm.step(packet(), 1 / 60);
+  assert.equal(s.mantling, false); assert.ok(s.position[0] > 35 && s.position[2] >= 48);
+  assert.ok(s.grounded);
+});
+
+test('mantle refuses tall walls, missing headroom and newly blocked trajectories', () => {
+  for (const boxes of [
+    [{ min: [35, -100, 0], max: [200, 100, 100] }],
+    [{ min: [35, -100, 0], max: [200, 100, 48] }, { min: [-100, -100, 85], max: [200, 100, 100] }],
+  ]) assert.equal(make([FLOOR, ...boxes], [0, 0, 1]).step(packet({ moveY: 1, jumpRequested: true }), 1 / 60).mantling, false);
+  const boxes = [FLOOR, { min: [35, -100, 0], max: [200, 100, 48] }], pm = make(boxes);
+  assert.equal(pm.step(packet({ moveY: 1, jumpRequested: true }), 1 / 60).mantling, true);
+  boxes.push({ min: [-20, -100, 80], max: [200, 100, 100] });
+  let s; for (let i = 0; i < 60; i++) s = pm.step(packet(), 1 / 60);
+  assert.equal(s.mantling, false); assert.ok(s.position[0] < 20, 'must abort before crossing the new obstruction');
+});
+
 test('ADS applies the PC 0.4 factor before the original weapon multiplier', () => {
   for (const [hip, ads] of [[1, 2], [1.1, 2.2], [.95, 1]]) {
     const run = command => {

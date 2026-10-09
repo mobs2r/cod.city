@@ -593,3 +593,23 @@ scripts and `highanim.pak`, which were missing from that manifest.
   sets and clean constructor traces.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the host-runtime plan.
+
+### Engine controls
+
+Sprint with Shift; press Ctrl or C while sprinting to dolphin dive. Jump toward
+a reachable ledge with Space to mantle. Full standing-hull traces check the lift,
+landing and each movement slice; moving obstructions cancel the traversal.
+Weapons lower during mantling, recover after dives and settle on landing.
+These traversal/presentation layers are adaptations, not retail animation parity.
+
+Standard gamepads retain the CoD layout. On Wii Remote + Nunchuk, 1 toggles sprint
+while moving forward, hold C while sprinting to dive, tap C to jump/mantle, and
+2 recalibrates MotionPlus. WebHID automatically probes MotionPlus, uses Nunchuk
+passthrough and requires stationary calibration before accepting gyro rates.
+IR is the absolute aim reference; gyro bridges brief IR loss. Stale reports
+release actions. Hardware validation is still required on physical Remote,
+Remote Plus and DolphinBar configurations; browser/OS device access varies.
+Protocol reference: [WiiBrew MotionPlus](https://www.wiibrew.org/wiki/Wii_MotionPlus).
+
+Y/U chat and the Steam backpack contract are documented in
+[MATCHMAKING.md](MATCHMAKING.md#in-match-text-chat).

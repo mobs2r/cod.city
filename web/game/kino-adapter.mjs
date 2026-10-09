@@ -117,7 +117,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim · Click fire · R reload · Right-click aim · 1/2/Q or wheel switch · E use · Space jump · C crouch · Z prone · Shift sprint · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · G grenade · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -153,7 +153,7 @@ export function createKinoAdapter() {
       if (gameOver && lastStep) { coop?.step(dt, { player: lastStep, packet: {}, w: null, yaw: (lastCamera?.yaw ?? 0) * 180 / Math.PI, pitch: (lastCamera?.pitch ?? 0) * 180 / Math.PI }); return lastStep; }
       packet = debugFire.packet(packet);
       if (coop) packet = coop.filterPacket(packet);
-      const canThrow = !inventory.drinking && !playerHealth.downed && !coop?.lastStand.out && ['ready', 'firing'].includes(inventory.state.phase) && pmove.getState().dive === 'none';
+      const canThrow = !inventory.drinking && !playerHealth.downed && !coop?.lastStand.out && ['ready', 'firing'].includes(inventory.state.phase) && pmove.getState().dive === 'none' && !pmove.getState().mantling;
       grenadeActions?.step(packet, dt, pmove.getState(), canThrow);
       const busy = grenadeActions?.busy;
       if (busy) packet = { ...packet, fire: false, reload: false, melee: false, switchWeapon: false, ads: false, sprint: false, diveRequested: false, pressed: { ...packet.pressed, fire: false, reload: false, melee: false, switchWeapon: false } };

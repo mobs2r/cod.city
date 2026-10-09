@@ -24,6 +24,8 @@ test('Wiimote report 0x37 parsing: buttons, two-dot IR pointer and Nunchuk stick
   const n = parseNunchuk(Uint8Array.from([228, 128, 128, 128, 128, 0b10])); assert.deepEqual([n.stick, n.z, n.c], [[1, 0], true, false]);
   const report = new Uint8Array(21); report[1] = 0x04; report.set(ir, 5); report.set([128, 228, 128, 128, 128, 0b11], 15);
   const r = parseReport37(report); assert.equal(r.buttons.b, true); assert.deepEqual(r.nunchuk.stick, [0, 1]); assert.ok(r.ir);
+  report.set([128,128,128],2); report[1] |= 0x60;
+  assert.deepEqual(parseReport37(report).accel, [512,514,514], 'all accelerometer axes use the same ten-bit scale');
 });
 
 test('the default Wii layout drives the FPS command: stick, pointer turn/aim, B/Z/A/C/minus/shake', () => {

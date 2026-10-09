@@ -217,6 +217,10 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       }
       const wpn = cur();
       if (!wpn) return { fireAccepted, reloadAccepted, empty: false, adsAllowed: false };
+      if (player.mantling || player.dive && player.dive !== 'none') {
+        wpn.state.burstLeft = 0;
+        return { fireAccepted: false, reloadAccepted: false, empty: wpn.clip === 0, adsAllowed: false };
+      }
       // Melee: interrupts a reload; the strike lands at meleeDelay, the gun is
       // usable again after meleeTime (timings from the melee weapon, or the
       // held weapon when it is useAsMelee).
@@ -257,7 +261,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       const blocked = player.sprint || player.dive !== 'none' || sprintRecovery > 0;
       // Shell-by-shell reloads can be interrupted by firing, as in CoD.
       if (phase === 'reloading' && reload?.shellByShell && pressed && wpn.state.clip > 0 && !blocked) { reload = null; phase = 'ready'; timer = 0; }
-      if (phase === 'firing' && wpn.state.burstLeft > 0 && timer === 0 && wpn.state.clip > 0) {
+      if (phase === 'firing' && wpn.state.burstLeft > 0 && timer === 0 && wpn.state.clip > 0 && !blocked) {
         fireOnce(packet, player); fireAccepted = true; wpn.state.burstLeft--; timer = wpn.stats.fireTime / 1000 * rateScale;
       } else if (phase === 'ready' && !blocked) {
         const fireType = wpn.stats.fireType, auto = fireType === 0 || fireType === 6;

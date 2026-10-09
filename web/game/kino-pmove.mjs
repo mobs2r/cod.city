@@ -12,12 +12,14 @@
 // trace = CM_BoxTrace 0x80A1CB5C on Kino's real clipMap. This file only owns
 // the orchestration that the Wii frame loop would normally run.
 //
-// Deliberate limits (not claimed as parity): no ladders, mantle, water, melee
+// Deliberate limits (not claimed as parity): no ladders, water, melee
 // charge, lean, shellshock, prone pitch/yaw clamps, sprint stamina, entity
 // collision; footstep/landing events and view bob are omitted. Dive uses a
 // collision-swept preview trajectory, not the full retail Dtp animation solver.
 // Dvar defaults: stopspeed=100 is confirmed by original Wii BG registration;
 // the others are KisakBlack registration defaults, not yet Wii-recovered.
+
+import { findMantle, mantlePosition } from './mantle.mjs';
 
 export const PMOVE_DEFAULTS = Object.freeze({
   stopspeed: 100, friction: 5.5, gravity: 800, speed: 190, jumpHeight: 39, jumpStepSize: 18,
@@ -57,6 +59,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   const ps = { origin: spawn.origin.slice(), velocity: [0, 0, 0], stance: 'stand', groundEntity: false, jumping: false, pmTime: 0, jumpOriginZ: 0, jumpTime: -1e9, sprint: false, time: 0, traces: 0 };
   let pml = null, maxsZ = STANCE_HULL.stand.maxsZ;
   let dive = 'none', diveAt = 0, landedAt = 0, lastDiveEnd = -Infinity, sprintMs = 0;
+  let mantle = null;
   const maxs = () => [15, 15, maxsZ];
   const playerTrace = (start, end, hullMaxs = maxs()) => {
     ps.traces++;
@@ -305,6 +308,19 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       pml = { frametime: dt, forward: packet.forward ?? [Math.cos(packet.yaw), Math.sin(packet.yaw), 0], right: packet.right ?? [Math.sin(packet.yaw), -Math.cos(packet.yaw), 0], groundPlane: false, walking: false, groundTrace: null };
       const cmd = { forwardmove: Math.round(Math.max(-1, Math.min(1, packet.moveY ?? 0)) * 127), rightmove: Math.round(Math.max(-1, Math.min(1, packet.moveX ?? 0)) * 127), jump: !!(packet.jumpRequested ?? packet.jump), ads: !!packet.ads };
       groundTrace();
+      if (!mantle && dive === 'none' && cmd.jump && cmd.forwardmove > 0 && ps.stance === 'stand' && !packet.diveRequested) {
+        mantle = findMantle({ origin: ps.origin, forward: pml.forward, trace, mask: c.mask });
+        if (mantle) { ps.sprint = false; sprintMs = 0; ps.velocity = [0, 0, 0]; jumpClear(); ps.pmTime = 0; }
+      }
+      if (mantle) {
+        mantle.elapsed += dt;
+        const next = mantlePosition(mantle, mantle.elapsed), t = playerTrace(ps.origin, next);
+        if (t.startSolid || t.allSolid || t.fraction < .999) mantle = null;
+        else { ps.origin = next; if (mantle.elapsed >= mantle.duration) mantle = null; }
+        ps.velocity = [0, 0, 0]; ps.sprint = false;
+        groundTrace();
+        return this.getState();
+      }
       if (dive === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) {
         dive = 'start'; diveAt = ps.time; checkStance('prone');
         ps.velocity[2] = Math.sqrt(2 * c.gravity * c.jumpHeight);
@@ -326,7 +342,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       return this.getState();
     },
     getState() {
-      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, adsAllowed: dive === 'none', eyeHeight: STANCE_HULL[ps.stance].view };
+      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && !mantle, eyeHeight: STANCE_HULL[ps.stance].view };
     },
     resetInput() { ps.sprint = false; sprintMs = 0; },
     // Test/debug only (loopback preview hook): drop the hull at an origin.
@@ -338,7 +354,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         const start = [origin[0], origin[1], origin[2] + lift], end = [origin[0], origin[1], origin[2] - 512], t = playerTrace(start, end);
         if (t.startSolid || t.allSolid || t.fraction === 1) continue;
         ps.origin = lerp(start, end, t.fraction); ps.velocity = [0, 0, 0]; ps.groundEntity = false;
-        dive = 'none'; sprintMs = 0;
+        dive = 'none'; mantle = null; sprintMs = 0;
         return ps.origin.slice();
       }
       throw new Error('No collision floor within 512 units of the teleport spot.');

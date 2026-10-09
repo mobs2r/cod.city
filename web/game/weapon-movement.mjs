@@ -8,12 +8,12 @@ const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const delta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)) / RAD;
 export function createWeaponMovement() {
-  let cycle = 0, ads = 0, prior = null, wasGrounded = true;
+  let cycle = 0, ads = 0, prior = null, wasGrounded = true, mantleLower = 0, landingDip = 0, previousZSpeed = 0;
   const sway = [0, 0, 0, 0];
   return {
     step(packet, player, stats = {}, dt) {
       if (!Number.isFinite(dt) || dt <= 0 || dt > .066) throw Error('Invalid weapon movement timestep.');
-      const aiming = !!packet.ads && !player.sprint && player.dive === 'none' && player.adsAllowed !== false;
+      const aiming = !!packet.ads && !player.sprint && !player.mantling && player.dive === 'none' && player.adsAllowed !== false;
       ads = clamp(ads + (aiming ? 1 : -1) * dt / Math.max(.001, (aiming ? stats.adsTransInTime : stats.adsTransOutTime) / 1000 || .1), 0, 1);
       const blend = (hip, aimed, fallback = 0) => (stats[hip] ?? fallback) * (1 - ads) + (stats[aimed] ?? stats[hip] ?? fallback) * ads;
       const speed = Math.hypot(player.velocity[0], player.velocity[1]);
@@ -34,8 +34,11 @@ export function createWeaponMovement() {
       sway.forEach((n, i) => { sway[i] = n + (targets[i] - n) * lerp; }); prior = { yaw: packet.yaw, pitch: packet.pitch };
       const footstep = player.grounded && speed > 20 && Math.floor(cycle / Math.PI) !== Math.floor(before / Math.PI);
       const landed = !wasGrounded && player.grounded; wasGrounded = player.grounded;
-      return { offset: [0, sway[2], sway[3]], angles: [roll * RAD, (sway[0] - v) * RAD, (sway[1] - h) * RAD], footstep, landed, sprint: player.sprint, adsBlend: ads };
+      if (landed) landingDip = Math.min(2.4, Math.max(0, -previousZSpeed) / 150);
+      previousZSpeed = player.velocity[2]; landingDip *= Math.exp(-12 * dt);
+      mantleLower += ((player.mantling ? 1 : 0) - mantleLower) * -Math.expm1(-24 * dt);
+      return { offset: [-2 * mantleLower, sway[2], sway[3] - 18 * mantleLower - landingDip], angles: [roll * RAD, (sway[0] - v) * RAD + .18 * mantleLower, (sway[1] - h) * RAD], footstep, landed, sprint: player.sprint, adsBlend: ads };
     },
-    reset() { cycle = 0; ads = 0; prior = null; sway.fill(0); wasGrounded = true; },
+    reset() { cycle = 0; ads = 0; prior = null; sway.fill(0); wasGrounded = true; mantleLower = landingDip = previousZSpeed = 0; },
   };
 }

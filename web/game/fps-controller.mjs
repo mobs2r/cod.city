@@ -93,7 +93,7 @@ export class FPSController {
       const dropped = Math.floor(this.accumulator / this.fixedStep) * this.fixedStep;
       this.accumulator -= dropped; this.droppedSeconds += dropped;
     }
-    this.ads = held.ads && this.state.adsAllowed !== false && !this.state.sprint && this.state.dive === 'none';
+    this.ads = held.ads && this.state.adsAllowed !== false && !this.state.mantling && !this.state.sprint && this.state.dive === 'none';
     for (const key of ['adsFov', 'adsInSeconds', 'adsOutSeconds']) if (Number.isFinite(this.state[key]) && this.state[key] > 0 && this.state[key] < (key === 'adsFov' ? 180 : 60)) this[key] = this.state[key];
     const response = this.ads ? this.adsInSeconds : this.adsOutSeconds;
     this.adsBlend = clamp(this.adsBlend + (this.ads ? 1 : -1) * elapsed / response, 0, 1);

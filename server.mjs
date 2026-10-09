@@ -197,7 +197,7 @@ function sameOriginUpgrade(request) {
 function readyMultiplayerMaps(playlist = null) {
   try { const data = JSON.parse(readFileSync(join(root, 'build', 'multiplayer-maps.json'), 'utf8')); return ((playlist?.coop === 'survival' ? data.survival : data.maps) ?? []).filter(m => m.ready === true && typeof m.id === 'string' && typeof m.name === 'string'); } catch { return []; }
 }
-const matchmaking = createMatchmaking({ readyMaps: readyMultiplayerMaps, testFill: client => client.local });
+const matchmaking = createMatchmaking({ readyMaps: readyMultiplayerMaps, testFill: client => client.local, chatEmotes: account => omerta.emotes(account) });
 setInterval(() => matchmaking.tick(), 1000).unref();
 
 function json(response, status, value) {
@@ -248,6 +248,14 @@ const server = createServer(async (request, response) => {
     if (!account) { json(response, 401, { signedIn: false }); return; }
     try { json(response, 200, { signedIn: true, account, locker: await omerta.locker(account) }); }
     catch (error) { json(response, error?.statusCode || 502, { signedIn: true, account, error: error?.message || 'Omerta locker unavailable.' }); }
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/account/emotes' && request.method === 'GET') {
+    const account = omerta.fromRequest(request);
+    if (!account) { json(response, 401, { emotes: [], error: 'Link Steam through Omerta Chat to use your backpack emotes.' }); return; }
+    try { json(response, 200, { emotes: await omerta.emotes(account) }); }
+    catch (error) { json(response, error?.statusCode || 502, { emotes: [], error: 'Steam backpack is temporarily unavailable.' }); }
     return;
   }
 

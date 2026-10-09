@@ -69,13 +69,18 @@ export class FPSInput {
   wiiActions(dt) {
     const wii = this.wiimote?.state, out = {};
     let pointer = this.pointerMode ? this.rawPointer : null, move = null;
-    if (wii?.connected) {
+    if (wii?.connected && (!Number.isFinite(wii.at) || performance.now() - wii.at < 250)) {
       const b = wii.buttons;
+      if (b.one && !this.wiiOne) this.wiiSprint = !this.wiiSprint;
+      if (b.two && !this.wiiTwo) this.wiimote?.calibrate?.();
+      this.wiiOne = !!b.one; this.wiiTwo = !!b.two;
       for (const [action, names] of Object.entries(WII_LAYOUT)) if ([names].flat().some(n => b[n])) out[action] = true;
       if (wii.nunchuk) {
         out.ads = wii.nunchuk.z;
         const [x, y] = wii.nunchuk.stick, len = Math.hypot(x, y);
         if (len > .15) move = [x / Math.max(1, len), y / Math.max(1, len)];
+        if (y < .4 || out.ads) this.wiiSprint = false;
+        out.sprint = !!this.wiiSprint;
         // C: a tap jumps; holding past 0.3 s crouches (the controller turns a
         // longer hold into prone).
         if (wii.nunchuk.c) { this.cHeld += dt; if (this.cHeld >= .3) out.crouch = true; }
@@ -84,10 +89,16 @@ export class FPSInput {
       this.shakeCooldown = Math.max(0, this.shakeCooldown - dt);
       if (wii.shake > WII_SHAKE_THRESHOLD && this.shakeCooldown === 0) { out.melee = true; this.shakeCooldown = .6; }
       if (wii.ir) pointer = wii.ir;
+      // IR supplies the absolute aim reference; gyro bridges short IR losses.
+      // Never integrate an old rate after a radio disconnect.
+      if (!wii.ir && wii.gyro?.calibrated && performance.now() - wii.gyro.at < 100) {
+        out.gyroYaw = -wii.gyro.rates[0] * dt;
+        out.gyroPitch = wii.gyro.rates[1] * dt;
+      }
     }
     return { out, move, pointer: this.pointerFilter.update(pointer, dt) };
   }
-  clear() { this.keys.clear(); this.taps.clear(); this.buttons.clear(); this.tapButtons.clear(); this.mouse[0] = this.mouse[1] = 0; this.wheel = 0; this.previous = {}; this.resetSerial++; }
+  clear() { this.keys.clear(); this.taps.clear(); this.buttons.clear(); this.tapButtons.clear(); this.mouse[0] = this.mouse[1] = 0; this.wheel = 0; this.previous = {}; this.wiiSprint = false; this.cHeld = 0; this.resetSerial++; }
   held(action) { return [this.bindings[action]].flat().some(code => this.keys.has(code) || this.taps.has(code)); }
   sample(dt, pad = null) {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Invalid FPS input timestep.');
@@ -104,6 +115,8 @@ export class FPSInput {
       yawDelta: this.mouse[0] * this.mouseRadiansPerPixel + (state?.lookX ?? 0) * this.padRadiansPerSecond * lookDt,
       pitchDelta: (this.mouse[1] * this.mouseRadiansPerPixel + (state?.lookY ?? 0) * this.padRadiansPerSecond * lookDt) * (this.invertY ? -1 : 1),
       needsMapping: !!state?.needsMapping, pressed: {}, released: {} };
+    result.yawDelta += wii.out.gyroYaw ?? 0;
+    result.pitchDelta += (wii.out.gyroPitch ?? 0) * (this.invertY ? -1 : 1);
     // DolphinBar pointer mode: B (right click) fires, A (left click) uses.
     const mouseFire = this.pointerMode ? 2 : 0, mouseAds = this.pointerMode ? -1 : 2, mouseUse = this.pointerMode ? 0 : -1;
     for (const action of ACTIONS) {
@@ -138,7 +151,7 @@ export class FPSInput {
       if (doc.pointerLockElement === canvas) doc.exitPointerLock();
     };
     win.addEventListener('keydown', e => {
-      if (!this.active || !this.locked || e.repeat) return;
+      if (this.suspended || !this.active || !this.locked || e.repeat || e.target?.closest?.('input,textarea,[contenteditable=true]')) return;
       if (this.unlocked && e.code === 'Escape') { e.preventDefault(); suspend(); return; }
       if (Object.values(this.bindings).flat().includes(e.code)) { e.preventDefault(); this.keys.add(e.code); this.taps.add(e.code); }
     }, options);
