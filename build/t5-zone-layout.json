@@ -1,0 +1,3377 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T18:30:33.059Z",
+  "product": "cod.city",
+  "format": "T5 Wii big-endian zone",
+  "status": "asset-directory-parsed-asset-bodies-pending",
+  "zones": [
+    {
+      "mode": "multiplayer",
+      "file": ".runtime\\analysis\\SC7E52\\zones\\common_mp.ff.zone",
+      "endianness": "big",
+      "blockCount": 8,
+      "memorySize": 11012284,
+      "externalSize": 0,
+      "blockSizes": [
+        496,
+        0,
+        0,
+        0,
+        9115923,
+        0,
+        1675520,
+        0
+      ],
+      "scriptStringCount": 522,
+      "assetCount": 1490,
+      "assetArrayOffset": 10101,
+      "assetDataOffset": 22021,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 49,
+        "MATERIAL": 427,
+        "RAWFILE": 60,
+        "XANIMPARTS": 778,
+        "FX": 91,
+        "XMODEL": 49,
+        "WEAPON": 4,
+        "IMAGE": 26,
+        "FONT": 1,
+        "LIGHT_DEF": 1,
+        "STRINGTABLE": 1,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1
+      },
+      "weaponAssetCount": 4,
+      "weaponDirectoryEntries": [
+        {
+          "index": 837,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 16797
+        },
+        {
+          "index": 839,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 16813
+        },
+        {
+          "index": 893,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 17245
+        },
+        {
+          "index": 1429,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 21533
+        }
+      ]
+    },
+    {
+      "mode": "zombies",
+      "file": ".runtime\\analysis\\SC7E52\\zones\\common_zombie.ff.zone",
+      "endianness": "big",
+      "blockCount": 8,
+      "memorySize": 8454775,
+      "externalSize": 0,
+      "blockSizes": [
+        496,
+        0,
+        0,
+        0,
+        5506607,
+        0,
+        2627200,
+        0
+      ],
+      "scriptStringCount": 702,
+      "assetCount": 3895,
+      "assetArrayOffset": 14282,
+      "assetDataOffset": 45442,
+      "assetTypeCounts": {
+        "XANIMPARTS": 1378,
+        "LOCALIZE_ENTRY": 1955,
+        "TECHNIQUE_SET": 42,
+        "MATERIAL": 79,
+        "XMODEL": 143,
+        "WEAPON": 60,
+        "FX": 160,
+        "RAWFILE": 62,
+        "STRINGTABLE": 13,
+        "IMPACT_FX": 1,
+        "SOUND": 2
+      },
+      "weaponAssetCount": 60,
+      "weaponDirectoryEntries": [
+        {
+          "index": 1937,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 29778
+        },
+        {
+          "index": 1944,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 29834
+        },
+        {
+          "index": 1960,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 29962
+        },
+        {
+          "index": 1961,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 29970
+        },
+        {
+          "index": 1969,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 30034
+        },
+        {
+          "index": 1979,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 30114
+        },
+        {
+          "index": 2014,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 30394
+        },
+        {
+          "index": 2018,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 30426
+        },
+        {
+          "index": 2033,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 30546
+        },
+        {
+          "index": 2059,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 30754
+        },
+        {
+          "index": 2066,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 30810
+        },
+        {
+          "index": 2093,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 31026
+        },
+        {
+          "index": 2115,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 31202
+        },
+        {
+          "index": 2137,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 31378
+        },
+        {
+          "index": 2157,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 31538
+        },
+        {
+          "index": 2174,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 31674
+        },
+        {
+          "index": 2196,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 31850
+        },
+        {
+          "index": 2197,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 31858
+        },
+        {
+          "index": 2221,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32050
+        },
+        {
+          "index": 2224,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32074
+        },
+        {
+          "index": 2250,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32282
+        },
+        {
+          "index": 2253,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32306
+        },
+        {
+          "index": 2274,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32474
+        },
+        {
+          "index": 2275,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32482
+        },
+        {
+          "index": 2306,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32730
+        },
+        {
+          "index": 2307,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32738
+        },
+        {
+          "index": 2330,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32922
+        },
+        {
+          "index": 2333,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 32946
+        },
+        {
+          "index": 2355,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 33122
+        },
+        {
+          "index": 2372,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 33258
+        },
+        {
+          "index": 2380,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 33322
+        },
+        {
+          "index": 2402,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 33498
+        },
+        {
+          "index": 2404,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 33514
+        },
+        {
+          "index": 2413,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 33586
+        },
+        {
+          "index": 2414,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 33594
+        },
+        {
+          "index": 2446,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 33850
+        },
+        {
+          "index": 2469,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34034
+        },
+        {
+          "index": 2491,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34210
+        },
+        {
+          "index": 2492,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34218
+        },
+        {
+          "index": 2513,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34386
+        },
+        {
+          "index": 2516,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34410
+        },
+        {
+          "index": 2539,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34594
+        },
+        {
+          "index": 2558,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34746
+        },
+        {
+          "index": 2565,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34802
+        },
+        {
+          "index": 2586,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 34970
+        },
+        {
+          "index": 2604,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 35114
+        },
+        {
+          "index": 2622,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 35258
+        },
+        {
+          "index": 2643,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 35426
+        },
+        {
+          "index": 2646,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 35450
+        },
+        {
+          "index": 2668,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 35626
+        },
+        {
+          "index": 2673,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 35666
+        },
+        {
+          "index": 2691,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 35810
+        },
+        {
+          "index": 2720,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 36042
+        },
+        {
+          "index": 2722,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 36058
+        },
+        {
+          "index": 2746,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 36250
+        },
+        {
+          "index": 2747,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 36258
+        },
+        {
+          "index": 2768,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 36426
+        },
+        {
+          "index": 2775,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 36482
+        },
+        {
+          "index": 2783,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 36546
+        },
+        {
+          "index": 3605,
+          "type": 24,
+          "typeName": "WEAPON",
+          "pointer": 4294967295,
+          "directoryOffset": 43122
+        }
+      ]
+    }
+  ],
+  "hostFastfiles": [
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\code_post_gfx.ff",
+      "assetCount": 6307,
+      "scriptStringCount": 127,
+      "weaponAssetCount": 1,
+      "firstWeaponDirectoryIndex": 6054,
+      "lastWeaponDirectoryIndex": 6054,
+      "assetTypeCounts": {
+        "RAWFILE": 219,
+        "TECHNIQUE_SET": 17,
+        "MATERIAL": 71,
+        "IMAGE": 4,
+        "LOCALIZE_ENTRY": 5950,
+        "PACK_INDEX": 2,
+        "MENULIST": 5,
+        "STRINGTABLE": 15,
+        "XMODEL": 5,
+        "SNDDRIVER_GLOBALS": 1,
+        "FONT": 9,
+        "FX": 1,
+        "IMPACT_FX": 1,
+        "LIGHT_DEF": 2,
+        "WEAPON": 1,
+        "PHYSPRESET": 1,
+        "PHYSCONSTRAINTS": 1,
+        "SOUND": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\code_post_gfx_mp.ff",
+      "assetCount": 13884,
+      "scriptStringCount": 765,
+      "weaponAssetCount": 1433,
+      "firstWeaponDirectoryIndex": 298,
+      "lastWeaponDirectoryIndex": 4184,
+      "assetTypeCounts": {
+        "RAWFILE": 198,
+        "TECHNIQUE_SET": 63,
+        "MATERIAL": 233,
+        "IMAGE": 4,
+        "PACK_INDEX": 2,
+        "MENULIST": 45,
+        "FX": 123,
+        "XMODEL": 247,
+        "IMPACT_FX": 1,
+        "XANIMPARTS": 2128,
+        "WEAPON": 1433,
+        "LOCALIZE_ENTRY": 9352,
+        "STRINGTABLE": 39,
+        "SNDDRIVER_GLOBALS": 1,
+        "PHYSCONSTRAINTS": 1,
+        "LIGHT_DEF": 1,
+        "FONT": 8,
+        "DDL": 3,
+        "SOUND": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\code_post_gfx_zombie.ff",
+      "assetCount": 6070,
+      "scriptStringCount": 138,
+      "weaponAssetCount": 1,
+      "firstWeaponDirectoryIndex": 5640,
+      "lastWeaponDirectoryIndex": 5640,
+      "assetTypeCounts": {
+        "RAWFILE": 163,
+        "TECHNIQUE_SET": 41,
+        "MATERIAL": 124,
+        "IMAGE": 4,
+        "LOCALIZE_ENTRY": 5663,
+        "PACK_INDEX": 2,
+        "MENULIST": 7,
+        "STRINGTABLE": 9,
+        "FX": 10,
+        "XMODEL": 13,
+        "SNDDRIVER_GLOBALS": 1,
+        "FONT": 9,
+        "IMPACT_FX": 1,
+        "LIGHT_DEF": 2,
+        "WEAPON": 1,
+        "XANIMPARTS": 11,
+        "PHYSPRESET": 1,
+        "PHYSCONSTRAINTS": 1,
+        "DDL": 5,
+        "SOUND": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common.ff",
+      "assetCount": 1068,
+      "scriptStringCount": 104,
+      "weaponAssetCount": 3,
+      "firstWeaponDirectoryIndex": 948,
+      "lastWeaponDirectoryIndex": 965,
+      "assetTypeCounts": {
+        "LOCALIZE_ENTRY": 878,
+        "TECHNIQUE_SET": 22,
+        "MATERIAL": 35,
+        "IMAGE": 2,
+        "RAWFILE": 14,
+        "FX": 83,
+        "XMODEL": 21,
+        "XANIMPARTS": 9,
+        "WEAPON": 3,
+        "IMPACT_FX": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_ingame_controls.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 3,
+        "MENULIST": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_ingame_controls_mp.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 3,
+        "MENULIST": 2,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_ingame_controls_zombie.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 3,
+        "MENULIST": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_ingame_friends_mp.ff",
+      "assetCount": 7,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 3,
+        "MENULIST": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_ingame_friends_zombie.ff",
+      "assetCount": 7,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 3,
+        "MENULIST": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_level_temp.ff",
+      "assetCount": 317,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 317
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_level_temp_mp.ff",
+      "assetCount": 319,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 319
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_level_temp_zombie.ff",
+      "assetCount": 377,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 377
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_mp.ff",
+      "assetCount": 1490,
+      "scriptStringCount": 522,
+      "weaponAssetCount": 4,
+      "firstWeaponDirectoryIndex": 837,
+      "lastWeaponDirectoryIndex": 1429,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 49,
+        "MATERIAL": 427,
+        "RAWFILE": 60,
+        "XANIMPARTS": 778,
+        "FX": 91,
+        "XMODEL": 49,
+        "WEAPON": 4,
+        "IMAGE": 26,
+        "FONT": 1,
+        "LIGHT_DEF": 1,
+        "STRINGTABLE": 1,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_zombie.ff",
+      "assetCount": 3895,
+      "scriptStringCount": 702,
+      "weaponAssetCount": 60,
+      "firstWeaponDirectoryIndex": 1937,
+      "lastWeaponDirectoryIndex": 3605,
+      "assetTypeCounts": {
+        "XANIMPARTS": 1378,
+        "LOCALIZE_ENTRY": 1955,
+        "TECHNIQUE_SET": 42,
+        "MATERIAL": 79,
+        "XMODEL": 143,
+        "WEAPON": 60,
+        "FX": 160,
+        "RAWFILE": 62,
+        "STRINGTABLE": 13,
+        "IMPACT_FX": 1,
+        "SOUND": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\creek_1.ff",
+      "assetCount": 2943,
+      "scriptStringCount": 1741,
+      "weaponAssetCount": 49,
+      "firstWeaponDirectoryIndex": 241,
+      "lastWeaponDirectoryIndex": 1184,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 115,
+        "XMODEL": 248,
+        "PHYSPRESET": 5,
+        "FX": 202,
+        "DESTRUCTIBLEDEF": 4,
+        "RAWFILE": 106,
+        "XANIMPARTS": 1927,
+        "WEAPON": 49,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "MATERIAL": 7,
+        "LOCALIZE_ENTRY": 269,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\creek_1_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\creek_1_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\creek_1_temp.ff",
+      "assetCount": 31,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 31
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\cuba_a.ff",
+      "assetCount": 2146,
+      "scriptStringCount": 1054,
+      "weaponAssetCount": 22,
+      "firstWeaponDirectoryIndex": 181,
+      "lastWeaponDirectoryIndex": 1041,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 97,
+        "XMODEL": 238,
+        "FX": 189,
+        "IMPACT_FX": 1,
+        "XANIMPARTS": 1255,
+        "RAWFILE": 28,
+        "WEAPON": 22,
+        "LOCALIZE_ENTRY": 301,
+        "MENULIST": 2,
+        "PHYSPRESET": 1,
+        "DESTRUCTIBLEDEF": 1,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\cuba_a_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\cuba_a_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\cuba_a_temp.ff",
+      "assetCount": 87,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 87
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\cuba_b.ff",
+      "assetCount": 2655,
+      "scriptStringCount": 1566,
+      "weaponAssetCount": 29,
+      "firstWeaponDirectoryIndex": 181,
+      "lastWeaponDirectoryIndex": 1154,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 111,
+        "XMODEL": 270,
+        "FX": 226,
+        "IMPACT_FX": 1,
+        "XANIMPARTS": 1671,
+        "RAWFILE": 30,
+        "WEAPON": 29,
+        "LOCALIZE_ENTRY": 301,
+        "MENULIST": 2,
+        "PHYSPRESET": 1,
+        "DESTRUCTIBLEDEF": 2,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\cuba_b_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\cuba_b_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\cuba_b_temp.ff",
+      "assetCount": 93,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 93
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\dev.ff",
+      "assetCount": 78,
+      "scriptStringCount": 4,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 4,
+        "MATERIAL": 15,
+        "RAWFILE": 54,
+        "MENULIST": 1,
+        "XMODEL": 4
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\dev_mp.ff",
+      "assetCount": 60,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 40,
+        "TECHNIQUE_SET": 4,
+        "MATERIAL": 16
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\dev_zombie.ff",
+      "assetCount": 69,
+      "scriptStringCount": 1,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 3,
+        "MATERIAL": 11,
+        "RAWFILE": 53,
+        "MENULIST": 1,
+        "XMODEL": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\ffotd_mp.ff",
+      "assetCount": 2,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "STRINGTABLE": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\ffotd_zombie.ff",
+      "assetCount": 1,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\flashpoint.ff",
+      "assetCount": 2936,
+      "scriptStringCount": 1750,
+      "weaponAssetCount": 30,
+      "firstWeaponDirectoryIndex": 279,
+      "lastWeaponDirectoryIndex": 1326,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 107,
+        "XMODEL": 368,
+        "PHYSPRESET": 1,
+        "RAWFILE": 82,
+        "FX": 187,
+        "XANIMPARTS": 1669,
+        "WEAPON": 30,
+        "DESTRUCTIBLEDEF": 3,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "XGLOBALS": 1,
+        "LOCALIZE_ENTRY": 473,
+        "MATERIAL": 4,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 3
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\flashpoint_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\flashpoint_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\flashpoint_temp.ff",
+      "assetCount": 35,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 35
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\frontend.ff",
+      "assetCount": 1307,
+      "scriptStringCount": 279,
+      "weaponAssetCount": 4,
+      "firstWeaponDirectoryIndex": 814,
+      "lastWeaponDirectoryIndex": 990,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "RAWFILE": 338,
+        "TECHNIQUE_SET": 64,
+        "MATERIAL": 178,
+        "IMAGE": 2,
+        "STRINGTABLE": 32,
+        "LOCALIZE_ENTRY": 521,
+        "MENULIST": 2,
+        "XMODEL": 70,
+        "FX": 31,
+        "XANIMPARTS": 56,
+        "WEAPON": 4,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "SOUND": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\frontend_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\frontend_zombie_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\fullahead_a.ff",
+      "assetCount": 2204,
+      "scriptStringCount": 878,
+      "weaponAssetCount": 15,
+      "firstWeaponDirectoryIndex": 385,
+      "lastWeaponDirectoryIndex": 1051,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 84,
+        "FX": 156,
+        "IMPACT_FX": 1,
+        "XMODEL": 236,
+        "PHYSPRESET": 1,
+        "RAWFILE": 69,
+        "XANIMPARTS": 1320,
+        "WEAPON": 15,
+        "DESTRUCTIBLEDEF": 2,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 309,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\fullahead_a_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\fullahead_a_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\fullahead_a_temp.ff",
+      "assetCount": 16,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 16
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\fullahead_b.ff",
+      "assetCount": 2086,
+      "scriptStringCount": 915,
+      "weaponAssetCount": 10,
+      "firstWeaponDirectoryIndex": 359,
+      "lastWeaponDirectoryIndex": 971,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "IMAGE": 2,
+        "TECHNIQUE_SET": 96,
+        "FX": 157,
+        "IMPACT_FX": 1,
+        "XMODEL": 211,
+        "PHYSPRESET": 1,
+        "RAWFILE": 66,
+        "XANIMPARTS": 1222,
+        "WEAPON": 10,
+        "DESTRUCTIBLEDEF": 1,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 309,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\fullahead_b_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\fullahead_b_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\fullahead_b_temp.ff",
+      "assetCount": 21,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 21
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\hue_city_a.ff",
+      "assetCount": 2420,
+      "scriptStringCount": 1408,
+      "weaponAssetCount": 43,
+      "firstWeaponDirectoryIndex": 407,
+      "lastWeaponDirectoryIndex": 1242,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 94,
+        "FX": 260,
+        "XMODEL": 243,
+        "RAWFILE": 21,
+        "LOCALIZE_ENTRY": 351,
+        "WEAPON": 43,
+        "XANIMPARTS": 1391,
+        "IMPACT_FX": 1,
+        "DESTRUCTIBLEDEF": 4,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\hue_city_a_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\hue_city_a_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\hue_city_a_temp.ff",
+      "assetCount": 75,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 75
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\hue_city_b.ff",
+      "assetCount": 2411,
+      "scriptStringCount": 1381,
+      "weaponAssetCount": 47,
+      "firstWeaponDirectoryIndex": 407,
+      "lastWeaponDirectoryIndex": 1264,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 100,
+        "FX": 256,
+        "XMODEL": 232,
+        "RAWFILE": 22,
+        "LOCALIZE_ENTRY": 351,
+        "WEAPON": 47,
+        "XANIMPARTS": 1385,
+        "IMPACT_FX": 1,
+        "DESTRUCTIBLEDEF": 5,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\hue_city_b_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\hue_city_b_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\hue_city_b_temp.ff",
+      "assetCount": 74,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 74
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\int_escape.ff",
+      "assetCount": 539,
+      "scriptStringCount": 153,
+      "weaponAssetCount": 2,
+      "firstWeaponDirectoryIndex": 517,
+      "lastWeaponDirectoryIndex": 524,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "MENULIST": 1,
+        "COMWORLD": 1,
+        "TECHNIQUE_SET": 19,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "RAWFILE": 17,
+        "LOCALIZE_ENTRY": 433,
+        "FX": 20,
+        "XMODEL": 17,
+        "XANIMPARTS": 25,
+        "WEAPON": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\int_escape_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\int_escape_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\khe_sanh_a.ff",
+      "assetCount": 2634,
+      "scriptStringCount": 1249,
+      "weaponAssetCount": 43,
+      "firstWeaponDirectoryIndex": 261,
+      "lastWeaponDirectoryIndex": 1076,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 103,
+        "FX": 258,
+        "IMPACT_FX": 1,
+        "XMODEL": 244,
+        "RAWFILE": 103,
+        "WEAPON": 43,
+        "XANIMPARTS": 1573,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 297,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 3
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\khe_sanh_a_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\khe_sanh_a_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\khe_sanh_a_temp.ff",
+      "assetCount": 17,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 17
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\khe_sanh_b.ff",
+      "assetCount": 2530,
+      "scriptStringCount": 1072,
+      "weaponAssetCount": 42,
+      "firstWeaponDirectoryIndex": 258,
+      "lastWeaponDirectoryIndex": 1023,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 96,
+        "FX": 256,
+        "IMPACT_FX": 1,
+        "XMODEL": 234,
+        "RAWFILE": 94,
+        "WEAPON": 42,
+        "XANIMPARTS": 1496,
+        "MATERIAL": 2,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 297,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 3
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\khe_sanh_b_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\khe_sanh_b_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\khe_sanh_b_temp.ff",
+      "assetCount": 17,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 17
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\kowloon.ff",
+      "assetCount": 2826,
+      "scriptStringCount": 1392,
+      "weaponAssetCount": 36,
+      "firstWeaponDirectoryIndex": 255,
+      "lastWeaponDirectoryIndex": 1347,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 103,
+        "XMODEL": 378,
+        "FX": 187,
+        "IMPACT_FX": 1,
+        "RAWFILE": 83,
+        "XANIMPARTS": 1853,
+        "WEAPON": 36,
+        "DESTRUCTIBLEDEF": 3,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 172,
+        "SOUND": 2,
+        "MATERIAL": 1,
+        "STRINGTABLE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\kowloon_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\kowloon_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\kowloon_temp.ff",
+      "assetCount": 20,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 20
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_array.ff",
+      "assetCount": 236,
+      "scriptStringCount": 302,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 70,
+        "FX": 22,
+        "XMODEL": 113,
+        "RAWFILE": 19,
+        "DESTRUCTIBLEDEF": 2,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_array_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_array_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cairo.ff",
+      "assetCount": 360,
+      "scriptStringCount": 422,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 89,
+        "XMODEL": 208,
+        "FX": 30,
+        "PHYSPRESET": 2,
+        "RAWFILE": 19,
+        "DESTRUCTIBLEDEF": 2,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cairo_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cairo_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cosmodrome.ff",
+      "assetCount": 398,
+      "scriptStringCount": 396,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 75,
+        "XMODEL": 260,
+        "PHYSPRESET": 1,
+        "RAWFILE": 22,
+        "FX": 28,
+        "DESTRUCTIBLEDEF": 2,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cosmodrome_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cosmodrome_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cracked.ff",
+      "assetCount": 263,
+      "scriptStringCount": 352,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 82,
+        "XMODEL": 131,
+        "FX": 20,
+        "DESTRUCTIBLEDEF": 1,
+        "RAWFILE": 19,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cracked_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_cracked_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_crisis.ff",
+      "assetCount": 315,
+      "scriptStringCount": 393,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 76,
+        "XMODEL": 178,
+        "RAWFILE": 19,
+        "PHYSPRESET": 1,
+        "DESTRUCTIBLEDEF": 2,
+        "FX": 29,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_crisis_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_crisis_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_duga.ff",
+      "assetCount": 332,
+      "scriptStringCount": 359,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 72,
+        "XMODEL": 203,
+        "PHYSPRESET": 2,
+        "RAWFILE": 10,
+        "FX": 32,
+        "DESTRUCTIBLEDEF": 3,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_duga_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_duga_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_duga_temp.ff",
+      "assetCount": 11,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 11
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_firingrange.ff",
+      "assetCount": 211,
+      "scriptStringCount": 276,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 67,
+        "XMODEL": 100,
+        "FX": 13,
+        "DESTRUCTIBLEDEF": 2,
+        "RAWFILE": 19,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "MATERIAL": 5,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_firingrange_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_firingrange_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_hanoi.ff",
+      "assetCount": 373,
+      "scriptStringCount": 446,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 85,
+        "FX": 30,
+        "XMODEL": 226,
+        "PHYSPRESET": 1,
+        "DESTRUCTIBLEDEF": 2,
+        "RAWFILE": 19,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_hanoi_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_hanoi_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_havoc.ff",
+      "assetCount": 233,
+      "scriptStringCount": 288,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 66,
+        "FX": 33,
+        "XMODEL": 105,
+        "RAWFILE": 19,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_havoc_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_havoc_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_mountain.ff",
+      "assetCount": 309,
+      "scriptStringCount": 348,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 79,
+        "XMODEL": 174,
+        "FX": 24,
+        "DESTRUCTIBLEDEF": 2,
+        "RAWFILE": 20,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_mountain_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_mountain_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_nuked.ff",
+      "assetCount": 229,
+      "scriptStringCount": 322,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 55,
+        "XMODEL": 115,
+        "PHYSPRESET": 2,
+        "RAWFILE": 23,
+        "FX": 17,
+        "DESTRUCTIBLEDEF": 6,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "STRINGTABLE": 1,
+        "MATERIAL": 4,
+        "XANIMPARTS": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_nuked_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_nuked_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_radiation.ff",
+      "assetCount": 316,
+      "scriptStringCount": 353,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 67,
+        "XMODEL": 196,
+        "FX": 23,
+        "DESTRUCTIBLEDEF": 1,
+        "RAWFILE": 19,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_radiation_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_radiation_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_russianbase.ff",
+      "assetCount": 252,
+      "scriptStringCount": 368,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 60,
+        "FX": 24,
+        "XMODEL": 140,
+        "RAWFILE": 19,
+        "COMWORLD": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_russianbase_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_russianbase_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_villa.ff",
+      "assetCount": 255,
+      "scriptStringCount": 336,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 71,
+        "FX": 30,
+        "XMODEL": 123,
+        "RAWFILE": 19,
+        "DESTRUCTIBLEDEF": 1,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1,
+        "MATERIAL": 5
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_villa_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mp_villa_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\mychanges.ff",
+      "assetCount": 15,
+      "scriptStringCount": 5,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "IMAGE": 8,
+        "TECHNIQUE_SET": 2,
+        "MATERIAL": 2,
+        "XMODEL": 2,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\outro.ff",
+      "assetCount": 200,
+      "scriptStringCount": 48,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "LOCALIZE_ENTRY": 172,
+        "COMWORLD": 1,
+        "TECHNIQUE_SET": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "SOUND": 2,
+        "MENULIST": 1,
+        "RAWFILE": 7,
+        "STRINGTABLE": 1,
+        "XANIMPARTS": 11
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\outro_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\pentagon.ff",
+      "assetCount": 89,
+      "scriptStringCount": 103,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "LOCALIZE_ENTRY": 66,
+        "COMWORLD": 1,
+        "TECHNIQUE_SET": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "RAWFILE": 3,
+        "XANIMPARTS": 13
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\pentagon_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\pentagon_loose.ff",
+      "assetCount": 2,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\pow.ff",
+      "assetCount": 2952,
+      "scriptStringCount": 1355,
+      "weaponAssetCount": 34,
+      "firstWeaponDirectoryIndex": 163,
+      "lastWeaponDirectoryIndex": 1182,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 103,
+        "FX": 261,
+        "IMPACT_FX": 1,
+        "XMODEL": 215,
+        "WEAPON": 34,
+        "RAWFILE": 99,
+        "DESTRUCTIBLEDEF": 11,
+        "PHYSPRESET": 1,
+        "XANIMPARTS": 1896,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 311,
+        "SOUND": 2,
+        "MATERIAL": 9,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\pow_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\pow_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\pow_temp.ff",
+      "assetCount": 19,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 19
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\rebirth_a.ff",
+      "assetCount": 2512,
+      "scriptStringCount": 1284,
+      "weaponAssetCount": 36,
+      "firstWeaponDirectoryIndex": 167,
+      "lastWeaponDirectoryIndex": 1331,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 96,
+        "FX": 192,
+        "IMPACT_FX": 1,
+        "XMODEL": 425,
+        "RAWFILE": 71,
+        "WEAPON": 36,
+        "XANIMPARTS": 1454,
+        "DESTRUCTIBLEDEF": 5,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 221,
+        "SOUND": 2,
+        "MATERIAL": 1,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\rebirth_a_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\rebirth_a_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\rebirth_a_temp.ff",
+      "assetCount": 23,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 23
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\rebirth_b.ff",
+      "assetCount": 2764,
+      "scriptStringCount": 1393,
+      "weaponAssetCount": 42,
+      "firstWeaponDirectoryIndex": 196,
+      "lastWeaponDirectoryIndex": 1026,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 94,
+        "FX": 226,
+        "IMPACT_FX": 1,
+        "XMODEL": 400,
+        "RAWFILE": 93,
+        "WEAPON": 42,
+        "XANIMPARTS": 1666,
+        "DESTRUCTIBLEDEF": 6,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 221,
+        "SOUND": 2,
+        "MATERIAL": 6,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\rebirth_b_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\rebirth_b_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\rebirth_b_temp.ff",
+      "assetCount": 23,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 23
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\river.ff",
+      "assetCount": 2922,
+      "scriptStringCount": 1513,
+      "weaponAssetCount": 52,
+      "firstWeaponDirectoryIndex": 166,
+      "lastWeaponDirectoryIndex": 936,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 115,
+        "FX": 238,
+        "IMPACT_FX": 1,
+        "XMODEL": 198,
+        "WEAPON": 52,
+        "MATERIAL": 4,
+        "RAWFILE": 87,
+        "XANIMPARTS": 1853,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 362,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 2
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\river_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\river_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\river_temp.ff",
+      "assetCount": 59,
+      "scriptStringCount": 65,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 22,
+        "XANIMPARTS": 37
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative1_frontend.ff",
+      "assetCount": 50,
+      "scriptStringCount": 174,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "MENULIST": 1,
+        "RAWFILE": 11,
+        "TECHNIQUE_SET": 1,
+        "XMODEL": 2,
+        "XANIMPARTS": 35
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative1_frontend_loose.ff",
+      "assetCount": 2,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative2_frontend.ff",
+      "assetCount": 49,
+      "scriptStringCount": 175,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "MENULIST": 1,
+        "RAWFILE": 10,
+        "TECHNIQUE_SET": 1,
+        "XMODEL": 2,
+        "XANIMPARTS": 35
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative2_frontend_loose.ff",
+      "assetCount": 2,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative3_frontend.ff",
+      "assetCount": 50,
+      "scriptStringCount": 171,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "MENULIST": 1,
+        "RAWFILE": 11,
+        "TECHNIQUE_SET": 1,
+        "XMODEL": 2,
+        "XANIMPARTS": 35
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative3_frontend_loose.ff",
+      "assetCount": 2,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative4_frontend.ff",
+      "assetCount": 52,
+      "scriptStringCount": 177,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "MENULIST": 1,
+        "RAWFILE": 11,
+        "TECHNIQUE_SET": 1,
+        "XMODEL": 2,
+        "XANIMPARTS": 37
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative4_frontend_loose.ff",
+      "assetCount": 2,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative5_frontend.ff",
+      "assetCount": 51,
+      "scriptStringCount": 176,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "MENULIST": 1,
+        "RAWFILE": 11,
+        "TECHNIQUE_SET": 1,
+        "XMODEL": 2,
+        "XANIMPARTS": 36
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative5_frontend_loose.ff",
+      "assetCount": 2,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative6_frontend.ff",
+      "assetCount": 48,
+      "scriptStringCount": 167,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "MENULIST": 1,
+        "RAWFILE": 11,
+        "TECHNIQUE_SET": 1,
+        "XMODEL": 2,
+        "XANIMPARTS": 33
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\so_narrative6_frontend_loose.ff",
+      "assetCount": 2,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 1,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\ui.ff",
+      "assetCount": 94,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 4,
+        "MATERIAL": 85,
+        "MENULIST": 1,
+        "STRINGTABLE": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\ui_mp.ff",
+      "assetCount": 751,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "LOCALIZE_ENTRY": 304,
+        "TECHNIQUE_SET": 5,
+        "MENULIST": 3,
+        "MATERIAL": 438,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\ui_viewer_mp.ff",
+      "assetCount": 83,
+      "scriptStringCount": 134,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 5,
+        "XANIMPARTS": 9,
+        "TECHNIQUE_SET": 24,
+        "XMODEL": 40,
+        "MENULIST": 1,
+        "COMWORLD": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_MP": 1,
+        "CLIPMAP_PVS": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\ui_viewer_mp_loose.ff",
+      "assetCount": 6,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 5,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\ui_zombie.ff",
+      "assetCount": 465,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "LOCALIZE_ENTRY": 304,
+        "TECHNIQUE_SET": 4,
+        "MATERIAL": 153,
+        "MENULIST": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\underwaterbase_a.ff",
+      "assetCount": 2586,
+      "scriptStringCount": 1237,
+      "weaponAssetCount": 75,
+      "firstWeaponDirectoryIndex": 238,
+      "lastWeaponDirectoryIndex": 1122,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 100,
+        "XMODEL": 264,
+        "PHYSPRESET": 2,
+        "FX": 180,
+        "DESTRUCTIBLEDEF": 2,
+        "RAWFILE": 61,
+        "XANIMPARTS": 1662,
+        "WEAPON": 75,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 2,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "IMPACT_FX": 1,
+        "LOCALIZE_ENTRY": 229,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\underwaterbase_a_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\underwaterbase_a_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\underwaterbase_a_temp.ff",
+      "assetCount": 21,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 21
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\underwaterbase_b.ff",
+      "assetCount": 2547,
+      "scriptStringCount": 891,
+      "weaponAssetCount": 61,
+      "firstWeaponDirectoryIndex": 310,
+      "lastWeaponDirectoryIndex": 1057,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 73,
+        "XMODEL": 307,
+        "PHYSPRESET": 4,
+        "FX": 148,
+        "DESTRUCTIBLEDEF": 2,
+        "RAWFILE": 53,
+        "XANIMPARTS": 1657,
+        "WEAPON": 61,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 4,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "IMPACT_FX": 1,
+        "LOCALIZE_ENTRY": 229,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\underwaterbase_b_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\underwaterbase_b_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\underwaterbase_b_temp.ff",
+      "assetCount": 20,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 20
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\vorkuta_a.ff",
+      "assetCount": 2719,
+      "scriptStringCount": 1231,
+      "weaponAssetCount": 21,
+      "firstWeaponDirectoryIndex": 254,
+      "lastWeaponDirectoryIndex": 844,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 99,
+        "FX": 286,
+        "IMPACT_FX": 1,
+        "XMODEL": 299,
+        "RAWFILE": 67,
+        "WEAPON": 21,
+        "XANIMPARTS": 1580,
+        "MENULIST": 1,
+        "PHYSPRESET": 2,
+        "DESTRUCTIBLEDEF": 3,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 350,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\vorkuta_a_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\vorkuta_a_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\vorkuta_a_temp.ff",
+      "assetCount": 21,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 21
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\vorkuta_b.ff",
+      "assetCount": 2471,
+      "scriptStringCount": 1256,
+      "weaponAssetCount": 19,
+      "firstWeaponDirectoryIndex": 238,
+      "lastWeaponDirectoryIndex": 806,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 95,
+        "FX": 269,
+        "IMPACT_FX": 1,
+        "XMODEL": 292,
+        "RAWFILE": 82,
+        "WEAPON": 19,
+        "XANIMPARTS": 1345,
+        "MENULIST": 1,
+        "PHYSPRESET": 1,
+        "DESTRUCTIBLEDEF": 2,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 350,
+        "SOUND": 2,
+        "MATERIAL": 4,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\vorkuta_b_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\vorkuta_b_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\vorkuta_b_temp.ff",
+      "assetCount": 24,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 24
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\wmd.ff",
+      "assetCount": 3049,
+      "scriptStringCount": 1884,
+      "weaponAssetCount": 32,
+      "firstWeaponDirectoryIndex": 272,
+      "lastWeaponDirectoryIndex": 1220,
+      "assetTypeCounts": {
+        "XGLOBALS": 1,
+        "TECHNIQUE_SET": 92,
+        "FX": 248,
+        "IMPACT_FX": 1,
+        "XMODEL": 392,
+        "RAWFILE": 74,
+        "WEAPON": 32,
+        "XANIMPARTS": 2010,
+        "LOCALIZE_ENTRY": 175,
+        "SOUND": 2,
+        "PHYSPRESET": 8,
+        "DESTRUCTIBLEDEF": 2,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 4,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 3
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\wmd_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\wmd_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\wmd_sr71.ff",
+      "assetCount": 2265,
+      "scriptStringCount": 1359,
+      "weaponAssetCount": 27,
+      "firstWeaponDirectoryIndex": 303,
+      "lastWeaponDirectoryIndex": 917,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 95,
+        "FX": 223,
+        "IMPACT_FX": 1,
+        "XMODEL": 344,
+        "RAWFILE": 78,
+        "XANIMPARTS": 1306,
+        "WEAPON": 27,
+        "PHYSPRESET": 2,
+        "DESTRUCTIBLEDEF": 7,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 3,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "LOCALIZE_ENTRY": 164,
+        "SOUND": 2,
+        "MATERIAL": 4,
+        "XGLOBALS": 1,
+        "CAMOSETTABLE": 1,
+        "IMAGE": 3
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\wmd_sr71_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\wmd_sr71_loose.ff",
+      "assetCount": 4,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\wmd_sr71_temp.ff",
+      "assetCount": 15,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 15
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\wmd_temp.ff",
+      "assetCount": 19,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 19
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\zombie_theater.ff",
+      "assetCount": 566,
+      "scriptStringCount": 516,
+      "weaponAssetCount": 17,
+      "firstWeaponDirectoryIndex": 166,
+      "lastWeaponDirectoryIndex": 501,
+      "assetTypeCounts": {
+        "STRINGTABLE": 1,
+        "LOCALIZE_ENTRY": 6,
+        "TECHNIQUE_SET": 90,
+        "XMODEL": 170,
+        "FX": 108,
+        "PHYSPRESET": 1,
+        "RAWFILE": 14,
+        "XANIMPARTS": 143,
+        "WEAPON": 17,
+        "COMWORLD": 1,
+        "LIGHT_DEF": 1,
+        "GFXWORLD": 1,
+        "GAMEWORLD_SP": 1,
+        "CLIPMAP": 1,
+        "MATERIAL": 8,
+        "SOUND": 2,
+        "CAMOSETTABLE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\zombie_theater_load.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "TECHNIQUE_SET": 1,
+        "MATERIAL": 3,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\zombie_theater_loose.ff",
+      "assetCount": 5,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "PACK_INDEX": 4,
+        "RAWFILE": 1
+      }
+    },
+    {
+      "file": ".runtime\\host\\SC7E52\\DATA\\files\\zombie_theater_temp.ff",
+      "assetCount": 27,
+      "scriptStringCount": 0,
+      "weaponAssetCount": 0,
+      "firstWeaponDirectoryIndex": null,
+      "lastWeaponDirectoryIndex": null,
+      "assetTypeCounts": {
+        "RAWFILE": 27
+      }
+    }
+  ],
+  "totals": {
+    "assets": 5385,
+    "weaponAssetEntries": 64,
+    "scriptStrings": 1224,
+    "hostFastfilesParsed": 179,
+    "hostFastfilesWithWeapons": 30,
+    "hostWeaponDirectoryEntries": 2290,
+    "multiplayerRegistryWeaponEntries": 1433,
+    "zombieCommonWeaponEntries": 60
+  }
+}

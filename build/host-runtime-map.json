@@ -1,0 +1,1760 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T14:13:16.344Z",
+  "product": "cod.city",
+  "hostDiscId": "SC7E52",
+  "safety": "analysis-only-no-bytes-modified",
+  "moduleCount": 3,
+  "anchorCount": 86,
+  "relocationReferenceCount": 37,
+  "categories": {
+    "player-limits": 35,
+    "weapon-registry": 10,
+    "coop-state": 14,
+    "mode-routing": 27
+  },
+  "modules": [
+    {
+      "file": "wii_t5_revf_rel.rel",
+      "bytes": 5596592,
+      "sha256": "e4885de5c792f030b3b8c48890a5a9883d5ddfadc5a75558f53dcb17b778812e",
+      "moduleId": 1,
+      "version": 3,
+      "bssBytes": 2229968,
+      "alignment": 4096,
+      "sections": [
+        {
+          "index": 0,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 1,
+          "fileOffset": 292,
+          "size": 4208536,
+          "executable": true,
+          "bss": false
+        },
+        {
+          "index": 2,
+          "fileOffset": 4208828,
+          "size": 532,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 3,
+          "fileOffset": 4209360,
+          "size": 4,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 4,
+          "fileOffset": 4209368,
+          "size": 137928,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 5,
+          "fileOffset": 4349952,
+          "size": 480920,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 6,
+          "fileOffset": 0,
+          "size": 2229968,
+          "executable": false,
+          "bss": true
+        },
+        {
+          "index": 7,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 8,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 9,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 10,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 11,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 12,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 13,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 14,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 15,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 16,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 17,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 18,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 19,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 20,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 21,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 22,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 23,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 24,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 25,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 26,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        }
+      ],
+      "imports": [
+        {
+          "moduleId": 1,
+          "relocationCount": 85738
+        },
+        {
+          "moduleId": 0,
+          "relocationCount": 9968
+        }
+      ],
+      "asciiStringCount": 18512,
+      "anchorCount": 18,
+      "categories": {
+        "player-limits": 3,
+        "weapon-registry": 3,
+        "coop-state": 5,
+        "mode-routing": 7
+      },
+      "anchors": [
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 104100,
+          "fileOffset": 4454052,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 104112,
+          "fileOffset": 4454064,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "g_WeaponVariantDefPool",
+          "section": 5,
+          "sectionOffset": 128548,
+          "fileOffset": 4478500,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "giveweapon",
+          "section": 5,
+          "sectionOffset": 144964,
+          "fileOffset": 4494916,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 32960,
+              "fileOffset": 4242328,
+              "bytes": {
+                "start": 4242320,
+                "hex": "4307000043610000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "reviveplayer",
+          "section": 5,
+          "sectionOffset": 147804,
+          "fileOffset": 4497756,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 34784,
+              "fileOffset": 4244152,
+              "bytes": {
+                "start": 4244144,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "startrevive",
+          "section": 5,
+          "sectionOffset": 148032,
+          "fileOffset": 4497984,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 34928,
+              "fileOffset": 4244296,
+              "bytes": {
+                "start": 4244288,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "stoprevive",
+          "section": 5,
+          "sectionOffset": 148044,
+          "fileOffset": 4497996,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 34940,
+              "fileOffset": 4244308,
+              "bytes": {
+                "start": 4244300,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "CodeCallback_PlayerRevive",
+          "section": 5,
+          "sectionOffset": 167684,
+          "fileOffset": 4517636,
+          "references": []
+        },
+        {
+          "category": "coop-state",
+          "name": "remote_revive",
+          "section": 5,
+          "sectionOffset": 235252,
+          "fileOffset": 4585204,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 249764,
+          "fileOffset": 4599716,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "legacy_zombiemode",
+          "section": 5,
+          "sectionOffset": 249852,
+          "fileOffset": 4599804,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 262496,
+          "fileOffset": 4612448,
+          "references": [
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 2307658,
+              "fileOffset": 2307950,
+              "bytes": {
+                "start": 2307942,
+                "hex": "00644804a2dd3c600000386300004804802d3c80"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 2307662,
+              "fileOffset": 2307954,
+              "bytes": {
+                "start": 2307946,
+                "hex": "a2dd3c600000386300004804802d3c8000003884"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 2309478,
+              "fileOffset": 2309770,
+              "bytes": {
+                "start": 2309762,
+                "hex": "001893a100143fa000003bbd00003fc000003bde"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 2309482,
+              "fileOffset": 2309774,
+              "bytes": {
+                "start": 2309766,
+                "hex": "00143fa000003bbd00003fc000003bde0000801e"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 278612,
+          "fileOffset": 4628564,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "GetWeaponName",
+          "section": 5,
+          "sectionOffset": 288472,
+          "fileOffset": 4638424,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 5,
+              "sectionOffset": 290740,
+              "fileOffset": 4640692,
+              "bytes": {
+                "start": 4640684,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 5,
+              "sectionOffset": 308256,
+              "fileOffset": 4658208,
+              "bytes": {
+                "start": 4658200,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 351408,
+          "fileOffset": 4701360,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 353120,
+          "fileOffset": 4703072,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 359424,
+          "fileOffset": 4709376,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 389272,
+          "fileOffset": 4739224,
+          "references": []
+        }
+      ]
+    },
+    {
+      "file": "wii_t5mp_revf_rel.rel",
+      "bytes": 7127520,
+      "sha256": "3bdca9dc3ccdf918698174d76da8f1af72b7e2aa930418e27865898f614efad8",
+      "moduleId": 2,
+      "version": 3,
+      "bssBytes": 3907804,
+      "alignment": 4096,
+      "sections": [
+        {
+          "index": 0,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 1,
+          "fileOffset": 304,
+          "size": 5295048,
+          "executable": true,
+          "bss": false
+        },
+        {
+          "index": 2,
+          "fileOffset": 5295352,
+          "size": 632,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 3,
+          "fileOffset": 5295984,
+          "size": 4,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 4,
+          "fileOffset": 5295992,
+          "size": 290256,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 5,
+          "fileOffset": 5586944,
+          "size": 624376,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 6,
+          "fileOffset": 0,
+          "size": 3907804,
+          "executable": false,
+          "bss": true
+        },
+        {
+          "index": 7,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 8,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 9,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 10,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 11,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 12,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 13,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 14,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 15,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 16,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 17,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 18,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 19,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 20,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 21,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 22,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 23,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 24,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 25,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 26,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        }
+      ],
+      "imports": [
+        {
+          "moduleId": 2,
+          "relocationCount": 98274
+        },
+        {
+          "moduleId": 0,
+          "relocationCount": 16242
+        }
+      ],
+      "asciiStringCount": 24922,
+      "anchorCount": 40,
+      "categories": {
+        "player-limits": 22,
+        "weapon-registry": 4,
+        "coop-state": 3,
+        "mode-routing": 11
+      },
+      "anchors": [
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 95480,
+          "fileOffset": 5682424,
+          "references": [
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 541978,
+              "fileOffset": 542282,
+              "bytes": {
+                "start": 542274,
+                "hex": "2a657c7e1b783c6000003863000048212a557c64"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 541982,
+              "fileOffset": 542286,
+              "bytes": {
+                "start": 542278,
+                "hex": "1b783c6000003863000048212a557c641b787fc3"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 108720,
+          "fileOffset": 5695664,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 133460,
+          "fileOffset": 5720404,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 133472,
+          "fileOffset": 5720416,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 156480,
+          "fileOffset": 5743424,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 160672,
+          "fileOffset": 5747616,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 166940,
+          "fileOffset": 5753884,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers",
+          "section": 5,
+          "sectionOffset": 171192,
+          "fileOffset": 5758136,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxlocalplayers",
+          "section": 5,
+          "sectionOffset": 171212,
+          "fileOffset": 5758156,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers_partylobby",
+          "section": 5,
+          "sectionOffset": 171236,
+          "fileOffset": 5758180,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers_wagerpartylobby",
+          "section": 5,
+          "sectionOffset": 171264,
+          "fileOffset": 5758208,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers_playermatch",
+          "section": 5,
+          "sectionOffset": 171300,
+          "fileOffset": 5758244,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers_privatematch",
+          "section": 5,
+          "sectionOffset": 171332,
+          "fileOffset": 5758276,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers_wagermatch",
+          "section": 5,
+          "sectionOffset": 171364,
+          "fileOffset": 5758308,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers_basictraining",
+          "section": 5,
+          "sectionOffset": 171392,
+          "fileOffset": 5758336,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers_theater",
+          "section": 5,
+          "sectionOffset": 171424,
+          "fileOffset": 5758368,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxlocalplayers_playermatch",
+          "section": 5,
+          "sectionOffset": 171452,
+          "fileOffset": 5758396,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxlocalplayers_privatematch",
+          "section": 5,
+          "sectionOffset": 171488,
+          "fileOffset": 5758432,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxlocalplayers_wagermatch",
+          "section": 5,
+          "sectionOffset": 171524,
+          "fileOffset": 5758468,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxlocalplayers_basictraining",
+          "section": 5,
+          "sectionOffset": 171560,
+          "fileOffset": 5758504,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxlocalplayers_theater",
+          "section": 5,
+          "sectionOffset": 171596,
+          "fileOffset": 5758540,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 173760,
+          "fileOffset": 5760704,
+          "references": [
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 1146834,
+              "fileOffset": 1147138,
+              "bytes": {
+                "start": 1147130,
+                "hex": "00014bf6758d3c600000386300003fc00000809e"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 1146838,
+              "fileOffset": 1147142,
+              "bytes": {
+                "start": 1147134,
+                "hex": "758d3c600000386300003fc00000809e00008084"
+              }
+            }
+          ]
+        },
+        {
+          "category": "weapon-registry",
+          "name": "g_WeaponVariantDefPool",
+          "section": 5,
+          "sectionOffset": 184596,
+          "fileOffset": 5771540,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "giveweapon",
+          "section": 5,
+          "sectionOffset": 202880,
+          "fileOffset": 5789824,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 43336,
+              "fileOffset": 5339328,
+              "bytes": {
+                "start": 5339320,
+                "hex": "437f000041700000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 206996,
+          "fileOffset": 5793940,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 214120,
+          "fileOffset": 5801064,
+          "references": []
+        },
+        {
+          "category": "coop-state",
+          "name": "g_revive",
+          "section": 5,
+          "sectionOffset": 217288,
+          "fileOffset": 5804232,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "getweaponindexfromname",
+          "section": 5,
+          "sectionOffset": 250380,
+          "fileOffset": 5837324,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 5,
+              "sectionOffset": 256228,
+              "fileOffset": 5843172,
+              "bytes": {
+                "start": 5843164,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "needsrevive",
+          "section": 5,
+          "sectionOffset": 260376,
+          "fileOffset": 5847320,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 5,
+              "sectionOffset": 264004,
+              "fileOffset": 5850948,
+              "bytes": {
+                "start": 5850940,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 291292,
+          "fileOffset": 5878236,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "legacy_zombiemode",
+          "section": 5,
+          "sectionOffset": 291380,
+          "fileOffset": 5878324,
+          "references": []
+        },
+        {
+          "category": "coop-state",
+          "name": "needsRevive",
+          "section": 5,
+          "sectionOffset": 298884,
+          "fileOffset": 5885828,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 82064,
+              "fileOffset": 5378056,
+              "bytes": {
+                "start": 5378048,
+                "hex": "0000000800000000000000000000009c00000004"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 308248,
+          "fileOffset": 5895192,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 309108,
+          "fileOffset": 5896052,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 310160,
+          "fileOffset": 5897104,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 313688,
+          "fileOffset": 5900632,
+          "references": [
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 2285402,
+              "fileOffset": 2285706,
+              "bytes": {
+                "start": 2285698,
+                "hex": "00004beb1e693c8000003884000048073e114810"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 2285406,
+              "fileOffset": 2285710,
+              "bytes": {
+                "start": 2285702,
+                "hex": "1e693c8000003884000048073e114810fb157c7e"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 340748,
+          "fileOffset": 5927692,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "maxLocalPlayers",
+          "section": 5,
+          "sectionOffset": 343000,
+          "fileOffset": 5929944,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "maxlocalplayers",
+          "section": 5,
+          "sectionOffset": 343016,
+          "fileOffset": 5929960,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "GetWeaponName",
+          "section": 5,
+          "sectionOffset": 362752,
+          "fileOffset": 5949696,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 5,
+              "sectionOffset": 365020,
+              "fileOffset": 5951964,
+              "bytes": {
+                "start": 5951956,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 5,
+              "sectionOffset": 385068,
+              "fileOffset": 5972012,
+              "bytes": {
+                "start": 5972004,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "wii_t5zombie_revf_rel.rel",
+      "bytes": 7113760,
+      "sha256": "64e858e8dc3d5c8b0a1bca5ebd9e07298cb71060cc0b14781e76111281d53690",
+      "moduleId": 3,
+      "version": 3,
+      "bssBytes": 3151836,
+      "alignment": 4096,
+      "sections": [
+        {
+          "index": 0,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 1,
+          "fileOffset": 304,
+          "size": 5313720,
+          "executable": true,
+          "bss": false
+        },
+        {
+          "index": 2,
+          "fileOffset": 5314024,
+          "size": 636,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 3,
+          "fileOffset": 5314660,
+          "size": 4,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 4,
+          "fileOffset": 5314664,
+          "size": 261400,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 5,
+          "fileOffset": 5578752,
+          "size": 607704,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 6,
+          "fileOffset": 0,
+          "size": 3151836,
+          "executable": false,
+          "bss": true
+        },
+        {
+          "index": 7,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 8,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 9,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 10,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 11,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 12,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 13,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 14,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 15,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 16,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 17,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 18,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 19,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 20,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 21,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 22,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 23,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 24,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 25,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        },
+        {
+          "index": 26,
+          "fileOffset": 0,
+          "size": 0,
+          "executable": false,
+          "bss": false
+        }
+      ],
+      "imports": [
+        {
+          "moduleId": 3,
+          "relocationCount": 99769
+        },
+        {
+          "moduleId": 0,
+          "relocationCount": 16135
+        }
+      ],
+      "asciiStringCount": 24205,
+      "anchorCount": 28,
+      "categories": {
+        "player-limits": 10,
+        "weapon-registry": 3,
+        "coop-state": 6,
+        "mode-routing": 9
+      },
+      "anchors": [
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 102308,
+          "fileOffset": 5681060,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 102320,
+          "fileOffset": 5681072,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "g_WeaponVariantDefPool",
+          "section": 5,
+          "sectionOffset": 127708,
+          "fileOffset": 5706460,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "giveweapon",
+          "section": 5,
+          "sectionOffset": 154192,
+          "fileOffset": 5732944,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 37616,
+              "fileOffset": 5352280,
+              "bytes": {
+                "start": 5352272,
+                "hex": "4307000043610000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "reviveplayer",
+          "section": 5,
+          "sectionOffset": 157028,
+          "fileOffset": 5735780,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 39440,
+              "fileOffset": 5354104,
+              "bytes": {
+                "start": 5354096,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "startrevive",
+          "section": 5,
+          "sectionOffset": 157256,
+          "fileOffset": 5736008,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 39584,
+              "fileOffset": 5354248,
+              "bytes": {
+                "start": 5354240,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "stoprevive",
+          "section": 5,
+          "sectionOffset": 157268,
+          "fileOffset": 5736020,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 39596,
+              "fileOffset": 5354260,
+              "bytes": {
+                "start": 5354252,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "coop-state",
+          "name": "CodeCallback_PlayerRevive",
+          "section": 5,
+          "sectionOffset": 177100,
+          "fileOffset": 5755852,
+          "references": []
+        },
+        {
+          "category": "coop-state",
+          "name": "remote_revive",
+          "section": 5,
+          "sectionOffset": 245820,
+          "fileOffset": 5824572,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 262028,
+          "fileOffset": 5840780,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "legacy_zombiemode",
+          "section": 5,
+          "sectionOffset": 262116,
+          "fileOffset": 5840868,
+          "references": []
+        },
+        {
+          "category": "coop-state",
+          "name": "score.revives",
+          "section": 5,
+          "sectionOffset": 268696,
+          "fileOffset": 5847448,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 4,
+              "sectionOffset": 85240,
+              "fileOffset": 5399904,
+              "bytes": {
+                "start": 5399896,
+                "hex": "0000000a0000000000000000000000c400000004"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 275304,
+          "fileOffset": 5854056,
+          "references": [
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 2330182,
+              "fileOffset": 2330486,
+              "bytes": {
+                "start": 2330478,
+                "hex": "00644805a8793c60000038630000480585c93c80"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 2330186,
+              "fileOffset": 2330490,
+              "bytes": {
+                "start": 2330482,
+                "hex": "a8793c60000038630000480585c93c8000003884"
+              }
+            }
+          ]
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 278560,
+          "fileOffset": 5857312,
+          "references": [
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 2352918,
+              "fileOffset": 2353222,
+              "bytes": {
+                "start": 2353214,
+                "hex": "0000480bb6593c800000388400004805eb214809"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 2352922,
+              "fileOffset": 2353226,
+              "bytes": {
+                "start": 2353218,
+                "hex": "b6593c800000388400004805eb214809ef997c7e"
+              }
+            }
+          ]
+        },
+        {
+          "category": "player-limits",
+          "name": "maxLocalPlayers",
+          "section": 5,
+          "sectionOffset": 290136,
+          "fileOffset": 5868888,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "maxlocalplayers",
+          "section": 5,
+          "sectionOffset": 290152,
+          "fileOffset": 5868904,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 300668,
+          "fileOffset": 5879420,
+          "references": []
+        },
+        {
+          "category": "weapon-registry",
+          "name": "GetWeaponName",
+          "section": 5,
+          "sectionOffset": 311928,
+          "fileOffset": 5890680,
+          "references": [
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 5,
+              "sectionOffset": 314196,
+              "fileOffset": 5892948,
+              "bytes": {
+                "start": 5892940,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR32",
+              "section": 5,
+              "sectionOffset": 332396,
+              "fileOffset": 5911148,
+              "bytes": {
+                "start": 5911140,
+                "hex": "0000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 379568,
+          "fileOffset": 5958320,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 381312,
+          "fileOffset": 5960064,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 382184,
+          "fileOffset": 5960936,
+          "references": [
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 3092106,
+              "fileOffset": 3092410,
+              "bytes": {
+                "start": 3092402,
+                "hex": "0000480000403c600000386300004bf9e5853c80"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 3092110,
+              "fileOffset": 3092414,
+              "bytes": {
+                "start": 3092406,
+                "hex": "00403c600000386300004bf9e5853c8000003884"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 388728,
+          "fileOffset": 5967480,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "sv_maxclients",
+          "section": 5,
+          "sectionOffset": 393112,
+          "fileOffset": 5971864,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "com_maxclients",
+          "section": 5,
+          "sectionOffset": 396876,
+          "fileOffset": 5975628,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxplayers",
+          "section": 5,
+          "sectionOffset": 400472,
+          "fileOffset": 5979224,
+          "references": []
+        },
+        {
+          "category": "player-limits",
+          "name": "party_maxlocalplayers",
+          "section": 5,
+          "sectionOffset": 400492,
+          "fileOffset": 5979244,
+          "references": []
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 402716,
+          "fileOffset": 5981468,
+          "references": [
+            {
+              "type": "R_PPC_ADDR16_HA",
+              "section": 1,
+              "sectionOffset": 3265662,
+              "fileOffset": 3265966,
+              "bytes": {
+                "start": 3265958,
+                "hex": "00014bd4d8f53c600000386300003fc00000809e"
+              }
+            },
+            {
+              "type": "R_PPC_ADDR16_LO",
+              "section": 1,
+              "sectionOffset": 3265666,
+              "fileOffset": 3265970,
+              "bytes": {
+                "start": 3265962,
+                "hex": "d8f53c600000386300003fc00000809e00008084"
+              }
+            }
+          ]
+        },
+        {
+          "category": "mode-routing",
+          "name": "g_gametype",
+          "section": 5,
+          "sectionOffset": 433744,
+          "fileOffset": 6012496,
+          "references": []
+        }
+      ]
+    }
+  ]
+}

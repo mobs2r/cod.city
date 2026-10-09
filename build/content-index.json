@@ -1,0 +1,471 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T14:01:21.1174531Z",
+  "product": "cod.city",
+  "design": "single-host-runtime",
+  "host": {
+    "discId": "SC7E52",
+    "reason": "Multiplayer, Zombies, Combat Training AI, mystery box, and wonder-weapon systems coexist in this runtime.",
+    "extracted": true
+  },
+  "catalog": {
+    "multiplayerMapPackages": [
+      {
+        "source": "RVYE52",
+        "name": "mp_asylum"
+      },
+      {
+        "source": "RVYE52",
+        "name": "mp_castle"
+      },
+      {
+        "source": "RVYE52",
+        "name": "mp_courtyard"
+      },
+      {
+        "source": "RVYE52",
+        "name": "mp_dome"
+      },
+      {
+        "source": "RVYE52",
+        "name": "mp_hangar"
+      },
+      {
+        "source": "RVYE52",
+        "name": "mp_makin"
+      },
+      {
+        "source": "RVYE52",
+        "name": "mp_shrine"
+      },
+      {
+        "source": "RVYE52",
+        "name": "mp_suburban"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_backlot"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_bloc"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_bog"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_cargoship"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_citystreets"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_convoy"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_countdown"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_crash"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_crossfire"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_farm"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_overgrown"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_pipeline"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_shipment"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_showdown"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_strike"
+      },
+      {
+        "source": "RJAE52",
+        "name": "mp_vacant"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_array"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_cairo"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_cosmodrome"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_cracked"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_crisis"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_duga"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_firingrange"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_hanoi"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_havoc"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_mountain"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_nuked"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_radiation"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_russianbase"
+      },
+      {
+        "source": "SC7E52",
+        "name": "mp_villa"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_alpha"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_bootleg"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_bravo"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_carbon"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_dome"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_exchange"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_hardhat"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_interchange"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_lambeth"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_mogadishu"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_paris"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_plaza2"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_radar"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_seatown"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_underground"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_village"
+      }
+    ],
+    "zombieMapPackages": [
+      {
+        "source": "SC7E52",
+        "name": "zombie_theater"
+      }
+    ],
+    "survivalMapPackages": [
+      {
+        "source": "SM8E52",
+        "name": "mp_alpha"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_bootleg"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_bravo"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_carbon"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_dome"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_exchange"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_hardhat"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_interchange"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_lambeth"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_mogadishu"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_paris"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_plaza2"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_radar"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_seatown"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_underground"
+      },
+      {
+        "source": "SM8E52",
+        "name": "mp_village"
+      }
+    ],
+    "sharedArmory": {
+      "status": "binary-schema-research",
+      "policy": "all-imported-weapons-available-to-all-modes",
+      "wonderWeaponsInMultiplayer": true,
+      "wonderWeaponsInSurvivalTerminals": true,
+      "wonderWeaponsInMysteryBox": true
+    }
+  },
+  "sources": [
+    {
+      "discId": "RCDE52",
+      "slug": "cod3",
+      "ready": true,
+      "format": "cod-bundle",
+      "fileCount": 465,
+      "fastfileCount": 0,
+      "pakCount": 0,
+      "multiplayerMaps": [],
+      "zombieMaps": [],
+      "survivalMaps": [],
+      "campaignModules": [
+        "blackbaron",
+        "chambois",
+        "credits",
+        "crossroads",
+        "falaise_road",
+        "forest",
+        "frontend",
+        "fuelplant",
+        "hostage",
+        "island",
+        "laisonriver",
+        "mace2",
+        "mayenne_bridge",
+        "nightdrop",
+        "saint_lo",
+        "stlambert"
+      ]
+    },
+    {
+      "discId": "RVYE52",
+      "slug": "waw",
+      "ready": true,
+      "format": "fastfile",
+      "fileCount": 4513,
+      "fastfileCount": 74,
+      "pakCount": 1,
+      "multiplayerMaps": [
+        "mp_asylum",
+        "mp_castle",
+        "mp_courtyard",
+        "mp_dome",
+        "mp_hangar",
+        "mp_makin",
+        "mp_shrine",
+        "mp_suburban"
+      ],
+      "zombieMaps": [],
+      "survivalMaps": [],
+      "campaignModules": []
+    },
+    {
+      "discId": "RJAE52",
+      "slug": "mwr",
+      "ready": true,
+      "format": "fastfile",
+      "fileCount": 393,
+      "fastfileCount": 202,
+      "pakCount": 57,
+      "multiplayerMaps": [
+        "mp_backlot",
+        "mp_bloc",
+        "mp_bog",
+        "mp_cargoship",
+        "mp_citystreets",
+        "mp_convoy",
+        "mp_countdown",
+        "mp_crash",
+        "mp_crossfire",
+        "mp_farm",
+        "mp_overgrown",
+        "mp_pipeline",
+        "mp_shipment",
+        "mp_showdown",
+        "mp_strike",
+        "mp_vacant"
+      ],
+      "zombieMaps": [],
+      "survivalMaps": [],
+      "campaignModules": []
+    },
+    {
+      "discId": "SC7E52",
+      "slug": "bo",
+      "ready": true,
+      "format": "fastfile-pak",
+      "fileCount": 383,
+      "fastfileCount": 179,
+      "pakCount": 74,
+      "multiplayerMaps": [
+        "mp_array",
+        "mp_cairo",
+        "mp_cosmodrome",
+        "mp_cracked",
+        "mp_crisis",
+        "mp_duga",
+        "mp_firingrange",
+        "mp_hanoi",
+        "mp_havoc",
+        "mp_mountain",
+        "mp_nuked",
+        "mp_radiation",
+        "mp_russianbase",
+        "mp_villa"
+      ],
+      "zombieMaps": [
+        "zombie_theater"
+      ],
+      "survivalMaps": [],
+      "campaignModules": []
+    },
+    {
+      "discId": "SM8E52",
+      "slug": "mw3",
+      "ready": true,
+      "format": "fastfile-pak",
+      "fileCount": 440,
+      "fastfileCount": 245,
+      "pakCount": 72,
+      "multiplayerMaps": [
+        "mp_alpha",
+        "mp_bootleg",
+        "mp_bravo",
+        "mp_carbon",
+        "mp_dome",
+        "mp_exchange",
+        "mp_hardhat",
+        "mp_interchange",
+        "mp_lambeth",
+        "mp_mogadishu",
+        "mp_paris",
+        "mp_plaza2",
+        "mp_radar",
+        "mp_seatown",
+        "mp_underground",
+        "mp_village"
+      ],
+      "zombieMaps": [],
+      "survivalMaps": [
+        "mp_alpha",
+        "mp_bootleg",
+        "mp_bravo",
+        "mp_carbon",
+        "mp_dome",
+        "mp_exchange",
+        "mp_hardhat",
+        "mp_interchange",
+        "mp_lambeth",
+        "mp_mogadishu",
+        "mp_paris",
+        "mp_plaza2",
+        "mp_radar",
+        "mp_seatown",
+        "mp_underground",
+        "mp_village"
+      ],
+      "campaignModules": []
+    }
+  ]
+}

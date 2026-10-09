@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Native Kino worker verification — not gameplay</title>
+<style>body{background:#0b1510;color:#dbf5e2;font:16px monospace;padding:2rem}button{padding:1rem}pre{white-space:pre-wrap}</style>
+<h1>Original Wii runtime verification</h1><p>This development test loads the real database, M1911 stream and collision code. It is not a playable mode.</p>
+<button id="run">Run local browser worker check</button><button id="stop" disabled>Stop / release memory</button><pre id="output">Not started.</pre>
+<script type="module">
+import { createNativeKinoClient } from './native-kino-client.mjs';
+const output = document.querySelector('#output'), run = document.querySelector('#run'), stop = document.querySelector('#stop');
+let client;
+run.addEventListener('click', async () => {
+  run.disabled = true; stop.disabled = false;
+  const started = performance.now();
+  client = createNativeKinoClient({ onProgress: progress => output.textContent = JSON.stringify(progress, null, 2) });
+  try {
+    const report = await client.initialize();
+    const clear = await client.trace({ start: [0, 0, 2000], end: [100, 0, 2000] });
+    const solid = await client.trace({ start: [0, 0, 835], end: [0, 0, 835] });
+    if (clear.fraction !== 1 || !solid.allSolid || solid.fraction !== 0) throw new Error('Browser collision self-test failed.');
+    const world = await client.loadWorld();
+    if (!world.complete || world.surfaces.length !== 6040 || world.streamCells !== 70) throw new Error('Browser world geometry self-test failed.');
+    const geometry = { surfaces: world.surfaces.length, triangles: world.surfaces.reduce((n, s) => n + s.triangleCount, 0), materials: world.materials.length, images: world.images.length, streamCells: world.streamCells, complete: world.complete, shaderTranslationReady: world.shaderTranslationReady };
+    output.textContent = 'PASSED: original database, M1911 stream, complete Kino world surfaces/textures and collision in a browser worker.\nNOT GAMEPLAY: props, shaders, animated actors, firing and Zombies server are not connected.\n\n' + JSON.stringify({ ...report, geometry, browserWorkerCheck: 'passed', clear, solid, elapsedMilliseconds: performance.now() - started }, null, 2);
+  } catch (error) { output.textContent = `FAILED: ${error.message}`; client.dispose(); run.disabled = false; stop.disabled = true; }
+});
+stop.addEventListener('click', () => { client?.dispose(); output.textContent = 'Stopped. Memory released.'; stop.disabled = true; run.disabled = false; });
+</script></html>

@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T13:54:06.5035251Z",
+  "source": "local-zip-header-scan",
+  "summary": {
+    "discsFound": 5,
+    "discsExpected": 5,
+    "updatesFound": 2,
+    "updatesExpected": 2,
+    "payloadBytes": 16792945744,
+    "ready": true
+  },
+  "archives": [
+    {
+      "fileName": "Call of Duty - Black Ops (USA) (Update).zip",
+      "entryName": "Call of Duty - Black Ops (USA) (Update).wad",
+      "bytes": 9662650,
+      "payloadBytes": 9716160,
+      "kind": "update",
+      "container": "wad",
+      "slug": "bo",
+      "title": "Black Ops update",
+      "roles": [
+        "update"
+      ],
+      "status": "associated-by-package-name"
+    },
+    {
+      "fileName": "Call of Duty - Black Ops (USA).zip",
+      "entryName": "Call of Duty - Black Ops (USA).rvz",
+      "bytes": 3888044124,
+      "payloadBytes": 3888326056,
+      "kind": "disc",
+      "container": "rvz",
+      "discId": "SC7E52",
+      "headerTitle": "Call of Duty: Black Ops",
+      "slug": "bo",
+      "title": "CoD: Black Ops",
+      "roles": [
+        "multiplayer",
+        "zombies"
+      ],
+      "status": "verified-header"
+    },
+    {
+      "fileName": "Call of Duty - Modern Warfare - Reflex (USA) (EnFr).zip",
+      "entryName": "Call of Duty - Modern Warfare - Reflex (USA) (En,Fr).rvz",
+      "bytes": 3745927934,
+      "payloadBytes": 3746268948,
+      "kind": "disc",
+      "container": "rvz",
+      "discId": "RJAE52",
+      "headerTitle": "Call of Duty Modern Warfare Reflex",
+      "slug": "mwr",
+      "title": "CoD: Modern Warfare — Reflex",
+      "roles": "multiplayer",
+      "status": "verified-header"
+    },
+    {
+      "fileName": "Call of Duty - Modern Warfare 3 (USA) (Update).zip",
+      "entryName": "Call of Duty - Modern Warfare 3 (USA) (Update).wad",
+      "bytes": 5956555,
+      "payloadBytes": 5976896,
+      "kind": "update",
+      "container": "wad",
+      "slug": "mw3",
+      "title": "Modern Warfare 3 update",
+      "roles": [
+        "update"
+      ],
+      "status": "associated-by-package-name"
+    },
+    {
+      "fileName": "Call of Duty - Modern Warfare 3 (USA).zip",
+      "entryName": "Call of Duty - Modern Warfare 3 (USA).rvz",
+      "bytes": 3756239027,
+      "payloadBytes": 3756472392,
+      "kind": "disc",
+      "container": "rvz",
+      "discId": "SM8E52",
+      "headerTitle": "Modern Warfare 3 (US EN)",
+      "slug": "mw3",
+      "title": "CoD: Modern Warfare 3",
+      "roles": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "verified-header"
+    },
+    {
+      "fileName": "Call of Duty - World at War (USA).zip",
+      "entryName": "Call of Duty - World at War (USA).rvz",
+      "bytes": 2502316551,
+      "payloadBytes": 2502448012,
+      "kind": "disc",
+      "container": "rvz",
+      "discId": "RVYE52",
+      "headerTitle": "Call of Duty: World At War",
+      "slug": "waw",
+      "title": "CoD: World at War",
+      "roles": [
+        "multiplayer",
+        "coop"
+      ],
+      "status": "verified-header"
+    },
+    {
+      "fileName": "Call of Duty 3 (USA).zip",
+      "entryName": "Call of Duty 3 (USA).rvz",
+      "bytes": 2883336616,
+      "payloadBytes": 2883737280,
+      "kind": "disc",
+      "container": "rvz",
+      "discId": "RCDE52",
+      "headerTitle": "COD3 US",
+      "slug": "cod3",
+      "title": "CoD 3",
+      "roles": "research",
+      "status": "verified-header"
+    }
+  ]
+}

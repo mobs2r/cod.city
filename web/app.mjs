@@ -1,0 +1,616 @@
+import { MODES, SOURCES } from './model.mjs';
+import { mountChannels } from './channels.mjs';
+import { mountBootPortal } from './boot-portal.mjs';
+import { mountMenuGamepad } from './menu-gamepad.mjs';
+import { PRODUCT, CODCITY_VERSION } from './product.mjs';
+import { icon } from './icons.mjs';
+import { channelArtwork, channelPreview } from './channel-art.mjs';
+import { trustedIllicitSignIn } from './illicit-access.mjs';
+import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
+import { createKinoAdapter } from './game/kino-adapter.mjs';
+import { createMpAdapter } from './game/mp-adapter.mjs';
+import { createCampaignAdapter } from './game/campaign-adapter.mjs';
+import { retroSignInMarkup } from './retro-signin.mjs';
+import { mountCustomizationMenu } from './customization-menu.mjs';
+import { readCustomization, emblemSVG } from './customization.mjs';
+import { loadCustomizationCatalog } from './customization-preview.mjs';
+import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode } from './profile.mjs';
+import { discSource, DISC_TITLES, offlineModes, modeNames, describeLoad } from './disc-library.mjs';
+import { clockMarkup, clockValues } from './clock.mjs';
+import { updateMenuTicker } from './menu-ticker.mjs';
+import { PLAYLISTS, createMatchConfig } from './game/session.mjs';
+import { launchAvailability, launchMatch } from './game/match-runtime.mjs';
+import { renderCodMenu, focusCodMenu } from './cod-menu.mjs';
+import { createMatchmaking } from './matchmaking.mjs';
+import { setMatchNet } from './game/match-net.mjs';
+import { MP_MAPS } from './runtime/native-mp-maps.mjs';
+import { loadLocalPack, localPackLoaded, localPackMode } from './runtime/local-pack.mjs';
+import { settleMatch } from './game/match-results.mjs';
+
+const $ = selector => document.querySelector(selector);
+const LAUNCH_TIMEOUT_MS = 180000; // native loads take ~10-40 s; past this the launch is reported as stalled
+const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+let storage;
+try { storage = localStorage; } catch { storage = null; }
+const state = {
+  entered: false, selected: 0, playlist: 'tdm', maps: {}, scope: null, slices: [], adapter: null, discStatus: [],
+  profile: readProfile(storage), profileTab: 'overview', editingClass: 0,
+  loading: true, launching: false, session: null, discBusy: false,
+  channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '',
+};
+// DiRECTOR: a Zombies and Survival blend with one overhead director player. Its gameplay is in
+// development; the menu can already find a 2-5 player DiRECTOR lobby.
+const HOME_CHANNELS = [...MODES, { id: 'director', nav: 'DiRECTOR', title: 'DiRECTOR', tone: 'red' }, { id: 'customize', nav: 'CUSTOMiZE', title: 'CUSTOMiZE', tone: 'green' }];
+try {
+  const setup = JSON.parse(storage?.getItem('cod.city.match-setup.v1'));
+  if (PLAYLISTS.some(entry => entry.id === setup?.playlist)) state.playlist = setup.playlist;
+  for (const mode of MODES) if (typeof setup?.maps?.[mode.id] === 'string') state.maps[mode.id] = setup.maps[mode.id];
+} catch {}
+function persistSetup() {
+  try { storage?.setItem('cod.city.match-setup.v1', JSON.stringify({ playlist: state.playlist, maps: state.maps })); } catch {}
+}
+const dialogs = [...document.querySelectorAll('dialog')];
+const pointer = $('#wii-pointer');
+const sources = new Map(SOURCES.map(source => [source.discId, source]));
+const initialMaps = {
+  multiplayer: MP_MAPS.map(map => ({ id: map.disc + ':' + map.map, mapId: map.map, source: map.disc, name: map.title })),
+  zombies: [{ id: 'SC7E52:zombie_theater', mapId: 'zombie_theater', source: 'SC7E52', name: 'Kino der Toten' }],
+  survival: [{ id: 'SM8E52:mp_underground', mapId: 'mp_underground', source: 'SM8E52', name: 'Underground (coming soon)' }],
+  coop: SOURCES.map(source => ({ id: source.discId + ':campaign', mapId: 'campaign', source: source.discId, name: source.title })),
+};
+let audio, lastClickSound = -Infinity;
+function clickSound() {
+  const now = performance.now();
+  if (now - lastClickSound < 50) return; // One sound per action, including programmatic menu handlers.
+  lastClickSound = now;
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume().catch(() => {});
+    const oscillator = audio.createOscillator(), volume = audio.createGain();
+    oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(720, audio.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(360, audio.currentTime + .045);
+    volume.gain.setValueAtTime(.025, audio.currentTime); volume.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .06);
+    oscillator.connect(volume).connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + .07);
+  } catch { /* A blocked sound device must never block navigation. */ }
+}
+document.addEventListener('click', event => {
+  if (event.target.closest?.('button:not(:disabled),a[href]')) clickSound();
+}, { capture: true });
+const bootPortal = mountBootPortal({
+  splash: $('#boot-screen'), shell: $('#game-shell'), button: $('#enter-city'), signal: $('#boot-signal'),
+  onStart: clickSound,
+  onEntered() {
+    state.entered = true;
+    $('#mode-list').querySelector('[data-mode]')?.focus({ preventScroll: true });
+  },
+});
+const channels = mountChannels($('#mode-list'), {
+  open: openMode, art: mode => channelArtwork(mode.id, state.channelArt),
+  accessible: id => id === 'director' || modeOpen(id),
+  announce: message => { $('#channel-announcement').textContent = message; },
+});
+channels.render(HOME_CHANNELS);
+document.addEventListener('error', event => {
+  if (event.target?.matches?.('img.channel-scene')) { const fallback = document.createElement('span'); fallback.className = 'channel-placeholder'; event.target.replaceWith(fallback); }
+}, true);
+
+function showDialog(id, trigger) {
+  clickSound();
+  const dialog = document.getElementById(id);
+  dialog.returnFocus = trigger ?? document.activeElement;
+  dialog.returnFocusID = dialog.returnFocus?.id;
+  dialog.returnChannel = dialog.returnFocus?.dataset?.mode;
+  if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); }
+  if (!dialog.open) dialog.showModal();
+  dialog.style.setProperty('--dialog-height', dialog.clientHeight + 'px');
+  if (document.activeElement === dialog || !dialog.contains(document.activeElement)) dialog.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled)')?.focus({ preventScroll: true });
+}
+function openClassified(trigger = $('#classified-key')) {
+  showDialog('classified-dialog', trigger);
+  $('#classified-close')?.focus({ preventScroll: true });
+}
+const classifiedKey = $('#classified-key');
+classifiedKey?.addEventListener('click', event => {
+  event.preventDefault();
+  event.stopPropagation();
+  if (classifiedKey.dataset.dragged === 'true') {
+    delete classifiedKey.dataset.dragged;
+    return;
+  }
+  openClassified(classifiedKey);
+});
+classifiedKey?.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  event.stopPropagation();
+  openClassified(classifiedKey);
+});
+const dialogSizing = new ResizeObserver(entries => { for (const { target } of entries) if (target.open) target.style.setProperty('--dialog-height', target.clientHeight + 'px'); });
+dialogs.forEach(dialog => dialogSizing.observe(dialog));
+for (const dialog of dialogs) {
+  dialog.addEventListener('close', () => {
+    const trigger = dialog.returnFocus?.isConnected ? dialog.returnFocus : dialog.returnChannel ? $('#mode-list').querySelector('[data-mode="' + dialog.returnChannel + '"]') : document.getElementById(dialog.returnFocusID);
+    trigger?.focus({ preventScroll: true });
+  });
+  // Only an intentional outside press dismisses a menu, never a drag released outside it.
+  let outsidePress = false;
+  const outside = event => { const rect = dialog.getBoundingClientRect(); return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom; };
+  dialog.addEventListener('pointerdown', event => { outsidePress = event.target === dialog && outside(event); });
+  dialog.addEventListener('pointercancel', () => { outsidePress = false; });
+  dialog.addEventListener('click', event => { if (outsidePress && event.target === dialog && outside(event)) dialog.close(); outsidePress = false; });
+}
+$('#mode-dialog').addEventListener('cancel', event => {
+  if (!['lobby', 'reserved'].includes(state.modePage)) return;
+  event.preventDefault(); menuBack();
+});
+$('#mode-dialog').addEventListener('contextmenu', event => {
+  if (!['lobby', 'reserved'].includes(state.modePage) || event.target.closest('select')) return;
+  event.preventDefault(); menuBack();
+});
+document.addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const button = event.target.closest?.('.profile-tabs button');
+  if (!button) return;
+  const buttons = [...button.parentElement.querySelectorAll('button:not(:disabled)')];
+  const index = buttons.indexOf(button);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length;
+  event.preventDefault(); buttons[next].focus({ preventScroll: true }); buttons[next].click();
+});
+function mapChoices(mode) {
+  if (mode === 'coop') return initialMaps.coop;
+  const first = initialMaps[mode];
+  const entries = state.scope?.maps?.filter(map => map.sourceModes?.includes(mode) && sources.has(map.source) && /^[a-z0-9_]+$/.test(map.name)) ?? [];
+  const unique = new Map(first.map(map => [map.id, map]));
+  // Survival stand-ins: verified Black Ops multiplayer maps (registry slices).
+  if (mode === 'survival') for (const s of state.slices.filter(s => s.mode === 'survival' && s.standIn === true && /^[a-z0-9_]+$/.test(s.mapId ?? '') && sources.has(s.discId))) unique.set(s.discId + ':' + s.mapId, { id: s.discId + ':' + s.mapId, mapId: s.mapId, source: s.discId, name: s.map });
+  for (const map of entries) {
+    if (!unique.has(map.id)) unique.set(map.id, { id: map.id, mapId: map.name, source: map.source, name: map.name.replace(/^(mp_|zombie_)/, '').replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()) });
+  }
+  const choices = [...unique.values()];
+  const occurrences = new Map();
+  for (const choice of choices) occurrences.set(choice.name, (occurrences.get(choice.name) ?? 0) + 1);
+  return choices.map(choice => occurrences.get(choice.name) > 1 ? { ...choice, name: choice.name + ' · ' + sources.get(choice.source).title.replace(/^CoD:?\s*/, '') } : choice);
+}
+function selectedMap(mode) { return mapChoices(mode).find(map => map.id === state.maps[mode]) ?? mapChoices(mode)[0]; }
+function matchConfig(mode) {
+  const map = selectedMap(mode);
+  return createMatchConfig({ mode, mapId: map.mapId, source: map.source, playlist: state.playlist, profile: state.profile, appearance: readCustomization(storage), players: 1 });
+}
+// Each launch gets a fresh adapter; a probe instance only answers capability
+// questions. Only Kino has an adapter, and it is a labelled Stage 1.1 preview.
+const ADAPTERS = { zombies: createKinoAdapter, multiplayer: createMpAdapter, survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
+const adapterProbes = {};
+function adapterFor(mode, fresh = false) {
+  if (!ADAPTERS[mode]) return null;
+  if (fresh) return ADAPTERS[mode]();
+  return adapterProbes[mode] ??= ADAPTERS[mode]();
+}
+const gamesOpen = () => gameChannelsOpen(state.access, location.hostname);
+// Offline modes open without signing in once that title's own disc is loaded from the SD card menu.
+// Online Multiplayer and matchmaking still need an iLL sign-in.
+// A disc the player loaded opens the offline channels it has every file for (discStatus).
+function discOpen(mode) { return offlineModes(state.discStatus).includes(mode); }
+function modeOpen(id) { return channelOpen(id, state.access, location.hostname) || discOpen(id) || localPackMode(id); }
+const devPreview = () => localDevelopmentUnlocked(state.access, location.hostname);
+const previewFor = mode => devPreview() || (!state.netMatch && localPackMode(mode));
+const devAccount = (status = state.access) => localDevelopmentAccount(status, location.hostname);
+const accountUIOpen = (status = state.access) => accountUiAccessible(status, location.hostname);
+function seedLocalDevProfile(status) {
+  if (!devAccount(status)) return;
+  // Migrate the untouched first-run placeholder, including an older local save
+  // that still contains the previous "Player" default. Never overwrite a name
+  // the user has actually chosen.
+  if (state.profile.name !== 'Player') return;
+  state.profile = normalizeProfile({ ...state.profile, name: status.localDevelopment.accountId || LOCAL_DEV_ACCOUNT_ID, clan: 'iLL' });
+  try { if (storage) state.profile = saveProfile(storage, state.profile); } catch { /* The identity remains available for this session. */ }
+}
+function availability(mode) { return launchAvailability(matchConfig(mode), { slices: state.slices, adapter: adapterFor(mode), preview: previewFor(mode) }); }
+// Closing the menu leaves the lobby, except when the menu closes because the match it found is starting.
+$('#mode-dialog').addEventListener('close', () => { if (matchmaking.state.phase !== 'idle' && !state.launching && !state.netMatch) matchmaking.leave(); state.menuScreen = 'main'; state.menuOverlay = null; });
+function openMode(index) {
+  if (HOME_CHANNELS[index]?.id === 'customize') { openCustomize(); return; }
+  if (HOME_CHANNELS[index]?.id === 'director') {
+    state.modePage = 'reserved'; state.menuScreen = 'main'; state.menuOverlay = null; renderModeView();
+    showDialog('mode-dialog', $('#mode-list').querySelector('[data-mode="director"]')); focusCodMenu($('#mode-view')); return;
+  }
+  if (!modeOpen(HOME_CHANNELS[index]?.id)) { openProfile($('#mode-list').querySelector('[data-mode="' + HOME_CHANNELS[index]?.id + '"]')); return; }
+  state.selected = index; state.modePage = 'preview'; renderModeView();
+  showDialog('mode-dialog', $('#mode-list').querySelector('[data-mode="' + MODES[index].id + '"]'));
+}
+const MATCHMAKING_PLAYLISTS = ['tdm', 'ffa']; // Playlists the matchmaking server runs (MATCHMAKING.md).
+// Co-op playlists (no bot fill): the channel they belong to and what the menu says about them.
+const COOP_PLAYLISTS = {
+  zombies: { id: 'zombies', mode: 'zombies', description: 'Survive the rounds with up to 3 friends online.' },
+  survival_coop: { id: 'survival_coop', mode: 'survival', description: 'Hold out together with one friend online.' },
+};
+const coopFor = mode => Object.values(COOP_PLAYLISTS).find(entry => entry.mode === mode) ?? null;
+function menuActions(modeId) {
+  const go = screen => { state.menuScreen = screen; clickSound(); renderModeView(); focusCodMenu($('#mode-view')); };
+  return {
+    play: () => { state.launchError = ''; launchMode(modeId); },
+    back: menuBack,
+    playlist: id => { state.playlist = id; persistSetup(); renderModeView(); },
+    map: id => { state.maps[modeId] = id; persistSetup(); renderModeView(); },
+    cls: index => { state.profile.selectedClass = index; persistProfile(); renderModeView(); },
+    editClass: () => { state.profileTab = 'classes'; state.editingClass = state.profile.selectedClass; openProfile($('#edit-loadout')); },
+    testToggle: checked => { state.testUnlimitedPoints = checked; },
+    signIn: () => openProfile($('#mode-view').querySelector('[data-signin]')),
+    barracks: () => openProfile($('#mode-view').querySelector('[data-barracks]')),
+    go,
+    stats: () => toggleOverlay('stats'),
+    social: () => toggleOverlay('social'),
+    overlay: name => toggleOverlay(name),
+    invite: inviteFriends,
+    saveClan: tag => {
+      state.profile = normalizeProfile({ ...state.profile, clan: tag });
+      state.socialNote = persistProfile() ? (state.profile.clan ? 'Clan tag saved: [' + state.profile.clan + ']. Shared clans with members come later.' : 'Clan tag removed.') : 'Couldn’t save your clan tag on this device.';
+      state.menuOverlay = 'social'; renderModeView(); focusCodMenu($('#mode-view'), 'clan');
+    },
+    find: id => {
+      const solo = id === 'director' || !!COOP_PLAYLISTS[id];
+      if (!solo) { state.playlist = id; persistSetup(); }
+      const playlist = solo ? { id, teams: false } : { id, teams: PLAYLISTS.find(entry => entry.id === id)?.teams !== false };
+      state.launchError = ''; matchmaking.search({ playlist, profile: { name: state.profile.name, clan: state.profile.clan, level: rankForXP(state.profile.xp).level } }); go('searching');
+    },
+    cancel: () => { matchmaking.cancel(); go(modeId === 'multiplayer' ? 'find' : 'main'); },
+    leave: () => { matchmaking.leave(); go('main'); },
+  };
+}
+// Stats (+) and Social (−) open over the current menu screen; pressing the same button again closes it.
+function toggleOverlay(name) {
+  clickSound();
+  state.menuOverlay = state.menuOverlay === name || (name === 'social' && state.menuOverlay === 'clan') ? null : name;
+  if (state.menuOverlay !== 'clan') state.socialNote = '';
+  renderModeView(); focusCodMenu($('#mode-view'));
+}
+// Friends and clan rosters need cod.city accounts on the server; until then an invite is a link to share.
+async function inviteFriends() {
+  const url = location.origin + '/';
+  try {
+    if (navigator.share) { await navigator.share({ title: 'cod.city', text: 'Play with me on cod.city', url }); state.socialNote = 'Invite sent.'; }
+    else { await navigator.clipboard.writeText(url); state.socialNote = 'Invite link copied: ' + url; }
+  } catch (error) { state.socialNote = error?.name === 'AbortError' ? '' : 'Your invite link: ' + url; }
+  if ($('#mode-dialog').open) { renderModeView(); focusCodMenu($('#mode-view'), 'invite'); }
+}
+// The emblem from the Customize editor shows on your row in the party and lobby lists.
+// Shape layers draw straight away; image layers appear once the asset catalogue loads.
+let emblemImages = null;
+function menuEmblem() {
+  if (emblemImages === null) {
+    emblemImages = [];
+    loadCustomizationCatalog().then(catalog => { emblemImages = catalog.images; if ($('#mode-dialog').open && ['lobby', 'reserved'].includes(state.modePage)) renderModeView(); }).catch(() => {});
+  }
+  return emblemSVG(readCustomization(storage), emblemImages, 'lobby');
+}
+function menuProfile() {
+  const rank = rankForXP(state.profile.xp), { kills, deaths, wins, matches } = state.profile.stats;
+  return { name: state.profile.name, clan: state.profile.clan, level: rank.level, xp: rank.xp, next: rank.next, kills, deaths, wins, matches, emblem: menuEmblem() };
+}
+function renderDirectorView() {
+  $('#mode-dialog').classList.remove('channel-preview-dialog'); $('#mode-dialog').classList.add('cod-menu-dialog');
+  $('#mode-dialog').setAttribute('aria-label', 'DiRECTOR');
+  renderCodMenu($('#mode-view'), {
+    mode: { id: 'director', title: 'DiRECTOR', tone: 'red' }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
+    map: { id: '', name: '' }, maps: [], playlist: { id: 'director', name: 'DiRECTOR', description: 'One director, up to four players.' }, playlists: [],
+    classes: [], selectedClass: 0, loadout: null, launch: { disabled: true, label: 'Play', status: '' }, testToggle: null,
+    directorText: 'A Zombies and Survival blend where one player directs the match from overhead. The gameplay is in development.',
+  }, menuActions('director'));
+}
+function renderModeView() {
+  if (state.modePage === 'reserved') { renderDirectorView(); return; }
+  if (!modeOpen(MODES[state.selected].id)) { $('#mode-dialog').close(); return; }
+  $('#mode-dialog').classList.toggle('channel-preview-dialog', state.modePage === 'preview');
+  $('#mode-dialog').classList.toggle('cod-menu-dialog', state.modePage === 'lobby');
+  $('#mode-dialog').setAttribute('aria-label', MODES[state.selected].title + ' channel');
+  if (state.modePage === 'preview') {
+    $('#mode-view').innerHTML = channelPreview(MODES[state.selected].id, state.channelArt);
+    $('#channel-back').onclick = () => $('#mode-dialog').close();
+    $('#channel-start').onclick = () => { state.modePage = 'lobby'; state.menuScreen = 'main'; state.menuOverlay = null; clickSound(); renderModeView(); focusCodMenu($('#mode-view')); };
+    $('#mode-view').querySelectorAll('[data-channel-step]').forEach(button => {
+      button.onclick = () => {
+        const step = Number(button.dataset.channelStep);
+        do state.selected = (state.selected + step + MODES.length) % MODES.length; while (!modeOpen(MODES[state.selected].id));
+        clickSound(); renderModeView();
+        $('#mode-view').querySelector('[data-channel-step="' + step + '"]').focus();
+      };
+    });
+    return;
+  }
+  const mode = MODES[state.selected], map = selectedMap(mode.id), classEntry = loadoutForMode(state.profile, mode.id);
+  const launch = availability(mode.id), playable = !state.loading && launch.available, preview = playable && launch.preview;
+  const playlist = PLAYLISTS.find(entry => entry.id === state.playlist);
+  const weaponName = id => CLASS_WEAPONS.find(weapon => weapon.id === id)?.name ?? id;
+  renderCodMenu($('#mode-view'), {
+    mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
+    map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name })),
+    playlist: { id: playlist.id, name: playlist.name, description: playlist.description }, playlists: PLAYLISTS.filter(entry => state.menuScreen !== 'find' || MATCHMAKING_PLAYLISTS.includes(entry.id)).map(entry => ({ id: entry.id, name: entry.name, description: entry.description })),
+    classes: state.profile.classes.map((entry, index) => ({ id: index, name: entry.name })), selectedClass: state.profile.selectedClass,
+    loadout: classEntry ? weaponName(classEntry.primary) + ' + ' + weaponName(classEntry.secondary) : null,
+    launch: { disabled: !playable || state.launching, label: state.launching ? 'Loading…' : 'Play',
+      status: state.launchError || (state.loading ? 'Checking available matches…' : preview ? (devPreview() ? 'LOCAL DEVELOPMENT BUILD · ' : 'LOCAL ASSET PREVIEW · ') + (launch.stage.summary ?? 'original map, collision, spawn and original weapon stats') + '.' : playable ? 'Ready for a local match.' : 'Not playable in this build yet.') },
+    testToggle: preview && devPreview() ? { checked: !!state.testUnlimitedPoints } : null,
+    coop: coopFor(mode.id),
+  }, menuActions(mode.id));
+}
+// One step back through the cod.city menu: Stats/Social close first, then lobby/search ->
+// Find Match -> main -> channel banner (DiRECTOR has no banner or Find Match screen, so its
+// main screen closes the menu).
+function menuBack() {
+  clickSound();
+  if (state.menuOverlay) {
+    state.menuOverlay = state.menuOverlay === 'clan' ? 'social' : null; state.socialNote = '';
+    renderModeView(); focusCodMenu($('#mode-view')); return;
+  }
+  const screen = state.menuScreen, director = state.modePage === 'reserved';
+  if (screen === 'searching' || screen === 'lobby') matchmaking.cancel();
+  if (screen === 'main' && director) { $('#mode-dialog').close(); return; }
+  if (screen === 'main') { state.modePage = 'preview'; renderModeView(); $('#channel-start')?.focus({ preventScroll: true }); return; }
+  state.menuScreen = screen === 'searching' && MODES[state.selected]?.id === 'multiplayer' && !director ? 'find' : 'main';
+  renderModeView(); focusCodMenu($('#mode-view'));
+}
+// The lobby follows matchmaking: found players move it from searching to lobby, and a
+// finished countdown starts the match when this build can run multiplayer.
+const matchmaking = createMatchmaking();
+matchmaking.subscribe(mm => {
+  const inMenu = $('#mode-dialog').open && ['lobby', 'reserved'].includes(state.modePage);
+  if ((mm.signInRequired || mm.unavailable) && state.menuScreen === 'searching') state.menuScreen = 'notice';
+  if (mm.phase === 'lobby' && state.menuScreen === 'searching') state.menuScreen = 'lobby';
+  if (mm.phase === 'starting' && !state.launching && !state.session && !state.netMatch) {
+    if (state.modePage === 'reserved') matchmaking.hold('DiRECTOR can’t start yet: the mode is still in development.');
+    else {
+      const mode = COOP_PLAYLISTS[mm.playlist?.id]?.mode ?? 'multiplayer', name = MODES.find(entry => entry.id === mode)?.title ?? mode;
+      if (availability(mode).available) { startNetMatch(mm, mode); launchMode(mode); }
+      else matchmaking.hold(name + ' can’t start yet: this build can’t run it online.');
+    }
+  }
+  if (inMenu) { renderModeView(); if (state.menuScreen === 'notice') focusCodMenu($('#mode-view')); }
+});
+// A server match hands the game its relay link (MATCHMAKING.md, web/game/match-net.mjs) and
+// plays the map the lobby picked; the bot stub has no matchId and starts a local match.
+function startNetMatch(mm, mode = 'multiplayer') {
+  const map = mm.map && mapChoices(mode).find(entry => entry.mapId === mm.map.id || entry.id === mm.map.id);
+  if (map) state.maps[mode] = map.id;
+  const you = mm.players.find(player => player.you)?.id;
+  if (!mm.matchId || !you) return;
+  setMatchNet({ matchId: mm.matchId, you, map: mm.map, playlist: mm.playlist?.id ?? null,
+    players: mm.players.map(({ id, name, team, role, host }) => ({ id, name, team, role, host })), relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+  state.netMatch = mm.matchId;
+}
+function endNetMatch() {
+  if (!state.netMatch) return;
+  state.netMatch = null; setMatchNet(null);
+  if (matchmaking.state.phase !== 'idle') matchmaking.leave();
+}
+async function launchMode(mode) {
+  if (!modeOpen(mode)) { openProfile(); return; }
+  if (state.launching || !availability(mode).available) return;
+  state.launching = true; renderModeView();
+  const root = document.createElement('section'); root.className = 'city-match';
+  root.innerHTML = '<canvas tabindex="0" aria-label="Game view"></canvas><button class="city-button city-match-leave" aria-label="Leave match">Back to channels</button>';
+  document.body.append(root); document.body.classList.add('match-loading');
+  const leave = () => { state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('in-match', 'match-loading'); endNetMatch(); };
+  root.querySelector('button').onclick = leave;
+  // Adapter end screens (Kino game over): Back to menu leaves; Restart starts a
+  // fresh match of the same mode (new adapter, so everything resets).
+  // In co-op the game restarts in place over the relay, so only a solo match relaunches here.
+  root.addEventListener('codcity:match-exit', event => {
+    const solo = !state.netMatch; leave();
+    if (solo && event.detail?.action === 'restart') setTimeout(() => launchMode(mode), 0);
+    else { state.modePage = 'lobby'; state.menuScreen = 'main'; renderModeView(); showDialog('mode-dialog'); focusCodMenu($('#mode-view')); }
+  });
+  try {
+    state.adapter = adapterFor(mode, true);
+    // A load that never settles surfaces as an error instead of an endless "Loading…".
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Loading took longer than 3 minutes and was stopped. Check the console for the stage that stalled.')), LAUNCH_TIMEOUT_MS); });
+    try {
+      state.session = await Promise.race([launchMatch(matchConfig(mode), { slices: state.slices, adapter: state.adapter, canvas: root.querySelector('canvas'), preview: previewFor(mode), test: { unlimitedPoints: devPreview() && !!state.testUnlimitedPoints },
+        onResult: result => {
+          const settled = settleMatch(state.profile, result);
+          state.profile = settled.profile;
+          return { ...settled.receipt, saved: persistProfile() };
+        },
+        onRuntimeError: error => { leave(); console.error(error); } }), timeout]);
+    } finally { clearTimeout(timer); }
+    if (!root.isConnected) { state.session?.dispose(); state.session = null; return; }
+    $('#mode-dialog').close(); document.body.classList.remove('match-loading'); document.body.classList.add('in-match');
+    root.querySelector('canvas').onclick = () => state.session?.capture();
+    root.querySelector('canvas').focus({ preventScroll: true });
+  } catch (error) {
+    console.error('Match launch failed:', error);
+    state.session?.dispose(); state.session = null; state.adapter?.dispose(); root.remove(); document.body.classList.remove('match-loading');
+    state.launchError = 'Could not start: ' + error.message;
+    // A found match that can't start here goes back to the menu with the reason.
+    if (state.netMatch) { state.menuScreen = 'notice'; endNetMatch(); }
+  } finally { state.launching = false; if ($('#mode-dialog').open) renderModeView(); }
+}
+function persistProfile() {
+  state.profile = normalizeProfile(state.profile);
+  try { state.profile = saveProfile(storage, state.profile); return true; }
+  catch { return false; }
+}
+let profileOpenRequest = 0;
+async function openProfile(trigger = $('#profile-button'), destination = 'profile') {
+  const request = ++profileOpenRequest;
+  const dialog = $('#profile-dialog'); dialog.classList.add('signin-dialog');
+  $('#profile-view').innerHTML = retroSignInMarkup();
+  $('#profile-view').querySelector('[data-close]').onclick = () => dialog.close();
+  showDialog('profile-dialog', trigger);
+  const setSignIns = () => {
+    for (const provider of ['steam', 'xbox', 'psn']) {
+      const button = $('#' + provider + '-signin'); if (!button) continue;
+      const url = trustedIllicitSignIn(state.access, provider);
+      button.disabled = !url;
+      button.title = url ? provider === 'xbox' ? 'Xbox / Microsoft sign-in · retro styling only' : 'Sign in through Illicit' : 'Provider unavailable or not configured';
+      button.onclick = url ? () => window.open(url, '_blank', 'noopener,noreferrer') : null;
+    }
+  };
+  setSignIns();
+  let access = null;
+  try { const response = await fetch('/api/access/status', { cache: 'no-store', credentials: 'same-origin' }); if (!response.ok) throw new Error('Unavailable'); access = await response.json(); }
+  catch { /* A failed current request keeps game channels locked. */ }
+  if (request !== profileOpenRequest || !dialog.open) return;
+  state.access = access;
+  channels.render(HOME_CHANNELS);
+  if (!dialog.open) return;
+  seedLocalDevProfile(state.access);
+  if (accountUIOpen(state.access)) {
+    if (destination === 'settings') { dialog.close(); openUserSettings(trigger); }
+    else { dialog.classList.remove('signin-dialog'); renderProfile(); $('#profile-view').querySelector('[data-close]')?.focus({ preventScroll: true }); }
+  }
+  else { setSignIns(); $('#signin-feedback').textContent = 'Game channels locked until CoD 3, CoD 4, World at War, Black Ops and MW3 entitlements are verified. Customize is free. Provider availability appears on each button.'; }
+}
+let disposeCustomization;
+function openCustomize() {
+  disposeCustomization?.();
+  disposeCustomization = mountCustomizationMenu($('#customize-view'), storage, () => $('#customize-dialog').close());
+  showDialog('customize-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
+}
+$('#customize-dialog').addEventListener('close', () => { disposeCustomization?.(); disposeCustomization = null; });
+function renderProfile() {
+  const rank = rankForXP(state.profile.xp), entry = state.profile.classes[state.editingClass];
+  const identityLabel = devAccount() ? '2iLL · LOCAL DEV ACCOUNT' : 'iLL · PLAYER PROFILE';
+  $('#profile-view').innerHTML = '<header class="city-dialog-head"><div><small>' + identityLabel + '</small><h1>' + escapeHTML(state.profile.name) + '</h1></div><button data-close="profile-dialog" aria-label="Close profile">×</button></header><nav class="profile-tabs" aria-label="Profile sections"><button data-profile-tab="overview" aria-pressed="' + (state.profileTab === 'overview') + '">Overview</button><button data-profile-tab="classes" aria-pressed="' + (state.profileTab === 'classes') + '">Create a class</button></nav>' +
+    '<div class="city-dialog-body">' + (state.profileTab === 'overview'
+      ? '<div class="rank-panel">' + icon('rank') + '<div><small>LEVEL</small><strong>' + rank.level + '</strong><span>' + (rank.next ? rank.xp + ' / ' + rank.next + ' XP' : 'MAX LEVEL') + '</span></div><div class="xp-track"><i style="width:' + (rank.progress * 100) + '%"></i></div></div><button id="edit-user-settings" class="city-button">User settings</button><div class="profile-stats">' + [['Matches', 'matches'], ['Kills', 'kills'], ['Deaths', 'deaths'], ['Wins', 'wins']].map(([label, key]) => '<div><b>' + state.profile.stats[key] + '</b><span>' + label + '</span></div>').join('') + '</div><p class="fine-print">' + (devAccount() ? '2iLL local development identity · provider checks are bypassed only on this loopback build.' : 'One shared preview rank, earned through completed matches and saved on this browser. Separate from your Illicit account and points.') + '</p>'
+      : '<div class="class-editor"><nav aria-label="Custom classes">' + state.profile.classes.map((item, index) => '<button data-class-index="' + index + '" aria-pressed="' + (index === state.editingClass) + '">' + escapeHTML(item.name) + (index === state.profile.selectedClass ? '<i>Equipped</i>' : '') + '</button>').join('') + '</nav><form id="class-form"><label>Class name<input id="class-name" maxlength="24" value="' + escapeHTML(entry.name) + '" required></label>' + ['primary', 'secondary'].map(slot => '<label>' + (slot === 'primary' ? 'Primary weapon' : 'Secondary weapon') + '<select id="class-' + slot + '">' + CLASS_WEAPONS.map(weapon => '<option value="' + weapon.id + '"' + (weapon.id === entry[slot] ? ' selected' : '') + '>' + escapeHTML(weapon.name) + '</option>').join('') + '</select></label>').join('') + '<button class="city-button primary" type="submit">Save & equip</button></form></div><p class="fine-print">Shared by Multiplayer and Campaign wherever mission rules permit. Zombies and Survival start with their own progression weapons. This is a saved loadout selection, not a claim that every weapon is playable yet.</p>') +
+    '<p id="profile-feedback" class="profile-feedback" role="status" aria-live="polite"></p></div>';
+  $('#profile-view').querySelector('[data-close]').onclick = () => $('#profile-dialog').close();
+  $('#profile-view').querySelectorAll('[data-profile-tab]').forEach(button => { button.onclick = () => { state.profileTab = button.dataset.profileTab; renderProfile(); $('#profile-view').querySelector('[data-profile-tab="' + state.profileTab + '"]').focus({ preventScroll: true }); }; });
+  $('#profile-view').querySelectorAll('[data-class-index]').forEach(button => { button.onclick = () => { state.editingClass = Number(button.dataset.classIndex); renderProfile(); $('#profile-view').querySelector('[data-class-index="' + state.editingClass + '"]').focus({ preventScroll: true }); }; });
+  $('#edit-user-settings')?.addEventListener('click', () => { $('#profile-dialog').close(); openUserSettings($('#profile-button')); });
+  $('#class-form')?.addEventListener('submit', event => {
+    event.preventDefault(); Object.assign(state.profile.classes[state.editingClass], { name: $('#class-name').value, primary: $('#class-primary').value, secondary: $('#class-secondary').value });
+    state.profile.selectedClass = state.editingClass;
+    const saved = persistProfile(); renderProfile();
+    $('#profile-feedback').textContent = saved ? 'Class saved and equipped for Multiplayer and applicable Campaign missions.' : 'Storage is unavailable. This class will only last for this session.';
+    if ($('#mode-dialog').open) renderModeView();
+  });
+}
+function renderDiscs() {
+  $('#disc-list').innerHTML = (localPackLoaded() ? '<div class="disc-row is-ready"><span>Local asset pack</span><b>Zombies & Survival preview</b></div>' : '') + Object.entries(DISC_TITLES).map(([id, entry]) => {
+    const disc = state.discStatus.find(item => item.discId === id);
+    const text = !disc ? 'Not loaded' : disc.modes.length ? 'Ready: ' + modeNames(disc.modes) : 'Loaded, files missing';
+    return '<div class="disc-row' + (disc?.modes.length ? ' is-ready' : '') + '"><span>' + escapeHTML(entry.title) + '</span><b>' + escapeHTML(text) + '</b></div>';
+  }).join('');
+}
+// The SD card shows how many discs are ready; its label names them for screen readers.
+async function refreshDiscs() {
+  try { state.discStatus = await discSource.discStatus(); } catch { state.discStatus = []; }
+  const ready = state.discStatus.filter(disc => disc.modes.length);
+  const button = $('#sd-button');
+  button.dataset.discs = ready.length + Number(localPackLoaded()) || '';
+  button.classList.toggle('has-discs', ready.length > 0 || localPackLoaded());
+  button.setAttribute('aria-label', localPackLoaded() ? 'SD card: local asset pack loaded' : ready.length ? 'SD card: ' + ready.map(disc => disc.title).join(', ') + ' loaded' : 'SD card: load your discs');
+  if ($('#disc-dialog').open) renderDiscs();
+  channels.render(HOME_CHANNELS);
+}
+$('#local-pack-folder').addEventListener('change', async event => {
+  if (state.discBusy || !event.target.files.length) return;
+  state.discBusy = true;
+  const inputs = $('#disc-dialog').querySelectorAll('input[type=file]');
+  inputs.forEach(node => { node.disabled = true; });
+  $('#disc-feedback').textContent = 'Opening local asset pack…';
+  try {
+    await loadLocalPack(event.target.files);
+    emblemImages = null;
+    await loadCatalog();
+    await refreshDiscs();
+    $('#disc-feedback').textContent = 'Zombies & Survival preview ready. Nothing uploaded. Select this folder again after refreshing.';
+  } catch (error) { $('#disc-feedback').textContent = error.message; }
+  finally { state.discBusy = false; inputs.forEach(node => { node.disabled = false; }); event.target.value = ''; }
+});
+for (const input of ['#disc-folder', '#disc-image']) $(input).addEventListener('change', async event => {
+  if (state.discBusy) return;
+  const files = [...event.target.files]; if (!files.length) return;
+  state.discBusy = true; $('#disc-dialog').querySelectorAll('input[type=file]').forEach(node => { node.disabled = true; });
+  $('#disc-feedback').textContent = 'Reading your disc…';
+  try {
+    const results = await discSource.loadDiscFiles(files, { onProgress: ({ done, total }) => { $('#disc-feedback').textContent = 'Saving disc files on this device… ' + done + '/' + total; } });
+    await refreshDiscs();
+    $('#disc-feedback').textContent = results.length ? results.map(describeLoad).join(' ') : 'No Wii disc found. Pick the extracted disc folder (the one with sys and files inside).';
+  } catch (error) {
+    $('#disc-feedback').textContent = 'Couldn’t read those files: ' + error.message;
+  } finally { state.discBusy = false; $('#disc-dialog').querySelectorAll('input[type=file]').forEach(node => { node.disabled = false; }); event.target.value = ''; }
+});
+// CRT styling and menu sounds are part of the product, not saved preferences.
+function openUserSettings(trigger) {
+  if (!accountUIOpen(state.access)) { openProfile(trigger, 'settings'); return; }
+  $('#settings-username').value = state.profile.name;
+  $('#settings-clan').value = state.profile.clan;
+  $('#settings-feedback').textContent = '';
+  showDialog('settings-dialog', trigger);
+  $('#settings-username').focus({ preventScroll: true });
+}
+$('#account-settings-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!accountUIOpen(state.access)) { $('#settings-dialog').close(); openProfile($('#settings-button'), 'settings'); return; }
+  const name = $('#settings-username').value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (!name) { $('#settings-feedback').textContent = 'Enter a username.'; $('#settings-username').focus(); return; }
+  state.profile = normalizeProfile({ ...state.profile, name, clan: $('#settings-clan').value });
+  const saved = persistProfile(); clickSound();
+  $('#settings-username').value = state.profile.name;
+  $('#settings-clan').value = state.profile.clan;
+  $('#settings-feedback').textContent = saved ? 'Saved on this browser.' : 'Storage unavailable. Changes last for this session only.';
+  if ($('#mode-dialog').open) renderModeView();
+});
+$('#settings-button').innerHTML = icon('settings');
+$('#profile-button').onclick = () => openProfile();
+$('#sd-button').innerHTML = icon('sd');
+$('#sd-button').onclick = () => { renderDiscs(); showDialog('disc-dialog', $('#sd-button')); };
+refreshDiscs();
+$('#settings-button').onclick = () => openProfile($('#settings-button'), 'settings');
+document.querySelectorAll('[data-close]').forEach(button => { button.onclick = () => document.getElementById(button.dataset.close).close(); });
+
+pointer.classList.add('pointer-idle');
+addEventListener('pointermove', event => {
+  document.body.classList.remove('gamepad-navigation');
+  if (event.pointerType === 'touch') { pointer.classList.add('pointer-idle'); return; }
+  document.body.classList.remove('keyboard-navigation'); pointer.classList.remove('pointer-idle');
+  pointer.style.transform = 'translate3d(' + (event.clientX - 8) + 'px,' + (event.clientY - 7) + 'px,0)';
+});
+addEventListener('pointerdown', () => pointer.classList.add('is-pressing'));
+addEventListener('pointerup', () => pointer.classList.remove('is-pressing'));
+addEventListener('blur', () => { pointer.classList.remove('is-pressing'); pointer.classList.add('pointer-idle'); });
+addEventListener('pointerout', event => { if (!event.relatedTarget) pointer.classList.add('pointer-idle'); });
+addEventListener('pointercancel', () => pointer.classList.remove('is-pressing'));
+function syncPointerLayer() {
+  const parent = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
+  if (pointer.parentElement !== parent) parent.append(pointer);
+}
+const pointerObserver = new MutationObserver(syncPointerLayer);
+dialogs.forEach(dialog => pointerObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] }));
+addEventListener('keydown', event => {
+  if (event.isTrusted) document.body.classList.remove('gamepad-navigation');
+  if (['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) document.body.classList.add('keyboard-navigation');
+}, { capture: true });
+addEventListener('keydown', event => {
+  if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (!state.entered && event.key === 'Enter') { event.preventDefault(); bootPortal.enter(); return; }
+  if (!state.entered || document.querySelector('dialog[open]') || state.session || event.target.closest?.('a,button,input,select,textarea')) return;
+  if (event.key === 'Enter') openMode(state.selected);
+});
+function updateClock() {
+  const value = clockValues(); const clock = $('#clock'), calendar = $('#calendar-date');
+  clock.innerHTML = clockMarkup(value.time); clock.setAttribute('aria-label', value.time); clock.dateTime = value.time;
+  calendar.textContent = value.date; calendar.dateTime = new Date().toLocaleDateString('en-CA');
+  updateMenuTicker($('#home-ticker-track'),CODCITY_VERSION,{name:state.profile.name,...state.profile.stats,level:rankForXP(state.profile.xp).level});
+}
+updateClock(); setInterval(updateClock, 1000);
+mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.session });
+async function loadCatalog() {
+  const results = await Promise.allSettled([fetch('/build/product-scope.json', { cache: 'no-store' }), fetch('/api/playable-slices', { cache: 'no-store' }), fetch('/api/channel-art', { cache: 'no-store' }), fetch('/api/access/status', { cache: 'no-store', credentials: 'same-origin' })]);
+  try {
+    if (results[0].status === 'fulfilled' && results[0].value.ok) state.scope = await results[0].value.json();
+    if (results[1].status === 'fulfilled' && results[1].value.ok) state.slices = (await results[1].value.json()).slices ?? [];
+    if (results[2].status === 'fulfilled' && results[2].value.ok) {
+      const art = await results[2].value.json();
+      state.channelArt = new Set(Array.isArray(art.available) ? art.available : []);
+      channels.render(HOME_CHANNELS);
+    }
+    if (results[3].status === 'fulfilled' && results[3].value.ok) { state.access = await results[3].value.json(); seedLocalDevProfile(state.access); channels.render(HOME_CHANNELS); }
+  } catch { /* Offline menus and profile remain usable; never fabricate readiness. */ }
+  state.loading = false;
+  if ($('#mode-dialog').open) renderModeView();
+}
+await loadCatalog();

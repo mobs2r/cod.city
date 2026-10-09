@@ -1,0 +1,708 @@
+{
+  "schemaVersion": 1,
+  "product": "cod.city",
+  "focus": "Faithful browser Zombies with original source assets and reference-tested Black Ops mechanics",
+  "mechanicsBase": "KisakBlack",
+  "contentBoundary": "all-maps-in-supplied-games",
+  "armory": {
+    "policy": "all-compatible-imported-weapons-in-every-mode",
+    "mysteryBox": true,
+    "multiplayerLoadouts": true,
+    "survivalTerminals": true,
+    "wonderWeaponsAcrossModes": true,
+    "status": "target-not-integrated"
+  },
+  "maps": [
+    {
+      "id": "RVYE52:mp_asylum",
+      "source": "RVYE52",
+      "name": "mp_asylum",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RVYE52:mp_castle",
+      "source": "RVYE52",
+      "name": "mp_castle",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RVYE52:mp_courtyard",
+      "source": "RVYE52",
+      "name": "mp_courtyard",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RVYE52:mp_dome",
+      "source": "RVYE52",
+      "name": "mp_dome",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RVYE52:mp_hangar",
+      "source": "RVYE52",
+      "name": "mp_hangar",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RVYE52:mp_makin",
+      "source": "RVYE52",
+      "name": "mp_makin",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RVYE52:mp_shrine",
+      "source": "RVYE52",
+      "name": "mp_shrine",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RVYE52:mp_suburban",
+      "source": "RVYE52",
+      "name": "mp_suburban",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_backlot",
+      "source": "RJAE52",
+      "name": "mp_backlot",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_bloc",
+      "source": "RJAE52",
+      "name": "mp_bloc",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_bog",
+      "source": "RJAE52",
+      "name": "mp_bog",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_cargoship",
+      "source": "RJAE52",
+      "name": "mp_cargoship",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_citystreets",
+      "source": "RJAE52",
+      "name": "mp_citystreets",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_convoy",
+      "source": "RJAE52",
+      "name": "mp_convoy",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_countdown",
+      "source": "RJAE52",
+      "name": "mp_countdown",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_crash",
+      "source": "RJAE52",
+      "name": "mp_crash",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_crossfire",
+      "source": "RJAE52",
+      "name": "mp_crossfire",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_farm",
+      "source": "RJAE52",
+      "name": "mp_farm",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_overgrown",
+      "source": "RJAE52",
+      "name": "mp_overgrown",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_pipeline",
+      "source": "RJAE52",
+      "name": "mp_pipeline",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_shipment",
+      "source": "RJAE52",
+      "name": "mp_shipment",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_showdown",
+      "source": "RJAE52",
+      "name": "mp_showdown",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_strike",
+      "source": "RJAE52",
+      "name": "mp_strike",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "RJAE52:mp_vacant",
+      "source": "RJAE52",
+      "name": "mp_vacant",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_array",
+      "source": "SC7E52",
+      "name": "mp_array",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_cairo",
+      "source": "SC7E52",
+      "name": "mp_cairo",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_cosmodrome",
+      "source": "SC7E52",
+      "name": "mp_cosmodrome",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_cracked",
+      "source": "SC7E52",
+      "name": "mp_cracked",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_crisis",
+      "source": "SC7E52",
+      "name": "mp_crisis",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_duga",
+      "source": "SC7E52",
+      "name": "mp_duga",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_firingrange",
+      "source": "SC7E52",
+      "name": "mp_firingrange",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_hanoi",
+      "source": "SC7E52",
+      "name": "mp_hanoi",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_havoc",
+      "source": "SC7E52",
+      "name": "mp_havoc",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_mountain",
+      "source": "SC7E52",
+      "name": "mp_mountain",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_nuked",
+      "source": "SC7E52",
+      "name": "mp_nuked",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_radiation",
+      "source": "SC7E52",
+      "name": "mp_radiation",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_russianbase",
+      "source": "SC7E52",
+      "name": "mp_russianbase",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:mp_villa",
+      "source": "SC7E52",
+      "name": "mp_villa",
+      "sourceModes": [
+        "multiplayer"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_alpha",
+      "source": "SM8E52",
+      "name": "mp_alpha",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_bootleg",
+      "source": "SM8E52",
+      "name": "mp_bootleg",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_bravo",
+      "source": "SM8E52",
+      "name": "mp_bravo",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_carbon",
+      "source": "SM8E52",
+      "name": "mp_carbon",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_dome",
+      "source": "SM8E52",
+      "name": "mp_dome",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_exchange",
+      "source": "SM8E52",
+      "name": "mp_exchange",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_hardhat",
+      "source": "SM8E52",
+      "name": "mp_hardhat",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_interchange",
+      "source": "SM8E52",
+      "name": "mp_interchange",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_lambeth",
+      "source": "SM8E52",
+      "name": "mp_lambeth",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_mogadishu",
+      "source": "SM8E52",
+      "name": "mp_mogadishu",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_paris",
+      "source": "SM8E52",
+      "name": "mp_paris",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_plaza2",
+      "source": "SM8E52",
+      "name": "mp_plaza2",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_radar",
+      "source": "SM8E52",
+      "name": "mp_radar",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_seatown",
+      "source": "SM8E52",
+      "name": "mp_seatown",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_underground",
+      "source": "SM8E52",
+      "name": "mp_underground",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SM8E52:mp_village",
+      "source": "SM8E52",
+      "name": "mp_village",
+      "sourceModes": [
+        "multiplayer",
+        "survival"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    },
+    {
+      "id": "SC7E52:zombie_theater",
+      "source": "SC7E52",
+      "name": "zombie_theater",
+      "sourceModes": [
+        "zombies"
+      ],
+      "status": "indexed-not-converted",
+      "gameplayReady": false
+    }
+  ],
+  "mapCounts": {
+    "uniqueSourceMapsIndexed": 55,
+    "convertedAndPlayable": 0
+  },
+  "campaigns": [
+    {
+      "source": "RCDE52",
+      "title": "CoD 3",
+      "contentFormat": "cod-bundle",
+      "knownMissionModuleCandidates": [
+        "blackbaron",
+        "chambois",
+        "credits",
+        "crossroads",
+        "falaise_road",
+        "forest",
+        "frontend",
+        "fuelplant",
+        "hostage",
+        "island",
+        "laisonriver",
+        "mace2",
+        "mayenne_bridge",
+        "nightdrop",
+        "saint_lo",
+        "stlambert"
+      ],
+      "status": "planned-mission-adaptation-required",
+      "maxPlayersTarget": 8,
+      "gameplayReady": false,
+      "pendingGates": [
+        "mission-content-converted",
+        "player-spawn-and-revive",
+        "per-player-inventory",
+        "mission-triggers-and-script-ownership",
+        "checkpoint-save-and-restart",
+        "cinematics-and-failure-states",
+        "network-replication",
+        "eight-player-mission-verification"
+      ]
+    },
+    {
+      "source": "RVYE52",
+      "title": "CoD: World at War",
+      "contentFormat": "fastfile",
+      "knownMissionModuleCandidates": [],
+      "status": "planned-mission-adaptation-required",
+      "maxPlayersTarget": 8,
+      "gameplayReady": false,
+      "pendingGates": [
+        "mission-content-converted",
+        "player-spawn-and-revive",
+        "per-player-inventory",
+        "mission-triggers-and-script-ownership",
+        "checkpoint-save-and-restart",
+        "cinematics-and-failure-states",
+        "network-replication",
+        "eight-player-mission-verification"
+      ]
+    },
+    {
+      "source": "RJAE52",
+      "title": "CoD: Modern Warfare — Reflex",
+      "contentFormat": "fastfile",
+      "knownMissionModuleCandidates": [],
+      "status": "planned-mission-adaptation-required",
+      "maxPlayersTarget": 8,
+      "gameplayReady": false,
+      "pendingGates": [
+        "mission-content-converted",
+        "player-spawn-and-revive",
+        "per-player-inventory",
+        "mission-triggers-and-script-ownership",
+        "checkpoint-save-and-restart",
+        "cinematics-and-failure-states",
+        "network-replication",
+        "eight-player-mission-verification"
+      ]
+    },
+    {
+      "source": "SC7E52",
+      "title": "CoD: Black Ops",
+      "contentFormat": "fastfile-pak",
+      "knownMissionModuleCandidates": [],
+      "status": "planned-mission-adaptation-required",
+      "maxPlayersTarget": 8,
+      "gameplayReady": false,
+      "pendingGates": [
+        "mission-content-converted",
+        "player-spawn-and-revive",
+        "per-player-inventory",
+        "mission-triggers-and-script-ownership",
+        "checkpoint-save-and-restart",
+        "cinematics-and-failure-states",
+        "network-replication",
+        "eight-player-mission-verification"
+      ]
+    },
+    {
+      "source": "SM8E52",
+      "title": "CoD: Modern Warfare 3",
+      "contentFormat": "fastfile-pak",
+      "knownMissionModuleCandidates": [],
+      "status": "planned-mission-adaptation-required",
+      "maxPlayersTarget": 8,
+      "gameplayReady": false,
+      "pendingGates": [
+        "mission-content-converted",
+        "player-spawn-and-revive",
+        "per-player-inventory",
+        "mission-triggers-and-script-ownership",
+        "checkpoint-save-and-restart",
+        "cinematics-and-failure-states",
+        "network-replication",
+        "eight-player-mission-verification"
+      ]
+    }
+  ],
+  "gameplayReady": false,
+  "notes": [
+    "Source map indexing is not playable map conversion.",
+    "Mission module candidates are not a complete campaign mission inventory.",
+    "Campaign co-op is new adaptation work, not presumed native donor support.",
+    "Only user-supplied map/content packages are included; other releases require their corresponding assets."
+  ]
+}

@@ -1,0 +1,694 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-07T05:22:52.510Z",
+  "product": "cod.city",
+  "movementRequirements": {
+    "diveToProne": {
+      "required": true,
+      "donor": "Black Ops Wii",
+      "status": "native-gameplay-path-unverified",
+      "implementation": "Original gameplay/animation path; no browser-physics substitute",
+      "acceptance": [
+        "Sprint-to-prone input",
+        "Native airborne transition and landing collision",
+        "Native weapon interruption/recovery",
+        "Mouse/keyboard and gamepad bindings"
+      ]
+    }
+  },
+  "status": "three-constructor-tests-not-gameplay",
+  "slices": [
+    {
+      "id": "kino",
+      "mode": "zombies",
+      "map": "Kino der Toten",
+      "mapId": "zombie_theater",
+      "discId": "SC7E52",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "executable": {
+        "dol": {
+          "id": "kino-dol",
+          "file": ".runtime/host/SC7E52/DATA/sys/main.dol",
+          "route": "/api/slice/files/kino-dol",
+          "bytes": 1549952,
+          "sha256": "7f2bca57021dabf9ecf020c7d526f038400bb9e453dd7071729a766055a37c0c"
+        },
+        "rel": {
+          "id": "zombies-rel",
+          "file": ".runtime/host/SC7E52/DATA/files/wii_t5zombie_revf_rel.rel",
+          "route": "/api/slice/files/zombies-rel",
+          "bytes": 7113760,
+          "sha256": "64e858e8dc3d5c8b0a1bca5ebd9e07298cb71060cc0b14781e76111281d53690",
+          "fixedBase": "0x80800000"
+        },
+        "wasm": {
+          "id": "kino-subset-wasm",
+          "file": ".runtime/kino-subset-wasm/kino-subset.wasm",
+          "route": "/api/slice/files/kino-subset-wasm",
+          "bytes": 3580076,
+          "sha256": "c2c1b011135a69a769f5b4c4e07bc5670dcb87805f2bff66086cf2e8626f9f6c"
+        },
+        "module": {
+          "id": "kino-subset-module",
+          "file": ".runtime/kino-subset-wasm/kino-subset.mjs",
+          "route": "/api/slice/files/kino-subset-module",
+          "bytes": 62006,
+          "sha256": "76973aa8a522b31c650f61dcbe973488e8bd75fb1324b5dd54510ad77b8e88de"
+        }
+      },
+      "nativeComponents": [
+        {
+          "id": "animation-binder",
+          "entry": "0x80AB45E8",
+          "status": "native-animation-subset-unverified",
+          "gameplayReady": false,
+          "wasm": {
+            "id": "animation-subset-wasm",
+            "file": ".runtime/animation-subset-wasm/animation-subset.wasm",
+            "route": "/api/slice/files/animation-subset-wasm",
+            "bytes": 1513783,
+            "sha256": "dac23a8c5707a4299cb13d2a3bbdb624b2ae289af819b856015a21c090f43933"
+          },
+          "module": {
+            "id": "animation-subset-module",
+            "file": ".runtime/animation-subset-wasm/animation-subset.mjs",
+            "route": "/api/slice/files/animation-subset-module",
+            "bytes": 63224,
+            "sha256": "92ca42e9f264a845c6423fe25baf811335e163f17afc70f10eccaf467d32dd19"
+          },
+          "verification": null
+        },
+        {
+          "id": "native-database-collision",
+          "entry": "0x808C5244",
+          "status": "native-kino-database-model-and-collision-verified",
+          "manifestRoute": "/api/native-kino",
+          "worker": "/web/runtime/native-kino-worker.mjs",
+          "wasm": {
+            "id": "database-subset-wasm",
+            "file": ".runtime/database-subset-wasm/database-subset.wasm",
+            "route": "/api/slice/files/database-subset-wasm",
+            "bytes": 13743825,
+            "sha256": "41bf450c6e34a02e562da7606c77a891e1da896931ceae0bdb9284157cba8ae4"
+          },
+          "module": {
+            "id": "database-subset-module",
+            "file": ".runtime/database-subset-wasm/database-subset.mjs",
+            "route": "/api/slice/files/database-subset-module",
+            "bytes": 67225,
+            "sha256": "0e75196200c51cd2631ad2dd929247edc4e297b276fcf279e4d00389e3bcc6ec"
+          },
+          "gameplayReady": false,
+          "verification": {
+            "environment": "Node WebAssembly; browser execution and game FPS not verified by this report",
+            "zones": 6,
+            "registeredAssets": 10940,
+            "collisionSubModels": 463,
+            "nativeWeaponRegistryReady": true,
+            "originalZoneLifecycle": true,
+            "worldRendered": false,
+            "gameFpsMeasured": false
+          }
+        }
+      ],
+      "trace": {
+        "schemaVersion": 1,
+        "engine": "DolRecomp translated PowerPC C compiled to WebAssembly",
+        "emulation": false,
+        "target": "zombies-rel-constructor",
+        "entryPoint": "0x80ADD778",
+        "status": "entry-returned",
+        "dispatches": 748,
+        "pc": "0x00000000",
+        "missingAddress": "0x00000000",
+        "lastDispatchAddress": "0x800B48AC",
+        "exception": 0,
+        "programException": 0,
+        "srr0": "0x00000000",
+        "exceptionInstruction": null,
+        "performanceRegisterWrites": 6,
+        "mmioReads": 27,
+        "mmioWrites": 31,
+        "lastMmioRead": "0xCD006800",
+        "selectedRegions": 17,
+        "wasmBytes": 3580076,
+        "instantiateMilliseconds": 17.94,
+        "executeMilliseconds": 190.66,
+        "dolSections": 10,
+        "relSections": 27,
+        "relocationsApplied": 115904
+      },
+      "content": [
+        {
+          "id": "kino-zone",
+          "file": ".runtime/host/SC7E52/DATA/files/zombie_theater.ff",
+          "route": "/api/slice/files/kino-zone",
+          "bytes": 10863776,
+          "sha256": "1736ebf89dfa569f34fc7b40a4cd5a81347fc44811ed8eff5c72bf8fc3432f64",
+          "zlibOffset": 12,
+          "zlibBytes": 10863757,
+          "decompressedBytes": 19012810,
+          "decompressedSha256": "75ee4b911ef491fcc5a4987d0a2316918e6f05093f7717be0569e362fd3f66a6"
+        },
+        {
+          "id": "kino-load",
+          "file": ".runtime/host/SC7E52/DATA/files/zombie_theater_load.ff",
+          "route": "/api/slice/files/kino-load",
+          "bytes": 798688,
+          "sha256": "b7fd4b98d34d2aa6c487baed4106afc290e78897d06b4c46419603cb3bf61c8d",
+          "zlibOffset": 12,
+          "zlibBytes": 798656,
+          "decompressedBytes": 1229753,
+          "decompressedSha256": "96fd06350034d79a9a57783e8ff455099cc20d4efba9d0f084d20475b54e5590"
+        },
+        {
+          "id": "kino-loose",
+          "file": ".runtime/host/SC7E52/DATA/files/zombie_theater_loose.ff",
+          "route": "/api/slice/files/kino-loose",
+          "bytes": 84480,
+          "sha256": "d745e77423425396a70a77695f1df25bdccf2fee9a86a4f48415df95b78ae79a",
+          "zlibOffset": 12,
+          "zlibBytes": 84451,
+          "decompressedBytes": 120628,
+          "decompressedSha256": "5673a7f13ca057a1e6ba7b43bc77ace83be2edf724e26902d6eccf81a4948f59"
+        },
+        {
+          "id": "kino-pak",
+          "file": ".runtime/host/SC7E52/DATA/files/zombie_theater.pak",
+          "route": "/api/slice/files/kino-pak",
+          "bytes": 37048320,
+          "sha256": "d03b41c9b4daccdc49f2745ddd995a2184cbee07c4328d796dbcf37f75e64fb5"
+        },
+        {
+          "id": "common-zombie",
+          "file": ".runtime/host/SC7E52/DATA/files/common_zombie.ff",
+          "route": "/api/slice/files/common-zombie",
+          "bytes": 4665440,
+          "sha256": "5ac60d9b4b4a393176ab6b9133bd0ab24995a28042bd1e92008a320de688c42f",
+          "zlibOffset": 12,
+          "zlibBytes": 4665414,
+          "decompressedBytes": 8454815,
+          "decompressedSha256": "2899b4cc25263a42901c70a1f12147bbd26e33e86cc6581a2c82f36673b6bf93"
+        },
+        {
+          "id": "common-zombie-pak",
+          "file": ".runtime/host/SC7E52/DATA/files/common_zombie.pak",
+          "route": "/api/slice/files/common-zombie-pak",
+          "bytes": 2580480,
+          "sha256": "9c5b5d7b50e24c3b82643cc3be7031d13d1b301d02f63dd7deee3285789fe63b"
+        },
+        {
+          "id": "kino-temp",
+          "file": ".runtime/host/SC7E52/DATA/files/zombie_theater_temp.ff",
+          "route": "/api/slice/files/kino-temp",
+          "bytes": 45824,
+          "sha256": "865bdaac0c3d6f4765cdc26b0af195b5053b879a84243fc324c953542dd0be99",
+          "zlibOffset": 12,
+          "zlibBytes": 45803,
+          "decompressedBytes": 242620,
+          "decompressedSha256": "bf88ccecc63e281019ccb44ac9c782090920c6389532f7d3d26a14688f99f5ec"
+        },
+        {
+          "id": "common-level-temp-zombie",
+          "file": ".runtime/host/SC7E52/DATA/files/common_level_temp_zombie.ff",
+          "route": "/api/slice/files/common-level-temp-zombie",
+          "bytes": 918176,
+          "sha256": "cf09907220dc169fe8280fa8ef87fe4ef1b7e8292c77617b1fee564defd8f4b1",
+          "zlibOffset": 12,
+          "zlibBytes": 918138,
+          "decompressedBytes": 3871168,
+          "decompressedSha256": "62a8b04d0d3057397b67e4204f094c26d788477d5d1ef3b5d1b3b31ffee8e9c3"
+        },
+        {
+          "id": "highanim",
+          "file": ".runtime/host/SC7E52/DATA/files/highanim.pak",
+          "route": "/api/slice/files/highanim",
+          "bytes": 67659776,
+          "sha256": "9c1a91e7af33ab8285553de179062850d676a42615e9fe63fb85810caeb9eb0a"
+        }
+      ],
+      "readiness": {
+        "translatedConstructor": true,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "nuketown",
+      "mode": "multiplayer",
+      "map": "Nuketown",
+      "mapId": "mp_nuked",
+      "discId": "SC7E52",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "executable": {
+        "dol": {
+          "id": "nuketown-dol",
+          "file": ".runtime/host/SC7E52/DATA/sys/main.dol",
+          "route": "/api/slice/files/nuketown-dol",
+          "bytes": 1549952,
+          "sha256": "7f2bca57021dabf9ecf020c7d526f038400bb9e453dd7071729a766055a37c0c"
+        },
+        "rel": {
+          "id": "multiplayer-rel",
+          "file": ".runtime/host/SC7E52/DATA/files/wii_t5mp_revf_rel.rel",
+          "route": "/api/slice/files/multiplayer-rel",
+          "bytes": 7127520,
+          "sha256": "3bdca9dc3ccdf918698174d76da8f1af72b7e2aa930418e27865898f614efad8",
+          "fixedBase": "0x80800000"
+        },
+        "wasm": {
+          "id": "nuketown-subset-wasm",
+          "file": ".runtime/nuketown-subset-wasm/multiplayer-subset.wasm",
+          "route": "/api/slice/files/nuketown-subset-wasm",
+          "bytes": 3796989,
+          "sha256": "832483b9121911bf15617077bcd610be2d88d518da737643abee8dc67ed4745c"
+        },
+        "module": {
+          "id": "nuketown-subset-module",
+          "file": ".runtime/nuketown-subset-wasm/multiplayer-subset.mjs",
+          "route": "/api/slice/files/nuketown-subset-module",
+          "bytes": 62020,
+          "sha256": "a5abf72c4987a9d78eafb8444f7eb0eeb6ad49fcc91efbf318b8afe942f08f8c"
+        }
+      },
+      "nativeComponents": [],
+      "trace": {
+        "schemaVersion": 1,
+        "engine": "DolRecomp translated PowerPC C compiled to WebAssembly",
+        "emulation": false,
+        "target": "multiplayer-rel-constructor",
+        "entryPoint": "0x80B3DB38",
+        "status": "entry-returned",
+        "dispatches": 748,
+        "pc": "0x00000000",
+        "missingAddress": "0x00000000",
+        "lastDispatchAddress": "0x800B48AC",
+        "exception": 0,
+        "programException": 0,
+        "srr0": "0x00000000",
+        "exceptionInstruction": null,
+        "performanceRegisterWrites": 6,
+        "mmioReads": 27,
+        "mmioWrites": 31,
+        "lastMmioRead": "0xCD006800",
+        "selectedRegions": 17,
+        "wasmBytes": 3796989,
+        "instantiateMilliseconds": 23.06,
+        "executeMilliseconds": 205.65,
+        "dolSections": 10,
+        "relSections": 27,
+        "relocationsApplied": 114516
+      },
+      "content": [
+        {
+          "id": "nuketown-zone",
+          "file": ".runtime/host/SC7E52/DATA/files/mp_nuked.ff",
+          "route": "/api/slice/files/nuketown-zone",
+          "bytes": 6502336,
+          "sha256": "e9278ecf55ad0c9d4cb2388cea25958e6f92444edc37178e819ecdbbc72b8da0",
+          "zlibOffset": 12,
+          "zlibBytes": 6502309,
+          "decompressedBytes": 13032493,
+          "decompressedSha256": "363b61be21c38a67d1b1825069c5cfcee65c465615f2d18bdfedd7a74e506d34"
+        },
+        {
+          "id": "nuketown-load",
+          "file": ".runtime/host/SC7E52/DATA/files/mp_nuked_load.ff",
+          "route": "/api/slice/files/nuketown-load",
+          "bytes": 716320,
+          "sha256": "683d2f0bde9a3d25b0496f64bad6c72e33b355bc5b8d923e71269519ee80e7ea",
+          "zlibOffset": 12,
+          "zlibBytes": 716307,
+          "decompressedBytes": 1229741,
+          "decompressedSha256": "aa78c306157d65e3afab2f29b00f61e350eef51298be17ce5ecfb31d06601227"
+        },
+        {
+          "id": "nuketown-loose",
+          "file": ".runtime/host/SC7E52/DATA/files/mp_nuked_loose.ff",
+          "route": "/api/slice/files/nuketown-loose",
+          "bytes": 83136,
+          "sha256": "c0295dbc67e8baa0a5d250f1674956dd0fdaba84e42cbcb1e7ab2c9da9dd7a2a",
+          "zlibOffset": 12,
+          "zlibBytes": 83122,
+          "decompressedBytes": 119013,
+          "decompressedSha256": "ecddd162c4b75a1b2ba1acc2286cf61c4e92a3fe9fbf9e6663e026d81e92643a"
+        },
+        {
+          "id": "nuketown-pak",
+          "file": ".runtime/host/SC7E52/DATA/files/mp_nuked.pak",
+          "route": "/api/slice/files/nuketown-pak",
+          "bytes": 4343808,
+          "sha256": "2975a0cfa2f5ed9c4c83b3a037fb25f369560d277812b90e7c28fb475ced6101"
+        }
+      ],
+      "readiness": {
+        "translatedConstructor": true,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "underground",
+      "mode": "survival",
+      "map": "Underground",
+      "mapId": "mp_underground",
+      "discId": "SM8E52",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "executable": {
+        "dol": {
+          "id": "underground-dol",
+          "file": ".runtime/host/SM8E52/DATA/sys/main.dol",
+          "route": "/api/slice/files/underground-dol",
+          "bytes": 1553376,
+          "sha256": "a5913d47d909cd30d406883afe8eb37367c7dc524cff3cecac6d74372055bad9"
+        },
+        "rel": {
+          "id": "survival-rel",
+          "file": ".runtime/host/SM8E52/DATA/files/iw5so_revf_rel.rel",
+          "route": "/api/slice/files/survival-rel",
+          "bytes": 5660612,
+          "sha256": "93d0db75e5331100e75b7a3d7e554be49b0536165a9d9a986a5fda2d8ba36028",
+          "fixedBase": "0x80800000"
+        },
+        "wasm": {
+          "id": "underground-subset-wasm",
+          "file": ".runtime/underground-subset-wasm/survival-subset.wasm",
+          "route": "/api/slice/files/underground-subset-wasm",
+          "bytes": 3145585,
+          "sha256": "e44456c481b21f5770cba44dbad274dbe8270f21f572ac109965e13541c46a7e"
+        },
+        "module": {
+          "id": "underground-subset-module",
+          "file": ".runtime/underground-subset-wasm/survival-subset.mjs",
+          "route": "/api/slice/files/underground-subset-module",
+          "bytes": 62014,
+          "sha256": "9a8231d6be22d6289106027b7ca02935938530e3c57eaea84b756bcf8977b1a5"
+        }
+      },
+      "nativeComponents": [],
+      "trace": {
+        "schemaVersion": 1,
+        "engine": "DolRecomp translated PowerPC C compiled to WebAssembly",
+        "emulation": false,
+        "target": "special-ops-rel-constructor",
+        "entryPoint": "0x80AE0170",
+        "status": "entry-returned",
+        "dispatches": 672,
+        "pc": "0x00000000",
+        "missingAddress": "0x00000000",
+        "lastDispatchAddress": "0x800B595C",
+        "exception": 0,
+        "programException": 0,
+        "srr0": "0x00000000",
+        "exceptionInstruction": null,
+        "performanceRegisterWrites": 6,
+        "mmioReads": 27,
+        "mmioWrites": 31,
+        "lastMmioRead": "0xCD006800",
+        "selectedRegions": 15,
+        "wasmBytes": 3145585,
+        "instantiateMilliseconds": 23.77,
+        "executeMilliseconds": 162.45,
+        "dolSections": 10,
+        "relSections": 27,
+        "relocationsApplied": 110384
+      },
+      "content": [
+        {
+          "id": "underground-zone",
+          "file": ".runtime/host/SM8E52/DATA/files/mp_underground.ff",
+          "route": "/api/slice/files/underground-zone",
+          "bytes": 6957323,
+          "sha256": "f7af9e85b4b436d4a143c5abe40723821a49bc6062fd53db6d8242430326c8dd",
+          "zlibOffset": 25,
+          "zlibBytes": 6957298,
+          "decompressedBytes": 12125044,
+          "decompressedSha256": "413b9bb88aae80849055b229d449eba96e8af46e28f801d7f3ae94c9f98a1306"
+        },
+        {
+          "id": "underground-load",
+          "file": ".runtime/host/SM8E52/DATA/files/mp_underground_load.ff",
+          "route": "/api/slice/files/underground-load",
+          "bytes": 120222,
+          "sha256": "5b2491d970deb643d61bbb617cd31211a46c874ed704c3cd109a16a4c462e520",
+          "zlibOffset": 25,
+          "zlibBytes": 120197,
+          "decompressedBytes": 155046,
+          "decompressedSha256": "76713a6df729d1d1ba827ccdbdbd8ed24fce602d6ce7045423363ca78042d9fb"
+        },
+        {
+          "id": "underground-survival",
+          "file": ".runtime/host/SM8E52/DATA/files/so_survival_mp_underground.ff",
+          "route": "/api/slice/files/underground-survival",
+          "bytes": 1213877,
+          "sha256": "285808683c9464198f2ccfe2da1628c620267434e20afb2a096a2db8bfb51a39",
+          "zlibOffset": 25,
+          "zlibBytes": 1213852,
+          "decompressedBytes": 1752751,
+          "decompressedSha256": "dd1ca210d6300c28fb031cea4034642b71c6ee60a71c506fbf1e43d996dd8ea0"
+        },
+        {
+          "id": "underground-survival-loose",
+          "file": ".runtime/host/SM8E52/DATA/files/so_survival_mp_underground_loose.ff",
+          "route": "/api/slice/files/underground-survival-loose",
+          "bytes": 77268,
+          "sha256": "4a0071ae28aa5dadcbf9ae790cd10299f2b3317e5253c423c4cdf9d25392acfc",
+          "zlibOffset": 25,
+          "zlibBytes": 77243,
+          "decompressedBytes": 103400,
+          "decompressedSha256": "1625a2f38a1089f017b7298da72fb7951ad6639fd3ad262c9b620ee07f4c4ecf"
+        },
+        {
+          "id": "common-survival",
+          "file": ".runtime/host/SM8E52/DATA/files/common_survival.ff",
+          "route": "/api/slice/files/common-survival",
+          "bytes": 7341515,
+          "sha256": "f1a3fa6420bb8ed4fa78d3d777b19260f619ede7fb5e6c5c73a10f3c54fdfa63",
+          "zlibOffset": 25,
+          "zlibBytes": 7341490,
+          "decompressedBytes": 14227729,
+          "decompressedSha256": "0c1ed95d7dd6d003c01ea269f69b1afd37ef3aa0adf1364bef50b80fa883c4c3"
+        },
+        {
+          "id": "common-specialops",
+          "file": ".runtime/host/SM8E52/DATA/files/common_specialops.ff",
+          "route": "/api/slice/files/common-specialops",
+          "bytes": 175464,
+          "sha256": "55071e31946547c17eb8ca3691e45fdce0f1b07efa91023ba69e62593f7e73db",
+          "zlibOffset": 25,
+          "zlibBytes": 175439,
+          "decompressedBytes": 1194125,
+          "decompressedSha256": "ff4b3b2d2d774401f73a5d978e726dd4e259eb0591c0cc5f71c59a0468f5a52f"
+        }
+      ],
+      "readiness": {
+        "translatedConstructor": true,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "survival-mp_nuked",
+      "mode": "survival",
+      "map": "Nuketown",
+      "mapId": "mp_nuked",
+      "discId": "SC7E52",
+      "standIn": true,
+      "standInFor": "mp_underground",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "survival-mp_firingrange",
+      "mode": "survival",
+      "map": "Firing Range",
+      "mapId": "mp_firingrange",
+      "discId": "SC7E52",
+      "standIn": true,
+      "standInFor": "mp_underground",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "survival-mp_mountain",
+      "mode": "survival",
+      "map": "Summit",
+      "mapId": "mp_mountain",
+      "discId": "SC7E52",
+      "standIn": true,
+      "standInFor": "mp_underground",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "survival-mp_array",
+      "mode": "survival",
+      "map": "Array",
+      "mapId": "mp_array",
+      "discId": "SC7E52",
+      "standIn": true,
+      "standInFor": "mp_underground",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "survival-mp_cosmodrome",
+      "mode": "survival",
+      "map": "Launch",
+      "mapId": "mp_cosmodrome",
+      "discId": "SC7E52",
+      "standIn": true,
+      "standInFor": "mp_underground",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "multiplayer-mp_firingrange",
+      "mode": "multiplayer",
+      "map": "Firing Range",
+      "mapId": "mp_firingrange",
+      "discId": "SC7E52",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "multiplayer-mp_mountain",
+      "mode": "multiplayer",
+      "map": "Summit",
+      "mapId": "mp_mountain",
+      "discId": "SC7E52",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "multiplayer-mp_array",
+      "mode": "multiplayer",
+      "map": "Array",
+      "mapId": "mp_array",
+      "discId": "SC7E52",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "multiplayer-mp_cosmodrome",
+      "mode": "multiplayer",
+      "map": "Launch",
+      "mapId": "mp_cosmodrome",
+      "discId": "SC7E52",
+      "nativeManifest": "/api/native-mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    },
+    {
+      "id": "campaign-mak",
+      "mode": "coop",
+      "map": "Makin",
+      "mapId": "campaign",
+      "level": "mak",
+      "discId": "RVYE52",
+      "nativeManifest": "/api/native-t4",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
+    }
+  ]
+}

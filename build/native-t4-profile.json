@@ -1,0 +1,69 @@
+{
+  "id": "t4-campaign",
+  "code": {
+    "allocatePools": 2156499072,
+    "initializePools": 2156487316,
+    "initializeArena": 2157826096,
+    "initializeMutexes": null,
+    "heapInit": 2157826492,
+    "dbThreadInit": 2157838752,
+    "threadRole": 2157593156,
+    "eventInit": 2157592240,
+    "stringsInit": [
+      2158365544,
+      2158372816,
+      2158395460
+    ],
+    "stringsFinish": 2158390468,
+    "fileDefaults": 2159124324,
+    "fileLayout": 2159118160,
+    "fileInit": 2159124084,
+    "outerZone": 2156494896,
+    "findEntry": 2156489028,
+    "packedKey": 2156500144,
+    "packedLookup": 2156476452,
+    "assetName": 2156413948,
+    "modelStreamCallback": null,
+    "comError": 2157554628
+  },
+  "data": {
+    "arenaState": 2161188032,
+    "threadData": 2160844344,
+    "events": [
+      2160850204,
+      2160850232,
+      2160850260,
+      2160850288
+    ],
+    "assetList": 2159961284,
+    "fileState": null,
+    "zoneCount": 2160072412,
+    "zoneRecords": 2160067732,
+    "eventLabels": [
+      2159452576,
+      2159452596,
+      2159452624,
+      2159452648
+    ]
+  },
+  "dol": {
+    "osStartupSetting": 2149510680,
+    "dvdInit": 2148242240,
+    "osInit": 2148117716,
+    "cacheVectors": 2148156660,
+    "threadSwitchCallback": 2148156760,
+    "osInitThread": 2148156872,
+    "osThreadStack": 2149582288,
+    "getMsr": 2148112492,
+    "setMsr": 2148112500,
+    "pathToEntry": 2148242288
+  },
+  "zoneRecord": {
+    "stride": 68,
+    "loadedByte": null,
+    "flagsOffset": 64
+  },
+  "memory": {
+    "zoneArenaEnd": 2473590784
+  }
+}

@@ -1,0 +1,91 @@
+/* Hyperminimal home and the cod.city menu that opens after Start. Loaded last. */
+
+/* Home: channels, clock, two buttons. Nothing else. */
+.crt-sweep{display:none}
+.game-shell{grid-template-rows:minmax(0,1fr) 138px 92px}
+.corporation-footer{display:flex;flex-direction:column;position:relative;z-index:2;align-items:flex-start;justify-content:center;padding:6px 5.5vw 10px;gap:4px;background:#16291f}
+.corporation-footer nav{display:flex;align-items:center;justify-content:flex-start;gap:20px}.corporation-footer a{min-height:32px;display:inline-flex;align-items:center}.corporation-footer nav a{font-size:12px}
+.grain{opacity:.02}
+.segment{opacity:0}
+.segment.on{opacity:1}
+.channel-empty{opacity:.45}
+@media(max-height:740px) and (min-width:761px){.game-shell{grid-template-rows:minmax(0,1fr) 112px 84px}}
+@media(max-width:760px){.game-shell{grid-template-rows:minmax(0,1fr) 120px 96px}.corporation-footer{padding-inline:20px;gap:4px}.corporation-footer nav{gap:4px 18px}.corporation-copy{font-size:13px}.corporation-copy small{font-size:8px}.corporation-footer nav a{font-size:11px;min-height:40px}}
+
+/* After Start: full-screen cod.city menu. Right-aligned list on the left, party on the
+   right, stats strip at the bottom. Colours follow the cod.city home screen. */
+.city-dialog.cod-menu-dialog{width:100vw;height:100svh;max-width:none;max-height:none;margin:0;inset:0;border:0;border-radius:0;box-shadow:none;overflow:hidden;background:#06100a;animation:cod-in .25s ease-out}
+.city-dialog.cod-menu-dialog::backdrop{background:#000;backdrop-filter:none}
+.cod-menu-dialog #mode-view{height:100%}
+.cod-menu{--edge:34vw;--accent:#8acbb2;--glow:#2d5038;position:relative;height:100%;overflow:hidden;color:#eef3ec;font-family:"Condensed",system-ui,sans-serif;text-shadow:0 1px 2px #000c;
+  background:radial-gradient(ellipse 60% 45% at 70% 30%,#3b5a4655,transparent 70%),radial-gradient(ellipse 50% 40% at 25% 85%,var(--glow),transparent 70%),radial-gradient(ellipse 40% 30% at 85% 80%,#1d362633,transparent 70%),linear-gradient(#152b1e,#07120b)}
+.cod-menu[data-tone=amber]{--glow:#5a4428}.cod-menu[data-tone=red]{--glow:#4f2a22}.cod-menu[data-tone=steel]{--glow:#2f4a4c}
+.cod-menu::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 3px)}
+.cod-column{position:absolute;top:7vh;bottom:17vh;left:0;width:var(--edge);display:flex;flex-direction:column;align-items:flex-end}
+/* Primary logo typography and gloss live in brand.css, shared with splash. */
+.cod-header{margin:.5vh 1.2vw 2.2vh 0;color:#a9c2b0;font:600 clamp(13px,1.1vw,16px) "Mono",monospace;letter-spacing:.24em;text-transform:none} /* mode names keep their house spelling */
+.cod-list{align-self:stretch;display:flex;flex-direction:column}
+.cod-item{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-height:36px;margin-left:9vw;padding:4px calc(1.2vw + 30px) 4px 12px;border:0;border-bottom:1px solid;border-image:linear-gradient(90deg,transparent,#ffffff2e) 1;background:none;color:#eef3ec;font:600 clamp(16px,1.35vw,20px)/1 "Condensed",system-ui,sans-serif;letter-spacing:.03em;text-align:right;text-transform:uppercase;text-shadow:inherit}
+.cod-item .cod-btn{position:absolute;right:1.2vw;opacity:0}
+.cod-item:disabled{color:#7d8f82}
+.cod-item:hover:not(:disabled),.cod-item:focus-visible,.cod-item:focus-within{outline:0;margin-left:0;padding-left:9vw;border-image:none;border-bottom-color:transparent;background:linear-gradient(90deg,#030805e6 0,#030805d9 calc(100% - 26px),transparent calc(100% - 26px));clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+.cod-item:hover:not(:disabled) .cod-btn,.cod-item:focus-visible .cod-btn,.cod-item:focus-within .cod-btn{opacity:1}
+.city-dialog .cod-menu button:focus-visible{outline:0}
+.city-dialog .cod-option{flex-direction:row;color:#eef3ec;font-size:clamp(16px,1.35vw,20px)}
+.city-dialog .cod-option select{width:auto;min-width:0;max-width:55%;padding:2px 0;border:0;border-radius:0;background:transparent;color:var(--accent);font:600 1em "Condensed",system-ui,sans-serif;text-align:right;text-transform:uppercase;appearance:none}
+.city-dialog .cod-option select:focus,.city-dialog .cod-option select:focus-visible{outline:0;border:0;box-shadow:none}
+.cod-option select option{background:#0d1a12;color:#eef3ec}
+.cod-btn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#cfd8d2);box-shadow:0 0 0 1px #0006,inset 0 -2px 3px #0003;color:#26312a;font:800 11px/1 system-ui,sans-serif;font-style:normal;text-shadow:none}
+.cod-btn-b{background:radial-gradient(circle at 35% 30%,#fff,#bfc9c2)}
+.cod-info{margin:3.5vh 1.2vw 0 0;text-align:right;font:500 clamp(14px,1.15vw,17px) "Condensed",system-ui,sans-serif}
+.cod-info p{margin:0 0 4px}
+.cod-desc{max-width:24vw;margin:2vh 1.2vw 0 0;color:#a9bcae;font:400 clamp(13px,1.05vw,15px)/1.4 system-ui,sans-serif;text-align:right;text-shadow:0 1px 2px #000a;min-height:2.8em}
+.cod-check{display:flex;align-items:center;gap:8px;margin:1.5vh 1.2vw 0 0;color:#a9bcae;font:12px system-ui,sans-serif}
+.cod-field input{width:4.2em;padding:0;border:0;border-bottom:1px solid #8acbb266;background:transparent;color:var(--accent);font:600 1em "Condensed",system-ui,sans-serif;text-align:right;text-transform:uppercase}
+.cod-field input:focus{outline:0;border-bottom-color:var(--accent)}
+.cod-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;align-self:stretch;margin:3vh 1.2vw 0 9vw}
+.cod-stats div{display:flex;justify-content:space-between;gap:12px;padding:6px 12px;background:linear-gradient(90deg,#0009,#0006)}
+.cod-stats div:first-child{grid-column:1/-1}
+.cod-stats dt{color:#9db9a6;font:500 11px "Mono",monospace;letter-spacing:.14em;text-transform:uppercase;align-self:center}
+.cod-stats dd{margin:0;color:#eef3ec;font:600 clamp(16px,1.35vw,20px) "Condensed",system-ui,sans-serif}
+/* Bottom: the ticker sits centred just above the Back / Stats / Social prompts. */
+.cod-foot{position:absolute;left:0;right:0;bottom:3.5vh;display:flex;flex-direction:column;align-items:center;gap:1.6vh;pointer-events:none}
+.cod-foot>*{pointer-events:auto}
+.cod-prompts{display:flex;gap:clamp(18px,2.6vw,40px)}
+.cod-btn-plus,.cod-btn-minus{font-size:15px;font-weight:700}
+.cod-prompts button[aria-pressed=true]{color:var(--accent)}
+.cod-prompts button{display:flex;align-items:center;gap:10px;padding:0;border:0;background:none;color:#eef3ec;font:600 clamp(14px,1.15vw,17px) "Condensed",system-ui,sans-serif;letter-spacing:.03em;text-transform:uppercase;text-shadow:inherit}
+.cod-prompts button:hover{color:var(--accent)}
+.cod-party{position:absolute;top:7vh;right:5vw;width:min(440px,34vw)}
+.cod-party h3{margin:0 0 6px;font:500 clamp(13px,1.1vw,16px) "Condensed",system-ui,sans-serif;text-align:right}
+.cod-party h3+ol{margin-bottom:18px}
+.cod-party ol{margin:0;padding:0;list-style:none;display:grid;gap:2px}
+.cod-party li{display:flex;align-items:center;gap:10px;min-height:26px;padding:2px 10px;background:linear-gradient(90deg,#0009,#0006);font:500 clamp(13px,1.1vw,16px) "Condensed",system-ui,sans-serif}
+.cod-party li.is-you span:not(.cod-emblem){color:#e9c46a}
+.cod-party .cod-emblem{flex:none;width:22px;height:22px;background:#0006;box-shadow:inset 0 0 0 1px #ffffff1f}
+.cod-party .cod-emblem svg{display:block;width:100%;height:100%}
+.cod-party li em{margin-left:auto;color:#9db9a6;font:normal 10px "Mono",monospace;letter-spacing:.12em;text-transform:uppercase}
+.cod-party li .cod-rank{width:14px;height:14px;margin-left:auto;background:var(--accent);clip-path:polygon(50% 0,100% 30%,100% 100%,50% 75%,0 100%,0 30%)}
+.cod-party li em+.cod-rank{margin-left:0}
+.cod-party li b{min-width:26px;font-weight:600;text-align:right}
+.cod-ticker{width:min(760px,56vw);overflow:hidden;padding:6px 0;background:linear-gradient(#0b1610cc,#050b07cc);border-block:1px solid #8acbb240;color:#dfe8de;font:500 clamp(12px,1vw,15px) "Condensed",system-ui,sans-serif;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.cod-ticker-track{display:inline-flex;animation:cod-ticker 26s linear infinite}
+.cod-ticker-track span{padding-right:3.5em}
+.cod-ticker-copy{display:inline-flex}
+@keyframes cod-ticker{to{transform:translateX(-50%)}}
+.cod-dots::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:cod-dots 1.2s steps(4) infinite}
+@keyframes cod-dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+@keyframes cod-in{from{opacity:0}to{opacity:1}}
+@media(max-width:760px){.cod-menu{--edge:100vw;overflow:auto}.cod-column{position:relative;top:0;bottom:auto;padding-top:5vh;min-height:auto}.cod-item{margin-left:20vw}.cod-item:hover:not(:disabled),.cod-item:focus-visible,.cod-item:focus-within{padding-left:20vw}
+  .cod-desc{max-width:80vw}.cod-stats{margin-left:5vw}.cod-party{position:relative;top:auto;right:auto;width:auto;margin:4vh 5vw 130px}
+  .cod-foot{position:fixed;bottom:0;padding:8px 4vw 12px;gap:8px;background:linear-gradient(transparent,#050b07 30%)}.cod-ticker{width:100%;font-size:11px}}
+@media(pointer:coarse){.cod-prompts .cod-btn-b{display:none}}
+@media(prefers-reduced-motion:reduce){.city-dialog.cod-menu-dialog,.cod-dots::after,.cod-ticker-track{animation:none}}
+/* SD card: a small count of ready discs, and the picker's two choices side by side. */
+.sd-button{position:relative}
+.sd-button.has-discs{color:#d7f6db}
+.sd-button.has-discs::after{content:attr(data-discs);position:absolute;right:-6px;bottom:4px;display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#5aae9f;color:#06110b;font:700 11px/1 system-ui,sans-serif;box-shadow:0 0 0 2px #0b1610}
+.disc-pickers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.disc-picker-alt{border-style:dotted!important;opacity:.85}
+.disc-row.is-ready b{color:#d7f6db}
+@media(max-width:460px){.disc-pickers{grid-template-columns:1fr}}

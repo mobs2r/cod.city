@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "id": "windows-live",
+      "url": "https://www.freeiconspng.com/uploads/windows-logo-orb-png-20.png",
+      "source": "https://www.freeiconspng.com/img/25386",
+      "sha256": "2eb0e40ddbba52747a36aec8683ca5a77baa1de14c108666dec4c8837e4bcc37",
+      "width": 600,
+      "height": 600,
+      "transparentPixels": 76228,
+      "processing": "unchanged download",
+      "usage": "third-party logo collection; trademark restrictions apply; production usage not established"
+    },
+    {
+      "id": "psn",
+      "url": "https://www.freepnglogos.com/uploads/playstation-png-logo/ps3-and-ps4-network-playstation-png-logo-11.png",
+      "source": "https://www.freepnglogos.com/pics/playstation-png-logo-pic",
+      "sha256": "6f502f619bbfa6e515de4ce3f555402f767a0fc7836a7fb93e36a1a4355aa980",
+      "width": 400,
+      "height": 400,
+      "transparentPixels": 64667,
+      "processing": "unchanged download",
+      "usage": "third-party logo collection; trademark restrictions apply; production usage not established"
+    }
+  ]
+}

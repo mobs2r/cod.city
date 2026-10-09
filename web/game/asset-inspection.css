@@ -1,0 +1,19 @@
+.asset-inspection { width: min(1100px, 93vw); max-height: 91vh; color: #dce7dd; background: #09180f; border: 1px solid #679b75; border-radius: 22px; padding: 24px; overflow: auto; }
+.asset-inspection::backdrop { background: #020803e8; }
+.asset-inspection, .asset-inspection * { cursor: auto; }
+.asset-inspection button { cursor: pointer; }
+.asset-inspection input { cursor: text; }
+.asset-inspection header { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
+.asset-inspection h1 { margin: 10px 0; font-size: 30px; }
+.asset-inspection small { color: #91b29b; font-size: 11px; letter-spacing: .12em; }
+.asset-inspection p { font-size: 13px; line-height: 1.6; color: #a4b9a9; }
+.asset-inspection .asset-status { color: #c6e9cf; }
+.asset-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin: 24px 0; font-size: 12px; }
+.asset-toolbar input { display: block; background: #122b1a; border: 1px solid #51765c; color: #ecf7ed; padding: 9px; margin-top: 5px; border-radius: 5px; }
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+.asset-grid figure { margin: 0; background: #102219; padding: 12px; border-radius: 8px; min-width: 0; }
+.asset-grid canvas { width: 100%; height: 160px; object-fit: contain; image-rendering: pixelated; background: repeating-conic-gradient(#203629 0% 25%, #13251a 0% 50%) 0 / 16px 16px; }
+.asset-grid figcaption { margin-top: 10px; overflow-wrap: anywhere; white-space: pre-line; font: 11px/1.6 monospace; color: #b6ccbc; }
+.retail-model-preview { padding: 16px; border: 1px solid #426b4f; border-radius: 12px; }
+.retail-model-preview h2 { font-size: 16px; margin: 0; }
+.retail-model-preview canvas { display: block; width: 100%; height: 280px; cursor: grab; }

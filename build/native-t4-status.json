@@ -1,0 +1,1782 @@
+{
+  "schemaVersion": 1,
+  "subset": "database-t4",
+  "disc": "RVYE52",
+  "rel": "cod5_revf_rel.rel",
+  "sources": {
+    "web/runtime/native-database-core.mjs": "5791a5e118e9a5175406e121ab7edae06893f3d1b211bf47ca6431dd29d88997",
+    "web/runtime/native-xmodel.mjs": "f5d969e400aaadd329e37b7388cf174045676e11db8fe1646ac8e84b87e3597a",
+    "web/runtime/native-world.mjs": "dab55f5eed37522d7f6c60eee0e4b2f06927c5fa3110441d7189d95837c766be",
+    "web/runtime/native-t4-actors.mjs": "8552952fa81771b917a23599b2e465c9b8fd791270b433ce577f41a2c47ed189",
+    "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
+    "web/runtime/native-map-ents.mjs": "7c2546ba4073712ae3eac2643271bd95dfe529a1cbf4d9769d75c7655d329abb",
+    "web/runtime/native-world-t4.mjs": "f876a072d2306e7d61d4cd04ddb787364a529fe464575ddbb5b9bf302429b29b",
+    "web/runtime/gx-texture.mjs": "8da1144b441747a1f44c7863dc17bb2289c1daa7ce4b3e8c947ecbf8c8948303",
+    ".runtime/database-t4-subset-wasm/database-t4-subset.wasm": "7ce7a44437948d59db18e3b2a3bb922a30fd204cf63498ba6c921e88bf5c8a3c",
+    ".runtime/database-t4-subset-wasm/database-t4-subset.mjs": "0ff075d8b87e57c38ff2f16a9c9b21f89073877db6f767f9b7057b939b5f0758",
+    "build/native-t4-profile.json": "ee8f601324cefa4c963b339dc60b6ea091b9ed94e5ea3cc6a1c082606678e786",
+    "build/database-t4-subset-growth.json": "fac5388beb5bdac5c676d5b80713dcab5eba4572ff47f43d2f6281d615a4e1b0",
+    "build/t4-rel-address-map.json": "7b5102bb8e6e0c421f6e47e1a7a9d1e9b42d76a81605bf5290a928069cda6293",
+    "tools/probe-t4-zones.mjs": "8b29bc15c50de0e2cf85226cc14b3f6c1af575d019b046bcd81c5bc795659f3a",
+    "tools/verify-native-t4.mjs": "556433dd476fd82148fa50b3b606b2f93f6c91f921c8fa8b28d7152a09c35c65",
+    "runtime/recomp/subset_chassis.c": "044687d225eff8bba00cbb77f2a2264a54383243ca7f8e6b489cb7466dc18ead"
+  },
+  "executable": {
+    "dol": {
+      "id": "waw-dol",
+      "route": "/api/slice/files/waw-dol",
+      "bytes": 1379744,
+      "sha256": "b015c1041cea663e0a2e1ab0edc6ef028fa0bb9d82222654beed196ceef5e314"
+    },
+    "rel": {
+      "id": "waw-rel",
+      "route": "/api/slice/files/waw-rel",
+      "bytes": 4410120,
+      "sha256": "a101c16f58556475fa376badd0b480e6d762d3f905f2ab261bbbee217cb1c1a8"
+    },
+    "fst": {
+      "id": "waw-fst",
+      "route": "/api/slice/files/waw-fst",
+      "bytes": 167028,
+      "sha256": "53784487796d9e82fcc6720daf279c6b39fc90ea16ece18071484bb8ef385294"
+    },
+    "module": {
+      "id": "database-t4-subset-module",
+      "route": "/api/slice/files/database-t4-subset-module",
+      "bytes": 67231,
+      "sha256": "0ff075d8b87e57c38ff2f16a9c9b21f89073877db6f767f9b7057b939b5f0758"
+    },
+    "wasm": {
+      "id": "database-t4-subset-wasm",
+      "route": "/api/slice/files/database-t4-subset-wasm",
+      "bytes": 12906738,
+      "sha256": "7ce7a44437948d59db18e3b2a3bb922a30fd204cf63498ba6c921e88bf5c8a3c"
+    }
+  },
+  "profile": {
+    "id": "t4-campaign",
+    "code": {
+      "allocatePools": 2156499072,
+      "initializePools": 2156487316,
+      "initializeArena": 2157826096,
+      "initializeMutexes": null,
+      "heapInit": 2157826492,
+      "dbThreadInit": 2157838752,
+      "threadRole": 2157593156,
+      "eventInit": 2157592240,
+      "stringsInit": [
+        2158365544,
+        2158372816,
+        2158395460
+      ],
+      "stringsFinish": 2158390468,
+      "fileDefaults": 2159124324,
+      "fileLayout": 2159118160,
+      "fileInit": 2159124084,
+      "outerZone": 2156494896,
+      "findEntry": 2156489028,
+      "packedKey": 2156500144,
+      "packedLookup": 2156476452,
+      "assetName": 2156413948,
+      "modelStreamCallback": null,
+      "comError": 2157554628
+    },
+    "data": {
+      "arenaState": 2161188032,
+      "threadData": 2160844344,
+      "events": [
+        2160850204,
+        2160850232,
+        2160850260,
+        2160850288
+      ],
+      "assetList": 2159961284,
+      "fileState": null,
+      "zoneCount": 2160072412,
+      "zoneRecords": 2160067732,
+      "eventLabels": [
+        2159452576,
+        2159452596,
+        2159452624,
+        2159452648
+      ]
+    },
+    "dol": {
+      "osStartupSetting": 2149510680,
+      "dvdInit": 2148242240,
+      "osInit": 2148117716,
+      "cacheVectors": 2148156660,
+      "threadSwitchCallback": 2148156760,
+      "osInitThread": 2148156872,
+      "osThreadStack": 2149582288,
+      "getMsr": 2148112492,
+      "setMsr": 2148112500,
+      "pathToEntry": 2148242288
+    },
+    "zoneRecord": {
+      "stride": 68,
+      "loadedByte": null,
+      "flagsOffset": 64
+    },
+    "memory": {
+      "zoneArenaEnd": 2473590784
+    }
+  },
+  "levels": {
+    "mak": {
+      "status": "zones-loaded",
+      "zones": [
+        {
+          "id": "waw-code-post-gfx",
+          "route": "/api/slice/files/waw-code-post-gfx",
+          "bytes": 521056,
+          "sha256": "9bd9019e9092b2efa070d3c345167a2a8f92b31a76217c8ed3d3a52fe4c81683",
+          "file": "code_post_gfx.ff",
+          "zone": 1,
+          "assets": 3529,
+          "dvdReads": 2
+        },
+        {
+          "id": "waw-common",
+          "route": "/api/slice/files/waw-common",
+          "bytes": 5897632,
+          "sha256": "b5d5f1d879e468f3afd745f464a702160f950eafe889fbda83eee25489856d7c",
+          "file": "common.ff",
+          "zone": 2,
+          "assets": 6028,
+          "dvdReads": 23
+        },
+        {
+          "id": "waw-common-level-temp",
+          "route": "/api/slice/files/waw-common-level-temp",
+          "bytes": 1068000,
+          "sha256": "b9280ed449c9ad9dac60efd96a0f66a3da6bff514d92835b2523538eaac57fb5",
+          "file": "common_level_temp.ff",
+          "zone": 3,
+          "assets": 255,
+          "dvdReads": 5
+        },
+        {
+          "id": "waw-mak-temp",
+          "route": "/api/slice/files/waw-mak-temp",
+          "bytes": 121280,
+          "sha256": "1b276ad69b65c6d5353829a98e12e355619936485ac7ef3444b0ce258cd3d0ab",
+          "file": "mak_temp.ff",
+          "zone": 4,
+          "assets": 14,
+          "dvdReads": 1
+        },
+        {
+          "id": "waw-mak",
+          "route": "/api/slice/files/waw-mak",
+          "bytes": 18889728,
+          "sha256": "abe99f3831834db051f81bf73dbe80bcf74efd11dfaa0398ee3a6a3df29a689c",
+          "file": "mak.ff",
+          "zone": 5,
+          "assets": 4655,
+          "dvdReads": 73
+        }
+      ],
+      "bodies": {
+        "charw_usa_raider_1": {
+          "numBones": 52,
+          "numRootBones": 1,
+          "namedBones": 52,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2475,
+              "material": "s/mtl_charw_usa_raider_1",
+              "colorMap": "charw_usa_raider_1_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 132,
+              "material": "m/mtl_charw_usa_raider_1",
+              "colorMap": "charw_usa_raider_1_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 230,
+              "material": "m/mtl_charw_usa_raider_1",
+              "colorMap": "charw_usa_raider_1_c"
+            }
+          ]
+        },
+        "charw_usa_raider_2": {
+          "numBones": 52,
+          "numRootBones": 1,
+          "namedBones": 52,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2475,
+              "material": "s/mtl_charw_usa_raider_2",
+              "colorMap": "charw_usa_raider_2_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 132,
+              "material": "m/mtl_charw_usa_raider_2",
+              "colorMap": "charw_usa_raider_2_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 230,
+              "material": "m/mtl_charw_usa_raider_2",
+              "colorMap": "charw_usa_raider_2_c"
+            }
+          ]
+        },
+        "charw_usa_raider_3": {
+          "numBones": 52,
+          "numRootBones": 1,
+          "namedBones": 52,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2475,
+              "material": "s/mtl_charw_usa_raider_3",
+              "colorMap": "charw_usa_raider_3_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 132,
+              "material": "m/mtl_charw_usa_raider_3",
+              "colorMap": "charw_usa_raider_3_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 230,
+              "material": "m/mtl_charw_usa_raider_3",
+              "colorMap": "charw_usa_raider_3_c"
+            }
+          ]
+        },
+        "charw_usa_raider_4": {
+          "numBones": 52,
+          "numRootBones": 1,
+          "namedBones": 52,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2475,
+              "material": "s/mtl_charw_usa_raider_4",
+              "colorMap": "charw_usa_raider_4_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 132,
+              "material": "m/mtl_charw_usa_raider_4",
+              "colorMap": "charw_usa_raider_4_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 230,
+              "material": "m/mtl_charw_usa_raider_4",
+              "colorMap": "charw_usa_raider_4_c"
+            }
+          ]
+        },
+        "charw_usa_raider_sullivan": {
+          "numBones": 74,
+          "numRootBones": 1,
+          "namedBones": 74,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2354,
+              "material": "s/mtl_charw_usa_marine_sullivan_1",
+              "colorMap": "charw_usa_marine_sullivan_1_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 136,
+              "material": "m/mtl_charw_usa_marine_sullivan_1",
+              "colorMap": "charw_usa_marine_sullivan_1_c"
+            }
+          ]
+        },
+        "charw_usa_raider_roebuck": {
+          "numBones": 74,
+          "numRootBones": 1,
+          "namedBones": 74,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2617,
+              "material": "s/mtl_charw_usa_marine_roebuck_1",
+              "colorMap": "charw_usa_marine_roebuck_1_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 135,
+              "material": "m/mtl_charw_usa_marine_roebuck_1",
+              "colorMap": "charw_usa_marine_roebuck_1_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 103,
+              "material": "m/mtl_charw_usa_marine_roebuck_1",
+              "colorMap": "charw_usa_marine_roebuck_1_c"
+            }
+          ]
+        },
+        "charw_jap_impinf_body5_1": {
+          "numBones": 52,
+          "numRootBones": 1,
+          "namedBones": 52,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2303,
+              "material": "s/mtl_charw_jap_impinf_body5_1",
+              "colorMap": "charw_jap_impinf_body5_1_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 291,
+              "material": "m/mtl_charw_jap_impinf_body5_1",
+              "colorMap": "charw_jap_impinf_body5_1_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 150,
+              "material": "m/mtl_charw_jap_impinf_body5_1",
+              "colorMap": "charw_jap_impinf_body5_1_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 244,
+              "material": "m/mtl_charw_jap_impinf_body5_1",
+              "colorMap": "charw_jap_impinf_body5_1_c"
+            }
+          ]
+        },
+        "charw_jap_impinf_body5_2": {
+          "numBones": 52,
+          "numRootBones": 1,
+          "namedBones": 52,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2303,
+              "material": "s/mtl_charw_jap_impinf_body5_2",
+              "colorMap": "charw_jap_impinf_body5_2_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 291,
+              "material": "m/mtl_charw_jap_impinf_body5_2",
+              "colorMap": "charw_jap_impinf_body5_2_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 150,
+              "material": "m/mtl_charw_jap_impinf_body5_2",
+              "colorMap": "charw_jap_impinf_body5_2_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 244,
+              "material": "m/mtl_charw_jap_impinf_body5_2",
+              "colorMap": "charw_jap_impinf_body5_2_c"
+            }
+          ]
+        },
+        "charw_jap_impinf_body5_3": {
+          "numBones": 52,
+          "numRootBones": 1,
+          "namedBones": 52,
+          "hitBoxes": 36,
+          "partClasses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "head": true,
+          "surfaces": [
+            {
+              "kind": "skinned",
+              "triangles": 2303,
+              "material": "s/mtl_charw_jap_impinf_body5_3",
+              "colorMap": "charw_jap_impinf_body5_3_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 291,
+              "material": "m/mtl_charw_jap_impinf_body5_3",
+              "colorMap": "charw_jap_impinf_body5_3_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 150,
+              "material": "m/mtl_charw_jap_impinf_body5_3",
+              "colorMap": "charw_jap_impinf_body5_3_c"
+            },
+            {
+              "kind": "rigid",
+              "triangles": 244,
+              "material": "m/mtl_charw_jap_impinf_body5_3",
+              "colorMap": "charw_jap_impinf_body5_3_c"
+            }
+          ]
+        }
+      },
+      "collision": {
+        "name": "maps/mak.d3dbsp",
+        "checksum": 0,
+        "subModels": 204,
+        "entities": 3090,
+        "playerStart": [
+          -10556,
+          -19515,
+          107
+        ],
+        "hull": {
+          "fraction": 0.2051275670528412,
+          "normal": [
+            -0.03767228126525879,
+            -0.058946575969457626,
+            0.9975500702857971
+          ],
+          "startSolid": false
+        },
+        "model": {
+          "fraction": 1,
+          "startSolid": false
+        },
+        "addresses": "T4_COLLISION_ADDRESSES"
+      },
+      "mapEnts": {
+        "id": "waw-mak-mapents",
+        "route": "/api/slice/files/waw-mak-mapents",
+        "bytes": 388304,
+        "sha256": "ddb5dfaa9c5d05b727796cab830709f09966e1a43afbd0e1a29177a07398de0a",
+        "name": "maps/mak.d3dbsp",
+        "entities": 3090
+      },
+      "world": {
+        "name": "maps/mak.d3dbsp",
+        "surfaceCount": 2303,
+        "complete": true,
+        "triangles": 232104,
+        "materials": 344,
+        "images": 110,
+        "brushModels": 204,
+        "undecodedImages": 3,
+        "streams": [
+          {
+            "name": "bak_evt3_01_0000.sgm",
+            "id": "waw-mak-sgm-bak-evt3-01-0000",
+            "route": "/api/slice/files/waw-mak-sgm-bak-evt3-01-0000",
+            "bytes": 15456,
+            "sha256": "00cc6dea6fc665bfe8650e83423321138a2dfaecb6f5b93a93f9439f49af3b89"
+          },
+          {
+            "name": "bak_evt3_02_0000.sgm",
+            "id": "waw-mak-sgm-bak-evt3-02-0000",
+            "route": "/api/slice/files/waw-mak-sgm-bak-evt3-02-0000",
+            "bytes": 78624,
+            "sha256": "f90e92368e8c3ff149fb716c325415144debc5325c2deabcc61adfb8471a271b"
+          },
+          {
+            "name": "bak_evt3_03_0000.sgm",
+            "id": "waw-mak-sgm-bak-evt3-03-0000",
+            "route": "/api/slice/files/waw-mak-sgm-bak-evt3-03-0000",
+            "bytes": 28000,
+            "sha256": "38de9de8b31dc1f42f058a7236ea00519d4dfdd8f86eaa7f7e4cb3ae29196db2"
+          },
+          {
+            "name": "bkevt2bnk1a_0000.sgm",
+            "id": "waw-mak-sgm-bkevt2bnk1a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-bkevt2bnk1a-0000",
+            "bytes": 138592,
+            "sha256": "b1435d44e10d0edb71e4f426d65e2921c7ee68c22e2f467752571c795203c57e"
+          },
+          {
+            "name": "bkevt2bnk1b_0000.sgm",
+            "id": "waw-mak-sgm-bkevt2bnk1b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-bkevt2bnk1b-0000",
+            "bytes": 163328,
+            "sha256": "4e30ca613d66d4c19a87e7cbb0ef176ba92892021f2034019521168b1ed66271"
+          },
+          {
+            "name": "bkevt2bnk2a_0000.sgm",
+            "id": "waw-mak-sgm-bkevt2bnk2a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-bkevt2bnk2a-0000",
+            "bytes": 132832,
+            "sha256": "cdb0cc72c79b9c8f0edf5b7cd2b294afa417c984d3a2c6b6fd1c29f0ebbd2d46"
+          },
+          {
+            "name": "bkevt2bnk2b_0000.sgm",
+            "id": "waw-mak-sgm-bkevt2bnk2b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-bkevt2bnk2b-0000",
+            "bytes": 146176,
+            "sha256": "e13f84f371d30e8913b0bc894c19bd8c792aa64206ac6745f0fb90dd20ec885f"
+          },
+          {
+            "name": "bkevt2rok5_0000.sgm",
+            "id": "waw-mak-sgm-bkevt2rok5-0000",
+            "route": "/api/slice/files/waw-mak-sgm-bkevt2rok5-0000",
+            "bytes": 91072,
+            "sha256": "332475bb84e13d53c74fe26b7ce28b4d37d9c9b3cc6efb8306caba01cf5f1fbe"
+          },
+          {
+            "name": "deshut5xpld_0123.sgm",
+            "id": "waw-mak-sgm-deshut5xpld-0123",
+            "route": "/api/slice/files/waw-mak-sgm-deshut5xpld-0123",
+            "bytes": 101856,
+            "sha256": "bf2dbb4fdcf456c01a400891a4e0efaaa1678cf01ecb8d5434b3941b33a58448"
+          },
+          {
+            "name": "event3_rope_0000.sgm",
+            "id": "waw-mak-sgm-event3-rope-0000",
+            "route": "/api/slice/files/waw-mak-sgm-event3-rope-0000",
+            "bytes": 73024,
+            "sha256": "616f5aa5eef934b217722adaba8abeb1158c846715613fbd565d9b2f4c3bd828"
+          },
+          {
+            "name": "event3_vis1_0000.sgm",
+            "id": "waw-mak-sgm-event3-vis1-0000",
+            "route": "/api/slice/files/waw-mak-sgm-event3-vis1-0000",
+            "bytes": 8448,
+            "sha256": "58e9e4049fd28689960cd7eb3b0e5eec9dff3f0b0fe99d9e35eefe031da7bc02"
+          },
+          {
+            "name": "eventt3_01a_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-01a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-01a-0000",
+            "bytes": 11584,
+            "sha256": "37d4a7b3ec5228810b5c75ec4f86b13a1238d4dd74dc00b73ba3e51745a8c936"
+          },
+          {
+            "name": "eventt3_01b_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-01b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-01b-0000",
+            "bytes": 3904,
+            "sha256": "ddcd462fbcae68275d9c335924facb783f7dcda688c5ea0493a9037df7369e07"
+          },
+          {
+            "name": "eventt3_01c_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-01c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-01c-0000",
+            "bytes": 32320,
+            "sha256": "25aefca3748fb11c6ad718dba5074377a07d4afb54303ccf962732df103f1415"
+          },
+          {
+            "name": "eventt3_01d_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-01d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-01d-0000",
+            "bytes": 14784,
+            "sha256": "fbc9bb27534924fec31aafb46ee80b9e6752bfc41460be4eca5faeadd4313c7d"
+          },
+          {
+            "name": "eventt3_01e_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-01e-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-01e-0000",
+            "bytes": 54784,
+            "sha256": "0f1283d4d54a43504e2f4c592b66fdb1e6c33fc3fbd996d35810d9955657d9b7"
+          },
+          {
+            "name": "eventt3_02a_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-02a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-02a-0000",
+            "bytes": 7712,
+            "sha256": "860c996476037e5169c9179ab33a18107c6072022f2ea586fb1bac3bfa58c59d"
+          },
+          {
+            "name": "eventt3_02b_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-02b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-02b-0000",
+            "bytes": 133664,
+            "sha256": "edd9532191d10b785eba67aa24cd616c683332bd3b249a02a78b80cf8a2a2587"
+          },
+          {
+            "name": "eventt3_02c_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-02c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-02c-0000",
+            "bytes": 17792,
+            "sha256": "d27d9d28d1e1be4cf6001811e18d89ad4a1bb1da4888183bd542a4789082373c"
+          },
+          {
+            "name": "eventt3_03a_0044.sgm",
+            "id": "waw-mak-sgm-eventt3-03a-0044",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-03a-0044",
+            "bytes": 108672,
+            "sha256": "8977e96461ebc8a0cb023cb3f7714601479b331bd7f67dc3dba3b52648c26e82"
+          },
+          {
+            "name": "eventt3_03b_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-03b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-03b-0000",
+            "bytes": 49536,
+            "sha256": "fd81dc12b2c8fab71340454aa50556d1adf06e0ae10e5de86255ae98c2fe5e64"
+          },
+          {
+            "name": "eventt3_03c_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-03c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-03c-0000",
+            "bytes": 6368,
+            "sha256": "91acccbf13fe4900ba90f44c0455bdd0edef288ffa0b0ef14f3c02a80806b6a4"
+          },
+          {
+            "name": "eventt3_04a_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-04a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-04a-0000",
+            "bytes": 22816,
+            "sha256": "a5ed0b81deef7b7d6f354288320e73b3739844458b0e007d2612975f5de94bdb"
+          },
+          {
+            "name": "eventt3_04b_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-04b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-04b-0000",
+            "bytes": 1376,
+            "sha256": "ddff3b20cc550ca0f92051d4b5423e658c0ff96a5c956d8ef8020b92f41ca171"
+          },
+          {
+            "name": "eventt3_04c_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-04c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-04c-0000",
+            "bytes": 1472,
+            "sha256": "efb701e6d89de3c79e9b927952221abcf854a813a8a502e788381e487ee17e4d"
+          },
+          {
+            "name": "eventt3_04d_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-04d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-04d-0000",
+            "bytes": 10432,
+            "sha256": "84e07192638822dfc77d13f24d478485c4d7ec40d9599a4cfb1a80330195988e"
+          },
+          {
+            "name": "eventt3_05b_0000.sgm",
+            "id": "waw-mak-sgm-eventt3-05b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-eventt3-05b-0000",
+            "bytes": 25952,
+            "sha256": "0128ccd0cf5235c988842ebd7a48a8f610973bb1679f1b0374733d286a75b1ff"
+          },
+          {
+            "name": "evnt2snpr1_0093.sgm",
+            "id": "waw-mak-sgm-evnt2snpr1-0093",
+            "route": "/api/slice/files/waw-mak-sgm-evnt2snpr1-0093",
+            "bytes": 109184,
+            "sha256": "d9a65caee730392f42dcd5797b45fb3c984e57fef4e4a054b1172b9afba33db4"
+          },
+          {
+            "name": "evnt3_6d_0000.sgm",
+            "id": "waw-mak-sgm-evnt3-6d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evnt3-6d-0000",
+            "bytes": 131360,
+            "sha256": "7e52ebde3542f64b33d4220a09a33229a58a8ced745d477c761271d2a7ca7165"
+          },
+          {
+            "name": "evnt3bunk01_0000.sgm",
+            "id": "waw-mak-sgm-evnt3bunk01-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evnt3bunk01-0000",
+            "bytes": 35296,
+            "sha256": "5837e258fb3b44e1b9a383ed95832e2368b5736c79f065a9fe3f990abd8bd7d9"
+          },
+          {
+            "name": "evnt3roof1_0125.sgm",
+            "id": "waw-mak-sgm-evnt3roof1-0125",
+            "route": "/api/slice/files/waw-mak-sgm-evnt3roof1-0125",
+            "bytes": 25760,
+            "sha256": "2c3e800da0dea707503fcb91e985d13c7e95d495d5b80a901a2f23db26385e1c"
+          },
+          {
+            "name": "evt1_bake01_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bake01-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bake01-0000",
+            "bytes": 27360,
+            "sha256": "6f2ffc13b9b941e1a6a24d91dd73e4f75c66e171c14b93b2b640c25f98616b7e"
+          },
+          {
+            "name": "evt1_bch01_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch01-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch01-0000",
+            "bytes": 50656,
+            "sha256": "9e71c7eeaec877074d4973bad50beba41811ac103898d5ec63265e38a5ec83af"
+          },
+          {
+            "name": "evt1_bch01a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch01a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch01a-0000",
+            "bytes": 1344,
+            "sha256": "c55a49c94b0bce778e11942ba6f7a308339225002c1558c2f5c42135d2cdde4a"
+          },
+          {
+            "name": "evt1_bch02_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch02-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch02-0000",
+            "bytes": 198368,
+            "sha256": "196a79c05debb2262a009787908b749b90840274d14ff1391895cb3404b19232"
+          },
+          {
+            "name": "evt1_bch02a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch02a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch02a-0000",
+            "bytes": 2176,
+            "sha256": "8397552a17e328867b6a0bd93411346ba408a0ef217b17b3a7ec01ca82ea09ce"
+          },
+          {
+            "name": "evt1_bch03_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch03-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch03-0000",
+            "bytes": 202048,
+            "sha256": "2ce9f44787572e41624d034fec51db6d1db2c23dfb6418d5c09bb0ac15764dd1"
+          },
+          {
+            "name": "evt1_bch03a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch03a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch03a-0000",
+            "bytes": 69664,
+            "sha256": "c628d5dc123d4af2728d83fe64510bd23ad76e0d92deb95fe32bbae0243458ad"
+          },
+          {
+            "name": "evt1_bch03b_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch03b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch03b-0000",
+            "bytes": 28960,
+            "sha256": "ebf35b8c78a1de9617e3d674947c9f87c7eaba68ebf8d988e2fe8d5856adb4d6"
+          },
+          {
+            "name": "evt1_bch05_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch05-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch05-0000",
+            "bytes": 120640,
+            "sha256": "b636067dda92ad0d86c2a25c52f4d7754b985f14ef32cf278a3403c5fa8d34a5"
+          },
+          {
+            "name": "evt1_bch05a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch05a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch05a-0000",
+            "bytes": 9184,
+            "sha256": "e3f0a2235b9c84da8231c014cc14ed121a4a3085411c2566f6de6d4d8702187c"
+          },
+          {
+            "name": "evt1_bch05b_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch05b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch05b-0000",
+            "bytes": 32256,
+            "sha256": "b085d9a9c7fac730d56ec96d8e35796d50604ffab5c52b43cc309fb0a5f40d0a"
+          },
+          {
+            "name": "evt1_bch05d_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch05d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch05d-0000",
+            "bytes": 35936,
+            "sha256": "81945962c9ed9b1b4ffd19aeb5d51a9da68431f42e3949c9c953def5a8400061"
+          },
+          {
+            "name": "evt1_bch06a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch06a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch06a-0000",
+            "bytes": 124096,
+            "sha256": "9c5b74bde198c8aea107daf2b88c713a30512a856f10c36bc8b3a02c3fda12d1"
+          },
+          {
+            "name": "evt1_bch06c_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch06c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch06c-0000",
+            "bytes": 61248,
+            "sha256": "0a01a0cfc0ecc86557462c502e74af579c1add16c5216280391bd018a14919b9"
+          },
+          {
+            "name": "evt1_bch06d_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch06d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch06d-0000",
+            "bytes": 5856,
+            "sha256": "624b734ff120bf1079b8dc5e53026af0bb9fd05cd6b39236302bcf0814663c65"
+          },
+          {
+            "name": "evt1_bch06e_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch06e-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch06e-0000",
+            "bytes": 18752,
+            "sha256": "b67804fdad31023799251e7ada679cd117c5f48e45687055ec241f02d900756e"
+          },
+          {
+            "name": "evt1_bch07a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch07a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch07a-0000",
+            "bytes": 105536,
+            "sha256": "e73acb5147e3ec1e13060beadc35f91f84c30e2e978ec0b8a458456445739b06"
+          },
+          {
+            "name": "evt1_bch07b_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch07b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch07b-0000",
+            "bytes": 42560,
+            "sha256": "eae189e5ba6f8f772f1b3266e45281acfd767f66ed897db8f668ea9faf9be34e"
+          },
+          {
+            "name": "evt1_bch07c_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch07c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch07c-0000",
+            "bytes": 5472,
+            "sha256": "8dd984e22c2ca6fc55942fbec3656296b93d79248dcdb62d24b6594b3a486466"
+          },
+          {
+            "name": "evt1_bch08a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch08a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch08a-0000",
+            "bytes": 5504,
+            "sha256": "24e08aef73b3272f44b93fb2bf7a9fa16002106e39426aec22fe9e75e0560934"
+          },
+          {
+            "name": "evt1_bch09a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch09a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch09a-0000",
+            "bytes": 38688,
+            "sha256": "3a440a48b10ef734e473d3e2728f2e89bb905262a6ddbd11635db9a8e0975ef1"
+          },
+          {
+            "name": "evt1_bch10_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch10-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch10-0000",
+            "bytes": 9568,
+            "sha256": "9f5d1390daf0dc086adb44436e8ae851fd2d2a2531d9932d81263965508c7ac7"
+          },
+          {
+            "name": "evt1_bch10a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch10a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch10a-0000",
+            "bytes": 109472,
+            "sha256": "4330df12c2ee4520f84888fcc730ebeb00468452e1e240715472aed54fb59666"
+          },
+          {
+            "name": "evt1_bch10b_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch10b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch10b-0000",
+            "bytes": 1312,
+            "sha256": "2c64260c1b2b272ec786eb50f35c331fd5cede95a6588b13aaac0d7779b3aed6"
+          },
+          {
+            "name": "evt1_bch10c_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch10c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch10c-0000",
+            "bytes": 3552,
+            "sha256": "75359393c1fb33cb8dbaa7f4773e170664f923b8442af3b413855086e86fcab9"
+          },
+          {
+            "name": "evt1_bch11a_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch11a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch11a-0000",
+            "bytes": 45472,
+            "sha256": "c0c71ebfa626371c16060b954104bf5d11811a9b13d103a1bf3f8262aba68254"
+          },
+          {
+            "name": "evt1_bch11b_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch11b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch11b-0000",
+            "bytes": 21600,
+            "sha256": "c28f33bb092a5c019bbc005371cf6eededdc65c0b8a14f9d92a9ef753736bb24"
+          },
+          {
+            "name": "evt1_bch11c_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch11c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch11c-0000",
+            "bytes": 14240,
+            "sha256": "aa9faf4ba43c02cce20f365a723ebdf3729e1aea8d143c2c1b5ea3a9094ccb71"
+          },
+          {
+            "name": "evt1_bch11d_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch11d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch11d-0000",
+            "bytes": 72352,
+            "sha256": "212b8b5fcff745b0c0ba62a31b2f6acba01000eedac815b31d7af4d9ca3e7212"
+          },
+          {
+            "name": "evt1_bch11e_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch11e-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch11e-0000",
+            "bytes": 5408,
+            "sha256": "95d260f542c00505ba97ba94cce41fa9a5b5755b83a8f6f1e6cd3751c096e03b"
+          },
+          {
+            "name": "evt1_bch11f_0000.sgm",
+            "id": "waw-mak-sgm-evt1-bch11f-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-bch11f-0000",
+            "bytes": 12864,
+            "sha256": "a76d2f899c9d02e5781b625038566127a1eb5476773143ca1b75d7b9ea0dec66"
+          },
+          {
+            "name": "evt1_rope2_0000.sgm",
+            "id": "waw-mak-sgm-evt1-rope2-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt1-rope2-0000",
+            "bytes": 32672,
+            "sha256": "3266f12367a3d1761a3e0e4c5e988c2ef8a3591b6f2d7a10377b195ea00abe6c"
+          },
+          {
+            "name": "evt2_bch06_0000.sgm",
+            "id": "waw-mak-sgm-evt2-bch06-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-bch06-0000",
+            "bytes": 146336,
+            "sha256": "c266bfc352d4a6200955a6e129761bf90108ba0298c213d28f693656e5c4fbd8"
+          },
+          {
+            "name": "evt2_bch06a_0000.sgm",
+            "id": "waw-mak-sgm-evt2-bch06a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-bch06a-0000",
+            "bytes": 202624,
+            "sha256": "f2397ee7efe3483723c9d6794e1c23c8a913c3253e2578b262b1965b8dc3eb98"
+          },
+          {
+            "name": "evt2_hil01_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil01-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil01-0000",
+            "bytes": 17088,
+            "sha256": "03c48b692d68f8ab1c77b0c470e691277b76daa196f9bcac419c650d497c3aa8"
+          },
+          {
+            "name": "evt2_hil01b_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil01b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil01b-0000",
+            "bytes": 30528,
+            "sha256": "cdfb51a9e2d0d3a82f245f7d6d7752846aae192027a3a9652fd5181f715f8702"
+          },
+          {
+            "name": "evt2_hil01c_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil01c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil01c-0000",
+            "bytes": 4608,
+            "sha256": "af843d6266b127f04b4e6ac8d4936d73286ef21df9881cef14a50e258361ad52"
+          },
+          {
+            "name": "evt2_hil02b_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil02b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil02b-0000",
+            "bytes": 37728,
+            "sha256": "8d9a1a19217e8ef17613bc9beafb8ad1f0fe73e8c088775a83736b31304655f7"
+          },
+          {
+            "name": "evt2_hil02d_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil02d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil02d-0000",
+            "bytes": 13824,
+            "sha256": "c0bff09e7983421ccd537fe3b96025f00d9b19224a6020c34da8953d1b1d7290"
+          },
+          {
+            "name": "evt2_hil03b_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil03b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil03b-0000",
+            "bytes": 74752,
+            "sha256": "9a0795f2794aecb0d8c5be85d3ce1a9eed6c12558449a1afa46149aa725b309b"
+          },
+          {
+            "name": "evt2_hil03c_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil03c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil03c-0000",
+            "bytes": 21120,
+            "sha256": "dbdcc7975136f390843fe7ad60b040c28799e891638062e7694dcc163be4bac5"
+          },
+          {
+            "name": "evt2_hil03d_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil03d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil03d-0000",
+            "bytes": 32192,
+            "sha256": "481666394285a8c13b805ab2044bccd769bda484ad0a2d68ea59daedbcf31344"
+          },
+          {
+            "name": "evt2_hil04a_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil04a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil04a-0000",
+            "bytes": 23776,
+            "sha256": "4f6af79f31abd71836e6b027a1791b1aa98dfaed12b81fb0fe18535ab1b10597"
+          },
+          {
+            "name": "evt2_hil04b_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil04b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil04b-0000",
+            "bytes": 104704,
+            "sha256": "82f642cb9be707202932f70564925edccbe51054ad9d7642e33d948e65b07fe5"
+          },
+          {
+            "name": "evt2_hil04c_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil04c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil04c-0000",
+            "bytes": 4224,
+            "sha256": "8bece4501068121e766dc4ed4566e49dce95cb4624948556a7cdc6d21be52b89"
+          },
+          {
+            "name": "evt2_hil05a_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil05a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil05a-0000",
+            "bytes": 47968,
+            "sha256": "48619d3d14dae9e99b995fc3078c9a75a47e2098434e40f82f1cb64ba2fb2779"
+          },
+          {
+            "name": "evt2_hil05b_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil05b-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil05b-0000",
+            "bytes": 60288,
+            "sha256": "c03582974ffcee3db6d1013cb897b798592afc7ac833b4a2c4bc9edd5bdf4e3d"
+          },
+          {
+            "name": "evt2_hil05c_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil05c-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil05c-0000",
+            "bytes": 20544,
+            "sha256": "912f96f3a66fb1031dc832b813961b74f5cac3962e1d47c9c17d17261e0610b5"
+          },
+          {
+            "name": "evt2_hil05d_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil05d-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil05d-0000",
+            "bytes": 4640,
+            "sha256": "7a4f74e97134d1f0aa52801099cfb9a879bf8729105975c7fc201d12c584dfb1"
+          },
+          {
+            "name": "evt2_hil06a_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hil06a-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hil06a-0000",
+            "bytes": 42272,
+            "sha256": "9930175f476cab4b4de1732fb6348eb406b661d0eb48988f3e26e8f78da686a8"
+          },
+          {
+            "name": "evt2_hlvis1_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hlvis1-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hlvis1-0000",
+            "bytes": 12512,
+            "sha256": "ded27293f03620763e30b43627efd19f4ee11c7be4e6cde0a61d15aad6c36b84"
+          },
+          {
+            "name": "evt2_hlvis4_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hlvis4-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hlvis4-0000",
+            "bytes": 5920,
+            "sha256": "43ed80c87289fa7604a526069f6e085fad68b5d07ecf800fcf5a5152bbec215f"
+          },
+          {
+            "name": "evt2_hlvis6_0000.sgm",
+            "id": "waw-mak-sgm-evt2-hlvis6-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-hlvis6-0000",
+            "bytes": 28192,
+            "sha256": "864d01f2463c662f2686d4c5354c2a63da891c2de826cc37dffac13f867462a7"
+          },
+          {
+            "name": "evt2_vines_0000.sgm",
+            "id": "waw-mak-sgm-evt2-vines-0000",
+            "route": "/api/slice/files/waw-mak-sgm-evt2-vines-0000",
+            "bytes": 80864,
+            "sha256": "776d3d55f54cefdb06c77a1ece6df76274967a212fba57a0b9b08a2272cb7485"
+          },
+          {
+            "name": "evt3undful2_0094.sgm",
+            "id": "waw-mak-sgm-evt3undful2-0094",
+            "route": "/api/slice/files/waw-mak-sgm-evt3undful2-0094",
+            "bytes": 235360,
+            "sha256": "bcf23d846f77521599295085a110601f187d8de5c0fdb7d84c7684d11d9971cd"
+          },
+          {
+            "name": "fsh_dryrak2_0129.sgm",
+            "id": "waw-mak-sgm-fsh-dryrak2-0129",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-dryrak2-0129",
+            "bytes": 15808,
+            "sha256": "e5ede4c39fb74de7e4e69f1db60f2b2f2adfac8813fd183d1379d710cbe5ba33"
+          },
+          {
+            "name": "fsh_dryrak_0030.sgm",
+            "id": "waw-mak-sgm-fsh-dryrak-0030",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-dryrak-0030",
+            "bytes": 18944,
+            "sha256": "002e8c7fdabf49e5caefe8fb97744ef4cd7ddb3c0394eff10dd926e985c3fc2b"
+          },
+          {
+            "name": "fsh_dryrak_0130.sgm",
+            "id": "waw-mak-sgm-fsh-dryrak-0130",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-dryrak-0130",
+            "bytes": 18848,
+            "sha256": "9ced273b3e40013d0387f584e74290b822e4ed2571ced276367c038b793d3d0d"
+          },
+          {
+            "name": "fsh_hut10_0040.sgm",
+            "id": "waw-mak-sgm-fsh-hut10-0040",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hut10-0040",
+            "bytes": 71424,
+            "sha256": "b0bb68d74f69e3c9acfb16d284f6d59d4b2693eb20a001df0b8443287ebdcfc9"
+          },
+          {
+            "name": "fsh_hut2_0037.sgm",
+            "id": "waw-mak-sgm-fsh-hut2-0037",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hut2-0037",
+            "bytes": 72960,
+            "sha256": "5df202ff8ef68108d57a9f0980cebca74823207a742813df18531f6b583b5f7d"
+          },
+          {
+            "name": "fsh_hut2_0081.sgm",
+            "id": "waw-mak-sgm-fsh-hut2-0081",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hut2-0081",
+            "bytes": 70432,
+            "sha256": "151ec221dec9572293194aef32db389b82f94e42b104642561353a76e42095a1"
+          },
+          {
+            "name": "fsh_hut2_0091.sgm",
+            "id": "waw-mak-sgm-fsh-hut2-0091",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hut2-0091",
+            "bytes": 68864,
+            "sha256": "035f7566c0a69f0431b09e31943d9cb814fe0a69e94d409e82685cc223530af9"
+          },
+          {
+            "name": "fsh_hut2a_0033.sgm",
+            "id": "waw-mak-sgm-fsh-hut2a-0033",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hut2a-0033",
+            "bytes": 158304,
+            "sha256": "9a2099c7e5564dbbe43d8be8bd5495bda1055d7c77f9e6a0932d076b2a0254a0"
+          },
+          {
+            "name": "fsh_hut2b_0033.sgm",
+            "id": "waw-mak-sgm-fsh-hut2b-0033",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hut2b-0033",
+            "bytes": 45120,
+            "sha256": "0b56745ce523817e76433a1705db7b9233e741dcf118f8e35188105c65898a87"
+          },
+          {
+            "name": "fsh_hut5_0123.sgm",
+            "id": "waw-mak-sgm-fsh-hut5-0123",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hut5-0123",
+            "bytes": 11104,
+            "sha256": "eb8807dfe26d8e31c2e45cf002d14e1399923f393fdd46e2831998c1c695ffcf"
+          },
+          {
+            "name": "fsh_hutrf2a_0033.sgm",
+            "id": "waw-mak-sgm-fsh-hutrf2a-0033",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hutrf2a-0033",
+            "bytes": 115552,
+            "sha256": "f24c4109da6521656ac7194d35364c9cc31fdff78c55bffd24930b7cb4b20a2c"
+          },
+          {
+            "name": "fsh_hutrf2d_0033.sgm",
+            "id": "waw-mak-sgm-fsh-hutrf2d-0033",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-hutrf2d-0033",
+            "bytes": 104672,
+            "sha256": "915f0811d09b226cb5a57d59db335d3a62fe9e21e3dd1b6d5a5e7d30538019d2"
+          },
+          {
+            "name": "fsh_vilhut3_0036.sgm",
+            "id": "waw-mak-sgm-fsh-vilhut3-0036",
+            "route": "/api/slice/files/waw-mak-sgm-fsh-vilhut3-0036",
+            "bytes": 66432,
+            "sha256": "608ce8ecc126674788df8eee5b9f44dc1d5b790a2470dacf295f38919bf34607"
+          },
+          {
+            "name": "fshvlhutdor_0119.sgm",
+            "id": "waw-mak-sgm-fshvlhutdor-0119",
+            "route": "/api/slice/files/waw-mak-sgm-fshvlhutdor-0119",
+            "bytes": 9024,
+            "sha256": "bfd431471aeea507608d114ac3cba07a828ac90a7280f36c26a86cc2208aa135"
+          },
+          {
+            "name": "fshvlhutdor_0120.sgm",
+            "id": "waw-mak-sgm-fshvlhutdor-0120",
+            "route": "/api/slice/files/waw-mak-sgm-fshvlhutdor-0120",
+            "bytes": 9024,
+            "sha256": "302d48da5f1ffa0d859d0263dd7204a1074fb3ac52983954f9b1f344459d60bc"
+          },
+          {
+            "name": "hut2boverde_0000.sgm",
+            "id": "waw-mak-sgm-hut2boverde-0000",
+            "route": "/api/slice/files/waw-mak-sgm-hut2boverde-0000",
+            "bytes": 84096,
+            "sha256": "51559ff2852c71b14588714f11e3c2f031b37445400cff56574f6d5f577561df"
+          },
+          {
+            "name": "hut2overide_0032.sgm",
+            "id": "waw-mak-sgm-hut2overide-0032",
+            "route": "/api/slice/files/waw-mak-sgm-hut2overide-0032",
+            "bytes": 72192,
+            "sha256": "1df7b6089d01961135bb247c49beecad37f448caa0c1853ed395f5212bbc0722"
+          },
+          {
+            "name": "hut6atmxpld_0136.sgm",
+            "id": "waw-mak-sgm-hut6atmxpld-0136",
+            "route": "/api/slice/files/waw-mak-sgm-hut6atmxpld-0136",
+            "bytes": 164640,
+            "sha256": "0573754875ce7d2aaf366095e36ae4ada351e8b00eb1f1854d13a3779693569c"
+          },
+          {
+            "name": "hut6btmxpld_0136.sgm",
+            "id": "waw-mak-sgm-hut6btmxpld-0136",
+            "route": "/api/slice/files/waw-mak-sgm-hut6btmxpld-0136",
+            "bytes": 128896,
+            "sha256": "8de2387d06c8f208e4349db84a338ccbd2af324b33a0c714efaa900e8369a5ce"
+          },
+          {
+            "name": "hut6ctmxpld_0136.sgm",
+            "id": "waw-mak-sgm-hut6ctmxpld-0136",
+            "route": "/api/slice/files/waw-mak-sgm-hut6ctmxpld-0136",
+            "bytes": 42560,
+            "sha256": "35edb1ab7af4d1485019d4632faaeaf18caa65ca62d3bbd1aa9e7c8a70929c9c"
+          },
+          {
+            "name": "hut_ewok_0038.sgm",
+            "id": "waw-mak-sgm-hut-ewok-0038",
+            "route": "/api/slice/files/waw-mak-sgm-hut-ewok-0038",
+            "bytes": 83456,
+            "sha256": "bc80d4ee13c7061b72870cda59e47955d58a32c5d36407d817e10185b732a1e9"
+          },
+          {
+            "name": "hut_overhng_0137.sgm",
+            "id": "waw-mak-sgm-hut-overhng-0137",
+            "route": "/api/slice/files/waw-mak-sgm-hut-overhng-0137",
+            "bytes": 2528,
+            "sha256": "ec99b689d6b0d511fa8e44f84c2105bb2fadedb6714ebe7ff2ddc16cad00740c"
+          },
+          {
+            "name": "hut_overhng_0138.sgm",
+            "id": "waw-mak-sgm-hut-overhng-0138",
+            "route": "/api/slice/files/waw-mak-sgm-hut-overhng-0138",
+            "bytes": 4320,
+            "sha256": "60d407527a34f0ce09178abe0d4f3268123e97ea779428b5b6bc660ae725e4c7"
+          },
+          {
+            "name": "jap_sniptow_0056.sgm",
+            "id": "waw-mak-sgm-jap-sniptow-0056",
+            "route": "/api/slice/files/waw-mak-sgm-jap-sniptow-0056",
+            "bytes": 106464,
+            "sha256": "6aba56a11f69041587e0aaa87c995b39efe0a4ee9be2745aa4d4fd6cb0937398"
+          },
+          {
+            "name": "mak_board1_0108.sgm",
+            "id": "waw-mak-sgm-mak-board1-0108",
+            "route": "/api/slice/files/waw-mak-sgm-mak-board1-0108",
+            "bytes": 864,
+            "sha256": "45275f97d7e12f116bf2c2dcb0e5726699bdcf32fd8b82273cd611072e598ce1"
+          },
+          {
+            "name": "mak_board1_0112.sgm",
+            "id": "waw-mak-sgm-mak-board1-0112",
+            "route": "/api/slice/files/waw-mak-sgm-mak-board1-0112",
+            "bytes": 864,
+            "sha256": "739c3bb86d14af97610a6555b1ff711685967f9e4c4f67853388b97e4c32c96b"
+          },
+          {
+            "name": "mak_bunk1_0062.sgm",
+            "id": "waw-mak-sgm-mak-bunk1-0062",
+            "route": "/api/slice/files/waw-mak-sgm-mak-bunk1-0062",
+            "bytes": 2624,
+            "sha256": "40b650426b5ec54f45ff405338f678d78dc8074f1d788ce70e99bb59de7b896d"
+          },
+          {
+            "name": "mak_hut11_0041.sgm",
+            "id": "waw-mak-sgm-mak-hut11-0041",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut11-0041",
+            "bytes": 67360,
+            "sha256": "e1677715ba64c9bc143b8a450a766af6e76ffd009f2d0d5e765bcdbb16a77248"
+          },
+          {
+            "name": "mak_hut11_0042.sgm",
+            "id": "waw-mak-sgm-mak-hut11-0042",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut11-0042",
+            "bytes": 68064,
+            "sha256": "578c28fac65456a87d10b4ea4e3d7285359b3688f2030d7e9de90caef9fd63e2"
+          },
+          {
+            "name": "mak_hut11_0043.sgm",
+            "id": "waw-mak-sgm-mak-hut11-0043",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut11-0043",
+            "bytes": 68416,
+            "sha256": "d636a3501eca2b6722352aae78d8e1fb43c6423463f953a2ef71f8ca5956b0d0"
+          },
+          {
+            "name": "mak_hut12_0039.sgm",
+            "id": "waw-mak-sgm-mak-hut12-0039",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut12-0039",
+            "bytes": 97952,
+            "sha256": "aadfebfb829de84d6fbde1230b384424e80d32370f5388c1153bf9f94f706066"
+          },
+          {
+            "name": "mak_hut12_0122.sgm",
+            "id": "waw-mak-sgm-mak-hut12-0122",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut12-0122",
+            "bytes": 99136,
+            "sha256": "6a23ba60b5feac87c289bf6d7f2a3e5c2c384eb0075a5c4d0dceff18b2943183"
+          },
+          {
+            "name": "mak_hut12a_0039.sgm",
+            "id": "waw-mak-sgm-mak-hut12a-0039",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut12a-0039",
+            "bytes": 23456,
+            "sha256": "28abfeb2cdaf5c192b2c73062f1f57ba0a6091c95e171f76bd4f891e35cd43b5"
+          },
+          {
+            "name": "mak_hut12a_0122.sgm",
+            "id": "waw-mak-sgm-mak-hut12a-0122",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut12a-0122",
+            "bytes": 22752,
+            "sha256": "4608cdfcfc2bf37a0ce2c2de682aa7303d764756924954de19a53967ebbe9445"
+          },
+          {
+            "name": "mak_hut1b_0115.sgm",
+            "id": "waw-mak-sgm-mak-hut1b-0115",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut1b-0115",
+            "bytes": 154176,
+            "sha256": "78248999eb7647140eb75b4037665596605cc2fbdcf58c05b72cd5fc79a3a17f"
+          },
+          {
+            "name": "mak_hut7_0125.sgm",
+            "id": "waw-mak-sgm-mak-hut7-0125",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut7-0125",
+            "bytes": 214208,
+            "sha256": "23815a609d46702fad55597a6efc06893c2edcc019a64027c3ce9899b77277d8"
+          },
+          {
+            "name": "mak_hut9_0089.sgm",
+            "id": "waw-mak-sgm-mak-hut9-0089",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut9-0089",
+            "bytes": 143936,
+            "sha256": "a04a6d1867ef8c59d5c4216e6de181620e5d061393671edf334c82ced3484cb1"
+          },
+          {
+            "name": "mak_hut9a_0089.sgm",
+            "id": "waw-mak-sgm-mak-hut9a-0089",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hut9a-0089",
+            "bytes": 17664,
+            "sha256": "56f25fdc45a44b02786d37dfb83155b7e997c00f9d0b86384b742882a78c76fa"
+          },
+          {
+            "name": "mak_hutcirc_0079.sgm",
+            "id": "waw-mak-sgm-mak-hutcirc-0079",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hutcirc-0079",
+            "bytes": 36064,
+            "sha256": "ecefb43a986371a40d4531e9c3884c5cfab86b6a842a62e459cf8379645282a0"
+          },
+          {
+            "name": "mak_hutgun_0000.sgm",
+            "id": "waw-mak-sgm-mak-hutgun-0000",
+            "route": "/api/slice/files/waw-mak-sgm-mak-hutgun-0000",
+            "bytes": 67648,
+            "sha256": "55c3c18995da42aa807837f451832d1b29b59d2a655ec538c3d26352db7dcb20"
+          },
+          {
+            "name": "mak_radtow2_0058.sgm",
+            "id": "waw-mak-sgm-mak-radtow2-0058",
+            "route": "/api/slice/files/waw-mak-sgm-mak-radtow2-0058",
+            "bytes": 23840,
+            "sha256": "48d6ba8b18b691969817b0209f7a6383a95885ea3ba32ac95379f47b759ce64d"
+          },
+          {
+            "name": "mak_shack_0034.sgm",
+            "id": "waw-mak-sgm-mak-shack-0034",
+            "route": "/api/slice/files/waw-mak-sgm-mak-shack-0034",
+            "bytes": 80704,
+            "sha256": "3af8012a9f8ff94779f88b82be22640a421c4e39f5b85aefd33547e7b3b99827"
+          },
+          {
+            "name": "mak_shak3_0080.sgm",
+            "id": "waw-mak-sgm-mak-shak3-0080",
+            "route": "/api/slice/files/waw-mak-sgm-mak-shak3-0080",
+            "bytes": 93856,
+            "sha256": "aa14a85bf3c4eb5349fcd3d1a0f43352c17dcceda9b79c01e391ef421f4de754"
+          },
+          {
+            "name": "mak_shak3a_0080.sgm",
+            "id": "waw-mak-sgm-mak-shak3a-0080",
+            "route": "/api/slice/files/waw-mak-sgm-mak-shak3a-0080",
+            "bytes": 181152,
+            "sha256": "fa659e59629e32b98c9a8aba4b8e32110eaea1a6e8206d0b7e081d8cf01edde5"
+          },
+          {
+            "name": "prfab_bch1_0083.sgm",
+            "id": "waw-mak-sgm-prfab-bch1-0083",
+            "route": "/api/slice/files/waw-mak-sgm-prfab-bch1-0083",
+            "bytes": 39616,
+            "sha256": "83789f3770e3cb35365f319fe929594e79d91ea3677af7be8653d85f068dfa7e"
+          },
+          {
+            "name": "prfab_bch2_0035.sgm",
+            "id": "waw-mak-sgm-prfab-bch2-0035",
+            "route": "/api/slice/files/waw-mak-sgm-prfab-bch2-0035",
+            "bytes": 896,
+            "sha256": "5ca9fcff6abc35febeed1a9641765f310e958442938619359c72bdc0858bb01a"
+          },
+          {
+            "name": "prfab_bch4_0000.sgm",
+            "id": "waw-mak-sgm-prfab-bch4-0000",
+            "route": "/api/slice/files/waw-mak-sgm-prfab-bch4-0000",
+            "bytes": 18400,
+            "sha256": "46870d88fd2acabc6b2ae1340575e1037f8aee923c9463a43e9c7338f1dd2e1e"
+          },
+          {
+            "name": "prfb_3evnt3_0048.sgm",
+            "id": "waw-mak-sgm-prfb-3evnt3-0048",
+            "route": "/api/slice/files/waw-mak-sgm-prfb-3evnt3-0048",
+            "bytes": 896,
+            "sha256": "61a1f6cf0a372d6d6234252fa1eb68104765cea3dacfd1e5b1db321fd896b83e"
+          },
+          {
+            "name": "scrpht6dsty_0135.sgm",
+            "id": "waw-mak-sgm-scrpht6dsty-0135",
+            "route": "/api/slice/files/waw-mak-sgm-scrpht6dsty-0135",
+            "bytes": 22336,
+            "sha256": "6319aa8ea93e5c8b10aba34821fb89839ae455e6bd96655309e541ae156ca85b"
+          },
+          {
+            "name": "scrpthut01_0131.sgm",
+            "id": "waw-mak-sgm-scrpthut01-0131",
+            "route": "/api/slice/files/waw-mak-sgm-scrpthut01-0131",
+            "bytes": 19968,
+            "sha256": "3bb87112ddc45e90898bd6e12e23db6c558be81c49566b46484253638de37488"
+          },
+          {
+            "name": "scrpthut02_0145.sgm",
+            "id": "waw-mak-sgm-scrpthut02-0145",
+            "route": "/api/slice/files/waw-mak-sgm-scrpthut02-0145",
+            "bytes": 12768,
+            "sha256": "c3354cf6a64820285248f78842d06080ab1ba8be48d9b96739e9fa7cfa171795"
+          },
+          {
+            "name": "scrpthut6_0134.sgm",
+            "id": "waw-mak-sgm-scrpthut6-0134",
+            "route": "/api/slice/files/waw-mak-sgm-scrpthut6-0134",
+            "bytes": 36864,
+            "sha256": "2cbad813393f6b2bb9e5fc404a234325371fd019524f2d85519cc096ff4ddac6"
+          },
+          {
+            "name": "scrpthut8a_0133.sgm",
+            "id": "waw-mak-sgm-scrpthut8a-0133",
+            "route": "/api/slice/files/waw-mak-sgm-scrpthut8a-0133",
+            "bytes": 91424,
+            "sha256": "500b1b122567ac50bbd35afde4d794fa679ce028bd777f6ba5bb2a86332570dd"
+          },
+          {
+            "name": "scrpthut8b_0133.sgm",
+            "id": "waw-mak-sgm-scrpthut8b-0133",
+            "route": "/api/slice/files/waw-mak-sgm-scrpthut8b-0133",
+            "bytes": 90272,
+            "sha256": "87ab211eafd0d00c7c5a1c6a19b3dcd0009fb981861a6dd15f800548f5a071ce"
+          },
+          {
+            "name": "scrpthut8c_0133.sgm",
+            "id": "waw-mak-sgm-scrpthut8c-0133",
+            "route": "/api/slice/files/waw-mak-sgm-scrpthut8c-0133",
+            "bytes": 115552,
+            "sha256": "05ab29a5055eb92ed4663399c23dcdef88594a929a2a383204eea218a4beea49"
+          },
+          {
+            "name": "scrpthut8ca_0132.sgm",
+            "id": "waw-mak-sgm-scrpthut8ca-0132",
+            "route": "/api/slice/files/waw-mak-sgm-scrpthut8ca-0132",
+            "bytes": 44736,
+            "sha256": "4915ec253a11b018b8e93c591982f4f56866b9c1a3ae5731a90392951675d506"
+          },
+          {
+            "name": "scrpthut8cb_0132.sgm",
+            "id": "waw-mak-sgm-scrpthut8cb-0132",
+            "route": "/api/slice/files/waw-mak-sgm-scrpthut8cb-0132",
+            "bytes": 45760,
+            "sha256": "5a8f864d4283b60ea43386036bca3321007aa1ac1c0c16c8fa755e0fe542534c"
+          },
+          {
+            "name": "snipelader1_0057.sgm",
+            "id": "waw-mak-sgm-snipelader1-0057",
+            "route": "/api/slice/files/waw-mak-sgm-snipelader1-0057",
+            "bytes": 11808,
+            "sha256": "d0834c3fe46b436afb603504f01febd510ca457297d597351680cdd29b4f3516"
+          },
+          {
+            "name": "vilhut5xpld_0129.sgm",
+            "id": "waw-mak-sgm-vilhut5xpld-0129",
+            "route": "/api/slice/files/waw-mak-sgm-vilhut5xpld-0129",
+            "bytes": 54880,
+            "sha256": "ed9011d276cd0f9aa93780ea35e845aa10f59ff9dbe6cb9fec47b3383677ab6a"
+          },
+          {
+            "name": "vilhut6corn_0144.sgm",
+            "id": "waw-mak-sgm-vilhut6corn-0144",
+            "route": "/api/slice/files/waw-mak-sgm-vilhut6corn-0144",
+            "bytes": 41440,
+            "sha256": "3f74106fa3582efac83c672ecde61fc572884c4b1f7dc45efa202ddc4761c708"
+          },
+          {
+            "name": "vilhut6top1_0142.sgm",
+            "id": "waw-mak-sgm-vilhut6top1-0142",
+            "route": "/api/slice/files/waw-mak-sgm-vilhut6top1-0142",
+            "bytes": 9472,
+            "sha256": "1f3f803102b1a2ac2e9e8e9a0aad701b5c58c74b5d2f248a791d33067c614df3"
+          },
+          {
+            "name": "vilhut6top2_0142.sgm",
+            "id": "waw-mak-sgm-vilhut6top2-0142",
+            "route": "/api/slice/files/waw-mak-sgm-vilhut6top2-0142",
+            "bytes": 44704,
+            "sha256": "17111638a49de846133e1e0efc51bf92a288c67a6ed651df8ee56ac1146ebe19"
+          },
+          {
+            "name": "vst_bch01_0000.sgm",
+            "id": "waw-mak-sgm-vst-bch01-0000",
+            "route": "/api/slice/files/waw-mak-sgm-vst-bch01-0000",
+            "bytes": 48032,
+            "sha256": "9dbcb2f7afa54a2ab68a4cac6263551febf23289110c04da8f6fcb07e1afe5eb"
+          },
+          {
+            "name": "wod_wlkpce1_0105.sgm",
+            "id": "waw-mak-sgm-wod-wlkpce1-0105",
+            "route": "/api/slice/files/waw-mak-sgm-wod-wlkpce1-0105",
+            "bytes": 12992,
+            "sha256": "22cdf298ef645b328fecfcb03ed2c0a00301efc26592c092c0f0179e907c146a"
+          },
+          {
+            "name": "wod_wlkpce1_0106.sgm",
+            "id": "waw-mak-sgm-wod-wlkpce1-0106",
+            "route": "/api/slice/files/waw-mak-sgm-wod-wlkpce1-0106",
+            "bytes": 13056,
+            "sha256": "57a731fced16b3abb0517cd6bc700987ef1937969a48f08963c3104509595113"
+          },
+          {
+            "name": "wod_wlkpce1_0107.sgm",
+            "id": "waw-mak-sgm-wod-wlkpce1-0107",
+            "route": "/api/slice/files/waw-mak-sgm-wod-wlkpce1-0107",
+            "bytes": 13120,
+            "sha256": "583a7778048e078a2843121c9e784f77042f9fa70898895bba9ec55ad74d6083"
+          },
+          {
+            "name": "wod_wlkpce1_0109.sgm",
+            "id": "waw-mak-sgm-wod-wlkpce1-0109",
+            "route": "/api/slice/files/waw-mak-sgm-wod-wlkpce1-0109",
+            "bytes": 12864,
+            "sha256": "80499a96f8c71f2864843e7ec07b1664d8931fe8646e33eec90104c990381083"
+          },
+          {
+            "name": "wod_wlkpce1_0110.sgm",
+            "id": "waw-mak-sgm-wod-wlkpce1-0110",
+            "route": "/api/slice/files/waw-mak-sgm-wod-wlkpce1-0110",
+            "bytes": 12864,
+            "sha256": "f48dcac555f06a87c012c162a22ce6a20096a71a331033f9193da359af475378"
+          },
+          {
+            "name": "wod_wlkpce1_0111.sgm",
+            "id": "waw-mak-sgm-wod-wlkpce1-0111",
+            "route": "/api/slice/files/waw-mak-sgm-wod-wlkpce1-0111",
+            "bytes": 13024,
+            "sha256": "41c8e376b2b5488508039a6441d5db0936ab95a01bae39862b620ac27d29214f"
+          },
+          {
+            "name": "wod_wlkpce2_0104.sgm",
+            "id": "waw-mak-sgm-wod-wlkpce2-0104",
+            "route": "/api/slice/files/waw-mak-sgm-wod-wlkpce2-0104",
+            "bytes": 12928,
+            "sha256": "fbf811afb0284fc5f0fd41075ab0af5a6ac0ee211d3503edeb670407f5101554"
+          },
+          {
+            "name": "wod_wlkpce2_0113.sgm",
+            "id": "waw-mak-sgm-wod-wlkpce2-0113",
+            "route": "/api/slice/files/waw-mak-sgm-wod-wlkpce2-0113",
+            "bytes": 12896,
+            "sha256": "7ee5194a692ae52fe2537246cd0d34b9b525fe7f224b81011cf58cd955b823b9"
+          },
+          {
+            "name": "wud_thng1_0031.sgm",
+            "id": "waw-mak-sgm-wud-thng1-0031",
+            "route": "/api/slice/files/waw-mak-sgm-wud-thng1-0031",
+            "bytes": 5184,
+            "sha256": "96d8f010eeca47257c233280aafb6fa4c32cc36efcabbbcf36974c9324dc8fbb"
+          }
+        ]
+      },
+      "verifiedAt": "2026-10-07T14:43:58.470Z",
+      "gameplayReady": false
+    }
+  },
+  "gameplayReady": false
+}

@@ -1,0 +1,108 @@
+import { sha256Hex } from './runtime/slice-loader.mjs';
+import { loadMpPlayerMotion, createPoseMapper } from './game/mp-player-anim.mjs';
+import { splitPlayerParts, configurePlayerColor } from './player-parts.mjs';
+import { loadPlayerWeapon } from './player-weapon.mjs';
+import { normalizeCustomization } from './customization.mjs';
+import { retargetGloveParts } from './player-gloves.mjs';
+
+export function validatePlayerBundle(b) {
+  if (b?.schema !== 1 || !Array.isArray(b.bones) || !b.bones.length || b.bones.length > 160 || b.bind?.length !== b.bones.length || b.bind.some(p => p.length !== 7 || p.some(n => !Number.isFinite(n))) || !Array.isArray(b.surfaces) || !b.surfaces.length || b.surfaces.length > 128) throw Error('Invalid player skeleton');
+  for (const s of b.surfaces) {
+    const n = s.positions?.length / 3;
+    if (!Number.isInteger(n) || n < 3 || n > 300000 || n % 3 || s.normals?.length !== n * 3 || s.uvs?.length !== n * 2 || s.skinIndex?.length !== n * 4 || s.skinWeight?.length !== n * 4 || !Number.isInteger(s.textureIndex) || s.textureIndex < 0 || ![s.positions, s.normals, s.uvs, s.skinWeight].every(a => a.every(Number.isFinite)) || s.skinIndex.some(i => !Number.isInteger(i) || i < 0 || i >= b.bones.length)) throw Error('Invalid player mesh');
+    for (let i = 0; i < n; i++) if (Math.abs(s.skinWeight.slice(i * 4, i * 4 + 4).reduce((a, v) => a + v, 0) - 1) > .001) throw Error('Invalid player weights');
+  }
+  return b;
+}
+
+export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, worldScene = null } = {}) {
+  const THREE = await import('./vendor/three/three.module.js');
+  const get = async (route, hash) => { const r = await fetch(route); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
+  const data = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
+  let renderer, frame = 0, alive = true, skeleton, heldWeapon, root;
+  const textures = [], bitmaps = [], geometries = [], materials = [], events = new AbortController();
+  const dispose = () => { alive = false; cancelAnimationFrame(frame); events.abort(); root?.removeFromParent(); heldWeapon?.dispose(); skeleton?.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); bitmaps.forEach(b => b.close()); renderer?.dispose(); };
+  try {
+    for (const t of entry.textures) { const bitmap = await createImageBitmap(new Blob([await get(t.route, t.sha256)], { type: 'image/png' })); bitmaps.push(bitmap); const texture = new THREE.Texture(bitmap); texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false; texture.needsUpdate = true; textures.push(texture); }
+    const scene = worldScene ?? new THREE.Scene(); root = new THREE.Group(); scene.add(root);
+    const bind = data.bind.map(b => new THREE.Matrix4().compose(new THREE.Vector3(...b.slice(4)), new THREE.Quaternion(...b.slice(0, 4)).normalize(), new THREE.Vector3(1, 1, 1)));
+    const bones = data.bones.map((name, i) => { const bone = new THREE.Bone(); bone.name = name; bone.matrixAutoUpdate = false; bone.matrix.copy(bind[i]); root.add(bone); return bone; });
+    skeleton = new THREE.Skeleton(bones, bind.map(m => m.clone().invert()));
+    const partMeshes = []; let parts = splitPlayerParts(data), gloveError = '', gloveStyle = entry.id;
+    if (gloves && gloves.id !== entry.id && parts.some(p => p.part === 'gloves')) {
+      try {
+        const donor = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(gloves.route, gloves.sha256))));
+        const donorParts = retargetGloveParts(THREE, splitPlayerParts(donor).filter(p => p.part === 'gloves'), donor, data);
+        if (!donorParts.length) throw Error('This soldier has no separable gloves');
+        const textureIndices = new Map();
+        for (const s of donorParts) if (!textureIndices.has(s.textureIndex)) {
+          const t = gloves.textures[s.textureIndex]; if (!t) throw Error('Missing glove texture');
+          const bitmap = await createImageBitmap(new Blob([await get(t.route, t.sha256)], { type: 'image/png' })); bitmaps.push(bitmap);
+          const texture = new THREE.Texture(bitmap); texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false; texture.needsUpdate = true;
+          textureIndices.set(s.textureIndex, textures.length); textures.push(texture);
+        }
+        parts = [...parts.filter(p => p.part !== 'gloves'), ...donorParts.map(s => ({ ...s, textureIndex: textureIndices.get(s.textureIndex) }))]; gloveStyle = gloves.id;
+      } catch (error) {
+        if (!isCurrent()) throw error;
+        gloveError = 'Selected gloves unavailable · showing outfit gloves'; console.warn(gloveError, error.message);
+      }
+    }
+    for (const s of parts) {
+      if (!textures[s.textureIndex]) throw Error('Missing player texture');
+      const g = new THREE.BufferGeometry(); geometries.push(g);
+      for (const [key, values, size, Type] of [['position', s.positions, 3, Float32Array], ['normal', s.normals, 3, Float32Array], ['uv', s.uvs, 2, Float32Array], ['skinIndex', s.skinIndex, 4, Uint16Array], ['skinWeight', s.skinWeight, 4, Float32Array]]) g.setAttribute(key, new THREE.BufferAttribute(new Type(values), size));
+      const m = new THREE.MeshLambertMaterial({ map: textures[s.textureIndex], side: THREE.DoubleSide, alphaTest: .15 }); materials.push(m);
+      const mesh = new THREE.SkinnedMesh(g, m); mesh.bindMode = 'attached'; mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; root.add(mesh);
+      partMeshes.push({ mesh, part: s.part, color: s.part === 'skin' ? null : configurePlayerColor(THREE, m) });
+    }
+    if (!worldScene) {
+    scene.add(new THREE.HemisphereLight(0xe7efe5, 0x27362f, 2)); const key = new THREE.DirectionalLight(0xffefd7, 2.4); key.position.set(60, -80, 110); scene.add(key);
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+    }
+    const camera = new THREE.PerspectiveCamera(35, 1, .1, 1000); camera.up.set(0, 0, 1);
+    let yaw = -.65, distance = 110, drag = null, start = performance.now(), motion = null, mapPose = null, focusGloves = false;
+    try { motion = await loadMpPlayerMotion(); mapPose = createPoseMapper(motion.boneNames, { names: data.bones, bind: data.bind }); } catch (error) { console.warn('Player idle animation unavailable:', error.message); }
+    const weaponBone = data.bones.indexOf('tag_weapon_right'), wristBone = data.bones.indexOf('j_wrist_ri');
+    let weaponError = '';
+    if (weapon && weaponBone >= 0 && motion?.clips.has('pb_stand_alert')) {
+      try { heldWeapon = await loadPlayerWeapon(THREE, weapon, finish, get); root.add(heldWeapon.root); }
+      catch (error) { if (!isCurrent()) throw error; weaponError = 'Selected weapon preview unavailable'; console.warn(weaponError, error.message); }
+    } else if (weapon) weaponError = 'This model has no supported weapon pose';
+    if (!isCurrent()) throw Error('Preview cancelled');
+    const q = new THREE.Quaternion(), pos = new THREE.Vector3(), scale = new THREE.Vector3(1, 1, 1), weaponMatrix = new THREE.Matrix4(), gripOffset = new THREE.Vector3(3, 0, 2), wrist = new THREE.Vector3(), focusTarget = new THREE.Vector3(), leftWrist = new THREE.Vector3();
+    const leftWristBone = data.bones.indexOf('j_wrist_le');
+    const setAppearance = value => { const a = normalizeCustomization(value); for (const p of partMeshes) { p.mesh.visible = a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a); } };
+    const setFocus = area => { focusGloves = area === 'gloves'; };
+    setAppearance(appearance);
+    if (!worldScene) {
+    canvas.addEventListener('pointerdown', e => { drag = e.clientX; canvas.setPointerCapture(e.pointerId); }, { signal: events.signal });
+    canvas.addEventListener('pointermove', e => { if (drag === null) return; yaw += (e.clientX - drag) * .01; drag = e.clientX; }, { signal: events.signal });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, () => drag = null, { signal: events.signal });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); distance = Math.max(85, Math.min(230, distance + e.deltaY * .08)); }, { passive: false, signal: events.signal });
+    }
+    let width = 0, height = 0;
+    function updatePose(now) {
+      if (motion?.clips.has('pb_stand_alert')) { const pose = mapPose(motion.sample('pb_stand_alert', (now - start) / 1000)); bones.forEach((b, i) => { const o = i * 8; q.fromArray(pose, o).normalize(); pos.fromArray(pose, o + 4); b.matrix.compose(pos, q, scale); b.matrixWorldNeedsUpdate = true; }); }
+      if (heldWeapon) {
+        weaponMatrix.copy(bones[weaponBone].matrix);
+        // Armory meshes are first-person geometry, not world-model geometry.
+        // Retain authored weapon orientation but anchor their grip at the hand;
+        // the world-model tag's position otherwise floats ahead of the fingers.
+        if (wristBone >= 0) { q.setFromRotationMatrix(weaponMatrix); wrist.setFromMatrixPosition(bones[wristBone].matrix); pos.copy(gripOffset).applyQuaternion(q).add(wrist); weaponMatrix.setPosition(pos); }
+        heldWeapon.attach(weaponMatrix);
+      }
+    }
+    function render(now) {
+      if (!alive) return;
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+      if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+      updatePose(now);
+      focusTarget.set(0, 0, 36);
+      if (focusGloves && wristBone >= 0) { focusTarget.setFromMatrixPosition(bones[wristBone].matrix); if (leftWristBone >= 0) focusTarget.add(leftWrist.setFromMatrixPosition(bones[leftWristBone].matrix)).multiplyScalar(.5); }
+      const d = (focusGloves ? distance * .4 : distance) * Math.max(1, .8 / camera.aspect); camera.position.set(focusTarget.x + Math.cos(yaw) * d, focusTarget.y + Math.sin(yaw) * d, focusTarget.z + (focusGloves ? 5 : 12)); camera.lookAt(focusTarget); renderer.render(scene, camera); frame = requestAnimationFrame(render);
+    }
+    status.textContent = [gloveError, weaponError].filter(Boolean).join(' · '); status.hidden = !status.textContent; if (canvas) { canvas.dataset.previewPhase = 'player-idle'; canvas.dataset.heldWeapon = heldWeapon ? weapon.id : ''; canvas.dataset.gloveStyle = gloveStyle; }
+    updatePose(start); if (!worldScene) render(start);
+    return { root, update: seconds => updatePose(start + seconds * 1000), dispose, setAppearance, setFocus, parts: [...new Set(parts.map(p => p.part))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon };
+  } catch (error) { dispose(); throw error; }
+}

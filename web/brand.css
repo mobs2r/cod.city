@@ -1,0 +1,9 @@
+:root{--brand-font:"Segoe UI","Helvetica Neue",Arial,sans-serif;--brand-weight:300;--brand-tracking:-.045em;--brand-pearl:linear-gradient(175deg,#fffaf8 12%,#f0e4eb 40%,#bcc8c5 54%,#f7f6ed 72%,#b6c9c4 100%);--brand-mint:linear-gradient(175deg,#e6f8f1 12%,#bcdfd4 40%,#79aaa3 54%,#c5e6dc 72%,#669f98 100%)}
+.city-wordmark{display:inline-flex;align-items:baseline;gap:0;white-space:nowrap;font-family:var(--brand-font);font-weight:var(--brand-weight);font-stretch:normal;letter-spacing:var(--brand-tracking);line-height:1.15;text-transform:none;text-shadow:none}
+.city-wordmark>span{font:inherit;letter-spacing:inherit;background:var(--brand-pearl);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 1px 0 #ffffff18) drop-shadow(0 8px 18px #0003)}
+.city-wordmark>.city-wordmark-mint{background-image:var(--brand-mint);padding-right:.12em;margin-right:-.12em}
+.cod-brand.city-wordmark{margin:0 1.2vw 0 0;font-size:clamp(40px,4.3vw,62px)}
+.tap-in-tab .city-wordmark{font-size:24px}
+.custom-brand .city-wordmark{font-size:24px}
+.classified-marquee .city-wordmark{font-size:20px}
+.wii-loading-brand .city-wordmark{font-size:42px;margin-bottom:8px}

@@ -1,0 +1,33 @@
+import { EMBLEM_SHAPES, shapeMarkup } from './emblem/emblem-shapes.mjs';
+import { normalizeEmblem } from './emblem/emblem-model.mjs';
+import { renderEmblem } from './emblem/emblem-render.mjs';
+export const CUSTOMIZATION_KEY = 'cod.city.customization.v1';
+export const PLAYER_MODELS = Object.freeze([{ id: 'operator', name: 'Operator' }, { id: 'recon', name: 'Recon' }, { id: 'zombie', name: 'Infected' }]);
+export const SKINS = Object.freeze(['standard', 'woodland', 'urban', 'gold', 'pack-a-punch', 'waw-pack-a-punch']);
+// Emblem shapes, limits and rendering live in web/emblem/; these re-exports keep older callers working.
+export { EMBLEM_SHAPES } from './emblem/emblem-shapes.mjs';
+export { MAX_EMBLEM_LAYERS } from './emblem/emblem-model.mjs';
+export const EMBLEM_PATHS = Object.freeze(Object.fromEntries(EMBLEM_SHAPES.map(shape => [shape, shapeMarkup(shape, 'path-' + shape, 'currentColor')])));
+const WEAPON_IDS = ['m1911_zm', 'mp5k_zm', 'ak47_zm', 'm14_zm', 'm16_zm', 'ray_gun_zm', 'thundergun_zm'];
+const itemId = value => typeof value === 'string' && /^[a-z0-9_][a-z0-9_-]{0,139}$/i.test(value);
+const color = (value, fallback) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback;
+const number = (value, fallback, min, max) => typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+export function normalizeCustomization(value) {
+  const weapon = itemId(value?.weapon) ? value.weapon : 'm1911_zm';
+  const importedSkins = Object.entries(value?.weaponSkins && typeof value.weaponSkins === 'object' ? value.weaponSkins : {}).filter(([id,skin])=>itemId(id)&&itemId(skin)).slice(0,512);
+  const weaponSkins = Object.fromEntries([...new Set([...WEAPON_IDS,weapon,...importedSkins.map(([id])=>id)])].map(id => [id, itemId(value?.weaponSkins?.[id]) ? value.weaponSkins[id] : id === weapon && itemId(value?.skin) ? value.skin : 'standard']));
+  return { schema: 1, model: itemId(value?.model) ? value.model : 'operator',
+    outfit: ['field', 'vest'].includes(value?.outfit) ? value.outfit : 'vest',
+    hue: number(value?.hue, 110, 0, 360), saturation: number(value?.saturation, 0, 0, 100), lightness: number(value?.lightness, 50, 0, 100), tint: color(value?.tint, null),
+    accessories: Object.fromEntries(['helmet', 'gear'].map(id => [id, value?.accessories?.[id] !== false])),
+    gloves: itemId(value?.gloves) ? value.gloves : 'outfit',
+    accessoryColors: Object.fromEntries(['helmet', 'gear', 'gloves'].map(id => [id, { hue: number(value?.accessoryColors?.[id]?.hue, 110, 0, 360), saturation: number(value?.accessoryColors?.[id]?.saturation, 0, 0, 100), lightness: number(value?.accessoryColors?.[id]?.lightness, 50, 0, 100), tint: color(value?.accessoryColors?.[id]?.tint, null) }])),
+    weapon, skin: weaponSkins[weapon], weaponSkins,
+    playercard: { name: typeof value?.playercard?.name === 'string' ? value.playercard.name.replace(/[^a-z0-9 _.-]/gi,'').slice(0,24) : 'Local Player', clan: typeof value?.playercard?.clan === 'string' ? value.playercard.clan.replace(/[^a-z0-9]/gi,'').slice(0,4) : '', background: typeof value?.playercard?.background === 'string' && /^[a-z0-9_-]{1,140}$/i.test(value.playercard.background) ? value.playercard.background : '' },
+    emblem: normalizeEmblem(value?.emblem) };
+}
+export function readCustomization(storage) { try { return normalizeCustomization(JSON.parse(storage?.getItem(CUSTOMIZATION_KEY))); } catch { return normalizeCustomization(); } }
+export function saveCustomization(storage, value) { const normalized = normalizeCustomization(value); storage?.setItem(CUSTOMIZATION_KEY, JSON.stringify(normalized)); return normalized; }
+export function emblemSVG(value, assets = [], prefix = 'emblem') {
+  return renderEmblem(normalizeCustomization(value).emblem, assets, prefix);
+}

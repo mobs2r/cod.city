@@ -1,0 +1,59 @@
+import { FPSInput } from './fps-input.mjs';
+import { FPSController } from './fps-controller.mjs';
+import { MultiplayerRules, PLAYLISTS } from './session.mjs';
+
+const REQUIREMENTS = ['originalWorldRendered', 'materialsBound', 'animatedViewmodel', 'playerCollision', 'combatLoop', 'originalActorsRendered'];
+// Only these gates may be deferred by a labelled stage preview. World,
+// materials, viewmodel, collision, the runtime and movement are never waived,
+// and a preview never changes the slice's gameplayReady flag.
+const PREVIEW_DEFERRABLE = new Set(['combatLoop', 'originalActorsRendered', 'verifiedPlayableMap']);
+export function launchAvailability(config, { slices = [], adapter = null, preview = false } = {}) {
+  const slice = slices.find(entry => entry.mode === config.mode && entry.mapId === config.mapId && entry.discId === config.source);
+  const missing = REQUIREMENTS.filter(key => adapter?.capabilities?.[key] !== true);
+  if (!slice?.readiness?.gameplayReady) missing.push('verifiedPlayableMap');
+  if (!adapter || !['initialize', 'step', 'render', 'dispose'].every(name => typeof adapter[name] === 'function')) missing.push('gameRuntime');
+  if (!adapter?.movement || !['step', 'getState'].every(name => typeof adapter.movement[name] === 'function')) missing.push('movementRuntime');
+  if (config.players > 1 && adapter?.capabilities?.networked !== true) missing.push('networkedSession');
+  if (config.mode === 'multiplayer' && !adapter?.capabilities?.playlists?.includes(config.playlist)) missing.push('playlistRuntime');
+  if (config.mode === 'coop' && adapter?.capabilities?.campaignTriggers !== true) missing.push('cooperativeMission');
+  if (!missing.length) return { available: true, missing, slice, preview: false };
+  const deferred = new Set(adapter?.previewStage?.deferred ?? []);
+  const previewable = preview === true && typeof adapter?.previewStage?.id === 'string' && !!slice && missing.every(key => PREVIEW_DEFERRABLE.has(key) && deferred.has(key));
+  return { available: previewable, missing, slice, preview: previewable, stage: previewable ? adapter.previewStage : null };
+}
+
+// One match boundary for every channel. Asset inspectors / constructor probes
+// / procedural game.mjs are deliberately not adapters and cannot launch here.
+export async function launchMatch(config, { slices = [], adapter = null, canvas, preview = false, test = {}, onResult = () => null, onPause = () => {}, onCaptureError = () => {}, onRuntimeError = error => console.error(error) } = {}) {
+  const availability = launchAvailability(config, { slices, adapter, preview });
+  if (!availability.available) throw new Error('This match is not available in this build. Original map rendering, animated actors and the combat loop still need integration.');
+  if (!canvas?.ownerDocument || !canvas.isConnected) throw new Error('A connected game canvas is required.');
+  if (config.mode === 'multiplayer' && !PLAYLISTS.some(entry => entry.id === config.playlist)) throw new Error('Unknown playlist.');
+  const input = new FPSInput(); let controls, controller, frame, disposed = false, previousTime = null;
+  const dispose=()=>{if(disposed)return;disposed=true;cancelAnimationFrame(frame);try{controls?.dispose();}finally{try{controller?.dispose();}finally{adapter.dispose();}}};
+  try {
+    // Test options (e.g. unlimited points) only reach a preview launch.
+    const initial = await adapter.initialize(config, availability.slice, { canvas, preview: availability.preview, test: availability.preview ? test : {}, onResult });
+    if (disposed) throw new Error('Match cancelled.');
+    controller = new FPSController({ ...initial.controllerSettings, movement: adapter.movement });
+    const rules = config.mode === 'multiplayer' ? new MultiplayerRules(config.playlist, initial.players, { initialInfected: initial.initialInfected }) : null;
+    controls = input.attach(canvas, { onCaptureError, unlockedFallback: true, onLockChange: locked => { input.active = locked; adapter.setCaptured?.(locked); if (!locked) onPause(); } });
+    // Adapters wire input options (Wii Remote over WebHID, DolphinBar pointer
+    // mode, pointer aim geometry) without owning the input object.
+    adapter.attachInput?.(input);
+    const draw = now => {
+      if (disposed) return;
+      try {
+      const dt = previousTime === null ? 0 : Math.min(.05, Math.max(0, (now - previousTime) / 1000)); previousTime = now;
+      const pad = [...(navigator.getGamepads?.() ?? [])].find(pad => pad?.connected && pad.mapping === 'standard');
+      const command = input.sample(dt, pad);
+      const playerFrame=controller.advance(command,dt);
+      if (input.active) { adapter.step(command, dt, rules, playerFrame); rules?.tick(dt); }
+      adapter.render(playerFrame); frame = requestAnimationFrame(draw);
+      } catch(error) {dispose();onRuntimeError(error);}
+    };
+    frame = requestAnimationFrame(draw);
+    return { config, rules, preview: availability.preview, stage: availability.stage, capture: () => controls.capture(),
+      dispose };
+  } catch (error) { dispose();throw error; }
+}

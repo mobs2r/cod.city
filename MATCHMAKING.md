@@ -1,0 +1,180 @@
+# Matchmaking, lobby and match relay protocol
+
+Server: `server.mjs` + `runtime/matchmaking.mjs` + `runtime/websocket.mjs`.
+Endpoint: WebSocket at `/api/matchmaking`, JSON text messages.
+
+## Connection rules
+
+- Same-origin upgrades only: the `Origin` header is required and must equal
+  `http(s)://<Host>`. On a loopback bind the host must be loopback; hosted
+  builds accept only hosts listed in `PUBLIC_HOSTS` (comma separated) or
+  `RAILWAY_PUBLIC_DOMAIN`. Anything else gets `403`.
+- Client frames must be masked text frames; at most 4096 bytes per message and
+  40 messages per second, otherwise the socket closes (1009/1008). Every
+  message is validated; unknown types are ignored.
+- Online play needs a verified Illicit identity (Steam, Xbox, PSN). Until the
+  trusted session exchange exists, non-loopback clients receive one `state`
+  with `signInRequired: true` and the note to sign in, then close `4401`.
+- The loopback developer (dev unlock) can play locally; searching alone for
+  6 s fills a lobby with bots (`test: true`).
+- The socket only carries JSON; it never carries or serves asset data.
+
+## Client to server
+
+| Message | Meaning |
+| --- | --- |
+| `{type:"search", playlist:{id, teams}, profile:{name, clan, level}}` | Join the queue. `id`: `tdm`, `ffa`, `director`. Names are sanitized (24 chars), clan 6 chars, level 0..1000. |
+| `{type:"cancel"}` | Leave the queue while searching. |
+| `{type:"leave"}` | Leave the lobby or match. |
+| `{type:"relay", kind, data}` | In-match message (only once the phase is `starting`), see below. |
+
+## Server to client
+
+`{type:"state", ...state}` with
+
+```
+{ phase: "idle"|"searching"|"lobby"|"starting",
+  playlist: {id, teams} | null,
+  players: [{id, name, clan, level, team: "a"|"b"|null, you, host, role}],
+  need, max, elapsed, countdown, map: {id, name} | null, note, test,
+  matchId?, signInRequired? }
+```
+
+- `elapsed`: search seconds; `countdown`: lobby seconds or `null`. Both tick
+  once per second.
+- `need`: players still needed to start (playlist minimum minus members).
+- Lobby countdown is 15 s once the minimum is reached and a map is chosen.
+  `map` comes from the rotation of **ready** multiplayer maps
+  (`build/multiplayer-maps.json`, entries with `ready: true`). With no ready
+  map the lobby waits (`countdown: null`, note "Waiting for a ready
+  multiplayer map").
+- At `starting`, every member gets the same `matchId`; the menu then calls
+  `launchMode('multiplayer')` if `launchAvailability` allows it.
+- The earliest searcher hosts. Teams alternate `a`/`b` for team playlists.
+
+## Extensions (additional optional fields; nothing renamed)
+
+| Field / message | Purpose |
+| --- | --- |
+| `players[].role` | `"player"`, or `"director"` for the DiRECTOR playlist (the host directs). |
+| `state.matchId` | Present from `starting`; identifies the in-match relay. |
+| `state.signInRequired` | Online play refused until the player signs in with Illicit. |
+| `playlist: {id: "director"}` | DiRECTOR: 2..5 players, one director. |
+| `{type:"relay"}` both ways | In-match relay on the same socket. |
+
+## In-match relay
+
+Client: `{type:"relay", kind, data}` with `kind` one of `state`, `shot`, `hit`,
+`damage`, `kill`, `respawn`, `chat`, or the DiRECTOR kinds below. `data` is a
+small JSON object; non-finite numbers become 0 and strings are cut to 64 chars.
+
+Server to the other members of the same match:
+`{type:"relay", matchId, from, kind, data, t}`.
+
+Suggested payloads (the game owns their meaning):
+
+| kind | data |
+| --- | --- |
+| `state` | `{pos:[x,y,z], vel:[x,y,z], yaw, pitch, stance, weapon, ads, firing, health}` at ~20 Hz |
+| `shot` | `{weapon, origin:[...], dir:[...]}` |
+| `hit` | `{target, weapon, damage, location}` (target = player id) |
+| `kill` / `respawn` | `{victim, killer, weapon}` / `{spawn}` |
+
+Game side: the menu's matchmaking client hands the link to the game with
+`setMatchNet({matchId, you, players, relay(kind, data), onRelay(fn)})`
+(`web/game/match-net.mjs`) when the lobby reaches `starting`, and
+`setMatchNet(null)` when the match ends. The multiplayer adapter sends `state`
+at 20 Hz and reports `hit`/`kill`/`respawn` (`web/game/mp-net-match.mjs`).
+
+The relay is not authoritative yet: hits are reported by the shooter. A
+server-side damage/score authority (and server-owned XP and stats tied to the
+Illicit identity) replaces that before public play.
+
+## DiRECTOR placement channel (host-authoritative)
+
+Same socket (`/api/matchmaking`), same `{type:"relay"}` envelope, only inside a
+started match of the `director` playlist (dropped in any other playlist).
+Implementation: `runtime/matchmaking.mjs` (`DIRECTOR_KINDS`,
+`validateDirectorMessage`). The director's client only *requests*; the host
+runs the AI module (`createAI(world)`), decides, spawns and answers. In the
+current lobby assignment the earliest searcher is both host and director, so
+requests loop back to the director's own client; the routing stays correct if
+the roles are ever split.
+
+| kind | sender (server-enforced) | delivered to | data |
+| --- | --- | --- | --- |
+| `director_place` | role `director` | host only | `{req, kind, classname, origin:[x,y,z], yaw, cost}` |
+| `director_cancel` | role `director` | host only | `{req}` |
+| `director_result` | host | every other member | `{req, ok:true, handle, cost?, budget?:{points}}` or `{req, ok:false, reason}` |
+| `director_budget` | host | every other member | `{points, income, max}` |
+
+Field rules (anything else is dropped; unknown fields are stripped):
+
+- `req`: request id chosen by the director, `^[A-Za-z0-9_-]{1,16}$`; the result echoes it.
+- `kind`: `zombie`, `soldier`, `juggernaut`, `dog`, `chopper`, `trap`, `mysterybox`.
+- `classname`: spawner/script classname, `^[a-z0-9_]{1,48}$` (e.g. `actor_zombie`).
+- `origin`: three finite numbers, each within ±65536. `yaw`: finite degrees, normalized to [0, 360).
+- `cost`: integer 0..100000 (what the director's UI expects to pay; the host decides).
+- `handle`: the spawned actor handle id (integer ≥ 1) on success.
+- `reason`: `budget`, `invalid_position`, `cooldown`, `limit`, `unknown_kind`, `not_ready`, `cancelled`, `invalid`.
+- Budget: the host owns the director's points. `director_budget {points, income, max}`
+  (points now, points per second, cap) is broadcast whenever it changes; every
+  `director_result` may carry `budget:{points}` after the spend.
+
+A malformed `director_place` from the director is answered by the server to the
+director alone: `{type:"relay", from:"server", kind:"director_result",
+data:{req, ok:false, reason:"invalid"}}`.
+
+## Playlists
+
+| id | name | teams | min | max |
+| --- | --- | --- | --- | --- |
+| `tdm` | Team Deathmatch | yes | 2 | 10 |
+| `ffa` | Free-for-All | no | 2 | 10 |
+| `director` | DiRECTOR | no | 2 | 5 (1 director) |
+| `zombies` | Zombies Co-op (Kino der Toten; map fixed to `zombie_theater`) | no | 2 | 4 |
+| `survival_coop` | Survival Co-op (map from the ready rotation) | no | 2 | 2 |
+
+Co-op playlists never fill with bots (a test lobby needs a second real client).
+
+## Co-op channel (host-authoritative AI)
+
+Same `{type:"relay"}` envelope, only inside a started match of a co-op playlist
+(dropped elsewhere). Implementation: `runtime/matchmaking.mjs` (`COOP_KINDS`),
+game side `web/game/coop-session.mjs` (shared by Kino and Survival) and
+`web/game/kino-coop.mjs`.
+
+| kind | sender (server-enforced) | delivered to | data |
+| --- | --- | --- | --- |
+| `zsnap` | host | every other member | one part of `ai.snapshot()`: `{seq, part, parts, t, round, phase, actors:[…]}` (parts stay under 4 KB), ~10 Hz |
+| `points` | host | every other member | `{to, points, reason}`: points a client's hits earned (the client adds them to its own score) |
+| `zhit` | any client | host only | `{request, handle, amount, weapon, hitLocation, mod, point}`: a client's bullet on host actor `handle`, applied with the shooter's `playerId`; `request` increases per client |
+| `zresult` | host | every other member | `{to, request, accepted, killed}`: hit confirmation for the requesting client; duplicates, unknown requests and previous-match requests are ignored |
+| `coop` | anyone | every other member | `{e, …}` world events: `damage` (the host AI hit a client), `revive`, `use` (door/power/trap/teleporter replay), `box_spin` / `box_take` / `box_order`, `board` (window tear/rebuild), `restart` (host) |
+
+Player state rides on `state` at 20 Hz with the co-op fields `downed`, `out`
+(bled out, spectating) and `points`. Strings are cut to 64 characters.
+
+Hit receipts drive local hit markers and the local preview after-action report.
+They do not grant Illicit currency or account-authoritative XP. Pending hit
+requests are cleared on restart. Completed rounds are taken from host snapshots,
+not from merely reaching a round or dying in it.
+
+### After-action appearance
+
+`appearance` relays only between members of a started match, in numbered chunks
+of at most 900 characters / 40 parts. The receiver keeps the roster identity,
+normalizes cosmetics, and ignores strangers and older snapshots. Packets contain
+presentation only, never permissions, account verification, XP or currency.
+The favorite weapon is the longest-carried weapon (remote time is observed from
+player-state packets); missing peer appearances are shown as unavailable rather
+than invented. The report pages the full roster four models at a time.
+
+Name style accepts bounded font names and hex colors, but Omerta authenticated
+profile exchange, custom font loading and avatar publishing are not connected.
+Local style metadata must not be represented as an authenticated Omerta profile.
+
+The emblem editor saves a versioned `cod.city.emblem` JSON project including layer
+order, transforms, names, locks, color, opacity and playercard. Native artwork is
+referenced by catalog ID and needs the corresponding asset pack when reopening.
+PNG and SVG exports embed any artwork and are portable images, not project files.

@@ -1,0 +1,29 @@
+import { canonicalWeaponId } from './game/armory-catalog.mjs';
+import { validateSkinBindings, configureMaskedFinish } from './customization-preview.mjs';
+
+export function resolveWeaponCosmetic(catalog,id,appearance={}) {
+  const key=canonicalWeaponId({id});
+  const variants=(catalog.weapons??[]).filter(w=>canonicalWeaponId(w)===key);
+  const weapon=variants.find(w=>w.id===id)??variants.find(w=>!/_upgraded|lh_|dw_/.test(w.id))??variants[0]??null;
+  const skins=appearance.weaponSkins??{};
+  const saved=Object.entries(skins).filter(([other,skin])=>skin!=='standard'&&canonicalWeaponId({id:other})===key);
+  const finishId=(skins[id]&&skins[id]!=='standard'?skins[id]:saved[0]?.[1])??'standard';
+  const finish=(catalog.finishes??[]).find(f=>f.id===finishId&&(f.id==='standard'||f.available))??null;
+  return {weapon,finish,finishId:finish?.id??'standard'};
+}
+
+// Shared by the animated first-person rig and the held end-scene weapon.
+// image(route, sha256, color, sampler) remains owned/disposed by each rig.
+export async function applyWeaponFinish({entry,bundle,finish,materials,image}) {
+  const bindings=validateSkinBindings(entry,bundle.surfaces.length);
+  if(bindings.some(b=>b.textureIndex!==(bundle.surfaces[b.surfaceIndex].textureIndex??0)))throw Error('Original paint-mask atlas mismatch');
+  if(!finish||finish.id==='standard')return [];
+  const paint=await image(finish.route,finish.sha256,true,20),painted=[];
+  for(const [i,s]of bundle.surfaces.entries()){
+    if(!s.normals.length||/glass|lens|reticle/i.test(bundle.materials?.[i]?.name??''))continue;
+    const binding=bindings.find(b=>b.surfaceIndex===i),sampler=bundle.materials?.[i]?.links?.find(l=>l.semantic===14)?.samplerState??null;
+    const mask=binding?await image(binding.maskRoute,binding.maskSha256,false,sampler):null;
+    configureMaskedFinish(materials[i],paint,mask);materials[i].userData??={};materials[i].userData.finishId=finish.id;painted.push(i);
+  }
+  return painted;
+}
