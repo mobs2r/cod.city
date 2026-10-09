@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Browser adaptation of KisakBlack's walking Pmove: PM_GroundTrace,
+// PM_CorrectAllSolid, PM_GroundTraceMissed, PM_Friction, PM_CmdScale(_Walk),
+// PM_WalkMove, PM_AirMove, PM_ProjectVelocity, PM_StepSlideMove, PM_SlideMove,
+// PM_PermuteRestrictiveClipPlanes and Jump_Start/ClampVelocity/slowdown.
+// Upstream: SwagSoftware/KisakBlack 306bb14a8e052a6244bd1df4e4df7d8504c04ef4,
+// src/bgame/bg_pmove.cpp, bg_slidemove.cpp, bg_jump.cpp.
+// License and provenance: ../vendor/kisakblack/{LICENSE,provenance.json}.
+//
+// The injected backends are the ORIGINAL Wii routines: accelerate =
+// PM_Accelerate 0x80816A64, clipVelocity = PM_ClipVelocity 0x80815938 and
+// trace = CM_BoxTrace 0x80A1CB5C on Kino's real clipMap. This file only owns
+// the orchestration that the Wii frame loop would normally run.
+//
+// Deliberate limits (not claimed as parity): no ladders, mantle, water, melee
+// charge, lean, shellshock, prone pitch/yaw clamps, sprint stamina, entity
+// collision; footstep/landing events and view bob are omitted. Dive uses a
+// collision-swept preview trajectory, not the full retail Dtp animation solver.
+// Dvar defaults: stopspeed=100 is confirmed by original Wii BG registration;
+// the others are KisakBlack registration defaults, not yet Wii-recovered.
+
+export const PMOVE_DEFAULTS = Object.freeze({
+  stopspeed: 100, friction: 5.5, gravity: 800, speed: 190, jumpHeight: 39, jumpStepSize: 18,
+  accelerate: 9, airAccelerate: 1, duckedAccelerate: 12, proneAccelerate: 19,
+  backSpeedScale: .7, strafeSpeedScale: .8, sprintSpeedScale: 1.5, sprintStrafeSpeedScale: .667,
+  adsSpeedScale: .4, // PM_CmdScale_Walk applies this BEFORE adsMoveSpeedScale.
+  // PC bg_dtp registration defaults; trajectory uses the standard jump arc.
+  diveStartupMs: 250, diveSlideMs: 300, diveRecoverMs: 100, diveCooldownMs: 1500,
+  mask: 0x2810011, // MASK_PLAYERSOLID: solid | glass | playerclip | 0x800000 | body
+});
+export const STANCE_HULL = Object.freeze({ stand: { maxsZ: 70, view: 60, scale: 1 }, crouch: { maxsZ: 50, view: 40, scale: .65 }, prone: { maxsZ: 30, view: 11, scale: .15 } });
+const MINS = Object.freeze([-15, -15, 0]);
+const MIN_WALK_NORMAL = .7, OVERCLIP_PLANES = 8, BUMPS = 4;
+const f32 = Math.fround;
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const length = v => Math.hypot(v[0], v[1], v[2]);
+const normalizeTo = (v, out) => { const n = length(v); if (n) { out[0] = v[0] / n; out[1] = v[1] / n; out[2] = v[2] / n; } else { out[0] = out[1] = out[2] = 0; } return n; };
+// bg_pmove.cpp CorrectSolidDeltas: every -1/0/1 offset except the origin.
+const CORRECT_SOLID = [];
+for (const z of [1, 0, -1]) for (const y of [-1, 0, 1]) for (const x of [-1, 0, 1]) if (x || y || z) CORRECT_SOLID.push([x, y, z]);
+
+export function projectVelocity(velocity, normal) {
+  const lengthSq2D = velocity[0] * velocity[0] + velocity[1] * velocity[1];
+  if (Math.abs(normal[2]) < .001 || lengthSq2D === 0) return velocity.slice();
+  const newZ = -(normal[0] * velocity[0] + normal[1] * velocity[1]) / normal[2];
+  const scale = Math.sqrt((velocity[2] * velocity[2] + lengthSq2D) / (newZ * newZ + lengthSq2D));
+  return scale < 1 || newZ < 0 || velocity[2] > 0 ? [velocity[0] * scale, velocity[1] * scale, newZ * scale] : velocity.slice();
+}
+
+// weaponSpeedScale(ads): PM_CmdScale_Walk multiplies by the held weapon's
+// moveSpeedScale, or adsMoveSpeedScale while aiming (original weapon fields).
+export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, constants = {}, weaponSpeedScale = () => 1 }) {
+  if (typeof trace !== 'function' || typeof accelerate !== 'function' || typeof clipVelocity !== 'function') throw new Error('Kino Pmove needs the original trace and movement routines.');
+  if (!spawn || spawn.origin?.length !== 3 || !spawn.origin.every(Number.isFinite)) throw new Error('Kino Pmove needs an original spawn.');
+  const c = { ...PMOVE_DEFAULTS, ...constants };
+  const ps = { origin: spawn.origin.slice(), velocity: [0, 0, 0], stance: 'stand', groundEntity: false, jumping: false, pmTime: 0, jumpOriginZ: 0, jumpTime: -1e9, sprint: false, time: 0, traces: 0 };
+  let pml = null, maxsZ = STANCE_HULL.stand.maxsZ;
+  let dive = 'none', diveAt = 0, landedAt = 0, lastDiveEnd = -Infinity, sprintMs = 0;
+  const maxs = () => [15, 15, maxsZ];
+  const playerTrace = (start, end, hullMaxs = maxs()) => {
+    ps.traces++;
+    const r = trace({ start, end, mins: MINS, maxs: hullMaxs, mask: c.mask });
+    return { ...r, walkable: r.normal[2] >= MIN_WALK_NORMAL };
+  };
+  const clip = (v, n) => clipVelocity(v, n);
+  const jumpClear = () => { ps.jumping = false; ps.jumpOriginZ = 0; };
+
+  function correctAllSolid() {
+    for (const d of CORRECT_SOLID) {
+      const point = [ps.origin[0] + d[0], ps.origin[1] + d[1], ps.origin[2] + d[2]];
+      let t = playerTrace(point, point);
+      if (!t.startSolid) {
+        ps.origin = point; const down = [point[0], point[1], point[2] - 1 - .25];
+        t = playerTrace(ps.origin, down); pml.groundTrace = t; ps.origin = lerp(ps.origin, down, t.fraction);
+        return true;
+      }
+    }
+    ps.groundEntity = false; pml.groundPlane = pml.walking = false; jumpClear();
+    return false;
+  }
+  function groundTraceMissed() {
+    ps.groundEntity = false; pml.groundPlane = pml.walking = false;
+  }
+  function crashLand() {
+    // Jump_ActivateSlowdown on landing; damage/landing events are omitted.
+    if (ps.jumping && !ps.pmTime) ps.pmTime = 1800;
+  }
+  function groundTrace() {
+    const start = [ps.origin[0], ps.origin[1], ps.origin[2] + .25], point = [ps.origin[0], ps.origin[1], ps.origin[2] - .25];
+    let t = playerTrace(start, point); pml.groundTrace = t;
+    if (t.allSolid && !correctAllSolid()) return;
+    if (t.startSolid) {
+      start[2] = ps.origin[2] - .001; t = playerTrace(start, point);
+      if (t.startSolid) { ps.groundEntity = true; pml.groundPlane = true; pml.walking = t.walkable; return; }
+      pml.groundTrace = t;
+    }
+    if (t.fraction === 1) { groundTraceMissed(); return; }
+    if (ps.velocity[2] > 0 && dot(ps.velocity, t.normal) > 10 && !ps.groundEntity) { ps.groundEntity = false; pml.groundPlane = pml.walking = false; return; }
+    if (t.walkable) { pml.groundPlane = pml.walking = true; if (!ps.groundEntity) crashLand(); ps.groundEntity = true; }
+    else { ps.groundEntity = false; pml.groundPlane = true; pml.walking = false; jumpClear(); }
+  }
+
+  function friction() {
+    const vec = ps.velocity.slice(); if (pml.walking) vec[2] = 0;
+    const speed = length(vec);
+    if (speed < 1) { ps.velocity = [0, 0, 0]; return; }
+    let drop = 0;
+    if (pml.walking) {
+      let control = Math.max(c.stopspeed, speed);
+      if (ps.jumping) control *= jumpReduceFriction();
+      drop += control * c.friction * pml.frametime;
+    }
+    const scale = Math.max(0, speed - drop) / speed;
+    ps.velocity = ps.velocity.map(n => n * scale);
+  }
+  function jumpReduceFriction() {
+    if (ps.pmTime > 1800) { jumpClear(); return 1; }
+    return ps.pmTime < 1700 ? ps.pmTime * 1.5 * .00058823527 + 1 : 2.5;
+  }
+  function jumpApplySlowdown() {
+    let scale = 1;
+    if (ps.pmTime <= 1800) { if (!ps.pmTime) { if (ps.jumpOriginZ + 18 <= ps.origin[2]) { ps.pmTime = 1200; scale = .5; } else { ps.pmTime = 1800; scale = .65; } } }
+    else { jumpClear(); scale = .65; }
+    ps.velocity = ps.velocity.map(n => n * scale);
+  }
+  function cmdScaleWalk(cmd) {
+    const total = Math.sqrt(cmd.rightmove * cmd.rightmove + cmd.forwardmove * cmd.forwardmove);
+    const forward = cmd.forwardmove >= 0 ? Math.abs(cmd.forwardmove) : Math.abs(cmd.forwardmove * c.backSpeedScale);
+    const max = Math.max(forward, Math.abs(cmd.rightmove * c.strafeSpeedScale));
+    if (!max) return 0;
+    let scale = c.speed * max / (127 * total);
+    if (cmd.ads) scale *= c.adsSpeedScale;
+    if (ps.sprint && ps.stance === 'stand') scale *= c.sprintSpeedScale;
+    const weaponScale = weaponSpeedScale(!!cmd.ads);
+    return scale * STANCE_HULL[ps.stance].scale * (Number.isFinite(weaponScale) && weaponScale > 0 ? weaponScale : 1);
+  }
+  function cmdScale(cmd) {
+    const total = Math.sqrt(cmd.rightmove * cmd.rightmove + cmd.forwardmove * cmd.forwardmove), max = Math.max(Math.abs(cmd.forwardmove), Math.abs(cmd.rightmove));
+    return max ? c.speed * max / (127 * total) : 0;
+  }
+  function nativeAccelerate(wishdir, wishspeed, accel) {
+    ps.velocity = accelerate({ velocity: ps.velocity, wishDirection: wishdir, wishSpeed: f32(wishspeed), acceleration: accel, dt: pml.frametime, minimumSpeed: c.stopspeed, flags: 0 });
+  }
+  function jumpCheck(cmd) {
+    if (!cmd.jump || ps.stance !== 'stand' || ps.time - ps.jumpTime < 500) return false;
+    const velocitySqrd = c.jumpHeight * 2 * c.gravity / (ps.jumping && ps.pmTime <= 1800 ? jumpLandFactor() : 1);
+    pml.groundPlane = pml.walking = false; ps.groundEntity = false;
+    ps.jumpTime = ps.time; ps.jumpOriginZ = ps.origin[2]; ps.velocity[2] = Math.sqrt(velocitySqrd);
+    ps.jumping = true; ps.pmTime = 0;
+    return true;
+  }
+  function jumpLandFactor() { return ps.pmTime < 1700 ? ps.pmTime * 1.5 * .00058823527 + 1 : 2.5; }
+  function airMove(cmd) {
+    friction();
+    const scale = cmdScale(cmd), f = [pml.forward[0], pml.forward[1], 0], r = [pml.right[0], pml.right[1], 0];
+    normalizeTo(f, f); normalizeTo(r, r);
+    const wishdir = [0, 0, 0], wishspeed = normalizeTo([f[0] * cmd.forwardmove + r[0] * cmd.rightmove, f[1] * cmd.forwardmove + r[1] * cmd.rightmove, 0], wishdir) * scale;
+    nativeAccelerate(wishdir, wishspeed, c.airAccelerate);
+    if (pml.groundPlane) ps.velocity = clip(ps.velocity, pml.groundTrace.normal);
+    stepSlideMove(true);
+  }
+  function walkMove(cmd) {
+    if (ps.jumping) jumpApplySlowdown();
+    if (ps.sprint) cmd.rightmove = Math.trunc(cmd.rightmove * c.sprintStrafeSpeedScale);
+    if (jumpCheck(cmd)) { airMove(cmd); return; }
+    friction();
+    const scale = cmdScaleWalk(cmd), f = [pml.forward[0], pml.forward[1], 0], r = [pml.right[0], pml.right[1], 0];
+    normalizeTo(f, f); normalizeTo(r, r);
+    let wishdir = [0, 0, 0];
+    const wishspeed = normalizeTo([cmd.forwardmove * f[0] + cmd.rightmove * r[0], cmd.forwardmove * f[1] + cmd.rightmove * r[1], 0], wishdir) * scale;
+    wishdir = projectVelocity(wishdir, pml.groundTrace.normal);
+    const accel = ps.stance === 'prone' ? c.proneAccelerate : ps.stance === 'crouch' ? c.duckedAccelerate : c.accelerate;
+    nativeAccelerate(wishdir, wishspeed, accel);
+    ps.velocity = projectVelocity(ps.velocity, pml.groundTrace.normal);
+    stepSlideMove(false);
+  }
+
+  function permute(velocity, planes, permutation) {
+    const parallel = [];
+    for (let i = 0; i < planes.length; i++) {
+      parallel[i] = dot(velocity, planes[i]); let j = i;
+      for (; j && parallel[i] <= parallel[permutation[j - 1]]; j--) permutation[j] = permutation[j - 1];
+      permutation[j] = i;
+    }
+    return parallel[permutation[0]];
+  }
+  function slideMove(gravity) {
+    let primal = ps.velocity.slice(), endVelocity = ps.velocity.slice();
+    if (gravity) {
+      endVelocity[2] -= c.gravity * pml.frametime; ps.velocity[2] = (ps.velocity[2] + endVelocity[2]) * .5; primal[2] = endVelocity[2];
+      if (pml.groundPlane) ps.velocity = clip(ps.velocity, pml.groundTrace.normal);
+    }
+    let timeLeft = pml.frametime; const planes = [];
+    if (pml.groundPlane) planes.push(pml.groundTrace.normal.slice());
+    const first = [0, 0, 0]; normalizeTo(ps.velocity, first); planes.push(first);
+    let bump = 0;
+    for (; bump < BUMPS; bump++) {
+      const end = [ps.origin[0] + timeLeft * ps.velocity[0], ps.origin[1] + timeLeft * ps.velocity[1], ps.origin[2] + timeLeft * ps.velocity[2]];
+      const t = playerTrace(ps.origin, end);
+      if (t.allSolid) { ps.velocity[2] = 0; return true; }
+      if (t.fraction > 0) ps.origin = lerp(ps.origin, end, t.fraction);
+      if (t.fraction === 1) break;
+      timeLeft -= timeLeft * t.fraction;
+      if (planes.length >= OVERCLIP_PLANES) { ps.velocity = [0, 0, 0]; return true; }
+      let i = 0;
+      for (; i < planes.length; i++) if (dot(t.normal, planes[i]) > .999) { ps.velocity = clip(ps.velocity, t.normal).map((n, k) => n + t.normal[k]); break; }
+      if (i < planes.length) continue;
+      planes.push(t.normal.slice()); const permutation = [];
+      const into = permute(ps.velocity, planes, permutation);
+      if (into >= .1) continue;
+      let clipV = clip(ps.velocity, planes[permutation[0]]), endClip = clip(endVelocity, planes[permutation[0]]);
+      for (let j = 1; j < planes.length; j++) {
+        const pj = planes[permutation[j]];
+        if (dot(clipV, pj) >= .1) continue;
+        clipV = clip(clipV, pj); endClip = clip(endClip, pj);
+        const p0 = planes[permutation[0]];
+        if (dot(clipV, p0) >= 0) continue;
+        const dir = [p0[1] * pj[2] - p0[2] * pj[1], p0[2] * pj[0] - p0[0] * pj[2], p0[0] * pj[1] - p0[1] * pj[0]]; normalizeTo(dir, dir);
+        let d = dot(dir, ps.velocity); clipV = dir.map(n => n * d);
+        d = dot(dir, endVelocity); endClip = dir.map(n => n * d);
+        for (let k = 1; k < planes.length; k++) if (k !== j && dot(clipV, planes[permutation[k]]) < .1) { ps.velocity = [0, 0, 0]; return true; }
+      }
+      ps.velocity = clipV; endVelocity = endClip;
+    }
+    if (gravity) ps.velocity = endVelocity;
+    if (ps.pmTime) ps.velocity = primal;
+    return bump !== 0;
+  }
+  function stepSlideMove(gravity) {
+    let fStepAmount = 0, jumping = false;
+    const hadGround = pml.groundPlane;
+    if (!hadGround && ps.jumping && ps.pmTime) jumpClear();
+    const startO = ps.origin.slice(), startV = ps.velocity.slice();
+    const bumps = slideMove(gravity);
+    let stepSize = ps.stance === 'prone' ? 10 : 18;
+    if (!ps.groundEntity) {
+      if (ps.jumping && ps.pmTime) jumpClear();
+      if (bumps && ps.jumping) {
+        if (ps.jumpOriginZ + c.jumpHeight > startO[2]) {
+          stepSize = Math.min(c.jumpStepSize, ps.jumpOriginZ + c.jumpHeight - startO[2]);
+          if (stepSize < 1) return;
+          jumping = true;
+        }
+      }
+      if (!jumping) return;
+    }
+    const downO = ps.origin.slice(), downV = ps.velocity.slice();
+    const flat = [downO[0] - startO[0], downO[1] - startO[1]];
+    if (bumps || pml.groundPlane && pml.groundTrace.normal[2] < .9) {
+      const up = [startO[0], startO[1], startO[2] + stepSize + 1];
+      const t = playerTrace(startO, up);
+      fStepAmount = (stepSize + 1) * t.fraction - 1;
+      if (fStepAmount >= 1) { ps.origin = [up[0], up[1], startO[2] + fStepAmount]; ps.velocity = startV.slice(); slideMove(gravity); }
+      else fStepAmount = 0;
+    }
+    if (hadGround || fStepAmount !== 0) {
+      const down = [ps.origin[0], ps.origin[1], ps.origin[2] - fStepAmount - (hadGround ? 9 : 0)];
+      const t = playerTrace(ps.origin, down);
+      if (t.fraction >= 1) { if (fStepAmount !== 0) ps.origin[2] -= fStepAmount; }
+      else {
+        if (!t.walkable && t.normal[2] < .3) { ps.origin = downO; ps.velocity = downV; return; }
+        ps.origin = lerp(ps.origin, down, t.fraction); ps.velocity = projectVelocity(ps.velocity, t.normal);
+      }
+    }
+    const before = flat[0] * startV[0] + flat[1] * startV[1] + .001, after = (ps.origin[0] - startO[0]) * startV[0] + (ps.origin[1] - startO[1]) * startV[1];
+    if (before >= after || jumping && ps.origin[2] >= ps.jumpOriginZ + c.jumpHeight) {
+      ps.origin = downO; ps.velocity = downV;
+      if (hadGround) {
+        const down = [ps.origin[0], ps.origin[1], ps.origin[2] - 9], t = playerTrace(ps.origin, down);
+        if (t.fraction < 1) { ps.origin = lerp(ps.origin, down, t.fraction); ps.velocity = clip(ps.velocity, t.normal); }
+      }
+    }
+    if (jumping && ps.origin[2] - downO[2] > 0) {
+      const heightDiff = ps.jumpOriginZ + c.jumpHeight - ps.origin[2];
+      if (heightDiff >= .1) ps.velocity[2] = Math.min(ps.velocity[2], Math.sqrt(heightDiff * 2 * c.gravity)); else ps.velocity[2] = 0;
+    }
+  }
+
+  // PM_CheckDuck subset: rising stances need hull clearance at the current origin.
+  function checkStance(desired) {
+    if (!STANCE_HULL[desired] || desired === ps.stance) return;
+    const rising = STANCE_HULL[desired].maxsZ > maxsZ;
+    if (rising) { const t = playerTrace(ps.origin, ps.origin, [15, 15, STANCE_HULL[desired].maxsZ]); if (t.startSolid || t.allSolid) return; }
+    ps.stance = desired; maxsZ = STANCE_HULL[desired].maxsZ;
+  }
+
+  function placeSpawn() {
+    // GScr placeSpawnpoint: drop the original struct origin onto the floor.
+    const start = [ps.origin[0], ps.origin[1], ps.origin[2] + 1], end = [ps.origin[0], ps.origin[1], ps.origin[2] - 256];
+    const t = playerTrace(start, end);
+    if (t.startSolid || t.allSolid || t.fraction === 1) throw new Error('Original spawn did not land on collision.');
+    ps.origin = lerp(start, end, t.fraction);
+    return ps.origin.slice();
+  }
+  const placed = placeSpawn();
+
+  return {
+    spawn: { ...spawn, placedOrigin: placed },
+    get traces() { return ps.traces; },
+    step(packet, dt) {
+      if (!(dt > 0 && dt <= .066)) throw new Error('Kino Pmove expects a command slice of at most 66 ms.');
+      ps.time += dt * 1000;
+      if (ps.pmTime) { ps.pmTime = Math.max(0, ps.pmTime - dt * 1000); if (!ps.pmTime && ps.groundEntity) jumpClear(); }
+      pml = { frametime: dt, forward: packet.forward ?? [Math.cos(packet.yaw), Math.sin(packet.yaw), 0], right: packet.right ?? [Math.sin(packet.yaw), -Math.cos(packet.yaw), 0], groundPlane: false, walking: false, groundTrace: null };
+      const cmd = { forwardmove: Math.round(Math.max(-1, Math.min(1, packet.moveY ?? 0)) * 127), rightmove: Math.round(Math.max(-1, Math.min(1, packet.moveX ?? 0)) * 127), jump: !!(packet.jumpRequested ?? packet.jump), ads: !!packet.ads };
+      groundTrace();
+      if (dive === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) {
+        dive = 'start'; diveAt = ps.time; checkStance('prone');
+        ps.velocity[2] = Math.sqrt(2 * c.gravity * c.jumpHeight);
+        ps.groundEntity = false; pml.walking = pml.groundPlane = false; jumpClear(); ps.pmTime = 0;
+      }
+      checkStance(dive === 'none' ? packet.stance ?? ps.stance : 'prone');
+      ps.sprint = dive === 'none' && !cmd.ads && !!packet.sprint && pml.walking && cmd.forwardmove > 0 && ps.stance === 'stand';
+      sprintMs = ps.sprint ? sprintMs + dt * 1000 : 0;
+      if (dive === 'start' || dive === 'airborne') {
+        if (ps.time - diveAt >= 60) dive = 'airborne';
+        slideMove(true);
+      } else if (dive === 'recover') {
+        friction(); slideMove(!pml.walking);
+        if (ps.time - landedAt >= c.diveSlideMs + c.diveRecoverMs) { dive = 'none'; lastDiveEnd = ps.time; }
+      } else if (pml.walking) walkMove(cmd); else airMove(cmd);
+      groundTrace();
+      if ((dive === 'start' || dive === 'airborne') && pml.walking) { dive = 'recover'; landedAt = ps.time; }
+      if (!ps.origin.every(Number.isFinite) || !ps.velocity.every(Number.isFinite)) throw new Error('Kino Pmove produced a non-finite player state.');
+      return this.getState();
+    },
+    getState() {
+      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, adsAllowed: dive === 'none', eyeHeight: STANCE_HULL[ps.stance].view };
+    },
+    resetInput() { ps.sprint = false; sprintMs = 0; },
+    // Test/debug only (loopback preview hook): drop the hull at an origin.
+    // Drops to the first floor below the spot, starting the trace as low as
+    // possible (up to 512 units above, for spots inside floors or props).
+    teleport(origin) {
+      if (origin?.length !== 3 || !origin.every(Number.isFinite)) throw new Error('Invalid teleport origin.');
+      for (const lift of [1, 32, 64, 128, 256, 512]) {
+        const start = [origin[0], origin[1], origin[2] + lift], end = [origin[0], origin[1], origin[2] - 512], t = playerTrace(start, end);
+        if (t.startSolid || t.allSolid || t.fraction === 1) continue;
+        ps.origin = lerp(start, end, t.fraction); ps.velocity = [0, 0, 0]; ps.groundEntity = false;
+        dive = 'none'; sprintMs = 0;
+        return ps.origin.slice();
+      }
+      throw new Error('No collision floor within 512 units of the teleport spot.');
+    },
+  };
+}

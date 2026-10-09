@@ -1,0 +1,2527 @@
+{
+  "schemaVersion": 1,
+  "subset": "database-mp",
+  "rel": "wii_t5mp_revf_rel.rel",
+  "sources": {
+    "web/runtime/native-world.mjs": "dab55f5eed37522d7f6c60eee0e4b2f06927c5fa3110441d7189d95837c766be",
+    "web/runtime/native-xmodel.mjs": "f5d969e400aaadd329e37b7388cf174045676e11db8fe1646ac8e84b87e3597a",
+    "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
+    "web/runtime/native-mp-maps.mjs": "6c7175f576eb88f62d03644700941151414fd021d49ca19db49c079aee74db8c",
+    "web/runtime/native-world-mp.mjs": "10cc21d630c825fd70c85ec4fd3146b61fe32b9209a8f000573cc7e31631607c",
+    "web/runtime/native-mp-ents.mjs": "ecc39a12837704794eee61380a188887b28db5586057a83a40f2e639d753422b",
+    "web/runtime/native-mp-session.mjs": "1e5ebbef786ca7c8b6d916b8eec667b24648cd811f99d076b3aad3d4ab7e421d",
+    "tools/probe-mp-world.mjs": "d214017dc061d16d9fd2cfb50ddd6d4fa704d6d4fa6eef5a87ce6763559102d4",
+    "tools/verify-native-mp.mjs": "83723532d2cba60d3b2ddd0190fa0dd2afb94805a637f6140cc2362a34060cef",
+    ".runtime/movement-subset-wasm/movement-subset.mjs": "2b67683865830bd20981225b7661fe8dfd445fee2db055c074ff2fe5c3a39959",
+    ".runtime/movement-subset-wasm/movement-subset.wasm": "317834ba66d4048692f92224fa208c63afd34458c55b4388c152f3ea6ec36de7",
+    ".runtime/database-mp-subset-wasm/database-mp-subset.wasm": "b2505bcc7a9559e81fd0b5c8e08738f25c42fea04570f5cd69c1f5054a701f30",
+    ".runtime/database-mp-subset-wasm/database-mp-subset.mjs": "589ce25738c1053938c873a585f486410f1925ef5bc0ebdeff7758dbc3add7a4",
+    "web/runtime/native-database-core.mjs": "5791a5e118e9a5175406e121ab7edae06893f3d1b211bf47ca6431dd29d88997",
+    "build/native-mp-profile.json": "810d58e52af7cf7a93bc129d265ceec1882f64c8bbc76da441da0dffe930b576",
+    "build/database-mp-subset-growth.json": "946cd7d070c9d5fd37bd3b710bf9a1643dd1c06eb1d1e14c296bf00e4d293db4",
+    "build/mp-rel-address-map.json": "a82272d14064dfc88e5ae4021d0a98ec2dff66b2861ec2088d36d0d99815b58a",
+    "tools/probe-mp-zones.mjs": "2ac0de755a0fa9d11d0bd0e8f014d7d158aeaa4c3928b6320c731bf7bcb3c010"
+  },
+  "executable": {
+    "dol": {
+      "id": "main-dol",
+      "route": "/api/slice/files/main-dol",
+      "bytes": 1549952,
+      "sha256": "7f2bca57021dabf9ecf020c7d526f038400bb9e453dd7071729a766055a37c0c"
+    },
+    "rel": {
+      "id": "multiplayer-rel",
+      "route": "/api/slice/files/multiplayer-rel",
+      "bytes": 7127520,
+      "sha256": "3bdca9dc3ccdf918698174d76da8f1af72b7e2aa930418e27865898f614efad8"
+    },
+    "fst": {
+      "id": "kino-fst",
+      "route": "/api/slice/files/kino-fst",
+      "bytes": 11716,
+      "sha256": "aea6d9106e9a4a561fd1472c13e4bb45e60cc7cd831df4bf0e038acc99ec4df0"
+    },
+    "module": {
+      "id": "database-mp-subset-module",
+      "route": "/api/slice/files/database-mp-subset-module",
+      "bytes": 67231,
+      "sha256": "589ce25738c1053938c873a585f486410f1925ef5bc0ebdeff7758dbc3add7a4"
+    },
+    "wasm": {
+      "id": "database-mp-subset-wasm",
+      "route": "/api/slice/files/database-mp-subset-wasm",
+      "bytes": 14339892,
+      "sha256": "b2505bcc7a9559e81fd0b5c8e08738f25c42fea04570f5cd69c1f5054a701f30"
+    }
+  },
+  "movement": {
+    "rel": {
+      "id": "zombies-rel",
+      "route": "/api/slice/files/zombies-rel",
+      "bytes": 7113760,
+      "sha256": "64e858e8dc3d5c8b0a1bca5ebd9e07298cb71060cc0b14781e76111281d53690"
+    },
+    "module": {
+      "id": "movement-subset-module",
+      "route": "/api/slice/files/movement-subset-module",
+      "bytes": 62918,
+      "sha256": "2b67683865830bd20981225b7661fe8dfd445fee2db055c074ff2fe5c3a39959"
+    },
+    "wasm": {
+      "id": "movement-subset-wasm",
+      "route": "/api/slice/files/movement-subset-wasm",
+      "bytes": 300748,
+      "sha256": "317834ba66d4048692f92224fa208c63afd34458c55b4388c152f3ea6ec36de7"
+    }
+  },
+  "profile": {
+    "id": "multiplayer",
+    "code": {
+      "allocatePools": 2157168816,
+      "initializePools": 2157155176,
+      "initializeArena": 2158623128,
+      "initializeMutexes": 2158639828,
+      "heapInit": 2158623528,
+      "dbThreadInit": 2158637148,
+      "threadRole": 2158064144,
+      "eventInit": 2158063232,
+      "stringsInit": [
+        2159051628,
+        2159060320,
+        2159070200
+      ],
+      "stringsFinish": 2159065056,
+      "fileDefaults": 2160974620,
+      "fileLayout": 2160968364,
+      "fileInit": 2160974380,
+      "outerZone": 2157164872,
+      "findEntry": 2157156960,
+      "packedKey": 2157169888,
+      "packedLookup": 2157142460,
+      "assetName": 2157068200,
+      "modelStreamCallback": 2160169392,
+      "comError": 2157992460
+    },
+    "data": {
+      "arenaState": 2164211224,
+      "threadData": 2163903340,
+      "events": [
+        2163909116,
+        2163909144,
+        2163909172,
+        2163909200
+      ],
+      "assetList": 2162913080,
+      "fileState": 2162910600,
+      "zoneCount": 2163045772,
+      "zoneRecords": 2163041088,
+      "eventLabels": [
+        2161763376,
+        2161763396,
+        2161763424,
+        2161763448
+      ]
+    },
+    "dol": {
+      "osStartupSetting": 2149829656,
+      "dvdInit": 2148307088,
+      "osInit": 2148182160,
+      "cacheVectors": 2148222800,
+      "threadSwitchCallback": 2148222912,
+      "osInitThread": 2148223024,
+      "osThreadStack": 2149901616,
+      "getMsr": 2148176576,
+      "setMsr": 2148176592,
+      "pathToEntry": 2148307136
+    },
+    "memory": {
+      "zoneArenaEnd": 2473590784
+    }
+  },
+  "maps": {
+    "mp_nuked": {
+      "status": "world-and-spawns-loaded",
+      "slug": "nuketown",
+      "title": "Nuketown",
+      "zones": [
+        {
+          "id": "code-post-gfx-mp",
+          "route": "/api/slice/files/code-post-gfx-mp",
+          "bytes": 3484608,
+          "sha256": "1d4830d30a9e159d91a149075e08578ff2eda020abe315a647b20cd88007a2e9",
+          "file": "code_post_gfx_mp.ff",
+          "zone": 1,
+          "flags": 2,
+          "assets": 13884,
+          "compressedBytes": 3484586,
+          "decompressedBytes": 10501309,
+          "dvdReads": 14
+        },
+        {
+          "id": "common-mp",
+          "route": "/api/slice/files/common-mp",
+          "bytes": 7587200,
+          "sha256": "775a6069913135456c779932bfb8e9dbf54111e95864895b444c4d4537e6274f",
+          "file": "common_mp.ff",
+          "zone": 2,
+          "flags": 2,
+          "assets": 1490,
+          "compressedBytes": 7587176,
+          "decompressedBytes": 11012324,
+          "dvdReads": 29
+        },
+        {
+          "id": "nuketown-loose",
+          "route": "/api/slice/files/nuketown-loose",
+          "bytes": 83136,
+          "sha256": "c0295dbc67e8baa0a5d250f1674956dd0fdaba84e42cbcb1e7ab2c9da9dd7a2a",
+          "file": "mp_nuked_loose.ff",
+          "zone": 3,
+          "flags": 2,
+          "assets": 6,
+          "compressedBytes": 83122,
+          "decompressedBytes": 119013,
+          "dvdReads": 1
+        },
+        {
+          "id": "common-level-temp-mp",
+          "route": "/api/slice/files/common-level-temp-mp",
+          "bytes": 584640,
+          "sha256": "1e5c0fbc567c67619d8e62b685917a5504b64bfda7a97d2eacf1a5c7e18cdac7",
+          "file": "common_level_temp_mp.ff",
+          "zone": 4,
+          "flags": 2,
+          "assets": 319,
+          "compressedBytes": 584613,
+          "decompressedBytes": 2435605,
+          "dvdReads": 3
+        },
+        {
+          "id": "nuketown-load",
+          "route": "/api/slice/files/nuketown-load",
+          "bytes": 716320,
+          "sha256": "683d2f0bde9a3d25b0496f64bad6c72e33b355bc5b8d923e71269519ee80e7ea",
+          "file": "mp_nuked_load.ff",
+          "zone": 5,
+          "flags": 2,
+          "assets": 5,
+          "compressedBytes": 716307,
+          "decompressedBytes": 1229741,
+          "dvdReads": 3
+        },
+        {
+          "id": "nuketown-zone",
+          "route": "/api/slice/files/nuketown-zone",
+          "bytes": 6502336,
+          "sha256": "e9278ecf55ad0c9d4cb2388cea25958e6f92444edc37178e819ecdbbc72b8da0",
+          "file": "mp_nuked.ff",
+          "zone": 6,
+          "flags": 2,
+          "assets": 229,
+          "compressedBytes": 6502309,
+          "decompressedBytes": 13032493,
+          "dvdReads": 25
+        }
+      ],
+      "collision": {
+        "name": "maps/mp/mp_nuked.d3dbsp",
+        "checksum": 0,
+        "subModels": 175,
+        "floor": {
+          "fraction": 0.5170867443084717,
+          "normal": [
+            -0.0007836464210413396,
+            -0.01430225558578968,
+            0.9998973608016968
+          ],
+          "contents": 1
+        },
+        "submodel1": {
+          "fraction": 0.49296876788139343,
+          "contents": 134217729
+        }
+      },
+      "verifiedAt": "2026-10-07T14:43:24.986Z",
+      "gameplayReady": false,
+      "survival": {
+        "soldier": "c_usa_cia_mp_body_standard",
+        "juggernaut": "c_usa_cia_mp_body_armor",
+        "dog": "german_shepherd",
+        "chopper": "vehicle_cobra_helicopter_mp_dark",
+        "missing": [],
+        "spawns": 52,
+        "spawnsLanding": 52,
+        "ready": true,
+        "reason": null
+      },
+      "world": {
+        "name": "maps/mp/mp_nuked.d3dbsp",
+        "surfaceCount": 2283,
+        "materials": 184,
+        "images": 170,
+        "triangles": 156202,
+        "degenerateTriangles": 82183,
+        "complete": true,
+        "surfacesWithoutRetailGeometry": 0,
+        "brushModels": 175,
+        "streams": [
+          {
+            "name": "grnhsoffice_0031.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 1986340931,
+            "offset": 1738752,
+            "size": 142592,
+            "sha256": "7eb780edef89d600d83bbe2e538550faaa92369cb72dcf9dc6e8725c929cc8a8"
+          },
+          {
+            "name": "grnhsbdroom_0031.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 3056050114,
+            "offset": 3031040,
+            "size": 84064,
+            "sha256": "c582190a23493266dc8b1894ef751fd23acb5de364706847161c16f2aada4b43"
+          },
+          {
+            "name": "brnkitchen2_0031.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 881947873,
+            "offset": 606208,
+            "size": 191424,
+            "sha256": "d20b0087ac2dbd36152b71926c94978a454f10b0bd44aad7049c2c1cc0386d89"
+          },
+          {
+            "name": "stream014_0031.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 716190714,
+            "offset": 413696,
+            "size": 149408,
+            "sha256": "10c92abff1dd1e3e666459907032c54483643bd3c71613753aea06fe95f93886"
+          },
+          {
+            "name": "grnhscrtn01_0031.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 99993461,
+            "offset": 124928,
+            "size": 8736,
+            "sha256": "415961cb56f31329187cdb7ddd6ff09e276631b487359e7ed724f74599a8c1ab"
+          },
+          {
+            "name": "brnkitchen1_0031.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 2201662114,
+            "offset": 2277376,
+            "size": 142400,
+            "sha256": "ef3d7ae471ddc9443b4f58105efb42f95ede56bffe1bc54a00c751abf2d0e041"
+          },
+          {
+            "name": "grnhsyard01_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 1236198573,
+            "offset": 1257472,
+            "size": 85152,
+            "sha256": "06ca6cbb3051d3be10943696e15f5dc294a2f4f78992f8a89798a6490f98d746"
+          },
+          {
+            "name": "northlatch_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 1065901773,
+            "offset": 856064,
+            "size": 121696,
+            "sha256": "ffd933f3d4f7d28876b6baafedaa6f32a79bfa7ae3ac3a9f34e191b511bc5a5b"
+          },
+          {
+            "name": "stream001_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 3108615813,
+            "offset": 3117056,
+            "size": 222272,
+            "sha256": "dcc84316227efaa716d3573900d4967530497e0e37259f6cb4d49169acae3239"
+          },
+          {
+            "name": "yllwhsliv01_0091.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 3492564278,
+            "offset": 3340288,
+            "size": 184192,
+            "sha256": "f26513366138f75269fd630b2094742f51d92cab36c2251aef4ad0b5d393e08c"
+          },
+          {
+            "name": "redkitchen_0091.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 1167884618,
+            "offset": 978944,
+            "size": 243712,
+            "sha256": "e3cb20e2bbcca56b156173b2c7e51b4bf67997bc12e9b4d9679685cb92dd8dc6"
+          },
+          {
+            "name": "yllwhsoffic_0091.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 1800594951,
+            "offset": 1437696,
+            "size": 103008,
+            "sha256": "de9a2289634c98e305b4d65ff118cd7e5dc9890a72fd8771a164c1f093c57ee6"
+          },
+          {
+            "name": "yllwhsbedrm_0091.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 1020569940,
+            "offset": 798720,
+            "size": 55520,
+            "sha256": "0e9937727f751aa3b4f048c4b821f6bdebbd1da631ff0df29072c42e50e10b43"
+          },
+          {
+            "name": "rkitstove01_0091.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 428620173,
+            "offset": 169984,
+            "size": 177920,
+            "sha256": "bfe18bb869711f9e8f0fb16b1958f8819d14b93e12e5a0e0e74f0e74f210eacc"
+          },
+          {
+            "name": "garage01_0091.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 3664898805,
+            "offset": 3702784,
+            "size": 143840,
+            "sha256": "8cb05034df931d6138d3600b941a9408b04c6294e7775a671b2c866526fa41b6"
+          },
+          {
+            "name": "redkitchen2_0091.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 2843330632,
+            "offset": 2791424,
+            "size": 50976,
+            "sha256": "7ff48c6da1bab93470aa7ba563f870b321e20062e5fdf5a3bd66443fcc5d6ff3"
+          },
+          {
+            "name": "terrain_2_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 2881965166,
+            "offset": 2877440,
+            "size": 152160,
+            "sha256": "e6b08de1c8af2aa3d6978367c578e07f8a5369b326e8fad0a3baf946b31e6f87"
+          },
+          {
+            "name": "ntdownsign_0154.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 86508000,
+            "offset": 59392,
+            "size": 65120,
+            "sha256": "433353a72af99c1418d9ba099b81a452773590fcf3129bb82d55ede69454f96a"
+          },
+          {
+            "name": "nfence01_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 3516298408,
+            "offset": 3524608,
+            "size": 145248,
+            "sha256": "6924a7413a7278730536a6231a487134dd7998b9f14c88138d5ad2a626fc5095"
+          },
+          {
+            "name": "stream005_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 2124726145,
+            "offset": 1980416,
+            "size": 131392,
+            "sha256": "eba16d1e6a945a507f890eedbeb0bf50cb256151e8a997233887bad3779845fe"
+          },
+          {
+            "name": "stream010_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 1854652871,
+            "offset": 1542144,
+            "size": 115840,
+            "sha256": "fdbabb0cc82dd7dfd56040a06588f9ae69c731fb4994a6b0a2e2928b1aa35b2a"
+          },
+          {
+            "name": "stream013_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 2190477444,
+            "offset": 2113536,
+            "size": 161920,
+            "sha256": "3d07f1b4778a7b6677a6d25fba6895533037561cbdda2f0a5d930ce965e33688"
+          },
+          {
+            "name": "flowerbed_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 1947396784,
+            "offset": 1658880,
+            "size": 78688,
+            "sha256": "205603df98051acfb788a171ca4063c379dbd8b726724bfdfd0dd66306353e12"
+          },
+          {
+            "name": "grnhsyard02_0029.sgm",
+            "file": "mp_nuked.pak",
+            "route": "/api/slice/files/nuketown-pak",
+            "key": 4211451628,
+            "offset": 4247552,
+            "size": 94624,
+            "sha256": "111eaff7e0a7fc781e914b7e7595effa2c362da78a03c6ad51eab18f3952b0e6"
+          }
+        ]
+      },
+      "propStreams": [
+        {
+          "name": "t5_vehicle_us_truck_m35_basic_static",
+          "file": "mp_nuked.pak",
+          "key": 4082694964,
+          "offset": 3944448,
+          "size": 168192,
+          "route": "/api/slice/files/nuketown-pak",
+          "sha256": "bc9dfd48006bb706db4d4b64230d432ecda2d7ee4be9547433fa699a14da09dd"
+        },
+        {
+          "name": "p_glo_bomb_stack_d",
+          "file": "common_mp.pak",
+          "key": 2103708041,
+          "offset": 2048,
+          "size": 19008,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "08e3e2a097e3237ecccbdb0e971f6d0976b8ffe4416406ba7808691eb9bbf911"
+        },
+        {
+          "name": "p_glo_bomb_stack",
+          "file": "common_mp.pak",
+          "key": 2581835972,
+          "offset": 110592,
+          "size": 25184,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "5e014802707437c71e8f2825aa81a8c5a005b7208393424fd492841a239f01e3"
+        }
+      ],
+      "mapEnts": {
+        "name": "maps/mp/mp_nuked.d3dbsp",
+        "numEntityChars": 110019,
+        "resident": false,
+        "stream": {
+          "file": "mp_nuked.pak",
+          "route": "/api/slice/files/nuketown-pak",
+          "key": 2582357602,
+          "offset": 2545664,
+          "size": 110019,
+          "sha256": "b82f751660781aed259fa9affbd63e251361d312b1c842869122620c19252d69"
+        },
+        "entityCount": 1016,
+        "census": {
+          "mp_sab_spawn_axis": 13,
+          "mp_uspawn_influencer": 11,
+          "mp_tdm_spawn": 34,
+          "mp_tdm_spawn_allies_start": 9,
+          "mp_tdm_spawn_axis_start": 9,
+          "mp_sd_spawn_defender": 9,
+          "mp_sd_spawn_attacker": 9,
+          "mp_sab_spawn_allies_start": 9,
+          "mp_sab_spawn_allies": 12,
+          "mp_sab_spawn_axis_start": 9,
+          "mp_dm_spawn": 30,
+          "mp_dem_spawn_defender": 8,
+          "mp_dem_spawn_defender_start": 9,
+          "mp_dem_spawn_attacker": 9,
+          "mp_dem_spawn_attacker_start": 9,
+          "mp_ctf_spawn_allies_start": 9,
+          "mp_ctf_spawn_allies": 10,
+          "mp_ctf_spawn_axis": 10,
+          "mp_ctf_spawn_axis_start": 9,
+          "mp_dom_spawn_allies_start": 9,
+          "mp_dom_spawn_flag_c": 8,
+          "mp_dom_spawn": 14,
+          "mp_dom_spawn_flag_a": 10,
+          "mp_dom_spawn_axis_start": 9
+        },
+        "worldspawn": {
+          "sunDirection": [
+            -37,
+            221,
+            0
+          ],
+          "sunColor": [
+            0.94,
+            0.92,
+            0.78
+          ],
+          "ambientColor": [
+            0.62,
+            0.68,
+            0.75
+          ],
+          "sunLight": 1.3,
+          "ambientIntensity": 0.4,
+          "skyboxModel": "skybox_mp_nuked"
+        }
+      },
+      "spawns": {
+        "tdm": {
+          "start": [
+            9,
+            9
+          ],
+          "respawn": 34,
+          "first": {
+            "order": 0,
+            "classname": "mp_tdm_spawn_allies_start",
+            "origin": [
+              1669.4,
+              212,
+              -28
+            ],
+            "angles": [
+              0,
+              197.3,
+              0
+            ]
+          }
+        },
+        "ffa": {
+          "respawn": 30
+        }
+      }
+    },
+    "mp_firingrange": {
+      "status": "world-and-spawns-loaded",
+      "slug": "firingrange",
+      "title": "Firing Range",
+      "zones": [
+        {
+          "id": "code-post-gfx-mp",
+          "route": "/api/slice/files/code-post-gfx-mp",
+          "bytes": 3484608,
+          "sha256": "1d4830d30a9e159d91a149075e08578ff2eda020abe315a647b20cd88007a2e9",
+          "file": "code_post_gfx_mp.ff",
+          "zone": 1,
+          "flags": 2,
+          "assets": 13884,
+          "compressedBytes": 3484586,
+          "decompressedBytes": 10501309,
+          "dvdReads": 14
+        },
+        {
+          "id": "common-mp",
+          "route": "/api/slice/files/common-mp",
+          "bytes": 7587200,
+          "sha256": "775a6069913135456c779932bfb8e9dbf54111e95864895b444c4d4537e6274f",
+          "file": "common_mp.ff",
+          "zone": 2,
+          "flags": 2,
+          "assets": 1490,
+          "compressedBytes": 7587176,
+          "decompressedBytes": 11012324,
+          "dvdReads": 29
+        },
+        {
+          "id": "firingrange-loose",
+          "route": "/api/slice/files/firingrange-loose",
+          "bytes": 83360,
+          "sha256": "872129a3a7685d12cb71c0fcb2ede9191a5abe9e0fa042fa20500336b9ad28ee",
+          "file": "mp_firingrange_loose.ff",
+          "zone": 3,
+          "flags": 2,
+          "assets": 6,
+          "compressedBytes": 83340,
+          "decompressedBytes": 119277,
+          "dvdReads": 1
+        },
+        {
+          "id": "common-level-temp-mp",
+          "route": "/api/slice/files/common-level-temp-mp",
+          "bytes": 584640,
+          "sha256": "1e5c0fbc567c67619d8e62b685917a5504b64bfda7a97d2eacf1a5c7e18cdac7",
+          "file": "common_level_temp_mp.ff",
+          "zone": 4,
+          "flags": 2,
+          "assets": 319,
+          "compressedBytes": 584613,
+          "decompressedBytes": 2435605,
+          "dvdReads": 3
+        },
+        {
+          "id": "firingrange-load",
+          "route": "/api/slice/files/firingrange-load",
+          "bytes": 742976,
+          "sha256": "0ee60a128aa3a35c7a69e5f326d153b484368b11a438caca496193e004ab2264",
+          "file": "mp_firingrange_load.ff",
+          "zone": 5,
+          "flags": 2,
+          "assets": 5,
+          "compressedBytes": 742938,
+          "decompressedBytes": 1229753,
+          "dvdReads": 3
+        },
+        {
+          "id": "firingrange-zone",
+          "route": "/api/slice/files/firingrange-zone",
+          "bytes": 6956736,
+          "sha256": "74f2a63b33ada0e7002b394bf08bfa7b34d28f7caad3dfd59ff65dace5938641",
+          "file": "mp_firingrange.ff",
+          "zone": 6,
+          "flags": 2,
+          "assets": 211,
+          "compressedBytes": 6956707,
+          "decompressedBytes": 13403731,
+          "dvdReads": 27
+        }
+      ],
+      "collision": {
+        "name": "maps/mp/mp_firingrange.d3dbsp",
+        "checksum": 0,
+        "subModels": 81,
+        "floor": {
+          "fraction": 0.49515578150749207,
+          "normal": [
+            0.2084934413433075,
+            0,
+            0.9780237674713135
+          ],
+          "contents": 1
+        },
+        "submodel1": {
+          "fraction": 0.49296876788139343,
+          "contents": 134217729
+        }
+      },
+      "verifiedAt": "2026-10-07T14:43:54.813Z",
+      "gameplayReady": false,
+      "survival": {
+        "soldier": "c_cub_tropas_mp_body_standard",
+        "juggernaut": "c_cub_tropas_mp_body_armor",
+        "dog": "german_shepherd",
+        "chopper": "vehicle_cobra_helicopter_mp_dark",
+        "missing": [],
+        "spawns": 42,
+        "spawnsLanding": 42,
+        "ready": true,
+        "reason": null
+      },
+      "world": {
+        "name": "maps/mp/mp_firingrange.d3dbsp",
+        "surfaceCount": 2584,
+        "materials": 298,
+        "images": 176,
+        "triangles": 253783,
+        "degenerateTriangles": 123773,
+        "complete": true,
+        "surfacesWithoutRetailGeometry": 4,
+        "brushModels": 81,
+        "streams": [
+          {
+            "name": "bunkerstr2_0016.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1378637708,
+            "offset": 2082816,
+            "size": 210816,
+            "sha256": "4a170139949517d16816dfddea60b63f57100369d909d59b6b669bc2b7ae2c51"
+          },
+          {
+            "name": "bunkerstr4_0016.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 3034176522,
+            "offset": 6598656,
+            "size": 230432,
+            "sha256": "5954eec8a38d1117570304a9dc033eba183630fb6f474ec093070cca345a42b4"
+          },
+          {
+            "name": "bunkerstr1_0016.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 2698351949,
+            "offset": 5855232,
+            "size": 176608,
+            "sha256": "4f12099c031e8dbb37c49b3e23e20eefe9de972f8419302bd5775ae9882050cb"
+          },
+          {
+            "name": "bunkerstr5_0016.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1714462281,
+            "offset": 2922496,
+            "size": 234624,
+            "sha256": "d06e8b58ac9eae1899fe705264c83c20a7ebd1c9aa9d4297129c94e905f86a8f"
+          },
+          {
+            "name": "southwall_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1770741471,
+            "offset": 3201024,
+            "size": 188352,
+            "sha256": "fcaac9b75d63035bf70c174b3a15e812aaf35ab301f2ca22d851097c84da59f3"
+          },
+          {
+            "name": "cbgstr_0019.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 4249697572,
+            "offset": 9074688,
+            "size": 222496,
+            "sha256": "06353ca59fa56eac4b1cda494e06078662504cbc08458333b25fe0185d624629"
+          },
+          {
+            "name": "cbgstr2_0019.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 130439950,
+            "offset": 114688,
+            "size": 92000,
+            "sha256": "770a051f20cf8d28a12e2ed18d28947a37afb1e91a473e072671d131fa3cc21e"
+          },
+          {
+            "name": "topcorner_0021.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 4272127140,
+            "offset": 9297920,
+            "size": 158944,
+            "sha256": "98272b113f3da7d906140e72e98363ea2fa76caa3cc7ffd83c6d876a6ef58302"
+          },
+          {
+            "name": "eastarea01_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 2087597793,
+            "offset": 4667392,
+            "size": 125568,
+            "sha256": "b80e09b698aed2c487663e90a45bff7ec3d39b9a859919a0daff03d424fc9414"
+          },
+          {
+            "name": "tiles_0029.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 2186172209,
+            "offset": 4833280,
+            "size": 210848,
+            "sha256": "9b2345a941c655ba6efa313eb2f2bf31194d7c59204187746ca7053a2ece41de"
+          },
+          {
+            "name": "trailerext_0029.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 3115516158,
+            "offset": 6995968,
+            "size": 187264,
+            "sha256": "97146cfed4c3bd170cb154d415391d5d0a9558bfc37f23c984bc83c688facbdb"
+          },
+          {
+            "name": "baked_03_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1632755765,
+            "offset": 2428928,
+            "size": 72192,
+            "sha256": "6dd40ab7e8bd1d96a44053b858516b4e65f7806069f6d1c6684ad90fba8fb283"
+          },
+          {
+            "name": "baked_12_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 378792823,
+            "offset": 413696,
+            "size": 116416,
+            "sha256": "87fe89659faa8ee12d90d294086761dcbfb28a49ec6b7c48186a4076a91b213b"
+          },
+          {
+            "name": "westarea01_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 167253743,
+            "offset": 206848,
+            "size": 123776,
+            "sha256": "f39bf8f9b50e9f899982b47c0eaef05ec504f2a6d229bd0c0e2de8b46c2d11dc"
+          },
+          {
+            "name": "facade01_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 971623217,
+            "offset": 1482752,
+            "size": 267328,
+            "sha256": "2718a43098311dc21b44d97263060ebe181c5872b1e89dc73f48168a68a6ac67"
+          },
+          {
+            "name": "sandbags06_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 2618481655,
+            "offset": 5750784,
+            "size": 104224,
+            "sha256": "16575858c54ede9975fd6588143a59cdf25470a0d6bcae057c626100ce5a9c5f"
+          },
+          {
+            "name": "baked_43_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 4222948921,
+            "offset": 8951808,
+            "size": 121792,
+            "sha256": "39503d6748837b12227c7409185d2f3ebe343d50761fe2209bfe71996c1eaaa8"
+          },
+          {
+            "name": "l_barnstr1_0067.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 3748450360,
+            "offset": 8075264,
+            "size": 198784,
+            "sha256": "cfc66bcf7eb5d5467873d268c1e85ccf29edbf62baa17c5025007aa6e9c45889"
+          },
+          {
+            "name": "sandbags05_0068.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 3014836275,
+            "offset": 6389760,
+            "size": 207584,
+            "sha256": "17b0e7d98a8ac97f8636748a2130d9c2af72a28b6cdc26c3b405570fa54d46c5"
+          },
+          {
+            "name": "buildstrage_0068.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 740494837,
+            "offset": 1083392,
+            "size": 236192,
+            "sha256": "a9adedce519eeb757d8015c9e0e5319eb4f9edee821992942b641011b1f072d6"
+          },
+          {
+            "name": "northgate01_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1700374117,
+            "offset": 2744320,
+            "size": 176608,
+            "sha256": "0f87cac367944feb16b4f3170ba589b5c6bd5c8834d6c12a42e48f6be6ff2202"
+          },
+          {
+            "name": "baked_43a_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1876296328,
+            "offset": 4050944,
+            "size": 174848,
+            "sha256": "56717741058723d4258c507ebc7198f889c4dceed720c08e761f41c790d36da6"
+          },
+          {
+            "name": "baked_11_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1698507064,
+            "offset": 2576384,
+            "size": 166208,
+            "sha256": "0226cbb5dd912abe24abd1b5cf492bfe15d1fd62ea837c0916dba5ffc530bc74"
+          },
+          {
+            "name": "baked_11a_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 2068950857,
+            "offset": 4485120,
+            "size": 181824,
+            "sha256": "71bb4275a49e0ebdf7d43ea063b0b662659926a4790a0a832f66ac9a2fb975de"
+          },
+          {
+            "name": "tires01_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 2438676586,
+            "offset": 5244928,
+            "size": 271776,
+            "sha256": "3478944f406d6277b679e8cf12c77c64dc35f6951fc58e4be6929c5fc46f14e9"
+          },
+          {
+            "name": "tires02_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1118962345,
+            "offset": 1751040,
+            "size": 131456,
+            "sha256": "3952433df69f8b00850216e265f59bc653b13cb9404456876cb2472509baceb1"
+          },
+          {
+            "name": "frontrow_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1810845403,
+            "offset": 3637248,
+            "size": 203552,
+            "sha256": "3e31870b6ab470acae8cd83574c76a17924b4959bd8079c9c0c3839817c0eabd"
+          },
+          {
+            "name": "obstaclecor_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 4273020287,
+            "offset": 9457664,
+            "size": 128576,
+            "sha256": "eb2c34d3a44bfed5895c7073d6b44283a21e62a129595496d5ef563eb4a049f3"
+          },
+          {
+            "name": "lbuildstr1_0102.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 3178991494,
+            "offset": 7184384,
+            "size": 224256,
+            "sha256": "e468bf0389cbf230249d4394d50dda20aee21499ee41e5868de58c641e5a5371"
+          },
+          {
+            "name": "sandbags01_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 627118268,
+            "offset": 772096,
+            "size": 278272,
+            "sha256": "9573f2e82cfab3ae1cf4a385ec3849e845176a2d7487e1d62e65cea7b51566da"
+          },
+          {
+            "name": "tires03_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 4094215400,
+            "offset": 8585216,
+            "size": 234720,
+            "sha256": "221169c8f2e6833afe1ef00bd503d3639ac3cbe1d36b4a73c5f9140655d2887a"
+          },
+          {
+            "name": "tires04_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 2774501159,
+            "offset": 6033408,
+            "size": 277920,
+            "sha256": "ceb20125ded64d43371f9f34508fc4ad4bf847b9ff574bbd7145e018c0a87284"
+          },
+          {
+            "name": "tires05_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1454786918,
+            "offset": 2293760,
+            "size": 134496,
+            "sha256": "5bdb195dae0da793bc59874c6245247e17a4ce1f1349ad5efc17d53a91983464"
+          },
+          {
+            "name": "tires07_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 3110325732,
+            "offset": 6830080,
+            "size": 163936,
+            "sha256": "6164a0fb25ef8a783ed7d738da2fa12e29830db4ff2677de596e6c207c124980"
+          },
+          {
+            "name": "tires08_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1790611491,
+            "offset": 3389440,
+            "size": 246912,
+            "sha256": "bdab2ac05f9adce43c882f47c8c6fe93feb28b60ca429c12c9745fc5b8993d48"
+          },
+          {
+            "name": "tires09_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 470897250,
+            "offset": 530432,
+            "size": 240512,
+            "sha256": "25af0c7ebd4a0da467a73e30179a7682734bba492e1785d5813bb779a1f947eb"
+          },
+          {
+            "name": "sandbags03_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 2282657082,
+            "offset": 5044224,
+            "size": 133728,
+            "sha256": "9b6812959d998b12004e3d11b783a4904037305556b7ec5263a5847c6ab97b42"
+          },
+          {
+            "name": "sandbags04_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 962942841,
+            "offset": 1359872,
+            "size": 121120,
+            "sha256": "f27e03c260d24d9388bea4f57cbe4ef1a3ccc014af42b8b3d533daaa64d581e5"
+          },
+          {
+            "name": "grass01_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 3421875999,
+            "offset": 7600128,
+            "size": 149248,
+            "sha256": "acbf31b5b234aac96a9f18383dbae8b740539b02d40144602d82dfe66a3775a1"
+          },
+          {
+            "name": "tires10_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 1184713644,
+            "offset": 1884160,
+            "size": 132608,
+            "sha256": "f9f533095f86a3834936b0765d53e9b9a262242b8da42777d610c2a73cd60804"
+          },
+          {
+            "name": "tires11_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 4159966699,
+            "offset": 8820736,
+            "size": 129216,
+            "sha256": "7bd37cb0eb7f75dbbe5511930a95779effca3f1b94ddb3e4ed4767ba536a5ecd"
+          },
+          {
+            "name": "sandbags02_0007.sgm",
+            "file": "mp_firingrange.pak",
+            "route": "/api/slice/files/firingrange-pak",
+            "key": 3602371323,
+            "offset": 7749632,
+            "size": 288864,
+            "sha256": "daaddb6af0d5ccdde523afc76bf284fc1e3560114532a8766ae52453059f2294"
+          }
+        ]
+      },
+      "propStreams": [
+        {
+          "name": "p_glo_bomb_stack_d",
+          "file": "common_mp.pak",
+          "key": 2103708041,
+          "offset": 2048,
+          "size": 19008,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "08e3e2a097e3237ecccbdb0e971f6d0976b8ffe4416406ba7808691eb9bbf911"
+        },
+        {
+          "name": "p_glo_bomb_stack",
+          "file": "common_mp.pak",
+          "key": 2581835972,
+          "offset": 110592,
+          "size": 25184,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "5e014802707437c71e8f2825aa81a8c5a005b7208393424fd492841a239f01e3"
+        }
+      ],
+      "mapEnts": {
+        "name": "maps/mp/mp_firingrange.d3dbsp",
+        "numEntityChars": 113692,
+        "resident": false,
+        "stream": {
+          "file": "mp_firingrange.pak",
+          "route": "/api/slice/files/firingrange-pak",
+          "key": 3266859977,
+          "offset": 7442432,
+          "size": 113692,
+          "sha256": "4c1d51807194f335a3a9171bbf7907034c7e49f9705fd31ecfd839c880acfbbb"
+        },
+        "entityCount": 1037,
+        "census": {
+          "mp_tdm_spawn": 24,
+          "mp_sd_spawn_attacker": 9,
+          "mp_sd_spawn_defender": 9,
+          "mp_dom_spawn_allies_start": 9,
+          "mp_dom_spawn_axis_start": 9,
+          "mp_dom_spawn": 9,
+          "mp_ctf_spawn_axis": 9,
+          "mp_ctf_spawn_axis_start": 9,
+          "mp_dom_spawn_flag_a": 6,
+          "mp_dom_spawn_flag_c": 5,
+          "mp_dm_spawn": 22,
+          "mp_dem_spawn_defender": 11,
+          "mp_dem_spawn_defender_start": 9,
+          "mp_dem_spawn_attacker_b": 3,
+          "mp_dem_spawn_attacker_start": 9,
+          "mp_dem_spawn_attacker": 10,
+          "mp_ctf_spawn_allies_start": 9,
+          "mp_ctf_spawn_allies": 9,
+          "mp_sab_spawn_axis": 9,
+          "mp_sab_spawn_allies": 9,
+          "mp_sab_spawn_allies_start": 9,
+          "mp_sab_spawn_axis_start": 9,
+          "mp_tdm_spawn_axis_start": 9,
+          "mp_tdm_spawn_allies_start": 9
+        },
+        "worldspawn": {
+          "sunDirection": [
+            -68,
+            134,
+            0
+          ],
+          "sunColor": [
+            0.93,
+            0.9,
+            0.87
+          ],
+          "ambientColor": [
+            0.68,
+            0.69,
+            0.7
+          ],
+          "sunLight": 1.5,
+          "ambientIntensity": 0.4,
+          "skyboxModel": "skybox_mp_firingrange"
+        }
+      },
+      "spawns": {
+        "tdm": {
+          "start": [
+            9,
+            9
+          ],
+          "respawn": 24,
+          "first": {
+            "order": 0,
+            "classname": "mp_tdm_spawn_allies_start",
+            "origin": [
+              -1044,
+              1071.9,
+              -15
+            ],
+            "angles": [
+              0,
+              4.99999,
+              0
+            ]
+          }
+        },
+        "ffa": {
+          "respawn": 22
+        }
+      }
+    },
+    "mp_mountain": {
+      "status": "world-and-spawns-loaded",
+      "slug": "summit",
+      "title": "Summit",
+      "zones": [
+        {
+          "id": "code-post-gfx-mp",
+          "route": "/api/slice/files/code-post-gfx-mp",
+          "bytes": 3484608,
+          "sha256": "1d4830d30a9e159d91a149075e08578ff2eda020abe315a647b20cd88007a2e9",
+          "file": "code_post_gfx_mp.ff",
+          "zone": 1,
+          "flags": 2,
+          "assets": 13884,
+          "compressedBytes": 3484586,
+          "decompressedBytes": 10501309,
+          "dvdReads": 14
+        },
+        {
+          "id": "common-mp",
+          "route": "/api/slice/files/common-mp",
+          "bytes": 7587200,
+          "sha256": "775a6069913135456c779932bfb8e9dbf54111e95864895b444c4d4537e6274f",
+          "file": "common_mp.ff",
+          "zone": 2,
+          "flags": 2,
+          "assets": 1490,
+          "compressedBytes": 7587176,
+          "decompressedBytes": 11012324,
+          "dvdReads": 29
+        },
+        {
+          "id": "summit-loose",
+          "route": "/api/slice/files/summit-loose",
+          "bytes": 83104,
+          "sha256": "afde2a4ccdc19a34ebd545acb366d1e3d02369ed21ad3a119e91b16f6acdfd15",
+          "file": "mp_mountain_loose.ff",
+          "zone": 3,
+          "flags": 2,
+          "assets": 6,
+          "compressedBytes": 83082,
+          "decompressedBytes": 118983,
+          "dvdReads": 1
+        },
+        {
+          "id": "common-level-temp-mp",
+          "route": "/api/slice/files/common-level-temp-mp",
+          "bytes": 584640,
+          "sha256": "1e5c0fbc567c67619d8e62b685917a5504b64bfda7a97d2eacf1a5c7e18cdac7",
+          "file": "common_level_temp_mp.ff",
+          "zone": 4,
+          "flags": 2,
+          "assets": 319,
+          "compressedBytes": 584613,
+          "decompressedBytes": 2435605,
+          "dvdReads": 3
+        },
+        {
+          "id": "summit-load",
+          "route": "/api/slice/files/summit-load",
+          "bytes": 773472,
+          "sha256": "06ca66029dfaa9bcffcd5dd5e4c6dfcd0d0939544cb5d4eeea411bb749f1da9c",
+          "file": "mp_mountain_load.ff",
+          "zone": 5,
+          "flags": 2,
+          "assets": 5,
+          "compressedBytes": 773457,
+          "decompressedBytes": 1229747,
+          "dvdReads": 3
+        },
+        {
+          "id": "summit-zone",
+          "route": "/api/slice/files/summit-zone",
+          "bytes": 7742528,
+          "sha256": "0d916205a46c0ef5ad9a9af192597d46668df78c1546977ac65442e0bb703c0c",
+          "file": "mp_mountain.ff",
+          "zone": 6,
+          "flags": 2,
+          "assets": 309,
+          "compressedBytes": 7742512,
+          "decompressedBytes": 16226224,
+          "dvdReads": 30
+        }
+      ],
+      "collision": {
+        "name": "maps/mp/mp_mountain.d3dbsp",
+        "checksum": 0,
+        "subModels": 227,
+        "floor": {
+          "fraction": 1,
+          "normal": [
+            0,
+            0,
+            0
+          ],
+          "contents": 0
+        },
+        "submodel1": {
+          "fraction": 0,
+          "contents": 134217729
+        }
+      },
+      "verifiedAt": "2026-10-07T14:44:21.968Z",
+      "gameplayReady": false,
+      "survival": {
+        "soldier": "c_usa_ciawin_mp_body_standard",
+        "juggernaut": "c_usa_ciawin_mp_body_armor",
+        "dog": "german_shepherd",
+        "chopper": "vehicle_cobra_helicopter_mp_dark",
+        "missing": [],
+        "spawns": 58,
+        "spawnsLanding": 56,
+        "ready": true,
+        "reason": null
+      },
+      "world": {
+        "name": "maps/mp/mp_mountain.d3dbsp",
+        "surfaceCount": 3344,
+        "materials": 225,
+        "images": 105,
+        "triangles": 102701,
+        "degenerateTriangles": 50779,
+        "complete": true,
+        "surfacesWithoutRetailGeometry": 0,
+        "brushModels": 227,
+        "streams": [
+          {
+            "name": "struct_5_0000.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 682439098,
+            "offset": 501760,
+            "size": 41536,
+            "sha256": "7f695c7186e68de5ea23217a7ad1dfe8d90f88b1fc4d4b4951ae285579430f6d"
+          },
+          {
+            "name": "struct_2_0000.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 346614525,
+            "offset": 49152,
+            "size": 76480,
+            "sha256": "028572a716512efa2fd195bda0564f04f62343e3eb7fd9957ab310e290554136"
+          },
+          {
+            "name": "gon_build2_0010.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 2620374983,
+            "offset": 1544192,
+            "size": 73248,
+            "sha256": "606ba82c747943314cf68e471263fe08cb9d57144b2eecb277fa99ed80955a68"
+          },
+          {
+            "name": "bridge_001_0015.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 3910035470,
+            "offset": 2066432,
+            "size": 60448,
+            "sha256": "f57dcfffbacfaeb0d7b065bfe1af7a780efd2d7b60318b31c69d10aaa502fadb"
+          },
+          {
+            "name": "fence_001_0058.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 461459183,
+            "offset": 229376,
+            "size": 13056,
+            "sha256": "c4714d31c487e6346fa6ca2ec72e7ddd194acd075da79d7a3e499824b4fe4dfc"
+          },
+          {
+            "name": "fence_001_0059.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 1601023472,
+            "offset": 821248,
+            "size": 21184,
+            "sha256": "3671418dac98f14be29481ac18dfdce552d4e089d4a5d667fb49fee4b78e49a2"
+          },
+          {
+            "name": "fence_001_0060.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 306886694,
+            "offset": 34816,
+            "size": 13056,
+            "sha256": "54c0cb14621326a87b47607ef9855ec1019a8deec48a48a7d5247d963b51cb40"
+          },
+          {
+            "name": "fence_001_0061.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 1446450983,
+            "offset": 806912,
+            "size": 12992,
+            "sha256": "55fe64aa810c255a56b299193e2cf03abe52a23a3bce2170971cc499be160a4c"
+          },
+          {
+            "name": "fence_001_0062.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 2586015272,
+            "offset": 1529856,
+            "size": 13344,
+            "sha256": "7cc02aab598fe53a374d81990b95799feb7f1335e042a8495ebf452695748d37"
+          },
+          {
+            "name": "fence_001_0063.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 3725579561,
+            "offset": 1912832,
+            "size": 13152,
+            "sha256": "cbcea8f74be402e21d4b50be07d9bcb846a46012341e59fac0e8fc3b031d98d0"
+          },
+          {
+            "name": "fence_001_0064.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 570176554,
+            "offset": 487424,
+            "size": 13696,
+            "sha256": "a9b9df47df8ed46eefab75a60522bd15a583ef7e9bb65f6619c02804112b2ea6"
+          },
+          {
+            "name": "bldg_001_0230.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 1894500741,
+            "offset": 1036288,
+            "size": 14016,
+            "sha256": "f42c7d543340316f219fdc9865f2dfa777a869be3f5702df77c33d025d99e07c"
+          },
+          {
+            "name": "struct_1_0000.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 1666328766,
+            "offset": 843776,
+            "size": 89632,
+            "sha256": "700e1cddb34e8ec1f2522436ed73bcea82531402f73745102ec7a96d536264f9"
+          },
+          {
+            "name": "rocks2_0000.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 3099591521,
+            "offset": 1652736,
+            "size": 117216,
+            "sha256": "941d0bb237fd9c8efb666b2518b6ce917df6d4ec4764cd52f2449bd83a4e4608"
+          },
+          {
+            "name": "snow_cat_0000.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 705819147,
+            "offset": 544768,
+            "size": 71040,
+            "sha256": "21f5fcb02f2e48b3e065a8d376659c4427df6f83ee271975b697df65fd2b8d37"
+          },
+          {
+            "name": "hind_0000.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 509423470,
+            "offset": 243712,
+            "size": 243424,
+            "sha256": "aaed19f14e49209513d931bb79ed1a00128a00cf8c4071e94017be7b6488854f"
+          },
+          {
+            "name": "struct_6_0000.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 3657692153,
+            "offset": 1888256,
+            "size": 23584,
+            "sha256": "58aa667e84404bb24325dc4c2efd26302ab1634df7ce72c47409c7a498c4d68e"
+          },
+          {
+            "name": "struct_7_0000.sgm",
+            "file": "mp_mountain.pak",
+            "route": "/api/slice/files/summit-pak",
+            "key": 2337977912,
+            "offset": 1181696,
+            "size": 164672,
+            "sha256": "3ebb1fee591a5942de080ee89a723f963af899dc1d7e195c8e05db4d1dcae265"
+          }
+        ]
+      },
+      "propStreams": [
+        {
+          "name": "t5_veh_forklift_snow_streamed",
+          "file": "mp_mountain.pak",
+          "key": 2261930584,
+          "offset": 1126400,
+          "size": 54656,
+          "route": "/api/slice/files/summit-pak",
+          "sha256": "1bda34bc370d0baec65754a3a9d99e74a97e62c9e4f6ffeb6fa8cfc45eec67c9"
+        },
+        {
+          "name": "p_rus_mine_inclinator_door_back",
+          "file": "mp_mountain.pak",
+          "key": 4012578363,
+          "offset": 2127872,
+          "size": 25856,
+          "route": "/api/slice/files/summit-pak",
+          "sha256": "c975835cb675819242f35090c942c6583bd2f157343171e06a2c4dc4d989b9e3"
+        },
+        {
+          "name": "p_glo_bomb_stack_d",
+          "file": "common_mp.pak",
+          "key": 2103708041,
+          "offset": 2048,
+          "size": 19008,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "08e3e2a097e3237ecccbdb0e971f6d0976b8ffe4416406ba7808691eb9bbf911"
+        },
+        {
+          "name": "p_glo_bomb_stack",
+          "file": "common_mp.pak",
+          "key": 2581835972,
+          "offset": 110592,
+          "size": 25184,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "5e014802707437c71e8f2825aa81a8c5a005b7208393424fd492841a239f01e3"
+        }
+      ],
+      "mapEnts": {
+        "name": "maps/mp/mp_mountain.d3dbsp",
+        "numEntityChars": 142473,
+        "resident": false,
+        "stream": {
+          "file": "mp_mountain.pak",
+          "route": "/api/slice/files/summit-pak",
+          "key": 2415326234,
+          "offset": 1347584,
+          "size": 142473,
+          "sha256": "20be7b5fe0b45fd82f863a29062f092c37c6180bc90bc2c9bee7bd144025ef9a"
+        },
+        "entityCount": 1295,
+        "census": {
+          "mp_tdm_spawn": 40,
+          "mp_tdm_spawn_axis_start": 9,
+          "mp_dom_spawn_axis_start": 9,
+          "mp_sd_spawn_defender": 9,
+          "mp_dom_spawn": 20,
+          "mp_dm_spawn": 40,
+          "mp_ctf_spawn_axis_start": 9,
+          "mp_sab_spawn_axis_start": 9,
+          "mp_tdm_spawn_allies_start": 9,
+          "mp_ctf_spawn_allies_start": 9,
+          "mp_dom_spawn_allies_start": 9,
+          "mp_sd_spawn_attacker": 9,
+          "mp_ctf_spawn_axis": 9,
+          "mp_ctf_spawn_allies": 9,
+          "mp_sab_spawn_allies_start": 9,
+          "mp_sab_spawn_allies": 9,
+          "mp_sab_spawn_axis": 9,
+          "mp_dem_spawn_attacker": 8,
+          "mp_dem_spawn_defender": 6,
+          "mp_dem_spawn_attacker_start": 9,
+          "mp_dem_spawn_defender_start": 9,
+          "mp_wager_spawn": 35
+        },
+        "worldspawn": {
+          "sunDirection": [
+            -40,
+            -201,
+            0
+          ],
+          "sunColor": [
+            0.84,
+            0.78,
+            0.75
+          ],
+          "ambientColor": [
+            0.75,
+            0.84,
+            0.92
+          ],
+          "sunLight": 1.06,
+          "ambientIntensity": 0.4,
+          "skyboxModel": "skybox_mp_mountain"
+        }
+      },
+      "spawns": {
+        "tdm": {
+          "start": [
+            9,
+            9
+          ],
+          "respawn": 40,
+          "first": {
+            "order": 0,
+            "classname": "mp_tdm_spawn_allies_start",
+            "origin": [
+              3261.1,
+              -3088.1,
+              432
+            ],
+            "angles": [
+              0,
+              120,
+              0
+            ]
+          }
+        },
+        "ffa": {
+          "respawn": 40
+        }
+      }
+    },
+    "mp_array": {
+      "status": "world-and-spawns-loaded",
+      "slug": "array",
+      "title": "Array",
+      "zones": [
+        {
+          "id": "code-post-gfx-mp",
+          "route": "/api/slice/files/code-post-gfx-mp",
+          "bytes": 3484608,
+          "sha256": "1d4830d30a9e159d91a149075e08578ff2eda020abe315a647b20cd88007a2e9",
+          "file": "code_post_gfx_mp.ff",
+          "zone": 1,
+          "flags": 2,
+          "assets": 13884,
+          "compressedBytes": 3484586,
+          "decompressedBytes": 10501309,
+          "dvdReads": 14
+        },
+        {
+          "id": "common-mp",
+          "route": "/api/slice/files/common-mp",
+          "bytes": 7587200,
+          "sha256": "775a6069913135456c779932bfb8e9dbf54111e95864895b444c4d4537e6274f",
+          "file": "common_mp.ff",
+          "zone": 2,
+          "flags": 2,
+          "assets": 1490,
+          "compressedBytes": 7587176,
+          "decompressedBytes": 11012324,
+          "dvdReads": 29
+        },
+        {
+          "id": "array-loose",
+          "route": "/api/slice/files/array-loose",
+          "bytes": 83168,
+          "sha256": "377126e2015e45abe81f1d3f6fe0b735ac42e5fe09775f5180edb4900f3deb33",
+          "file": "mp_array_loose.ff",
+          "zone": 3,
+          "flags": 2,
+          "assets": 6,
+          "compressedBytes": 83149,
+          "decompressedBytes": 119061,
+          "dvdReads": 1
+        },
+        {
+          "id": "common-level-temp-mp",
+          "route": "/api/slice/files/common-level-temp-mp",
+          "bytes": 584640,
+          "sha256": "1e5c0fbc567c67619d8e62b685917a5504b64bfda7a97d2eacf1a5c7e18cdac7",
+          "file": "common_level_temp_mp.ff",
+          "zone": 4,
+          "flags": 2,
+          "assets": 319,
+          "compressedBytes": 584613,
+          "decompressedBytes": 2435605,
+          "dvdReads": 3
+        },
+        {
+          "id": "array-load",
+          "route": "/api/slice/files/array-load",
+          "bytes": 710784,
+          "sha256": "caa765d6d9e4415d9013381632c2cbe4f69f7aee0ee628c1cc76646545c1301a",
+          "file": "mp_array_load.ff",
+          "zone": 5,
+          "flags": 2,
+          "assets": 5,
+          "compressedBytes": 710751,
+          "decompressedBytes": 1229741,
+          "dvdReads": 3
+        },
+        {
+          "id": "array-zone",
+          "route": "/api/slice/files/array-zone",
+          "bytes": 7277440,
+          "sha256": "349dc843b164ec53e02c1a587c0b06788207fd22bc2f1b8c2d5d222021cefe6e",
+          "file": "mp_array.ff",
+          "zone": 6,
+          "flags": 2,
+          "assets": 236,
+          "compressedBytes": 7277426,
+          "decompressedBytes": 14266107,
+          "dvdReads": 28
+        }
+      ],
+      "collision": {
+        "name": "maps/mp/mp_array.d3dbsp",
+        "checksum": 0,
+        "subModels": 79,
+        "floor": {
+          "fraction": 0.4230179786682129,
+          "normal": [
+            0.10196946561336517,
+            0.05009446665644646,
+            0.993525505065918
+          ],
+          "contents": 1
+        },
+        "submodel1": {
+          "fraction": 0.45246878266334534,
+          "contents": 134217729
+        }
+      },
+      "verifiedAt": "2026-10-07T14:44:41.889Z",
+      "gameplayReady": false,
+      "survival": {
+        "soldier": "c_usa_ciawin_mp_body_standard",
+        "juggernaut": "c_usa_ciawin_mp_body_armor",
+        "dog": "german_shepherd",
+        "chopper": "vehicle_cobra_helicopter_mp_dark",
+        "missing": [],
+        "spawns": 38,
+        "spawnsLanding": 38,
+        "ready": true,
+        "reason": null
+      },
+      "world": {
+        "name": "maps/mp/mp_array.d3dbsp",
+        "surfaceCount": 3381,
+        "materials": 304,
+        "images": 209,
+        "triangles": 144068,
+        "degenerateTriangles": 70566,
+        "complete": true,
+        "surfacesWithoutRetailGeometry": 0,
+        "brushModels": 79,
+        "streams": [
+          {
+            "name": "quonsetstr_0007.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 4236948218,
+            "offset": 3889152,
+            "size": 279488,
+            "sha256": "5cffebc123d5e21b552889257407d57aada5333d1135c4d76a7b1956b31cc8b7"
+          },
+          {
+            "name": "quonsetstr2_0007.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 2990206070,
+            "offset": 2490368,
+            "size": 197280,
+            "sha256": "d4a538f1d66c8b7a0efce5729f7aa9a82fb7a39c827f76452ebdcf9d02e539a5"
+          },
+          {
+            "name": "rm2str3_0009.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 3013648831,
+            "offset": 2689024,
+            "size": 233088,
+            "sha256": "332a63c31ae1618f4a3c30aafb63a6fe0959759bbd15b13942831cd07332a362"
+          },
+          {
+            "name": "newhallstr_0009.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 1976279478,
+            "offset": 1607680,
+            "size": 160160,
+            "sha256": "fa4cbf2a9a0d5c18e9797b6715a13d799ee12f9ac7d34b96ed21c545e4943337"
+          },
+          {
+            "name": "rm2str4_0009.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 1693934590,
+            "offset": 1327104,
+            "size": 80160,
+            "sha256": "4b95919ff123eae674ac7c16d616086ac5f38d88aad92d871d40765e6ea85cdb"
+          },
+          {
+            "name": "rm2str5_0009.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 374220349,
+            "offset": 575488,
+            "size": 107680,
+            "sha256": "ddb263d5da26ae5a88e3b65a3a33d34cde1863e373407e92f0cd161d382b0a89"
+          },
+          {
+            "name": "ghousestr_0041.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 300141940,
+            "offset": 438272,
+            "size": 896,
+            "sha256": "555b4d1b58aca495c4780da77ba1fbffbeaf765c61622fb040c821e17a0f8309"
+          },
+          {
+            "name": "adminstr_0042.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 336874529,
+            "offset": 440320,
+            "size": 133504,
+            "sha256": "9269fb62747fc7d88d01a12506a77aa99601e25789fd6cd9a63e21fe477fc5a9"
+          },
+          {
+            "name": "adminstr2_0042.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 830763837,
+            "offset": 933888,
+            "size": 23776,
+            "sha256": "89a2dad64e62dcb4854bbb758b3df1535de3759fdf092a1984524fd9fad20208"
+          },
+          {
+            "name": "extenstr_0045.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 2567278239,
+            "offset": 2011136,
+            "size": 258432,
+            "sha256": "890b5aeb877c0dfd32e9d21fc48c0be724699af7e4bc1e8120ddcf35925a88bf"
+          },
+          {
+            "name": "extenstr2_0045.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 3030501765,
+            "offset": 2922496,
+            "size": 47072,
+            "sha256": "e927768e025b944dc68e5da4aebd63f1d01bdcf356b0e3cc0129f4b56663f90a"
+          },
+          {
+            "name": "cbuildstr_0046.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 973618219,
+            "offset": 958464,
+            "size": 46240,
+            "sha256": "f37a33e25abf960f83b209a3ab15f614bd60bf765b0106079fae1e4114da71ce"
+          },
+          {
+            "name": "barrackstr_0048.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 1554115554,
+            "offset": 1073152,
+            "size": 219712,
+            "sha256": "22dc40832da058f2b3dd976ab6ff7596960fae3381c553ec472a1106bb563421"
+          },
+          {
+            "name": "b_str2_0048.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 3560484779,
+            "offset": 3180544,
+            "size": 204192,
+            "sha256": "bb942cfeea0031fcde9220452e325770d1bbdc2ddb926f48fd695d73bfb6a715"
+          },
+          {
+            "name": "smdishstr_0050.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 3058349677,
+            "offset": 2969600,
+            "size": 17632,
+            "sha256": "590e918b2e8b11c2a49728d4063ea19c1f30d21b2726bdfe4280bb89819894cf"
+          },
+          {
+            "name": "eastvista1_0066.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 589879460,
+            "offset": 815104,
+            "size": 85344,
+            "sha256": "da80af8084ff4d9d5c265b1fb46b66ce073c9f19c4d98d16c75b119b17e3198d"
+          },
+          {
+            "name": "westvista1_0066.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 2964502706,
+            "offset": 2402304,
+            "size": 86368,
+            "sha256": "b5deb325502c6bd22b7d20d56618650388ae1908c945c44ddd0ab6d2d89cbb9e"
+          },
+          {
+            "name": "northvista_0066.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 2472661597,
+            "offset": 1970176,
+            "size": 40256,
+            "sha256": "2109f3091ce957e61900d6ec5a9bcfc1353199929120cd99ab289eb10a628404"
+          },
+          {
+            "name": "southvista_0066.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 2208169957,
+            "offset": 1820672,
+            "size": 59520,
+            "sha256": "05aa5585ac84e8ad4613fd248cc3a361ccc601432a8773f120917f0154d2267f"
+          },
+          {
+            "name": "baseground_0066.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 3946041453,
+            "offset": 3588096,
+            "size": 269504,
+            "sha256": "f95fe96f077a56220d3c32a3b54c210efb0da205a393c01c87e7d20a74fde35c"
+          },
+          {
+            "name": "basegrond2_0066.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 3934836188,
+            "offset": 3391488,
+            "size": 195872,
+            "sha256": "d660b69b447d8aa1984eb259188f18494e6fa0300ef3d24f29b16d205d1a86d0"
+          },
+          {
+            "name": "medtanks_0004.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 226127372,
+            "offset": 2048,
+            "size": 73344,
+            "sha256": "eb6a2bf37fe136cc835f48a245f3b3a487c5dff2fe400be442da657a2221a008"
+          },
+          {
+            "name": "snowcrate_0004.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 256438259,
+            "offset": 184320,
+            "size": 252384,
+            "sha256": "f462ef6b00a93c531c94aae0877a29b48d2d0ecf03e1546214cd4cc6b11cbde3"
+          },
+          {
+            "name": "z_crat_sgrp_0004.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 250820009,
+            "offset": 108544,
+            "size": 42592,
+            "sha256": "8240f0172f1f146c693f7731a40c3767c69f513d3075d973ea98ad2f3424c2e7"
+          },
+          {
+            "name": "z_pipe_sgrp_0004.sgm",
+            "file": "mp_array.pak",
+            "route": "/api/slice/files/array-pak",
+            "key": 2440969589,
+            "offset": 1947648,
+            "size": 22016,
+            "sha256": "a4efa9b4921c6b6ccaeba058d13bfc5906b335bf7d25927a7660b8f146b2bac1"
+          }
+        ]
+      },
+      "propStreams": [
+        {
+          "name": "p_rus_desk_metal_stream",
+          "file": "mp_array.pak",
+          "key": 3581990699,
+          "offset": 3385344,
+          "size": 4896,
+          "route": "/api/slice/files/array-pak",
+          "sha256": "2f8f00fb067548f61142d93e072c2ca81f582885f076aaa355e3ab6884c353f1"
+        },
+        {
+          "name": "p_rus_console_rad_05_stream",
+          "file": "mp_array.pak",
+          "key": 2655690133,
+          "offset": 2271232,
+          "size": 10016,
+          "route": "/api/slice/files/array-pak",
+          "sha256": "215579eef1f0cfa17d11c4dc6b13e781b441faa483ecaba8d85e0e32d1f69c8b"
+        },
+        {
+          "name": "p_rus_catwalk_200_stairs",
+          "file": "mp_array.pak",
+          "key": 2747199786,
+          "offset": 2316288,
+          "size": 20032,
+          "route": "/api/slice/files/array-pak",
+          "sha256": "ddb2a9f93aa5a74d66e8365d7169b7f3945ede5fe71a8422b3b887610854f106"
+        },
+        {
+          "name": "p_rus_catwalk_156_stairs",
+          "file": "mp_array.pak",
+          "key": 2123157354,
+          "offset": 1802240,
+          "size": 17024,
+          "route": "/api/slice/files/array-pak",
+          "sha256": "90240fb688b9b5bed30f9e76ae33ad6c793a9251eec71d934293718c3b15800a"
+        },
+        {
+          "name": "p_glo_bomb_stack_d",
+          "file": "common_mp.pak",
+          "key": 2103708041,
+          "offset": 2048,
+          "size": 19008,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "08e3e2a097e3237ecccbdb0e971f6d0976b8ffe4416406ba7808691eb9bbf911"
+        },
+        {
+          "name": "p_glo_bomb_stack",
+          "file": "common_mp.pak",
+          "key": 2581835972,
+          "offset": 110592,
+          "size": 25184,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "5e014802707437c71e8f2825aa81a8c5a005b7208393424fd492841a239f01e3"
+        }
+      ],
+      "mapEnts": {
+        "name": "maps/mp/mp_array.d3dbsp",
+        "numEntityChars": 165817,
+        "resident": false,
+        "stream": {
+          "file": "mp_array.pak",
+          "route": "/api/slice/files/array-pak",
+          "key": 1772003512,
+          "offset": 1409024,
+          "size": 165817,
+          "sha256": "2661371ed6a453771f9b8b49e336f7f5d643562ce9cd80dc6349f32cc6620bf7"
+        },
+        "entityCount": 1442,
+        "census": {
+          "mp_ctf_spawn_allies_start": 9,
+          "mp_ctf_spawn_allies": 9,
+          "mp_ctf_spawn_axis": 10,
+          "mp_sab_spawn_allies": 10,
+          "mp_sab_spawn_axis": 11,
+          "mp_tdm_spawn_allies_start": 9,
+          "mp_tdm_spawn": 20,
+          "mp_dm_spawn": 20,
+          "mp_sd_spawn_defender": 9,
+          "mp_sd_spawn_attacker": 9,
+          "mp_sab_spawn_allies_start": 9,
+          "mp_ctf_spawn_axis_start": 9,
+          "mp_sab_spawn_axis_start": 9,
+          "mp_tdm_spawn_axis_start": 9,
+          "mp_dem_spawn_defender_start": 9,
+          "mp_dem_spawn_attacker_start": 9,
+          "mp_dem_spawn_attacker": 10,
+          "mp_dem_spawn_defender": 8,
+          "mp_dom_spawn_axis_start": 9,
+          "mp_dom_spawn": 7,
+          "mp_dom_spawn_flag_c": 5,
+          "mp_dom_spawn_flag_b": 1,
+          "mp_dom_spawn_flag_a": 3,
+          "mp_dom_spawn_allies_start": 10
+        },
+        "worldspawn": {
+          "sunDirection": [
+            -66,
+            -252.5,
+            0
+          ],
+          "sunColor": [
+            1,
+            0.99,
+            0.96
+          ],
+          "ambientColor": [
+            0.52,
+            0.69,
+            0.87
+          ],
+          "sunLight": 0.93,
+          "ambientIntensity": 0.4,
+          "skyboxModel": "skybox_mp_array_v2"
+        }
+      },
+      "spawns": {
+        "tdm": {
+          "start": [
+            9,
+            9
+          ],
+          "respawn": 20,
+          "first": {
+            "order": 0,
+            "classname": "mp_tdm_spawn_allies_start",
+            "origin": [
+              607,
+              -2701,
+              309.5
+            ],
+            "angles": [
+              0,
+              90,
+              0
+            ]
+          }
+        },
+        "ffa": {
+          "respawn": 20
+        }
+      }
+    },
+    "mp_cosmodrome": {
+      "status": "world-and-spawns-loaded",
+      "slug": "launch",
+      "title": "Launch",
+      "zones": [
+        {
+          "id": "code-post-gfx-mp",
+          "route": "/api/slice/files/code-post-gfx-mp",
+          "bytes": 3484608,
+          "sha256": "1d4830d30a9e159d91a149075e08578ff2eda020abe315a647b20cd88007a2e9",
+          "file": "code_post_gfx_mp.ff",
+          "zone": 1,
+          "flags": 2,
+          "assets": 13884,
+          "compressedBytes": 3484586,
+          "decompressedBytes": 10501309,
+          "dvdReads": 14
+        },
+        {
+          "id": "common-mp",
+          "route": "/api/slice/files/common-mp",
+          "bytes": 7587200,
+          "sha256": "775a6069913135456c779932bfb8e9dbf54111e95864895b444c4d4537e6274f",
+          "file": "common_mp.ff",
+          "zone": 2,
+          "flags": 2,
+          "assets": 1490,
+          "compressedBytes": 7587176,
+          "decompressedBytes": 11012324,
+          "dvdReads": 29
+        },
+        {
+          "id": "launch-loose",
+          "route": "/api/slice/files/launch-loose",
+          "bytes": 83104,
+          "sha256": "7bcb00a42459920a61a923b5dffbcd9e99228da3d59ae558949a03e1c3b3744d",
+          "file": "mp_cosmodrome_loose.ff",
+          "zone": 3,
+          "flags": 2,
+          "assets": 6,
+          "compressedBytes": 83068,
+          "decompressedBytes": 118939,
+          "dvdReads": 1
+        },
+        {
+          "id": "common-level-temp-mp",
+          "route": "/api/slice/files/common-level-temp-mp",
+          "bytes": 584640,
+          "sha256": "1e5c0fbc567c67619d8e62b685917a5504b64bfda7a97d2eacf1a5c7e18cdac7",
+          "file": "common_level_temp_mp.ff",
+          "zone": 4,
+          "flags": 2,
+          "assets": 319,
+          "compressedBytes": 584613,
+          "decompressedBytes": 2435605,
+          "dvdReads": 3
+        },
+        {
+          "id": "launch-load",
+          "route": "/api/slice/files/launch-load",
+          "bytes": 670592,
+          "sha256": "2f265d9fc58982d4d09ce4867952755a6a63ef9bc564ac4fe62a209bd34695cd",
+          "file": "mp_cosmodrome_load.ff",
+          "zone": 5,
+          "flags": 2,
+          "assets": 5,
+          "compressedBytes": 670575,
+          "decompressedBytes": 1229751,
+          "dvdReads": 3
+        },
+        {
+          "id": "launch-zone",
+          "route": "/api/slice/files/launch-zone",
+          "bytes": 6695008,
+          "sha256": "daafc690ab9553117a36b06db127150255d1933fddeb0cc4cf031541d8704548",
+          "file": "mp_cosmodrome.ff",
+          "zone": 6,
+          "flags": 2,
+          "assets": 398,
+          "compressedBytes": 6694986,
+          "decompressedBytes": 14570918,
+          "dvdReads": 26
+        }
+      ],
+      "collision": {
+        "name": "maps/mp/mp_cosmodrome.d3dbsp",
+        "checksum": 0,
+        "subModels": 122,
+        "floor": {
+          "fraction": 0.5204145908355713,
+          "normal": [
+            0.00016191440226975828,
+            -0.1279713362455368,
+            0.9917778372764587
+          ],
+          "contents": 1
+        },
+        "submodel1": {
+          "fraction": 0.4739687740802765,
+          "contents": 134217729
+        }
+      },
+      "verifiedAt": "2026-10-07T14:45:01.205Z",
+      "gameplayReady": false,
+      "survival": {
+        "soldier": "c_usa_cia_mp_body_standard",
+        "juggernaut": "c_usa_cia_mp_body_armor",
+        "dog": "german_shepherd",
+        "chopper": "vehicle_cobra_helicopter_mp_dark",
+        "missing": [],
+        "spawns": 57,
+        "spawnsLanding": 57,
+        "ready": true,
+        "reason": null
+      },
+      "world": {
+        "name": "maps/mp/mp_cosmodrome.d3dbsp",
+        "surfaceCount": 5638,
+        "materials": 324,
+        "images": 133,
+        "triangles": 103163,
+        "degenerateTriangles": 51425,
+        "complete": true,
+        "surfacesWithoutRetailGeometry": 0,
+        "brushModels": 122,
+        "streams": [
+          {
+            "name": "b_yellow_c_0064.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 2485704110,
+            "offset": 2977792,
+            "size": 126848,
+            "sha256": "fa1239656585f629701a06aefbf0b0018109af5897b2378869e6b66bff38c300"
+          },
+          {
+            "name": "b_orange_0164.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 4125419289,
+            "offset": 4268032,
+            "size": 216320,
+            "sha256": "1a3021c4ac13aebbae08281d2aa1e0f56b538a4b5b45d905f9e80c93c0148f47"
+          },
+          {
+            "name": "z_cone_0164.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 161275772,
+            "offset": 2048,
+            "size": 183456,
+            "sha256": "19548653afab599f788e355a48b6f30637a0d6b7a018c47cbe180030585cd03c"
+          },
+          {
+            "name": "b_orange_d_0164.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 1360278164,
+            "offset": 1372160,
+            "size": 85120,
+            "sha256": "582e155bd9ad22e46b106387be8241852c9893f2332829384620565a4616be23"
+          },
+          {
+            "name": "b_orange_2_0176.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 1277649287,
+            "offset": 1161216,
+            "size": 209856,
+            "sha256": "adfc3076175860a7caabb3414c7a53e6e8088634d0ddb7563cf18ab9f657c51e"
+          },
+          {
+            "name": "b_yel_col_0192.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 2166188965,
+            "offset": 2328576,
+            "size": 266048,
+            "sha256": "bd3eb45b588bf2f9fbf1dc0f859e9547c5c883c682eba204943ee779b9d2382a"
+          },
+          {
+            "name": "r_ent1_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 2254006901,
+            "offset": 2594816,
+            "size": 129344,
+            "sha256": "cb79f40c7a07d7be45fb6f420449c275a5862f1f8f9036dee7f155760d63bb64"
+          },
+          {
+            "name": "n1_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 2543767333,
+            "offset": 3139584,
+            "size": 146368,
+            "sha256": "62c6b6fbeb821b597949570c5559668afeee238be1a5b9760db3a60b387cc27b"
+          },
+          {
+            "name": "s2_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 1240569065,
+            "offset": 1003520,
+            "size": 112288,
+            "sha256": "3c19ad52de124f0ece154dd55bebd070667f4fb2bfa9c5ffed31fa07a4e993ea"
+          },
+          {
+            "name": "n2_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 1224053092,
+            "offset": 864256,
+            "size": 138880,
+            "sha256": "200640341441fa38187e802a89f706f19149283fc01b4f7a224da816d2e55147"
+          },
+          {
+            "name": "r_tow1_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 3275299014,
+            "offset": 3854336,
+            "size": 243840,
+            "sha256": "35c26a4e0777c980eb82ca9c7711594f5fd388d6ae53f6f56aaccf2fef0e6e14"
+          },
+          {
+            "name": "b_wrecks_2_0235.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 1085273304,
+            "offset": 432128,
+            "size": 314400,
+            "sha256": "50d9d35054ffd69cc28df9fd3a3282677155cd21cfe6505bf996817a7e850f09"
+          },
+          {
+            "name": "walls_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 873069417,
+            "offset": 272384,
+            "size": 108096,
+            "sha256": "d283d43506089dfb4d8841802ff71fae15035df4763f117ae826003c99b30c43"
+          },
+          {
+            "name": "s1_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 2560283306,
+            "offset": 3287040,
+            "size": 215136,
+            "sha256": "7b793c5d8c8ade69b0ca28ae246bbe17b9bac034e6b2f7f2d9039912a21ffc1a"
+          },
+          {
+            "name": "r_low_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 1470005931,
+            "offset": 1503232,
+            "size": 273760,
+            "sha256": "5e7f3dc337b08519df3442e261dbda4f5c622d919bf78a26963ac3423719e41b"
+          },
+          {
+            "name": "rkt_base_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 2815495123,
+            "offset": 3551232,
+            "size": 269504,
+            "sha256": "ed437798e3f47a4b3bf013bbcc940765f516774dd27612ca796ecf59775044eb"
+          },
+          {
+            "name": "b_orange_3_0246.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 2435051146,
+            "offset": 2811904,
+            "size": 132256,
+            "sha256": "fd6f51940c10df23c0ba117c20d9278f9eaaa40c046e2c80036ea208950e8137"
+          },
+          {
+            "name": "r_tow2_0025.sgm",
+            "file": "mp_cosmodrome.pak",
+            "route": "/api/slice/files/launch-pak",
+            "key": 1955584773,
+            "offset": 1914880,
+            "size": 250848,
+            "sha256": "ad96b49446bf6751cf818d3433849ad1c3dfb9b2ff671c9b0e67f0eb84511425"
+          }
+        ]
+      },
+      "propStreams": [
+        {
+          "name": "p_glo_bomb_stack_d",
+          "file": "common_mp.pak",
+          "key": 2103708041,
+          "offset": 2048,
+          "size": 19008,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "08e3e2a097e3237ecccbdb0e971f6d0976b8ffe4416406ba7808691eb9bbf911"
+        },
+        {
+          "name": "p_glo_bomb_stack",
+          "file": "common_mp.pak",
+          "key": 2581835972,
+          "offset": 110592,
+          "size": 25184,
+          "route": "/api/slice/files/common-mp-pak",
+          "sha256": "5e014802707437c71e8f2825aa81a8c5a005b7208393424fd492841a239f01e3"
+        }
+      ],
+      "mapEnts": {
+        "name": "maps/mp/mp_cosmodrome.d3dbsp",
+        "numEntityChars": 127051,
+        "resident": false,
+        "stream": {
+          "file": "mp_cosmodrome.pak",
+          "route": "/api/slice/files/launch-pak",
+          "key": 2001787869,
+          "offset": 2166784,
+          "size": 127051,
+          "sha256": "0a6cc34cb67d76bf5c46e873100414c5a44b1ff6fd7e23bdfa96e7587bc2c820"
+        },
+        "entityCount": 1283,
+        "census": {
+          "mp_tdm_spawn_axis_start": 9,
+          "mp_tdm_spawn_allies_start": 9,
+          "mp_tdm_spawn": 39,
+          "mp_ctf_spawn_axis": 11,
+          "mp_ctf_spawn_allies": 10,
+          "mp_ctf_spawn_allies_start": 9,
+          "mp_ctf_spawn_axis_start": 9,
+          "mp_dm_spawn": 30,
+          "mp_wager_spawn": 14,
+          "mp_sd_spawn_attacker": 9,
+          "mp_sd_spawn_defender": 9,
+          "mp_sab_spawn_allies": 10,
+          "mp_sab_spawn_axis": 11,
+          "mp_dom_spawn_axis_start": 9,
+          "mp_dom_spawn_allies_start": 9,
+          "mp_dom_spawn": 13,
+          "mp_dom_spawn_flag_c": 10,
+          "mp_dom_spawn_flag_a": 8,
+          "mp_uspawn_influencer": 6,
+          "mp_twar_spawn": 48,
+          "mp_twar_spawn_axis_start": 9,
+          "mp_twar_spawn_allies_start": 9,
+          "mp_sab_spawn_axis_start": 9,
+          "mp_sab_spawn_allies_start": 9,
+          "mp_dem_spawn_attacker_start": 9,
+          "mp_dem_spawn_defender_start": 9,
+          "mp_dem_spawn_attacker": 12,
+          "mp_dem_spawn_defender": 12
+        },
+        "worldspawn": {
+          "sunDirection": [
+            -54.353,
+            -236.47,
+            0
+          ],
+          "sunColor": [
+            1,
+            0.96,
+            0.91
+          ],
+          "ambientColor": [
+            0.75,
+            0.75,
+            0.75
+          ],
+          "sunLight": 1.3,
+          "ambientIntensity": 0.08,
+          "skyboxModel": "skybox_mp_cosmodrome"
+        }
+      },
+      "spawns": {
+        "tdm": {
+          "start": [
+            9,
+            9
+          ],
+          "respawn": 39,
+          "first": {
+            "order": 0,
+            "classname": "mp_tdm_spawn_allies_start",
+            "origin": [
+              172,
+              3436,
+              -132
+            ],
+            "angles": [
+              0,
+              270,
+              0
+            ]
+          }
+        },
+        "ffa": {
+          "respawn": 30
+        }
+      }
+    }
+  },
+  "gameplayReady": false
+}

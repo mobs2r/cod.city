@@ -1,0 +1,456 @@
+import { createServer } from "node:http";
+import { createIllicitStatusLoader } from './runtime/access-status.mjs';
+import { createCosmeticProgressionService, createOmertaCoinReader } from './runtime/cosmetic-progression.mjs';
+import { loadConfig, assertDeployable, publicConfig } from './runtime/config.mjs';
+import { hasGameAccess } from './web/access-policy.mjs';
+import { localDevelopmentStatus } from './runtime/local-development.mjs';
+import { acceptWebSocket } from './runtime/websocket.mjs';
+import { createMatchmaking } from './runtime/matchmaking.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
+import { createReadStream } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { extname, join, normalize, resolve, relative, isAbsolute } from "node:path";
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL(".", import.meta.url));
+// Instance settings (port, Illicit API, links) come from the environment; see .env.example.
+let config;
+try { config = assertDeployable(loadConfig(process.env, process.argv.slice(2))); }
+catch (error) { console.error('cod.city cannot start: ' + error.message); process.exit(1); }
+const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl });
+// Identity/gameplay callbacks intentionally fail closed until the trusted
+// Illicit session and match service are connected. Never trust browser totals.
+const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
+const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
+// Railway and other container hosts route traffic to the process through the
+// injected PORT and require a non-loopback bind (runtime/config.mjs). Local
+// development keeps port 4173 while remaining reachable at localhost.
+const { port, host } = config;
+
+const mime = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".wasm": "application/wasm",
+};
+
+const sliceFiles = new Map([
+  ["main-dol", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "sys", "main.dol") }],
+  ["kino-fst", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "sys", "fst.bin") }],
+  ["boot-zombie", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "code_post_gfx_zombie.ff") }],
+  ["database-subset-wasm", { path: join(root, ".runtime", "database-subset-wasm", "database-subset.wasm"), type: "application/wasm" }],
+  ["database-subset-module", { path: join(root, ".runtime", "database-subset-wasm", "database-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["movement-subset-wasm", { path: join(root, ".runtime", "movement-subset-wasm", "movement-subset.wasm"), type: "application/wasm" }],
+  ["movement-subset-module", { path: join(root, ".runtime", "movement-subset-wasm", "movement-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["zombies-rel", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "wii_t5zombie_revf_rel.rel") }],
+  ["kino-zone", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "zombie_theater.ff") }],
+  ["kino-load", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "zombie_theater_load.ff") }],
+  ["kino-loose", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "zombie_theater_loose.ff") }],
+  ["kino-temp", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "zombie_theater_temp.ff") }],
+  ["kino-pak", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "zombie_theater.pak") }],
+  ["common-zombie", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "common_zombie.ff") }],
+  ["common-zombie-pak", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "common_zombie.pak") }],
+  ["common-level-temp-zombie", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "common_level_temp_zombie.ff") }],
+  ["highanim", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "highanim.pak") }],
+  ["highmip-pak", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "highmip.pak") }],
+  ["sound-pak", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "sound.pak") }],
+  ["voice-pak", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "voice.pak") }],
+  ["nuketown-zone", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "mp_nuked.ff") }],
+  ["nuketown-load", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "mp_nuked_load.ff") }],
+  ["nuketown-loose", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "mp_nuked_loose.ff") }],
+  ["nuketown-pak", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "mp_nuked.pak") }],
+  ["kino-recomp-wasm", { path: join(root, ".runtime", "kino-wasm", "kino-recomp.wasm"), type: "application/wasm" }],
+  ["kino-recomp-module", { path: join(root, ".runtime", "kino-wasm", "kino-recomp.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["kino-subset-wasm", { path: join(root, ".runtime", "kino-subset-wasm", "kino-subset.wasm"), type: "application/wasm" }],
+  ["kino-subset-module", { path: join(root, ".runtime", "kino-subset-wasm", "kino-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["animation-subset-wasm", { path: join(root, ".runtime", "animation-subset-wasm", "animation-subset.wasm"), type: "application/wasm" }],
+  ["animation-subset-module", { path: join(root, ".runtime", "animation-subset-wasm", "animation-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["kino-dol", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "sys", "main.dol") }],
+  ["nuketown-dol", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "sys", "main.dol") }],
+  ["underground-dol", { path: join(root, ".runtime", "host", "SM8E52", "DATA", "sys", "main.dol") }],
+  ["multiplayer-rel", { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", "wii_t5mp_revf_rel.rel") }],
+  ["survival-rel", { path: join(root, ".runtime", "host", "SM8E52", "DATA", "files", "iw5so_revf_rel.rel") }],
+  ["nuketown-subset-wasm", { path: join(root, ".runtime", "nuketown-subset-wasm", "multiplayer-subset.wasm"), type: "application/wasm" }],
+  ["nuketown-subset-module", { path: join(root, ".runtime", "nuketown-subset-wasm", "multiplayer-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["underground-subset-wasm", { path: join(root, ".runtime", "underground-subset-wasm", "survival-subset.wasm"), type: "application/wasm" }],
+  ["underground-subset-module", { path: join(root, ".runtime", "underground-subset-wasm", "survival-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["underground-zone", { path: join(root, ".runtime", "host", "SM8E52", "DATA", "files", "mp_underground.ff") }],
+  ["underground-load", { path: join(root, ".runtime", "host", "SM8E52", "DATA", "files", "mp_underground_load.ff") }],
+  ["underground-survival", { path: join(root, ".runtime", "host", "SM8E52", "DATA", "files", "so_survival_mp_underground.ff") }],
+  ["underground-survival-loose", { path: join(root, ".runtime", "host", "SM8E52", "DATA", "files", "so_survival_mp_underground_loose.ff") }],
+  ["common-survival", { path: join(root, ".runtime", "host", "SM8E52", "DATA", "files", "common_survival.ff") }],
+  ["common-specialops", { path: join(root, ".runtime", "host", "SM8E52", "DATA", "files", "common_specialops.ff") }],
+  // Multiplayer native DB (own subset; build/native-mp-status.json) and the
+  // shared multiplayer zones. Per-map routes follow below.
+  ["database-mp-subset-wasm", { path: join(root, ".runtime", "database-mp-subset-wasm", "database-mp-subset.wasm"), type: "application/wasm" }],
+  ["database-mp-subset-module", { path: join(root, ".runtime", "database-mp-subset-wasm", "database-mp-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ...[["code-post-gfx-mp", "code_post_gfx_mp.ff"], ["common-mp", "common_mp.ff"], ["common-mp-pak", "common_mp.pak"], ["common-level-temp-mp", "common_level_temp_mp.ff"]]
+    .map(([id, file]) => [id, { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", file) }]),
+  // Black Ops multiplayer rotation (Nuketown's routes are above).
+  ...[["firingrange", "mp_firingrange"], ["summit", "mp_mountain"], ["array", "mp_array"], ["launch", "mp_cosmodrome"]].flatMap(([slug, map]) =>
+    [["zone", ".ff"], ["load", "_load.ff"], ["loose", "_loose.ff"], ["pak", ".pak"]].map(([kind, suffix]) => [`${slug}-${kind}`, { path: join(root, ".runtime", "host", "SC7E52", "DATA", "files", map + suffix) }])),
+  // World at War (RVYE52) native DB subset (build/native-t4-status.json):
+  // executables, Makin's zone chain and its loose entity text.
+  ["database-t4-subset-wasm", { path: join(root, ".runtime", "database-t4-subset-wasm", "database-t4-subset.wasm"), type: "application/wasm" }],
+  ["database-t4-subset-module", { path: join(root, ".runtime", "database-t4-subset-wasm", "database-t4-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["waw-dol", { path: join(root, ".runtime", "host", "RVYE52", "DATA", "sys", "main.dol") }],
+  ["waw-fst", { path: join(root, ".runtime", "host", "RVYE52", "DATA", "sys", "fst.bin") }],
+  ["waw-rel", { path: join(root, ".runtime", "host", "RVYE52", "DATA", "files", "cod5_revf_rel.rel") }],
+  ...["code_post_gfx", "common", "common_level_temp", "mak_temp", "mak"].map(name => [`waw-${name.replace(/_/g, "-")}`, { path: join(root, ".runtime", "host", "RVYE52", "DATA", "files", `${name}.ff`) }]),
+  ["waw-mak-mapents", { path: join(root, ".runtime", "host", "RVYE52", "DATA", "files", "mak", "mak.mapEnts") }],
+  // Makin's loose world stream cells (files/mak/*.sgm), one route each.
+  ...(() => { try { return readdirSync(join(root, ".runtime", "host", "RVYE52", "DATA", "files", "mak")).filter(f => f.endsWith(".sgm")).map(f => [t4StreamRouteId("mak", f), { path: join(root, ".runtime", "host", "RVYE52", "DATA", "files", "mak", f) }]); } catch { return []; } })(),
+]);
+
+function safePath(urlPath) {
+  const requested = urlPath === "/" ? "/web/index.html" : urlPath;
+  let decoded;
+  try { decoded = decodeURIComponent(requested.split("?")[0]); } catch { return null; }
+  const candidate = resolve(root, `.${normalize(decoded)}`);
+  const path = relative(root, candidate);
+  // Retail executables/archives are available ONLY via explicit slice IDs.
+  // A common path prefix is insufficient (sibling folders can share it).
+  if (isAbsolute(path) || path === '..' || path.startsWith('..\\') || path.startsWith('../')) return null;
+  const first = path.split(/[\\/]/)[0].toLowerCase();
+  return ['web', 'build'].includes(first) ? candidate : null;
+}
+
+async function unifiedConfiguration() {
+  const content = await readFile(join(root, "build", "unified.json"), "utf8");
+  return JSON.parse(content);
+}
+
+async function sliceConfiguration() {
+  return JSON.parse(await readFile(join(root, "build", "kino-slice.json"), "utf8"));
+}
+
+async function subsetTrace() {
+  return JSON.parse(await readFile(join(root, "build", "kino-subset-trace.json"), "utf8"));
+}
+
+async function playableSlices() {
+  return JSON.parse(await readFile(join(root, "build", "playable-slices.json"), "utf8"));
+}
+
+async function sendSliceFile(request, response, id) {
+  const file = sliceFiles.get(id);
+  if (!file) {
+    json(response, 404, { error: "Unknown slice file" });
+    return;
+  }
+  const info = await stat(file.path);
+  const range = request.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
+  let start = 0;
+  let end = info.size - 1;
+  let status = 200;
+  if (range) {
+    start = range[1] ? Number(range[1]) : start;
+    end = range[2] ? Number(range[2]) : end;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end >= info.size) {
+      response.writeHead(416, { "Content-Range": `bytes */${info.size}` }).end();
+      return;
+    }
+    status = 206;
+  }
+  response.writeHead(status, {
+    "Content-Type": file.type ?? "application/octet-stream",
+    "Content-Length": end - start + 1,
+    "Accept-Ranges": "bytes",
+    ...(status === 206 ? { "Content-Range": `bytes ${start}-${end}/${info.size}` } : {}),
+    "Cache-Control": "private, no-store",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+  });
+  createReadStream(file.path, { start, end }).pipe(response);
+}
+
+// Retail-derived data (zones, PAKs, executables, decoded assets and build
+// outputs computed from the discs) is served only to the loopback developer.
+// Hosted builds follow bring-your-own-disc: each player's disc is decoded in
+// their browser and nothing retail-derived is served to non-loopback clients.
+const RETAIL_API = [/^\/api\/slice(\/|$)/, /^\/api\/native-kino$/, /^\/api\/native-mp$/, /^\/api\/native-t4$/, /^\/api\/customization(\/|$)/, /^\/api\/channel-art(\/|$)/];
+const RETAIL_BUILD = /^\/build\/(kino-|ai-|native-|mp-|t4-|t4mp-|t5-|host-|shared-armory|database-|multiplayer-|screenshots\/|channel-art|[^/]+\.bin$)/;
+function retailRoute(pathname) { return RETAIL_API.some(r => r.test(pathname)) || RETAIL_BUILD.test(pathname); }
+function retailAllowed(request) { return localDevelopmentStatus(request, { bindHost: host }).unlocked; }
+
+// Matchmaking WebSocket (/api/matchmaking): same-origin upgrades only, from a
+// loopback host on a loopback bind or a configured public host when hosted.
+function sameOriginUpgrade(request) {
+  const hostHeader = request.headers.host, origin = request.headers.origin;
+  if (typeof hostHeader !== 'string' || typeof origin !== 'string') return false;
+  let parsed; try { parsed = new URL(origin); } catch { return false; }
+  if (parsed.host !== hostHeader || !['http:', 'https:'].includes(parsed.protocol)) return false;
+  if (['127.0.0.1', 'localhost', '::1'].includes(host)) return ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
+  return config.publicHosts.includes(parsed.hostname);
+}
+// Ready multiplayer maps for the lobby rotation (build/multiplayer-maps.json,
+// entries with ready: true). None are ready until the MP map loader lands.
+// Survival co-op lobbies use the survival rotation (verified stand-in maps).
+function readyMultiplayerMaps(playlist = null) {
+  try { const data = JSON.parse(readFileSync(join(root, 'build', 'multiplayer-maps.json'), 'utf8')); return ((playlist?.coop === 'survival' ? data.survival : data.maps) ?? []).filter(m => m.ready === true && typeof m.id === 'string' && typeof m.name === 'string'); } catch { return []; }
+}
+const matchmaking = createMatchmaking({ readyMaps: readyMultiplayerMaps, testFill: client => client.local });
+setInterval(() => matchmaking.tick(), 1000).unref();
+
+function json(response, status, value) {
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  response.end(JSON.stringify(value));
+}
+
+async function readJson(request) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > 16 * 1024) throw new Error("Request body is too large");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+}
+
+const server = createServer(async (request, response) => {
+  const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
+
+  if (requestUrl.pathname === "/api/health" && request.method === "GET") {
+    json(response, 200, { ok: true, service: "cod.city", stage: "browser-shell" });
+    return;
+  }
+
+  if (requestUrl.pathname === "/api/instance" && request.method === "GET") {
+    json(response, 200, publicConfig(config));
+    return;
+  }
+
+  if (retailRoute(requestUrl.pathname) && !retailAllowed(request)) {
+    json(response, 403, { error: 'Retail data is only served to the local developer. Load your own disc in the browser.' });
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/progression/status') {
+    if (request.method !== 'GET') { json(response,405,{error:'Trusted server gameplay required; no client reward mutations'}); return; }
+    json(response,200,await cosmeticProgression.status(request)); return;
+  }
+
+  if (requestUrl.pathname === '/api/access/status') {
+    if (request.method !== 'GET') { json(response, 405, { error: 'Method not allowed' }); return; }
+    json(response, 200, { ...await illicitStatus(), localDevelopment: localDevelopmentStatus(request, { bindHost: host }) });
+    return;
+  }
+  if (requestUrl.pathname === '/api/customization/catalog' || requestUrl.pathname.startsWith('/api/customization/files/')) {
+    if (request.method !== 'GET') { json(response,405,{error:'Method not allowed'}); return; }
+    try {
+      const catalog = JSON.parse(await readFile(join(root,'.runtime','customization','catalog.json'),'utf8'));
+      if (requestUrl.pathname === '/api/customization/catalog') { json(response,200,catalog); return; }
+      const id = requestUrl.pathname.slice('/api/customization/files/'.length);
+      if (!/^[a-z0-9_-]{1,140}$/i.test(id)) { json(response,404,{error:'Unknown customization asset'}); return; }
+      const image = catalog.images.find(i=>i.id === id), weapon = catalog.weapons.find(w=>w.route === requestUrl.pathname), atlas = catalog.weapons.find(w=>w.textureRoute === requestUrl.pathname);
+      const player = (catalog.players??[]).find(p=>p.route===requestUrl.pathname);
+      const surfaceAtlas = [...catalog.weapons,...(catalog.players??[])].flatMap(w=>w.textures??[]).find(t=>t.route===requestUrl.pathname);
+      const paintMask = catalog.weapons.flatMap(w=>w.skinBindings??[]).find(b=>b.maskRoute===requestUrl.pathname);
+      const motion = catalog.weapons.find(w=>w.motion?.route === requestUrl.pathname), motionData = catalog.weapons.find(w=>w.motion?.dataRoute === requestUrl.pathname);
+      if (!image && !weapon && !player && !atlas && !surfaceAtlas && !paintMask && !motion && !motionData) { json(response,404,{error:'Unknown customization asset'}); return; }
+      const body = await readFile(join(root,'.runtime','customization',id+(weapon || player || motion ? '.json' : motionData ? '.bin' : '.png')));
+      if (createHash('sha256').update(body).digest('hex') !== (image?.sha256 ?? weapon?.sha256 ?? player?.sha256 ?? atlas?.textureSha256 ?? surfaceAtlas?.sha256 ?? paintMask?.maskSha256 ?? motion?.motion.sha256 ?? motionData?.motion.dataSha256)) throw Error('Stale customization asset');
+      response.writeHead(200,{'Content-Type':weapon || player || motion ? 'application/json' : motionData ? 'application/octet-stream' : 'image/png','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'});response.end(body);
+    } catch { json(response,404,{error:'Local customization assets unavailable; rebuild the local asset bundle'}); }
+    return;
+  }
+  if (requestUrl.pathname === '/api/channel-art') {
+    if (request.method !== 'GET') { json(response, 405, { error: 'Method not allowed' }); return; }
+    const available = [];
+    for (const [id, path] of channelArtFiles) if (await stat(path).then(info => info.isFile()).catch(() => false)) available.push(id);
+    json(response, 200, { available, provenance: '/build/channel-art.json', gameplayReady: false });
+    return;
+  }
+  if (requestUrl.pathname.startsWith('/api/channel-art/')) {
+    if (request.method !== 'GET') { json(response, 405, { error: 'Method not allowed' }); return; }
+    const path = channelArtFiles.get(requestUrl.pathname.slice('/api/channel-art/'.length));
+    if (!path) { json(response, 404, { error: 'Unknown channel artwork' }); return; }
+    try {
+      const body = await readFile(path);
+      response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' }); response.end(body);
+    } catch { json(response, 404, { error: 'Local channel artwork not built' }); }
+    return;
+  }
+
+  if (requestUrl.pathname === "/api/native-kino" && request.method === "GET") {
+    try {
+      const manifest = JSON.parse(await readFile(join(root, 'build', 'native-database-status.json'), 'utf8'));
+      for (const source of manifest.sources) {
+        const bytes = await readFile(join(root, source.file));
+        if (createHash('sha256').update(bytes).digest('hex') !== source.sha256) throw new Error('Native Kino verification is stale. Run node tools/verify-native-database.mjs.');
+      }
+      json(response, 200, manifest);
+    }
+    catch (error) { json(response, error?.code === 'ENOENT' ? 404 : 500, { error: 'Native Kino component manifest unavailable' }); }
+    return;
+  }
+
+  // Multiplayer native DB manifest (build/native-mp-status.json), refused when
+  // any hashed source has drifted since tools/verify-native-mp.mjs ran.
+  if (requestUrl.pathname === "/api/native-mp" && request.method === "GET") {
+    try {
+      const manifest = JSON.parse(await readFile(join(root, 'build', 'native-mp-status.json'), 'utf8'));
+      for (const [file, sha256] of Object.entries(manifest.sources ?? {})) {
+        const bytes = await readFile(join(root, file));
+        if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error('Native multiplayer verification is stale. Run node tools/verify-native-mp.mjs.');
+      }
+      json(response, 200, manifest);
+    }
+    catch (error) { json(response, error?.code === 'ENOENT' ? 404 : 500, { error: 'Native multiplayer manifest unavailable' }); }
+    return;
+  }
+
+  // World at War native DB manifest (build/native-t4-status.json), refused
+  // when any hashed source drifted since tools/verify-native-t4.mjs ran.
+  if (requestUrl.pathname === "/api/native-t4" && request.method === "GET") {
+    try {
+      const manifest = JSON.parse(await readFile(join(root, 'build', 'native-t4-status.json'), 'utf8'));
+      for (const [file, sha256] of Object.entries(manifest.sources ?? {})) {
+        const bytes = await readFile(join(root, file));
+        if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error('Native World at War verification is stale. Run node tools/verify-native-t4.mjs.');
+      }
+      json(response, 200, manifest);
+    }
+    catch (error) { json(response, error?.code === 'ENOENT' ? 404 : 500, { error: 'Native World at War manifest unavailable' }); }
+    return;
+  }
+
+  if (requestUrl.pathname === "/api/runtime" && request.method === "GET") {
+    try {
+      const unified = await unifiedConfiguration();
+      const modes = Object.fromEntries(["multiplayer", "zombies", "survival", "coop"].map((id) => [id, {
+        ready: unified.unifiedBuildReady === true,
+        integrated: unified.unifiedBuildReady === true,
+      }]));
+      json(response, 200, {
+        schemaVersion: unified.schemaVersion,
+        adapter: "UNIFIED HOST CORE",
+        nativeReady: unified.unifiedBuildReady === true,
+        hostReady: unified.hostExtracted === true,
+        contentIndexReady: unified.contentIndexReady === true,
+        browserReady: unified.browserRuntimeReady === true,
+        stage: unified.stage,
+        mapPackages: unified.mapPackages,
+        playerLimits: unified.playerLimits,
+        armory: unified.armory,
+        nativePatch: unified.nativePatch,
+        modes,
+      });
+    } catch {
+      json(response, 200, { adapter: "Not configured", nativeReady: false, browserReady: false, modes: {} });
+    }
+    return;
+  }
+
+  if (requestUrl.pathname === "/api/slice" && request.method === "GET") {
+    try {
+      json(response, 200, await sliceConfiguration());
+    } catch (error) {
+      json(response, error?.code === "ENOENT" ? 404 : 500, { error: error?.message || "Slice manifest unavailable" });
+    }
+    return;
+  }
+
+  if (requestUrl.pathname === "/api/slice/trace" && request.method === "GET") {
+    try {
+      json(response, 200, await subsetTrace());
+    } catch (error) {
+      json(response, error?.code === "ENOENT" ? 404 : 500, { error: error?.message || "Subset trace unavailable" });
+    }
+    return;
+  }
+
+  if (requestUrl.pathname === "/api/playable-slices" && request.method === "GET") {
+    try {
+      json(response, 200, await playableSlices());
+    } catch (error) {
+      json(response, error?.code === "ENOENT" ? 404 : 500, { error: error?.message || "Playable slice manifest unavailable" });
+    }
+    return;
+  }
+
+  if (requestUrl.pathname.startsWith("/api/slice/files/") && request.method === "GET") {
+    try {
+      await sendSliceFile(request, response, requestUrl.pathname.slice("/api/slice/files/".length));
+    } catch (error) {
+      json(response, error?.code === "ENOENT" ? 404 : 500, { error: error?.message || "Slice file unavailable" });
+    }
+    return;
+  }
+
+  if (requestUrl.pathname === "/api/launch" && request.method === "POST") {
+    try {
+      const input = await readJson(request);
+      if (!new Set(["multiplayer", "zombies", "survival", "coop"]).has(input.mode)) {
+        json(response, 400, { error: "Unknown mode" });
+        return;
+      }
+      // Never accept a browser-supplied ownership flag. The current local
+      // service has no authenticated entitlement verifier and therefore denies.
+      if (!hasGameAccess(await illicitStatus())) {
+        json(response, 403, { error: 'Verified title entitlements required', requiredTitles: ['cod3', 'cod4', 'waw', 'black-ops', 'mw3'] });
+        return;
+      }
+      const unified = await unifiedConfiguration();
+      if (!unified.unifiedBuildReady) {
+        json(response, 409, { error: "The single unified build is not assembled yet. Separate retail executables will not be launched as a substitute." });
+        return;
+      }
+      json(response, 501, { error: "Unified runtime launch packaging is not implemented" });
+    } catch (error) {
+      json(response, 500, { error: error?.message || "Runtime launch failed" });
+    }
+    return;
+  }
+
+  const path = safePath(request.url ?? "/");
+  if (!path) {
+    response.writeHead(403).end("Forbidden");
+    return;
+  }
+
+  try {
+    const info = await stat(path);
+    const finalPath = info.isDirectory() ? join(path, "index.html") : path;
+    let body = await readFile(finalPath);
+    // The shell's footer links follow this instance's ILLICIT_SITE_URL and OMERTA_URL.
+    if (finalPath === join(root, 'web', 'index.html')) body = body.toString('utf8').replaceAll('https://illicit.page/', config.illicitSiteUrl + '/').replaceAll('https://omerta.chat/', config.omertaUrl + '/');
+    response.writeHead(200, {
+      "Content-Type": mime[extname(finalPath)] ?? "application/octet-stream",
+      ...(finalPath === join(root, 'web', 'local-assets-worker.mjs') ? { 'Service-Worker-Allowed': '/' } : {}),
+      "Cache-Control": "no-store",
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    });
+    response.end(body);
+  } catch (error) {
+    response.writeHead(error?.code === "ENOENT" ? 404 : 500, {
+      "Content-Type": "text/plain; charset=utf-8",
+    });
+    response.end(error?.code === "ENOENT" ? "Not found" : "Server error");
+  }
+});
+
+server.on('upgrade', (request, socket) => {
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+  if (url.pathname !== '/api/matchmaking' || !sameOriginUpgrade(request)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+  const local = localDevelopmentStatus(request, { bindHost: host }).unlocked;
+  const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 40, onMessage: (message, c) => matchmaking.message(c, message), onClose: c => matchmaking.disconnect(c) });
+  if (!conn) return;
+  // Online play needs a verified Illicit identity; until the trusted session
+  // exchange exists, non-loopback clients are told to sign in and closed.
+  if (!local) { conn.send({ type: 'state', phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: 'Sign in with Illicit (Steam, Xbox or PSN) to play online.', test: false, signInRequired: true }); conn.close(4401); return; }
+  matchmaking.connect(conn, { local });
+});
+
+server.listen(port, host, () => {
+  const displayHost = host === "0.0.0.0" ? "localhost" : host;
+  console.log(`cod.city server: http://${displayHost}:${server.address().port}/`);
+});

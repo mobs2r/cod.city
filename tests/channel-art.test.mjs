@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
+import { channelArtwork, channelPreview, CHANNEL_TITLES } from '../web/channel-art.mjs';
+import { parseFastfileEnvelope } from '../web/runtime/slice-loader.mjs';
+import { findInlineWiiImages } from '../web/runtime/t5-assets.mjs';
+import { decodeGXTexture } from '../web/runtime/gx-texture.mjs';
+import { mw3Loadscreen } from '../tools/channel-art.mjs';
+const root = new URL('../', import.meta.url);
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+test('channel art uses original map routes and readable mode labels without redundant icons', () => {
+  const available = new Set(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference']);
+  for (const mode of ['multiplayer', 'zombies', 'survival', 'coop']) {
+    const art = channelArtwork(mode, available); assert.match(art, /class="channel-scene"/); assert.doesNotMatch(art, /<svg|channel-emblem|zombies-wordmark|Call of Duty/);
+    assert.ok(art.includes(CHANNEL_TITLES[mode]));
+    if (mode !== 'zombies') { assert.match(channelArtwork(mode), /channel-placeholder/); assert.doesNotMatch(channelArtwork(mode), /<img/); }
+    else { assert.match(art, /The_Giant_Menu_Selection_BO3/); assert.doesNotMatch(art, /channel-art\/kino/); assert.match(art, /crossorigin="anonymous"/); }
+  }
+  assert.throws(() => channelArtwork('unknown'));
+});
+
+test('every channel title uses the lowercase i brand spelling', () => {
+  assert.deepEqual(Object.values(CHANNEL_TITLES), ['MULTiPLAYER', 'ZOMBiES', 'SURViVAL', 'CAMPAiGN', 'DiRECTOR', 'CUSTOMiZE']);
+  assert.ok(Object.values(CHANNEL_TITLES).every(title => !title.includes('I')));
+});
+
+test('all channel previews share Back and Start without launching an asset browser', () => {
+  for (const mode of Object.keys(CHANNEL_TITLES)) {
+    const html = channelPreview(mode, new Set());
+    assert.match(html, /id="channel-back"/); assert.match(html, /id="channel-start"/);
+    assert.match(html, /Previous channel/); assert.match(html, /Next channel/);
+    assert.doesNotMatch(html.replace(/<[^>]*>/g, ' '), /asset|test|viewer/i);
+    assert.doesNotMatch(html, /id="play-button"/);
+  }
+  assert.throws(() => channelPreview('unknown'));
+});
+
+test('channel images reproduce retail GX pixels and hashes, including non-power-of-two loading screens', async context => {
+  let manifest;
+  try { manifest = JSON.parse(await readFile(new URL('build/channel-art.json', root), 'utf8')); }
+  catch (e) { if (e.code === 'ENOENT') return context.skip('Build local menu art first.'); throw e; }
+  assert.equal(manifest.gameplayReady, false);
+  for (const entry of manifest.entries.filter(e => e.source !== 'user-supplied-reference')) {
+    const original = await readFile(new URL(`.runtime/host/${entry.source}/DATA/files/${entry.file}`, root));
+    assert.equal(hash(original), entry.sourceSha256);
+    const bytes = inflateSync(original.subarray(parseFastfileEnvelope(original).zlibOffset));
+    const image = entry.source === 'SM8E52' ? mw3Loadscreen(bytes, entry.name) : findInlineWiiImages(bytes).find(i => i.name === entry.name);
+    assert.ok(image); assert.equal(image.dataOffset, entry.dataOffset);
+    const rgba = decodeGXTexture(bytes.subarray(image.dataOffset, image.dataOffset + image.dataBytes), image.width, image.height, image.format);
+    assert.equal(hash(rgba), entry.rgbaSha256);
+    assert.equal(hash(await readFile(new URL('.runtime/channel-art/' + entry.id + '.png', root))), entry.pngSha256);
+    if (entry.id !== 'campaign') { assert.equal(image.width, 640); assert.equal(image.height, 480); }
+    if (entry.id === 'underground') { const broken = Buffer.from(bytes); broken[image.headerOffset + 64] ^= 1; assert.throws(() => mw3Loadscreen(broken, entry.name), /Invalid/); }
+  }
+});

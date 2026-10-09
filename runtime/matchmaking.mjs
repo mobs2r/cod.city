@@ -1,0 +1,197 @@
+// Matchmaking + lobby + in-match relay for /api/matchmaking (see MATCHMAKING.md).
+// Protocol fields follow the web thread's menu contract exactly; additions are
+// optional fields only (role, matchId, relay, playlist.teams echo).
+// The relay forwards small validated JSON between members of one match; it
+// never carries or serves asset data.
+import { randomUUID } from 'node:crypto';
+import { validPresentationChunk } from '../web/game/match-presentation.mjs';
+
+export const PLAYLISTS = Object.freeze({
+  tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
+  ffa: { id: 'ffa', name: 'Free-for-All', teams: false, min: 2, max: 10 },
+  director: { id: 'director', name: 'DiRECTOR', teams: false, min: 2, max: 5, director: true },
+  // Co-op (host-authoritative AI): Kino der Toten for 2-4, Survival for 2. No bot fill.
+  zombies: { id: 'zombies', name: 'Zombies Co-op', teams: false, min: 2, max: 4, coop: 'zombies', map: { id: 'zombie_theater', name: 'Kino der Toten' } },
+  survival_coop: { id: 'survival_coop', name: 'Survival Co-op', teams: false, min: 2, max: 2, coop: 'survival' },
+});
+const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'coop', 'zsnap', 'zhit', 'zresult', 'points']);
+// Co-op channel (co-op playlists only): the host relays AI snapshots (zsnap) and
+// awarded points; clients send their shots on actors to the host (zhit);
+// coop carries world events (doors, box, revives, downs) to everyone.
+export const COOP_KINDS = Object.freeze({ zsnap: { from: 'host', to: 'all' }, points: { from: 'host', to: 'all' }, zresult: { from: 'host', to: 'all' }, zhit: { from: 'any', to: 'host' }, coop: { from: 'any', to: 'all' } });
+
+// DiRECTOR placement channel (host-authoritative, MATCHMAKING.md): the
+// director requests, the host (which runs the AI module) decides and spawns.
+// sender role and routing per kind; fields are validated strictly here.
+export const DIRECTOR_KINDS = Object.freeze({
+  director_place: { from: 'director', to: 'host' },
+  director_cancel: { from: 'director', to: 'host' },
+  director_result: { from: 'host', to: 'all' },
+  director_budget: { from: 'host', to: 'all' },
+});
+export const DIRECTOR_ENTITIES = Object.freeze(['zombie', 'soldier', 'juggernaut', 'dog', 'chopper', 'trap', 'mysterybox']);
+export const DIRECTOR_REASONS = Object.freeze(['budget', 'invalid_position', 'cooldown', 'limit', 'unknown_kind', 'not_ready', 'cancelled', 'invalid']);
+const REQ = /^[A-Za-z0-9_-]{1,16}$/, CLASSNAME = /^[a-z0-9_]{1,48}$/;
+const coord = v => Number.isFinite(v) && Math.abs(v) <= 65536;
+const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+// Returns the normalized payload, or null when the message is malformed.
+export function validateDirectorMessage(kind, d) {
+  if (!d || typeof d !== 'object') return null;
+  if (kind === 'director_place') {
+    if (!REQ.test(d.req ?? '') || !DIRECTOR_ENTITIES.includes(d.kind) || !CLASSNAME.test(d.classname ?? '') || !Array.isArray(d.origin) || d.origin.length !== 3 || !d.origin.every(coord) || !Number.isFinite(d.yaw) || !int(d.cost, 100000)) return null;
+    return { req: d.req, kind: d.kind, classname: d.classname, origin: d.origin.slice(), yaw: ((d.yaw % 360) + 360) % 360, cost: d.cost };
+  }
+  if (kind === 'director_cancel') return REQ.test(d.req ?? '') ? { req: d.req } : null;
+  if (kind === 'director_result') {
+    if (!REQ.test(d.req ?? '') || typeof d.ok !== 'boolean') return null;
+    if (d.ok && !(Number.isInteger(d.handle) && d.handle >= 1)) return null;
+    if (!d.ok && !DIRECTOR_REASONS.includes(d.reason)) return null;
+    const out = { req: d.req, ok: d.ok, ...(d.ok ? { handle: d.handle } : { reason: d.reason }) };
+    if (int(d.cost, 100000)) out.cost = d.cost;
+    if (d.budget && int(d.budget.points, 10000000)) out.budget = { points: d.budget.points };
+    return out;
+  }
+  if (kind === 'director_budget') {
+    if (!int(d.points, 10000000) || !(Number.isFinite(d.income) && d.income >= 0 && d.income <= 100000) || !int(d.max, 10000000)) return null;
+    return { points: d.points, income: d.income, max: d.max };
+  }
+  return null;
+}
+const BOT_NAMES = ['Woods', 'Mason', 'Hudson', 'Reznov', 'Bowman', 'Weaver', 'Kravchenko', 'Steiner', 'Dragovich'];
+const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max) : '';
+
+export function createMatchmaking({ readyMaps = () => [], testFill = () => false, now = () => Date.now(), random = Math.random } = {}) {
+  const clients = new Map(), lobbies = new Map();
+  let rotation = 0;
+  const pickMap = (p = null) => { if (p?.map) return { ...p.map }; const maps = readyMaps(p); if (!maps.length) return null; const m = maps[rotation++ % maps.length]; return { id: m.id, name: m.name }; };
+
+  function stateFor(client) {
+    const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null, playlist = PLAYLISTS[client.playlist?.id] ?? null;
+    const base = { phase: client.phase, playlist: client.playlist ?? null, players: [], need: playlist?.min ?? 0, max: playlist?.max ?? 0, elapsed: 0, countdown: null, map: null, note: client.note ?? '', test: false };
+    if (client.phase === 'searching') return { ...base, elapsed: Math.floor((now() - client.searchStart) / 1000), players: [publicPlayer(client, client)], need: Math.max(0, base.need - 1) };
+    if (!lobby) return base;
+    return { ...base, players: lobby.members.map(m => publicPlayer(m, client)), need: Math.max(0, playlist.min - lobby.members.length), max: playlist.max,
+      countdown: lobby.countdownEnd ? Math.max(0, Math.ceil((lobby.countdownEnd - now()) / 1000)) : null, map: lobby.map, note: lobby.note, test: lobby.test,
+      matchId: lobby.matchId ?? undefined };
+  }
+  const publicPlayer = (m, viewer) => ({ id: m.id, name: m.profile.name, clan: m.profile.clan, level: m.profile.level, team: m.team, you: m.id === viewer.id, host: m.host, role: m.role });
+  const push = client => { if (!client.bot && !client.conn.closed) client.conn.send({ type: 'state', ...stateFor(client) }); };
+  const broadcast = lobby => lobby.members.forEach(push);
+
+  function assignTeams(lobby) {
+    const p = PLAYLISTS[lobby.playlist.id];
+    lobby.members.forEach((m, i) => { m.host = i === 0; m.team = p.teams ? (i % 2 ? 'b' : 'a') : null; m.role = p.director ? (i === 0 ? 'director' : 'player') : 'player'; });
+  }
+  function joinLobby(client, lobby) {
+    client.phase = 'lobby'; client.lobbyId = lobby.id; client.note = ''; lobby.members.push(client); assignTeams(lobby); refreshCountdown(lobby); broadcast(lobby);
+  }
+  function refreshCountdown(lobby) {
+    const p = PLAYLISTS[lobby.playlist.id];
+    if (lobby.members.length >= p.min) {
+      if (!lobby.map) lobby.map = pickMap(p);
+      if (!lobby.map) { lobby.countdownEnd = null; lobby.note = 'Waiting for a ready multiplayer map'; return; }
+      lobby.note = ''; lobby.countdownEnd ??= now() + LOBBY_COUNTDOWN * 1000;
+    } else { lobby.countdownEnd = null; lobby.note = `Need ${p.min - lobby.members.length} more`; }
+  }
+  function createLobby(playlist, members, test = false) {
+    const lobby = { id: randomUUID(), playlist, members: [], countdownEnd: null, map: null, note: '', test, matchId: null };
+    lobbies.set(lobby.id, lobby);
+    for (const m of members) { m.phase = 'lobby'; m.lobbyId = lobby.id; lobby.members.push(m); }
+    assignTeams(lobby); refreshCountdown(lobby); broadcast(lobby); return lobby;
+  }
+  function leave(client) {
+    const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null;
+    client.phase = 'idle'; client.lobbyId = null; client.note = '';
+    if (lobby) {
+      lobby.members = lobby.members.filter(m => m !== client);
+      if (!lobby.members.some(m => !m.bot)) lobbies.delete(lobby.id);
+      else { assignTeams(lobby); if (!lobby.matchId) refreshCountdown(lobby); broadcast(lobby); }
+    }
+  }
+
+  // Bot names never repeat within a lobby; a suffix extends the pool if needed.
+  function botNames(count) {
+    const pool = [...BOT_NAMES], out = [];
+    for (let i = 0; i < count; i++) {
+      if (pool.length) out.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+      else out.push(`${BOT_NAMES[i % BOT_NAMES.length]} ${Math.floor(i / BOT_NAMES.length) + 1}`);
+    }
+    return out;
+  }
+  function validProfile(p) { return { name: clean(p?.name, 24) || 'Player', clan: clean(p?.clan, 6), level: Number.isInteger(p?.level) && p.level >= 0 && p.level <= 1000 ? p.level : 1 }; }
+  function relay(client, message) {
+    const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null;
+    if (lobby?.matchId && message.kind === 'appearance') {
+      if (!validPresentationChunk(message.data)) return;
+      const {seq,parts,part,chunk}=message.data;
+      for(const m of lobby.members) if(m!==client&&!m.bot&&!m.conn.closed) m.conn.send({type:'relay',matchId:lobby.matchId,from:client.id,kind:'appearance',data:{seq,parts,part,chunk},t:now()});
+      return;
+    }
+    if (!lobby?.matchId || !RELAY_KINDS.has(message.kind) || typeof message.data !== 'object' || message.data === null || Array.isArray(message.data)) return;
+    const coop = COOP_KINDS[message.kind];
+    if (coop) {
+      if (!PLAYLISTS[lobby.playlist.id]?.coop || (coop.from === 'host' && !client.host)) return;
+      const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+      const targets = coop.to === 'host' ? lobby.members.filter(m => m.host && m !== client) : lobby.members.filter(m => m !== client);
+      for (const m of targets) if (!m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
+      return;
+    }
+    const director = DIRECTOR_KINDS[message.kind];
+    if (director) {
+      // DiRECTOR only, sender role enforced, strict fields, routed by role.
+      if (lobby.playlist.id !== 'director') return;
+      if (director.from === 'director' ? client.role !== 'director' : !client.host) return;
+      const data = validateDirectorMessage(message.kind, message.data);
+      if (!data) {
+        // A malformed request is answered to the director so its UI can recover.
+        if (message.kind === 'director_place' && REQ.test(message.data.req ?? '')) client.conn.send({ type: 'relay', matchId: lobby.matchId, from: 'server', kind: 'director_result', data: { req: message.data.req, ok: false, reason: 'invalid' }, t: now() });
+        return;
+      }
+      const targets = director.to === 'host' ? lobby.members.filter(m => m.host) : lobby.members.filter(m => m !== client);
+      for (const m of targets) if (!m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
+      return;
+    }
+    const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+    for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
+  }
+
+  return {
+    connect(conn, { local = false } = {}) {
+      const client = { id: randomUUID(), conn, phase: 'idle', playlist: null, profile: validProfile({}), lobbyId: null, searchStart: 0, team: null, host: false, role: 'player', note: '', local };
+      clients.set(conn, client); push(client); return client;
+    },
+    message(conn, message) {
+      const client = clients.get(conn); if (!client) return;
+      if (message.type === 'search') {
+        const p = PLAYLISTS[message.playlist?.id]; if (!p || client.phase !== 'idle') return;
+        client.playlist = { id: p.id, teams: p.teams }; client.profile = validProfile(message.profile);
+        const open = [...lobbies.values()].find(l => l.playlist.id === p.id && !l.matchId && !l.test && l.members.length < p.max);
+        if (open) return joinLobby(client, open);
+        // Earliest searcher first: they host (and direct, in DiRECTOR).
+        const waiting = [...clients.values()].filter(c => c !== client && c.phase === 'searching' && c.playlist?.id === p.id).sort((x, y) => x.searchStart - y.searchStart);
+        if (waiting.length + 1 >= p.min) return void createLobby(client.playlist, [...waiting.slice(0, p.max - 1), client]);
+        client.phase = 'searching'; client.searchStart = now(); client.note = ''; push(client);
+      } else if (message.type === 'cancel') { if (client.phase === 'searching') { client.phase = 'idle'; push(client); } }
+      else if (message.type === 'leave') { leave(client); push(client); }
+      else if (message.type === 'relay') relay(client, message);
+    },
+    disconnect(conn) { const client = clients.get(conn); if (!client) return; leave(client); clients.delete(conn); },
+    // Once per second: search timers, local test fill, lobby countdowns.
+    tick() {
+      for (const c of clients.values()) {
+        if (c.phase !== 'searching') continue;
+        if (c.local && !PLAYLISTS[c.playlist.id]?.coop && testFill(c) && now() - c.searchStart >= TEST_FILL_AFTER * 1000) {
+          const p = PLAYLISTS[c.playlist.id], names = botNames(p.min - 1 + Math.min(3, p.max - p.min));
+          const bots = names.map(name => ({ id: randomUUID(), bot: true, profile: { name, clan: 'BOT', level: 1 + Math.floor(random() * 50) }, conn: { closed: true }, phase: 'lobby' }));
+          createLobby(c.playlist, [c, ...bots], true);
+        } else push(c);
+      }
+      for (const lobby of lobbies.values()) {
+        if (lobby.countdownEnd && !lobby.matchId && now() >= lobby.countdownEnd) { lobby.matchId = randomUUID(); lobby.members.forEach(m => { m.phase = 'starting'; }); }
+        broadcast(lobby);
+      }
+    },
+    get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
+    botNames,
+  };
+}

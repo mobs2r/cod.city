@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T18:46:25.211Z",
+  "status": "native-pose-and-single-model-hierarchy-verified",
+  "environment": "Node WebAssembly, not browser visual QA",
+  "gameplayReady": false,
+  "hashes": {
+    "dol": "7f2bca57021dabf9ecf020c7d526f038400bb9e453dd7071729a766055a37c0c",
+    "rel": "64e858e8dc3d5c8b0a1bca5ebd9e07298cb71060cc0b14781e76111281d53690",
+    "animationPak": "9c1a91e7af33ab8285553de179062850d676a42615e9fe63fb85810caeb9eb0a",
+    "module": "92ca42e9f264a845c6423fe25baf811335e163f17afc70f10eccaf467d32dd19",
+    "wasm": "dac23a8c5707a4299cb13d2a3bbdb624b2ae289af819b856015a21c090f43933",
+    "nativeAdapter": "72ecf0aa50fd9d78bc4662935c12338e60a3a77ff502bca0534a25c1cfbe050d",
+    "modelDecoder": "ba1c2293d353384a123de5168c39e373b6981ee1b337e5ced6b2c4c53147a3e8",
+    "animationDecoder": "7044747077660e4d521d2f4229867f79aae0a05409cd63462fa8bb1d75dd7732"
+  },
+  "sources": [
+    {
+      "file": "common_zombie.ff",
+      "sha256": "5ac60d9b4b4a393176ab6b9133bd0ab24995a28042bd1e92008a320de688c42f"
+    },
+    {
+      "file": "zombie_theater.ff",
+      "sha256": "1736ebf89dfa569f34fc7b40a4cd5a81347fc44811ed8eff5c72bf8fc3432f64"
+    }
+  ],
+  "nativeEntries": {
+    "bind": 2158708200,
+    "sample": {
+      "byteFrames": 2158718268,
+      "shortFrames": 2158723848,
+      "finalFrame": 2158713292
+    },
+    "model": {
+      "bindLocals": 2158671156,
+      "roots": 2158667488,
+      "children": 2158669048
+    }
+  },
+  "clipsVerified": 698,
+  "byteFrameClips": 690,
+  "shortFrameClips": 8,
+  "m1911ClipsVerified": 41,
+  "samplesPerClip": 3,
+  "model": {
+    "name": "t5_weapon_1911_viewmodel_zm",
+    "bones": 10,
+    "maxBindError": 0,
+    "magazineMoves": true,
+    "standaloneModelOnly": true,
+    "handsAttachmentReady": false
+  },
+  "isolatedAnimationTiming": {
+    "samples": 600,
+    "medianMilliseconds": 0.3003000000001066,
+    "p95Milliseconds": 0.5710999999998876,
+    "gameFpsMeasured": false
+  },
+  "pending": [
+    "DObj multi-model hands attachment and native weapon state machine",
+    "Root-motion/delta stream layouts",
+    "Map rendering and collision",
+    "Retail VM and Zombies server loop"
+  ]
+}

@@ -1,0 +1,434 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T16:39:02.547Z",
+  "product": "cod.city",
+  "discId": "SC7E52",
+  "slice": {
+    "mode": "zombies",
+    "map": "Kino der Toten",
+    "mapId": "zombie_theater",
+    "startingWeapon": "M1911",
+    "playerTarget": 8
+  },
+  "status": "original-zombies-constructor-executes-and-returns-in-browser-subset",
+  "executionModel": "ahead-of-time PowerPC-to-C-to-WebAssembly; no instruction interpreter and no Dolphin runtime",
+  "executableSources": {
+    "mainDol": {
+      "id": "main-dol",
+      "file": ".runtime/host/SC7E52/DATA/sys/main.dol",
+      "route": "/api/slice/files/main-dol",
+      "bytes": 1549952,
+      "sha256": "7f2bca57021dabf9ecf020c7d526f038400bb9e453dd7071729a766055a37c0c"
+    },
+    "zombiesRel": {
+      "id": "zombies-rel",
+      "file": ".runtime/host/SC7E52/DATA/files/wii_t5zombie_revf_rel.rel",
+      "route": "/api/slice/files/zombies-rel",
+      "bytes": 7113760,
+      "sha256": "64e858e8dc3d5c8b0a1bca5ebd9e07298cb71060cc0b14781e76111281d53690",
+      "moduleId": 3,
+      "version": 3,
+      "fixedBase": "0x80800000",
+      "entryPoint": "0x80ADD778",
+      "relocationsApplied": 115904
+    }
+  },
+  "recompilation": {
+    "main": {
+      "generated": true,
+      "cChunks": 76
+    },
+    "zombies": {
+      "generated": true,
+      "cChunks": 325,
+      "decodedInstructions": 1328430,
+      "knownInstructions": 1327435,
+      "embeddedDataWords": 995,
+      "unknownInstructions": 0
+    },
+    "browserEntryObject": {
+      "generated": true,
+      "file": ".runtime/wasm-smoke/zombie-entry.o",
+      "bytes": 239790,
+      "sha256": "93d3d9e340e783c4be9185c5b14ac4362e0f10a6409773682f3fbcc1c4137efd",
+      "magic": "0061736d",
+      "guestEntryPoint": "0x80ADD778"
+    },
+    "fullBrowserModule": {
+      "generated": true,
+      "wasm": {
+        "file": ".runtime/kino-wasm/kino-recomp.wasm",
+        "route": "/api/slice/files/kino-recomp-wasm",
+        "bytes": 73093630,
+        "sha256": "e4b7743d0b9bc920d46e1b68003704ea152943e5402852f0a5680b432873f8d5"
+      },
+      "module": {
+        "file": ".runtime/kino-wasm/kino-recomp.mjs",
+        "route": "/api/slice/files/kino-recomp-module",
+        "bytes": 58224,
+        "sha256": "63009fd2a9261edc3285049321cd3cab35e7014359460e55d9e4509984b9aa02"
+      },
+      "scope": "complete Zombies REL translated code plus browser chassis",
+      "firstInstantiation": "stopped after 10 minutes; monolithic build is a coverage artifact, not the performance architecture"
+    },
+    "subsetBrowserModule": {
+      "generated": true,
+      "wasm": {
+        "file": ".runtime/kino-subset-wasm/kino-subset.wasm",
+        "route": "/api/slice/files/kino-subset-wasm",
+        "bytes": 3580076,
+        "sha256": "c2c1b011135a69a769f5b4c4e07bc5670dcb87805f2bff66086cf2e8626f9f6c"
+      },
+      "module": {
+        "file": ".runtime/kino-subset-wasm/kino-subset.mjs",
+        "route": "/api/slice/files/kino-subset-module",
+        "bytes": 62006,
+        "sha256": "76973aa8a522b31c650f61dcbe973488e8bd75fb1324b5dd54510ad77b8e88de"
+      },
+      "scope": "17 reached main-DOL/Zombies-REL regions plus browser Wii platform chassis",
+      "trace": {
+        "schemaVersion": 1,
+        "engine": "DolRecomp translated PowerPC C compiled to WebAssembly",
+        "emulation": false,
+        "target": "zombies-rel-constructor",
+        "entryPoint": "0x80ADD778",
+        "status": "entry-returned",
+        "dispatches": 748,
+        "pc": "0x00000000",
+        "missingAddress": "0x00000000",
+        "lastDispatchAddress": "0x800B48AC",
+        "exception": 0,
+        "programException": 0,
+        "srr0": "0x00000000",
+        "exceptionInstruction": null,
+        "performanceRegisterWrites": 6,
+        "mmioReads": 27,
+        "mmioWrites": 31,
+        "lastMmioRead": "0xCD006800",
+        "selectedRegions": 17,
+        "wasmBytes": 3580076,
+        "instantiateMilliseconds": 17.94,
+        "executeMilliseconds": 190.66,
+        "dolSections": 10,
+        "relSections": 27,
+        "relocationsApplied": 115904
+      }
+    }
+  },
+  "content": {
+    "kino": [
+      {
+        "id": "kino-zone",
+        "file": ".runtime/host/SC7E52/DATA/files/zombie_theater.ff",
+        "route": "/api/slice/files/kino-zone",
+        "bytes": 10863776,
+        "sha256": "1736ebf89dfa569f34fc7b40a4cd5a81347fc44811ed8eff5c72bf8fc3432f64",
+        "format": "IWffu100",
+        "version": 477,
+        "zlibOffset": 12,
+        "zlibBytes": 10863757,
+        "decompressedBytes": 19012810,
+        "decompressedSha256": "75ee4b911ef491fcc5a4987d0a2316918e6f05093f7717be0569e362fd3f66a6",
+        "assetCount": 566,
+        "assetTypeCounts": {
+          "PACK_INDEX": 1,
+          "LOCALIZE_ENTRY": 6,
+          "TECHNIQUE_SET": 90,
+          "XMODEL": 170,
+          "IMPACT_FX": 108,
+          "PHYSPRESET": 1,
+          "STRINGTABLE": 14,
+          "XANIMPARTS": 143,
+          "WEAPON": 17,
+          "COMWORLD": 1,
+          "LIGHT_DEF": 1,
+          "GFXWORLD": 1,
+          "GAMEWORLD_SP": 1,
+          "CLIPMAP": 1,
+          "MATERIAL": 8,
+          "SOUND": 2,
+          "SNDDRIVER_GLOBALS": 1
+        }
+      },
+      {
+        "id": "kino-load",
+        "file": ".runtime/host/SC7E52/DATA/files/zombie_theater_load.ff",
+        "route": "/api/slice/files/kino-load",
+        "bytes": 798688,
+        "sha256": "b7fd4b98d34d2aa6c487baed4106afc290e78897d06b4c46419603cb3bf61c8d",
+        "format": "IWffu100",
+        "version": 477,
+        "zlibOffset": 12,
+        "zlibBytes": 798656,
+        "decompressedBytes": 1229753,
+        "decompressedSha256": "96fd06350034d79a9a57783e8ff455099cc20d4efba9d0f084d20475b54e5590",
+        "assetCount": 5,
+        "assetTypeCounts": {
+          "TECHNIQUE_SET": 1,
+          "MATERIAL": 3,
+          "STRINGTABLE": 1
+        }
+      },
+      {
+        "id": "kino-loose",
+        "file": ".runtime/host/SC7E52/DATA/files/zombie_theater_loose.ff",
+        "route": "/api/slice/files/kino-loose",
+        "bytes": 84480,
+        "sha256": "d745e77423425396a70a77695f1df25bdccf2fee9a86a4f48415df95b78ae79a",
+        "format": "IWffu100",
+        "version": 477,
+        "zlibOffset": 12,
+        "zlibBytes": 84451,
+        "decompressedBytes": 120628,
+        "decompressedSha256": "5673a7f13ca057a1e6ba7b43bc77ace83be2edf724e26902d6eccf81a4948f59",
+        "assetCount": 5,
+        "assetTypeCounts": {
+          "XGLOBALS": 4,
+          "STRINGTABLE": 1
+        }
+      },
+      {
+        "id": "kino-temp",
+        "file": ".runtime/host/SC7E52/DATA/files/zombie_theater_temp.ff",
+        "route": "/api/slice/files/kino-temp",
+        "bytes": 45824,
+        "sha256": "865bdaac0c3d6f4765cdc26b0af195b5053b879a84243fc324c953542dd0be99",
+        "format": "IWffu100",
+        "version": 477,
+        "zlibOffset": 12,
+        "zlibBytes": 45803,
+        "decompressedBytes": 242620,
+        "decompressedSha256": "bf88ccecc63e281019ccb44ac9c782090920c6389532f7d3d26a14688f99f5ec",
+        "assetCount": 27,
+        "assetTypeCounts": {
+          "STRINGTABLE": 27
+        }
+      },
+      {
+        "id": "kino-pak",
+        "file": ".runtime/host/SC7E52/DATA/files/zombie_theater.pak",
+        "route": "/api/slice/files/kino-pak",
+        "bytes": 37048320,
+        "sha256": "d03b41c9b4daccdc49f2745ddd995a2184cbee07c4328d796dbcf37f75e64fb5"
+      },
+      {
+        "id": "common-zombie",
+        "file": ".runtime/host/SC7E52/DATA/files/common_zombie.ff",
+        "route": "/api/slice/files/common-zombie",
+        "bytes": 4665440,
+        "sha256": "5ac60d9b4b4a393176ab6b9133bd0ab24995a28042bd1e92008a320de688c42f",
+        "format": "IWffu100",
+        "version": 477,
+        "zlibOffset": 12,
+        "zlibBytes": 4665414,
+        "decompressedBytes": 8454815,
+        "decompressedSha256": "2899b4cc25263a42901c70a1f12147bbd26e33e86cc6581a2c82f36673b6bf93",
+        "assetCount": 3895,
+        "assetTypeCounts": {
+          "XANIMPARTS": 1378,
+          "LOCALIZE_ENTRY": 1955,
+          "TECHNIQUE_SET": 42,
+          "MATERIAL": 79,
+          "XMODEL": 143,
+          "WEAPON": 60,
+          "IMPACT_FX": 160,
+          "STRINGTABLE": 62,
+          "PACK_INDEX": 13,
+          "AITYPE": 1,
+          "SOUND": 2
+        }
+      }
+    ],
+    "m1911": {
+      "registry": {
+        "slot": 5,
+        "name": "m1911_zm",
+        "offset": 42166
+      },
+      "base": {
+        "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_zombie.ff",
+        "internalName": "m1911_zm",
+        "bodyOffset": 3083509,
+        "internalNameOffset": 3083737,
+        "bodySha256": "ce3e5f0024aa34c10849379504616a47c6234b7acf1a5301ffb69696280ed43e",
+        "pointers": {
+          "weaponDef": "0xffffffff",
+          "displayName": "0x801fb2a5",
+          "animations": "0xffffffff",
+          "alternateWeapon": "0x80207c39",
+          "hideTags": "0xffffffff",
+          "ammoName": "0x80207c39",
+          "clipName": "0x80207c39",
+          "overlayMaterial": "0x00000000",
+          "dpadIcon": "0x00000000"
+        },
+        "variantCount": 0,
+        "alternateWeaponIndex": 0,
+        "clipSize": 8,
+        "timingMs": {
+          "reload": 1630,
+          "reloadEmpty": 1800,
+          "reloadQuick": 0,
+          "reloadQuickEmpty": 0,
+          "adsIn": 100,
+          "adsOut": 100,
+          "alternateRaise": 0
+        },
+        "ammoIndex": 0,
+        "clipIndex": 0,
+        "aimAssistRangeAds": 3200,
+        "adsZoomFov": [
+          65,
+          65,
+          65
+        ],
+        "flags": {
+          "silenced": false,
+          "dualMag": false,
+          "fullMetalJacket": false,
+          "hollowPoint": false,
+          "rapidFire": false
+        },
+        "dpadIconRatio": 0
+      },
+      "packAPunch": {
+        "file": ".runtime\\host\\SC7E52\\DATA\\files\\common_zombie.ff",
+        "internalName": "m1911_upgraded_zm",
+        "bodyOffset": 3150629,
+        "internalNameOffset": 3150857,
+        "bodySha256": "c4510602a6d1d3a7c683460ec22665095d5a0a09a89aacaea221ab44709a1c6d",
+        "pointers": {
+          "weaponDef": "0xffffffff",
+          "displayName": "0xffffffff",
+          "animations": "0xffffffff",
+          "alternateWeapon": "0x80207c39",
+          "hideTags": "0x8022fdf5",
+          "ammoName": "0x80207c39",
+          "clipName": "0x80207c39",
+          "overlayMaterial": "0x00000000",
+          "dpadIcon": "0x00000000"
+        },
+        "variantCount": 0,
+        "alternateWeaponIndex": 0,
+        "clipSize": 6,
+        "timingMs": {
+          "reload": 1600,
+          "reloadEmpty": 1600,
+          "reloadQuick": 0,
+          "reloadQuickEmpty": 0,
+          "adsIn": 150,
+          "adsOut": 150,
+          "alternateRaise": 0
+        },
+        "ammoIndex": 0,
+        "clipIndex": 0,
+        "aimAssistRangeAds": 3200,
+        "adsZoomFov": [
+          65,
+          65,
+          65
+        ],
+        "flags": {
+          "silenced": false,
+          "dualMag": false,
+          "fullMetalJacket": false,
+          "hollowPoint": false,
+          "rapidFire": false
+        },
+        "dpadIconRatio": 0
+      }
+    },
+    "nextMultiplayerTarget": {
+      "map": "Nuketown",
+      "mapId": "mp_nuked",
+      "assets": [
+        {
+          "id": "nuketown-zone",
+          "file": ".runtime/host/SC7E52/DATA/files/mp_nuked.ff",
+          "route": "/api/slice/files/nuketown-zone",
+          "bytes": 6502336,
+          "sha256": "e9278ecf55ad0c9d4cb2388cea25958e6f92444edc37178e819ecdbbc72b8da0",
+          "format": "IWffu100",
+          "version": 477,
+          "zlibOffset": 12,
+          "zlibBytes": 6502309,
+          "decompressedBytes": 13032493,
+          "decompressedSha256": "363b61be21c38a67d1b1825069c5cfcee65c465615f2d18bdfedd7a74e506d34",
+          "assetCount": 229,
+          "assetTypeCounts": {
+            "TECHNIQUE_SET": 55,
+            "XMODEL": 115,
+            "PHYSPRESET": 2,
+            "STRINGTABLE": 23,
+            "IMPACT_FX": 17,
+            "DESTRUCTIBLEDEF": 6,
+            "COMWORLD": 1,
+            "LIGHT_DEF": 1,
+            "GFXWORLD": 1,
+            "GAMEWORLD_MP": 1,
+            "CLIPMAP_PVS": 1,
+            "PACK_INDEX": 1,
+            "MATERIAL": 4,
+            "XANIMPARTS": 1
+          }
+        },
+        {
+          "id": "nuketown-load",
+          "file": ".runtime/host/SC7E52/DATA/files/mp_nuked_load.ff",
+          "route": "/api/slice/files/nuketown-load",
+          "bytes": 716320,
+          "sha256": "683d2f0bde9a3d25b0496f64bad6c72e33b355bc5b8d923e71269519ee80e7ea",
+          "format": "IWffu100",
+          "version": 477,
+          "zlibOffset": 12,
+          "zlibBytes": 716307,
+          "decompressedBytes": 1229741,
+          "decompressedSha256": "aa78c306157d65e3afab2f29b00f61e350eef51298be17ce5ecfb31d06601227",
+          "assetCount": 5,
+          "assetTypeCounts": {
+            "TECHNIQUE_SET": 1,
+            "MATERIAL": 3,
+            "STRINGTABLE": 1
+          }
+        },
+        {
+          "id": "nuketown-loose",
+          "file": ".runtime/host/SC7E52/DATA/files/mp_nuked_loose.ff",
+          "route": "/api/slice/files/nuketown-loose",
+          "bytes": 83136,
+          "sha256": "c0295dbc67e8baa0a5d250f1674956dd0fdaba84e42cbcb1e7ab2c9da9dd7a2a",
+          "format": "IWffu100",
+          "version": 477,
+          "zlibOffset": 12,
+          "zlibBytes": 83122,
+          "decompressedBytes": 119013,
+          "decompressedSha256": "ecddd162c4b75a1b2ba1acc2286cf61c4e92a3fe9fbf9e6663e026d81e92643a",
+          "assetCount": 6,
+          "assetTypeCounts": {
+            "XGLOBALS": 5,
+            "STRINGTABLE": 1
+          }
+        },
+        {
+          "id": "nuketown-pak",
+          "file": ".runtime/host/SC7E52/DATA/files/mp_nuked.pak",
+          "route": "/api/slice/files/nuketown-pak",
+          "bytes": 4343808,
+          "sha256": "2975a0cfa2f5ed9c4c83b3a037fb25f369560d277812b90e7c28fb475ced6101"
+        }
+      ]
+    }
+  },
+  "readiness": {
+    "originalCodeTranslated": true,
+    "browserWasmObjectCompiled": true,
+    "fullZombiesWasmLinked": true,
+    "originalKinoAssetsStreamable": true,
+    "browserMemoryLoader": true,
+    "crossModuleDispatch": true,
+    "zombiesConstructorReturns": true,
+    "gxWebGpuReplacement": false,
+    "audioReplacement": false,
+    "playable": false
+  }
+}

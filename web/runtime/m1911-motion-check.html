@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Original M1911 motion — developer check</title>
+<style>body{margin:0;background:#0c1911;color:#cfddce;font:14px monospace}main{max-width:1000px;margin:auto;padding:24px}canvas{width:100%;height:60vh;background:radial-gradient(#273e2e,#0c1911);display:block}button{color:inherit;background:#294432;border:1px solid #6e927a;padding:12px;cursor:pointer}p{line-height:1.6}</style>
+<main><h1>Original M1911 motion</h1><p>Developer animation check, not a playable mode. Original rigid weapon only; no hands, targets, ammo simulation or Zombies.</p><canvas id="weapon" aria-label="Original Wii M1911 moving rig"></canvas><p id="status" role="status">Loading original model and motion…</p><nav aria-label="Motion clips"><button data-action="idle">Idle</button><button data-action="fire">Fire</button><button data-action="reload">Reload</button><button data-action="ads_up">ADS</button><button data-action="sprint">Sprint</button><button data-action="dtp_loop">Dive loop</button></nav></main>
+<script type="module">
+import { loadCustomizationCatalog, mountCustomizationPreview } from '../customization-preview.mjs';
+const status=document.querySelector('#status'),buttons=[...document.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);let preview;
+try{const catalog=await loadCustomizationCatalog(),entry=catalog.weapons.find(w=>w.id==='m1911_zm');if(!entry)throw Error('Original M1911 absent.');preview=await mountCustomizationPreview(document.querySelector('#weapon'),entry,status);buttons.forEach(b=>{b.disabled=!preview.motionReady;b.onclick=()=>preview.playAction(b.dataset.action);});}catch(error){status.textContent=error.message;}
+window.addEventListener('pagehide',()=>preview?.dispose(),{once:true});
+</script></html>

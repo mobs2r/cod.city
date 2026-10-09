@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T13:46:59.0340816Z",
+  "adapter": "Dolphin 2606a",
+  "executable": ".runtime/dolphin-2606a/Dolphin-x64/Dolphin.exe",
+  "nativeReady": true,
+  "browserReady": false,
+  "package": {
+    "source": "https://dl.dolphin-emu.org/releases/2606a/dolphin-2606a-x64.7z",
+    "sha256": "4C58045F9821CB63913F4DF08EA86ECE3CDDA9F9E646154516000FA1547E0C37"
+  },
+  "modes": {
+    "multiplayer": {
+      "ready": true,
+      "verified": true,
+      "discId": "SM8E52",
+      "image": ".runtime/images/SM8E52.rvz"
+    },
+    "zombies": {
+      "ready": true,
+      "verified": true,
+      "discId": "SC7E52",
+      "image": ".runtime/images/SC7E52.rvz"
+    },
+    "survival": {
+      "ready": true,
+      "verified": true,
+      "discId": "SM8E52",
+      "image": ".runtime/images/SM8E52.rvz"
+    },
+    "coop": {
+      "ready": true,
+      "verified": true,
+      "discId": "RVYE52",
+      "image": ".runtime/images/RVYE52.rvz"
+    }
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "status": "partial",
+  "source": "wii_t5zombie_revf_rel.rel",
+  "target": "wii_t5mp_revf_rel.rel",
+  "code": {
+    "0x80004350": "0x80004350",
+    "0x8005D434": "0x8005D434",
+    "0x8005DE50": "0x8005DE50",
+    "0x80064258": "0x80064258",
+    "0x8006D310": "0x8006D310",
+    "0x800A9410": "0x800A9410",
+    "0x800AA890": "0x800AA890",
+    "0x800B4AD0": "0x800B4AD0",
+    "0x800C5F80": "0x800C5F80",
+    "0x800CDAD0": "0x800CDAD0",
+    "0x808370A8": "0x80841638",
+    "0x80838BA4": "0x80843A74",
+    "0x808C4C44": "0x80923FA8",
+    "0x808C516C": "0x809244D0",
+    "0x808CA6D0": "0x80929A34",
+    "0x808CB5E0": "0x8092A944",
+    "0x808D0748": "0x8092FAAC",
+    "0x808D14F4": "0x80930858",
+    "0x808D5D1C": "0x80935080",
+    "0x808D6E58": "0x809361BC",
+    "0x808DA004": "0x80939368",
+    "0x808DA6FC": "0x80939A60",
+    "0x808DC700": "0x8093B948",
+    "0x808DD71C": "0x8093C8B0",
+    "0x808DDA1C": "0x8093CBA4",
+    "0x808DDA90": "0x8093CC18",
+    "0x808DDAE0": "0x8093CC68",
+    "0x808DDB58": "0x8093CCE0",
+    "0x808DDBF8": "0x8093CD80",
+    "0x808DDD30": "0x8093CEB8",
+    "0x80A1CB5C": "0x809FBA8C",
+    "0x80A1CBE8": "0x809FBB18",
+    "0x80A209FC": "0x809FF92C",
+    "0x80A26D30": "0x80A05A0C",
+    "0x80A3150C": "0x80A16E80",
+    "0x80A318A0": "0x80A17210",
+    "0x80A32480": "0x80A17DEC",
+    "0x80A8B0B4": "0x80A9127C",
+    "0x80A9AEAC": "0x80A9F998",
+    "0x80A9B03C": "0x80A9FB28",
+    "0x80A9E5B8": "0x80AA305C",
+    "0x80A9E864": "0x80AA3AD4",
+    "0x80A9E988": "0x80AA3BF8",
+    "0x80B5AF48": "0x80B0836C",
+    "0x80B5D134": "0x80B0A560",
+    "0x80B61398": "0x80B0B7E0",
+    "0x80B627B0": "0x80B0CBF8",
+    "0x80BC7514": "0x80BC26F4",
+    "0x80C1DBB0": "0x80C191B0",
+    "0x80CE0C20": "0x80CDC2AC",
+    "0x80CE23AC": "0x80CDDA2C",
+    "0x80CE249C": "0x80CDDB1C"
+  },
+  "data": {
+    "0x80D5BDE0": "0x80D600F0",
+    "0x80D922B0": "0x80D9B500",
+    "0x80D94DF8": "0x80D9E430",
+    "0x80E16038": "0x80E433E8",
+    "0x80E16048": "0x80E433F8",
+    "0x80E39F48": "0x80EB6588",
+    "0x80E3A7AC": "0x80EB6DEC",
+    "0x80E3A8F4": "0x80EB6F34",
+    "0x80E3A8F8": "0x80EB6F38",
+    "0x80E59148": "0x80ED6340",
+    "0x80E5A394": "0x80ED758C",
+    "0x80E5AA48": "0x80ED7C40",
+    "0x80E5AD50": "0x80ED7F48",
+    "0x80E62D80": "0x80EDFF78",
+    "0x80E62F88": "0x80EE0180",
+    "0x80ED4300": "0x80F5F380",
+    "0x80EEB030": "0x80F8DFB0",
+    "0x80EFAE34": "0x80FA8B6C",
+    "0x80EFC51C": "0x80FAA1FC",
+    "0x80EFC538": "0x80FAA218",
+    "0x80EFC554": "0x80FAA234",
+    "0x80EFC570": "0x80FAA250",
+    "0x80F33CF8": "0x80FF3E18"
+  },
+  "dataHow": {
+    "0x80D5BDE0": "exact-reference (1 vote)",
+    "0x80D922B0": "string",
+    "0x80D94DF8": "string",
+    "0x80E16038": "exact-reference (3 votes)",
+    "0x80E16048": "exact-reference (7 votes)",
+    "0x80E39F48": "exact-reference (12 votes)",
+    "0x80E3A7AC": "exact-reference (2 votes)",
+    "0x80E3A8F4": "exact-reference (8 votes)",
+    "0x80E3A8F8": "exact-reference (6 votes)",
+    "0x80E59148": "exact-reference (6 votes)",
+    "0x80E5A394": "neighbour-delta (7 votes; verify at runtime)",
+    "0x80E5AA48": "neighbour-delta (9 votes; verify at runtime)",
+    "0x80E5AD50": "exact-reference (7 votes)",
+    "0x80E62D80": "exact-reference (2 votes)",
+    "0x80E62F88": "exact-reference (5 votes)",
+    "0x80ED4300": "exact-reference (10 votes)",
+    "0x80EEB030": "exact-reference (2 votes)",
+    "0x80EFAE34": "exact-reference (7 votes)",
+    "0x80EFC51C": "exact-reference (2 votes)",
+    "0x80EFC538": "exact-reference (3 votes)",
+    "0x80EFC554": "exact-reference (3 votes)",
+    "0x80EFC570": "exact-reference (3 votes)",
+    "0x80F33CF8": "exact-reference (2 votes)"
+  },
+  "failures": [
+    {
+      "address": "0x80F279F8",
+      "kind": "data",
+      "votes": [
+        [
+          786632,
+          1
+        ],
+        [
+          786628,
+          1
+        ]
+      ]
+    }
+  ],
+  "resolved": [
+    {
+      "address": "0x808DD71C",
+      "kind": "code",
+      "resolved": "string-anchor (12/12 literals)"
+    },
+    {
+      "address": "0x80A9E5B8",
+      "kind": "code",
+      "resolved": "string-anchor (1/1 literals, overrode masked match 0x8089ACBC)"
+    }
+  ],
+  "stringCheck": {
+    "agree": 9,
+    "unchecked": 43,
+    "disagree": []
+  },
+  "callCheck": {
+    "agree": 60,
+    "disagree": []
+  }
+}

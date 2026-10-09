@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "provenance": "user-supplied-reference",
+  "processing": "unchanged PNG embedded inside background mask and crop",
+  "entries": [
+    {
+      "id": "psn",
+      "sourceSha256": "7cdbbe4ea345644432b66b678eb2d64b4890ef37c81f1c614a4eb9856b83ecbf",
+      "svgSha256": "7678ae637ed70158eb53e12e51b9a9f98efa8793042f7883058f78a53a31c73b",
+      "crop": [
+        95,
+        0,
+        448,
+        426
+      ],
+      "contour": "alpha-feathered"
+    },
+    {
+      "id": "steam",
+      "sourceSha256": "4b99f0bc95c904cd6cbd9c7ebc8419e653a3f6f2417649177a0f9ed0c7f0aad8",
+      "svgSha256": "24be91776af8b2f122f6d1039ba15ed67888ceef01547984b9be6bd0b2b5b2cf",
+      "crop": [
+        215,
+        22,
+        474,
+        474
+      ],
+      "contour": "steam"
+    },
+    {
+      "id": "windows-live",
+      "sourceSha256": "608e28e8f2645af1b3cebb64fd87ca56520df4963996a625a6f31aa7b08e163d",
+      "svgSha256": "dd802075e42ba537c6a3e8e1da8299594dce597bd307b841e3517eede5149025",
+      "crop": [
+        119,
+        8,
+        296,
+        298
+      ],
+      "contour": "orb"
+    }
+  ]
+}

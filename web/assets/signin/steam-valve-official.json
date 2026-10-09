@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "processing": "Unmodified downloads; no raster editing, background removal, recoloring, crop, or generated artwork.",
+  "entries": [
+    {
+      "id": "steam-valve-official-wordmark",
+      "file": "steam-valve-official-wordmark.svg",
+      "url": "https://cdn.fastly.steamstatic.com/store//about/logo_steam.svg",
+      "source": "https://store.steampowered.com/about/",
+      "sha256": "9720a2b19519e0d51f44f91d7dd0cd57ccee7347efe38f5815acc6d984f79a8b",
+      "bytes": 2522,
+      "viewBox": [0, 0, 278, 84],
+      "transparentBackground": true,
+      "transparencyEvidence": "Vector paths only: nine paths, no background rectangle, no raster image; SVG canvas outside the original artwork is transparent.",
+      "appearance": "Original white Steam symbol and wordmark, suitable for a dark background.",
+      "usage": "Official first-party artwork, not a general-purpose open-source license. Valve branding and trademark conditions apply."
+    },
+    {
+      "id": "steam-valve-retro-signin",
+      "file": "steam-valve-retro-signin.png",
+      "url": "https://steamcommunity.com/public/images/signinthroughsteam/sits_01.png",
+      "source": "https://steamcommunity.com/dev",
+      "sha256": "bbd5d8ac0c737fccca946009a5eb7cb33605fca2bb5c259807a117f9f2cb193f",
+      "bytes": 6595,
+      "width": 180,
+      "height": 35,
+      "channels": 4,
+      "transparentPixels": 12,
+      "opaquePixels": 5854,
+      "appearance": "Valve's original gray OpenID sign-in button including the original non-association notice; the button face is intentionally opaque, with transparent outer corners.",
+      "usage": "Valve's OpenID documentation requests this button for linking to Steam sign-in. It does not prove game ownership or establish rights to redistribute game assets."
+    }
+  ],
+  "brandingGuidelines": "https://partner.steamgames.com/doc/marketing/branding",
+  "brandingConstraints": [
+    "Do not imply Valve endorsement or affiliation.",
+    "Preserve the approved artwork and its clear space instead of physically altering the mark.",
+    "Steam trademarks remain Valve's; the brand guidelines are not themselves a grant of trademark rights."
+  ]
+}

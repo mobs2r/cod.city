@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "status": "preview-slices-not-gameplay",
+  "maps": [
+    {
+      "id": "mp_nuked",
+      "name": "Nuketown",
+      "ready": true,
+      "gameplayReady": false
+    },
+    {
+      "id": "mp_firingrange",
+      "name": "Firing Range",
+      "ready": true,
+      "gameplayReady": false
+    },
+    {
+      "id": "mp_mountain",
+      "name": "Summit",
+      "ready": true,
+      "gameplayReady": false
+    },
+    {
+      "id": "mp_array",
+      "name": "Array",
+      "ready": true,
+      "gameplayReady": false
+    },
+    {
+      "id": "mp_cosmodrome",
+      "name": "Launch",
+      "ready": true,
+      "gameplayReady": false
+    }
+  ],
+  "survival": [
+    {
+      "id": "mp_nuked",
+      "name": "Nuketown",
+      "ready": true,
+      "gameplayReady": false
+    },
+    {
+      "id": "mp_firingrange",
+      "name": "Firing Range",
+      "ready": true,
+      "gameplayReady": false
+    },
+    {
+      "id": "mp_mountain",
+      "name": "Summit",
+      "ready": true,
+      "gameplayReady": false
+    },
+    {
+      "id": "mp_array",
+      "name": "Array",
+      "ready": true,
+      "gameplayReady": false
+    },
+    {
+      "id": "mp_cosmodrome",
+      "name": "Launch",
+      "ready": true,
+      "gameplayReady": false
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+// cod.city menu shown after a channel's Start: the shared pearl wordmark on top, a right-aligned
+// list on the left with a dark selection bar, the highlighted item's description under it,
+// the party (or lobby) on the right, and along the bottom a scrolling ticker over the button
+// prompts: Back (B), Stats (+) and Social (−), like the Wiimote's buttons. Multiplayer adds Find Match, searching and lobby screens
+// driven by a matchmaking state (see matchmaking.mjs). Works with mouse, keyboard, gamepad
+// and a Wiimote pointer (A clicks, B backs out).
+import { cityWordmark } from './brand.mjs';
+import { menuTickerTrackMarkup } from './menu-ticker.mjs';
+const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+export const clockText = seconds => { const s = Math.max(0, Math.floor(seconds || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+const button = name => '<i class="cod-btn cod-btn-' + ({ '+': 'plus', '−': 'minus' }[name] ?? name.toLowerCase()) + '" aria-hidden="true">' + name + '</i>';
+const item = (key, label, desc, attrs = '') => '<button class="cod-item" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"' + attrs + '><span>' + escapeHTML(label) + '</span>' + button('A') + '</button>';
+const option = (key, label, desc, id, entries, current) => '<label class="cod-item cod-option" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"><span>' + escapeHTML(label) + ':</span><select id="' + id + '">' +
+  entries.map(entry => '<option value="' + escapeHTML(entry.id) + '"' + (String(entry.id) === String(current) ? ' selected' : '') + '>' + escapeHTML(entry.name) + '</option>').join('') + '</select>' + button('A') + '</label>';
+const back = (label = 'Back', desc = 'Return to the previous menu.') => item('back', label, desc, ' id="back-button"');
+
+function screenMarkup(view) {
+  const { mode, screen, mm, playlist } = view;
+  const classRows = view.loadout ? option('class', 'Class', '', 'lobby-class', view.classes, view.selectedClass) +
+    item('create-class', 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"') : '';
+  const mapRow = option('map', mode.id === 'coop' ? 'Campaign' : 'Map', mode.id === 'coop' ? 'Choose the campaign to play.' : 'Choose the map.', 'map-select', view.maps, view.map.id);
+  const play = '<button id="play-button" class="cod-item" data-key="play" data-desc="' + escapeHTML(view.launch.status) + '"' + (view.launch.disabled ? ' disabled' : '') + '><span>' + escapeHTML(view.launch.label) + '</span>' + button('A') + '</button>';
+  const test = view.testToggle ? '<label class="cod-check"><input type="checkbox" id="test-unlimited-points"' + (view.testToggle.checked ? ' checked' : '') + '> Test build: unlimited points</label>' : '';
+
+  if (view.overlay) return overlayMarkup(view);
+  if (screen === 'notice') {
+    const rows = (mm.signInRequired ? item('signin', 'Sign in', 'Sign in with iLL (Steam, Xbox or PSN) to play online.', ' data-signin') : '') + back();
+    return { header: mm.signInRequired ? 'SIGN IN' : 'MATCHMAKING', rows, info: [mm.note || view.notice || (mm.signInRequired ? 'Online matches need an iLL sign-in.' : 'The matchmaking server isn’t answering. Try again later.')] };
+  }
+  if (mode.id === 'director' && screen === 'main') {
+    return { header: mode.title, rows: item('find', 'Find match', 'Join a 2–5 player DiRECTOR lobby. The host directs from overhead.', ' data-find="director"') + back(),
+      info: ['Mode: In development'], blurb: view.directorText };
+  }
+  if (mode.id !== 'multiplayer' && mode.id !== 'director' && screen === 'main' || screen === 'private') {
+    const mp = mode.id === 'multiplayer';
+    // Zombies and Survival can also be played online with friends (co-op playlists, MATCHMAKING.md).
+    const coop = !mp && view.coop ? item('coop', 'Play co-op', view.coop.description, ' data-find="' + escapeHTML(view.coop.id) + '"') : '';
+    const rows = play + coop + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
+    return { header: mp ? 'PRIVATE MATCH' : mode.title, rows, info: [(mp ? playlist.name : mode.id === 'coop' ? 'Campaign' : 'Solo') + ': ' + view.map.name], extra: test };
+  }
+  if (screen === 'find') {
+    const rows = view.playlists.map(entry => item('pl-' + entry.id, entry.name, entry.description, ' data-find="' + escapeHTML(entry.id) + '"')).join('') + back();
+    return { header: 'FIND MATCH', rows, info: [mm.unavailable ? 'Matchmaking: Offline' : 'Matchmaking: Online'] };
+  }
+  if (screen === 'searching') {
+    return { header: 'FINDING MATCH', rows: item('cancel', 'Cancel', 'Stop searching.', ' data-cancel'),
+      info: ['Searching for players<span class="cod-dots" aria-hidden="true"></span>', '<span data-timer="elapsed">' + clockText(mm.elapsed) + '</span>' + (mm.need > 0 ? ' · ' + mm.need + ' more needed' : '')], raw: true };
+  }
+  if (screen === 'lobby') {
+    const timer = mm.phase === 'starting' ? 'Starting…' : mm.countdown !== null ? 'Match begins in <span data-timer="countdown">' + clockText(mm.countdown) + '</span>' : escapeHTML(mm.note || 'Waiting for players');
+    return { header: mode.id === 'multiplayer' ? playlist.name.toUpperCase() : mode.title, rows: classRows + item('leave', 'Leave lobby', 'Leave this lobby and go back.', ' data-leave'),
+      info: [timer, mm.map ? 'Map: ' + escapeHTML(mm.map.name) : '', mm.test ? 'Test lobby: bots fill the slots' : ''], raw: true };
+  }
+  const rows = item('find', 'Find match', 'Pick a game mode and quickly join a match online.', ' data-go="find"') +
+    item('private', 'Private match', 'Set up your own match: game type, map and class.', ' data-go="private"') +
+    (view.loadout ? item('create-class', 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"') : '') +
+    item('barracks', 'Barracks', 'Your profile, rank and stats.', ' data-barracks') + back();
+  return { header: mode.title, rows, info: [mm.unavailable ? 'Matchmaking: Offline' : 'Matchmaking: Online'] };
+}
+
+// Stats (+) and Social (−) open over whatever screen is showing; matchmaking keeps running.
+function overlayMarkup(view) {
+  const { profile, overlay, social = {} } = view;
+  if (overlay === 'stats') {
+    const ratio = profile.deaths ? (profile.kills / profile.deaths).toFixed(2) : String(profile.kills);
+    const cells = [['Rank', profile.level], ['XP', profile.xp + (profile.next ? ' / ' + profile.next : '')], ['Matches', profile.matches], ['Wins', profile.wins], ['Kills', profile.kills], ['Deaths', profile.deaths], ['K/D', ratio]];
+    return { header: 'STATS', rows: back('Close', 'Close your stats.'), info: [],
+      extra: '<dl class="cod-stats">' + cells.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + escapeHTML(value) + '</dd></div>').join('') + '</dl>' };
+  }
+  if (overlay === 'clan') {
+    const field = '<label class="cod-item cod-option cod-field" data-key="clan-tag" data-desc="Up to 4 letters or numbers. It shows before your name in lobbies."><span>Clan tag:</span><input id="clan-tag" maxlength="4" autocomplete="off" spellcheck="false" value="' + escapeHTML(profile.clan) + '"></label>';
+    return { header: profile.clan ? 'CLAN' : 'CREATE A CLAN', rows: field + item('clan-save', 'Save', 'Save your clan tag.', ' data-clan-save') + back(), info: [social.note ?? ''] };
+  }
+  const rows = item('invite', 'Invite friends', 'Send friends a link to cod.city.', ' data-invite') +
+    item('clan', profile.clan ? 'Clan [' + profile.clan + ']' : 'Create a clan', profile.clan ? 'Change your clan tag.' : 'Pick a clan tag to show before your name.', ' data-go-overlay="clan"') + back('Close', 'Close social.');
+  return { header: 'SOCIAL', rows, info: [social.note ?? ''] };
+}
+
+function partyMarkup(view) {
+  const { mm, profile, screen } = view;
+  // profile.emblem is markup from emblemSVG (customization.mjs), which escapes its own values.
+  const emblem = entry => '<span class="cod-emblem" aria-hidden="true">' + (entry.you && profile.emblem ? profile.emblem : '') + '</span>';
+  const row = entry => '<li class="' + (entry.you ? 'is-you' : '') + '">' + emblem(entry) + '<span>' + (entry.clan ? '[' + escapeHTML(entry.clan) + '] ' : '') + escapeHTML(entry.name) + '</span>' +
+    (entry.role === 'director' ? '<em>Director</em>' : entry.host ? '<em>Host</em>' : '') + '<i class="cod-rank" aria-hidden="true"></i><b>' + entry.level + '</b></li>';
+  if (screen === 'lobby' && mm.players.length) {
+    const you = mm.players.find(entry => entry.you);
+    const groups = mm.players.some(entry => entry.team) ? (you?.team === 'b' ? [['b', 'Your team'], ['a', 'Enemy team']] : [['a', 'Your team'], ['b', 'Enemy team']]) : [[null, mm.players.length + ' player(s) in lobby.']];
+    return groups.map(([team, label]) => '<h3>' + label + '</h3><ol>' + mm.players.filter(entry => entry.team === team).map(row).join('') + '</ol>').join('');
+  }
+  return '<h3>1 player(s) in ' + escapeHTML(profile.name) + '’s party.</h3><ol>' + row({ name: profile.name, clan: profile.clan, level: profile.level, you: true }) + '</ol>';
+}
+
+const signatures = new WeakMap(), keyed = new WeakSet(), handlers = new WeakMap();
+// Up/Down walk the list like a console menu (a D-pad mapped to arrow keys works too);
+// the highlighted item's description shows under the list.
+function mountKeys(root) {
+  if (keyed.has(root)) return; keyed.add(root);
+  root.addEventListener('keydown', event => {
+    // + and − on a keyboard match the Wiimote's Stats and Social buttons.
+    if ((event.key === '+' || event.key === '-') && !event.target.matches('input')) { event.preventDefault(); handlers.get(root)?.[event.key === '+' ? 'stats' : 'social'](); return; }
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const items = [...root.querySelectorAll('.cod-list button:not(:disabled),.cod-list select,.cod-list input')];
+    const index = items.indexOf(event.target);
+    if (index < 0) return;
+    event.preventDefault();
+    items[(index + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length].focus({ preventScroll: true });
+  });
+  const describe = event => {
+    const node = event.target.closest?.('.cod-list [data-desc]'), target = root.querySelector('[data-desc-target]');
+    if (node && target) target.textContent = node.dataset.desc;
+  };
+  root.addEventListener('focusin', describe);
+  root.addEventListener('pointerover', describe);
+}
+
+export function renderCodMenu(root, view, actions) {
+  const { mm } = view;
+  const sig = JSON.stringify({ ...view, mm: { ...mm, elapsed: 0, countdown: mm.countdown === null ? null : 0 } });
+  if (signatures.get(root) === sig) {
+    root.querySelectorAll('[data-timer]').forEach(node => { node.textContent = clockText(mm[node.dataset.timer]); });
+    return;
+  }
+  signatures.set(root, sig);
+  handlers.set(root, actions);
+  mountKeys(root);
+  const focusedKey = root.contains(root.ownerDocument.activeElement) ? root.ownerDocument.activeElement.closest('[data-key]')?.dataset.key : null;
+  const { header, rows, info, raw, blurb, extra = '' } = screenMarkup(view);
+  const lines = info.filter(Boolean).map(line => '<p>' + (raw ? line : escapeHTML(line)) + '</p>').join('');
+  const { profile } = view;
+  const ticker = menuTickerTrackMarkup(view.version,profile);
+  root.innerHTML = '<div class="cod-menu" data-tone="' + view.mode.tone + '" data-screen="' + (view.overlay ?? view.screen) + '">' +
+    '<section class="cod-column">' + cityWordmark('cod-brand') + '<h1 class="cod-header">' + escapeHTML(header) + '</h1>' +
+    '<nav class="cod-list" aria-label="' + escapeHTML(header) + ' menu">' + rows + '</nav>' +
+    '<div class="cod-info" role="status">' + lines + '</div>' +
+    '<p class="cod-desc" data-desc-target>' + escapeHTML(blurb ?? '') + '</p>' + extra + '</section>' +
+    '<aside class="cod-party" aria-label="Party">' + partyMarkup(view) + '</aside>' +
+    '<footer class="cod-foot"><div class="cod-ticker" aria-label="Ticker"><div class="cod-ticker-track">' + ticker + '</div></div>' +
+    '<nav class="cod-prompts" aria-label="Buttons"><button type="button" data-menu-back>' + button('B') + 'Back</button>' +
+    '<button type="button" data-menu-stats data-pad-plus aria-pressed="' + (view.overlay === 'stats') + '">' + button('+') + 'Stats</button>' +
+    '<button type="button" data-menu-social data-pad-minus aria-pressed="' + (view.overlay === 'social' || view.overlay === 'clan') + '">' + button('−') + 'Social</button></nav></footer></div>';
+  const on = (selector, event, fn) => root.querySelectorAll(selector).forEach(node => node.addEventListener(event, fn));
+  on('#play-button', 'click', actions.play);
+  on('#back-button,[data-menu-back]', 'click', actions.back);
+  on('#playlist-select', 'change', event => actions.playlist(event.target.value));
+  on('#map-select', 'change', event => actions.map(event.target.value));
+  on('#lobby-class', 'change', event => actions.cls(Number(event.target.value)));
+  on('#edit-loadout', 'click', actions.editClass);
+  on('[data-barracks]', 'click', actions.barracks);
+  on('#test-unlimited-points', 'change', event => actions.testToggle(event.target.checked));
+  on('[data-go]', 'click', event => actions.go(event.currentTarget.dataset.go));
+  on('[data-find]', 'click', event => actions.find(event.currentTarget.dataset.find));
+  on('[data-cancel]', 'click', actions.cancel);
+  on('[data-leave]', 'click', actions.leave);
+  on('[data-signin]', 'click', actions.signIn);
+  on('[data-menu-stats]', 'click', actions.stats);
+  on('[data-menu-social]', 'click', actions.social);
+  on('[data-go-overlay]', 'click', event => actions.overlay(event.currentTarget.dataset.goOverlay));
+  on('[data-invite]', 'click', actions.invite);
+  on('[data-clan-save]', 'click', () => actions.saveClan(root.querySelector('#clan-tag')?.value ?? ''));
+  on('#clan-tag', 'keydown', event => { if (event.key === 'Enter') { event.preventDefault(); actions.saveClan(event.target.value); } });
+  if (focusedKey) focusCodMenu(root, focusedKey);
+}
+
+export function focusCodMenu(root, key = null) {
+  const target = (key && root.querySelector('[data-key="' + key + '"]')) ?? root.querySelector('.cod-list button:not(:disabled),.cod-list select,.cod-list input');
+  (target?.matches('label') ? target.querySelector('select,input') : target)?.focus({ preventScroll: true });
+}

@@ -1,0 +1,112 @@
+const ACTIONS = ['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical'];
+const STANCES = new Set(['stand', 'crouch', 'prone']), DIVES = new Set(['none', 'start', 'airborne', 'recover']);
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const angle = value => Math.atan2(Math.sin(value), Math.cos(value));
+const finiteVector = value => value?.length === 3 && Array.from(value).every(Number.isFinite);
+
+function movementState(state) {
+  if (!state || !finiteVector(state.position) || !finiteVector(state.velocity) || typeof state.grounded !== 'boolean' || !STANCES.has(state.stance) || typeof state.sprint !== 'boolean' || !DIVES.has(state.dive) || !Number.isFinite(state.eyeHeight) || state.eyeHeight < 0 || state.eyeHeight > 10000) throw new Error('Movement adapter must return an authoritative player state.');
+  return { ...state, position: Array.from(state.position), velocity: Array.from(state.velocity) };
+}
+
+// PC command/camera layer only. The injected adapter owns position, velocity,
+// hull traces, stance clearance, sprint eligibility, gravity, jump and dive.
+// Native acceleration/clipVelocity and Kino box traces are available, but they
+// are NOT a complete Pmove adapter. Refuse to substitute free-flight physics.
+// step(command, dt) and getState() must be synchronous; worker integrations run
+// this controller beside their native movement code and post camera snapshots.
+export class FPSController {
+  constructor({ movement, fixedStep = 1 / 120, maxFrame = .25, maxSteps = 32, yaw = 0, pitch = 0, pitchLimit = Math.PI / 2 - .01, hipFov = 78, adsFov = 55, adsInSeconds = .1, adsOutSeconds = .1, eyeResponseSeconds = .08, proneHoldSeconds = .35 } = {}) {
+    if (!movement || typeof movement.step !== 'function' || typeof movement.getState !== 'function') throw new Error('FPS controller requires an actual movement/collision adapter.');
+    if (![fixedStep, maxFrame, pitchLimit, hipFov, adsFov, adsInSeconds, adsOutSeconds, eyeResponseSeconds, proneHoldSeconds].every(n => Number.isFinite(n) && n > 0) || fixedStep > .066 || fixedStep < .001 || maxFrame > 1 || !Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 240 || pitchLimit >= Math.PI / 2 || hipFov >= 180 || adsFov >= 180 || !Number.isFinite(yaw) || !Number.isFinite(pitch)) throw new Error('Invalid FPS controller settings.');
+    Object.assign(this, { movement, fixedStep, maxFrame, maxSteps, pitchLimit, hipFov, adsFov, adsInSeconds, adsOutSeconds, eyeResponseSeconds, proneHoldSeconds });
+    this.state = movementState(movement.getState());
+    this.yaw = angle(yaw); this.pitch = clamp(pitch, -pitchLimit, pitchLimit);
+    this.eyeHeight = this.state.eyeHeight; this.adsBlend = 0; this.ads = false;
+    this.accumulator = 0; this.elapsed = 0; this.droppedSeconds = 0;
+    this.pending = new Set(); this.previousHeld = {}; this.inputResetSerial = null;
+    this.desiredStance = this.state.stance; this.holdStance = null; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;
+    this.disposed = false; this.failed = false; this.aim = { yaw: 0, pitch: 0 }; this.pointer = null;
+  }
+  reset() {
+    this.accumulator = 0; this.pending.clear(); this.previousHeld = {};
+    this.desiredStance = this.holdStance ?? this.desiredStance; this.holdStance = null; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;
+    this.ads = false; this.adsBlend = 0;
+    this.movement.resetInput?.();
+  }
+  dispose() { if (this.disposed) return; this.reset(); this.disposed = true; }
+  advance(command = {}, dt = 0) {
+    if (this.disposed || this.failed) throw new Error('FPS controller is unavailable; recreate it after a movement failure.');
+    if (!Number.isFinite(dt) || dt < 0 || ![command.moveX ?? 0, command.moveY ?? 0, command.yawDelta ?? 0, command.pitchDelta ?? 0].every(Number.isFinite)) throw new Error('Invalid FPS command/timestep.');
+    if (command.resetSerial !== undefined && command.resetSerial !== this.inputResetSerial) { this.reset(); this.inputResetSerial = command.resetSerial; }
+    if (command.active === false || command.pressed?.pause) { this.reset(); return this.snapshot(0, [], true); }
+    // Retail axes are Z-up: positive yaw turns left, positive pitch looks down.
+    this.yaw = angle(this.yaw - (command.yawDelta ?? 0));
+    this.pitch = clamp(this.pitch + (command.pitchDelta ?? 0), -this.pitchLimit, this.pitchLimit);
+    // Wii pointer aim: angular offset of the reticle from the view centre.
+    this.aim = { yaw: Number.isFinite(command.aimYaw) ? command.aimYaw : 0, pitch: Number.isFinite(command.aimPitch) ? command.aimPitch : 0 };
+    this.pointer = command.pointer && Number.isFinite(command.pointer.x) && Number.isFinite(command.pointer.y) ? { x: command.pointer.x, y: command.pointer.y } : null;
+    let moveX = clamp(command.moveX ?? 0, -1, 1), moveY = clamp(command.moveY ?? 0, -1, 1);
+    const magnitude = Math.hypot(moveX, moveY); if (magnitude > 1) { moveX /= magnitude; moveY /= magnitude; }
+    const held = Object.fromEntries(ACTIONS.map(name => [name, !!command[name]]));
+    for (const name of ACTIONS) if (command.pressed?.[name] ?? (held[name] && !this.previousHeld[name])) this.pending.add(name);
+    this.previousHeld = held;
+    const elapsed = Math.min(dt, this.maxFrame); this.droppedSeconds += dt - elapsed; this.accumulator += elapsed;
+    const actions = []; let steps = 0;
+    try {
+      while (this.accumulator + 1e-10 >= this.fixedStep && steps < this.maxSteps) {
+        const pressed = Object.fromEntries(ACTIONS.map(name => [name, this.pending.has(name)]));
+        this.pending.clear();
+        this.crouchHeld = held.crouch ? this.crouchHeld + this.fixedStep : 0;
+        if (!held.crouch) this.longCrouch = false;
+        const longProne = !this.longCrouch && this.crouchHeld + 1e-10 >= this.proneHoldSeconds;
+        if (longProne) this.longCrouch = true;
+        const canRequestDive = this.state.grounded && this.state.dive === 'none' && moveY > 0 && !held.ads && (this.state.sprint || held.sprint && this.state.stance === 'stand');
+        const diveRequested = canRequestDive && (pressed.crouch || pressed.crouchHold || pressed.prone || longProne);
+        if(!held.crouchHold)this.diveHoldConsumed=false;
+        if(diveRequested&&held.crouchHold)this.diveHoldConsumed=true;
+        if (diveRequested) this.desiredStance = 'prone';
+        else if (pressed.prone || longProne) this.desiredStance = this.state.stance === 'prone' && !longProne ? 'stand' : 'prone';
+        else if (pressed.crouch) this.desiredStance = this.state.stance === 'crouch' ? 'stand' : 'crouch';
+        if (held.crouchHold&&!this.diveHoldConsumed&&this.state.dive==='none') {
+          if (this.holdStance === null) this.holdStance = this.desiredStance;
+          this.desiredStance = 'crouch';
+        } else if (!held.crouchHold&&this.holdStance !== null) { this.desiredStance = this.holdStance; this.holdStance = null; }
+        if (pressed.jump && this.state.stance !== 'stand' && this.state.dive === 'none') this.desiredStance = 'stand';
+        const c = Math.cos(this.yaw), s = Math.sin(this.yaw), wish = [c * moveY + s * moveX, s * moveY - c * moveX, 0], wishMagnitude = Math.hypot(moveX, moveY);
+        const packet = { ...held, moveX, moveY, yaw: this.yaw, pitch: this.pitch,
+          forward: [c, s, 0], right: [s, -c, 0], wishDirection: wishMagnitude ? wish.map(n => n / wishMagnitude) : [0, 0, 0], wishMagnitude,
+          stance: this.desiredStance, sprint: held.sprint && moveY > 0 && !held.ads && this.desiredStance === 'stand' && this.state.dive === 'none',
+          jumpRequested: pressed.jump, diveRequested, pressed, aimYaw: this.aim.yaw, aimPitch: this.aim.pitch };
+        // A quick click released between two movement ticks still occupies
+        // one native command; holding a button continues through later ticks.
+        for (const action of ['fire', 'reload', 'use', 'melee', 'jump', 'switchWeapon', 'throwLethal', 'throwTactical']) packet[action] ||= pressed[action];
+        const result = this.movement.step(packet, this.fixedStep);
+        if (result?.then) throw new Error('FPS movement must run synchronously beside the native runtime.');
+        this.state = movementState(result ?? this.movement.getState());
+        if (this.state.dive !== 'none') this.desiredStance = 'prone';
+        if (this.state.fireAccepted || this.state.reloadAccepted) actions.push({ fireAccepted: !!this.state.fireAccepted, reloadAccepted: !!this.state.reloadAccepted });
+        this.accumulator = Math.max(0, this.accumulator - this.fixedStep); this.elapsed += this.fixedStep; steps++;
+      }
+    } catch (error) { this.failed = true; this.reset(); throw error; }
+    if (this.accumulator >= this.fixedStep) {
+      const dropped = Math.floor(this.accumulator / this.fixedStep) * this.fixedStep;
+      this.accumulator -= dropped; this.droppedSeconds += dropped;
+    }
+    this.ads = held.ads && this.state.adsAllowed !== false && !this.state.sprint && this.state.dive === 'none';
+    for (const key of ['adsFov', 'adsInSeconds', 'adsOutSeconds']) if (Number.isFinite(this.state[key]) && this.state[key] > 0 && this.state[key] < (key === 'adsFov' ? 180 : 60)) this[key] = this.state[key];
+    const response = this.ads ? this.adsInSeconds : this.adsOutSeconds;
+    this.adsBlend = clamp(this.adsBlend + (this.ads ? 1 : -1) * elapsed / response, 0, 1);
+    this.eyeHeight += (this.state.eyeHeight - this.eyeHeight) * -Math.expm1(-3 * elapsed / this.eyeResponseSeconds);
+    return this.snapshot(steps, actions, false);
+  }
+  snapshot(steps, actions, paused) {
+    const c = Math.cos(this.pitch), s = Math.sin(this.pitch);
+    return { steps, paused, elapsed: this.elapsed, droppedSeconds: this.droppedSeconds, interpolation: this.accumulator / this.fixedStep,
+      state: { ...this.state, position: this.state.position.slice(), velocity: this.state.velocity.slice() },
+      camera: { yaw: this.yaw, pitch: this.pitch, position: [this.state.position[0], this.state.position[1], this.state.position[2] + this.eyeHeight],
+        forward: [c * Math.cos(this.yaw), c * Math.sin(this.yaw), -s], fov: this.hipFov + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
+      viewmodel: { command: { ads: this.ads }, state: { empty: !!this.state.empty, sprint: this.state.sprint, dive: this.state.dive,
+        fireAccepted: actions.some(a => a.fireAccepted), reloadAccepted: actions.some(a => a.reloadAccepted) }, adsBlend: this.adsBlend }, actions };
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "source": "Black Ops Wii translated main DOL plus Zombies REL constructor entry",
+  "entryPoint": "0x80ADD778",
+  "dispatches": 20,
+  "uniqueTranslatedRegions": 10,
+  "sequence": [
+    "0x80ADD778",
+    "0x8080387C",
+    "0x80ADD7AC",
+    "0x8080BBE0",
+    "0x80A9B408",
+    "0x8005DE78",
+    "0x80A9B41C",
+    "0x8005DE80",
+    "0x80A9AF50",
+    "0x80ADAB0C",
+    "0x800A9FA0",
+    "0x800B6830",
+    "0x800B0F20",
+    "0x800B684C",
+    "0x800B0F60",
+    "0x800B6870",
+    "0x800A9FF8",
+    "0x800B0F20",
+    "0x800AA004",
+    "0x800A9360"
+  ],
+  "regionHits": {
+    "0x8005DDA0": 2,
+    "0x800A5DA0": 1,
+    "0x800A9DA0": 3,
+    "0x800ADDA0": 3,
+    "0x800B5DA0": 3,
+    "0x80800130": 1,
+    "0x80808130": 1,
+    "0x80A98130": 3,
+    "0x80AD8130": 1,
+    "0x80ADC130": 2
+  },
+  "firstPlatformInstruction": {
+    "address": "0x800A9360",
+    "raw": "0x7C78EBA6",
+    "mnemonic": "mtmmcr0 r3",
+    "classification": "Wii performance-monitor register write",
+    "browserPolicy": "observable no-op",
+    "implemented": true
+  },
+  "limitations": [
+    "This is an initialization reachability trace, not proof of gameplay execution.",
+    "A later native rerun was blocked by Windows Application Control, so continued discovery moves to a small WebAssembly trace module."
+  ]
+}

@@ -1,0 +1,63 @@
+import { SOURCES } from './model.mjs';
+import { normalizeNameStyle } from './game/match-presentation.mjs';
+
+export const PROFILE_KEY = 'cod.city.profile.v1';
+export const CLASS_COUNT = 5;
+// Selection catalogue only. Entries aren't claims of fully ported weapons.
+export const CLASS_WEAPONS = Object.freeze([
+  { id: 'm1911_zm', name: 'M1911', kind: 'pistol' },
+  { id: 'mp5k_zm', name: 'MP5K', kind: 'smg' },
+  { id: 'ak47_zm', name: 'AK-47', kind: 'rifle' },
+  { id: 'm14_zm', name: 'M14', kind: 'rifle' },
+  { id: 'm16_zm', name: 'M16', kind: 'rifle' },
+  { id: 'ray_gun_zm', name: 'Ray Gun', kind: 'wonder' },
+  { id: 'thundergun_zm', name: 'Thunder Gun', kind: 'wonder' },
+]);
+const ids = new Set(CLASS_WEAPONS.map(weapon => weapon.id));
+const safeText = (value, fallback, limit) => typeof value === 'string' && value.trim() ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, limit) || fallback : fallback;
+const count = value => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 1_000_000_000) : 0;
+
+export function defaultClass(index = 0) {
+  return { id: `class-${index + 1}`, name: `Custom ${index + 1}`, primary: 'mp5k_zm', secondary: 'm1911_zm' };
+}
+
+export function normalizeProfile(value) {
+  const classes = Array.from({ length: CLASS_COUNT }, (_, index) => {
+    const entry = value?.classes?.[index];
+    return { ...defaultClass(index), name: safeText(entry?.name, `Custom ${index + 1}`, 24),
+      primary: ids.has(entry?.primary) ? entry.primary : 'mp5k_zm',
+      secondary: ids.has(entry?.secondary) ? entry.secondary : 'm1911_zm' };
+  });
+  return { schema: 1, name: safeText(value?.name, 'Player', 20), nameStyle:normalizeNameStyle(value?.nameStyle??value),
+    clan: typeof value?.clan === 'string' ? value.clan.replace(/[^a-z0-9]/gi, '').slice(0, 4) : '', xp: count(value?.xp),
+    stats: { matches: count(value?.stats?.matches), kills: count(value?.stats?.kills), deaths: count(value?.stats?.deaths), wins: count(value?.stats?.wins) },
+    settledMatches: Array.isArray(value?.settledMatches) ? [...new Set(value.settledMatches.filter(id => typeof id === 'string' && /^[a-z0-9-]{8,80}$/i.test(id)))].slice(-128) : [],
+    selectedClass: Number.isInteger(value?.selectedClass) && value.selectedClass >= 0 && value.selectedClass < CLASS_COUNT ? value.selectedClass : 0,
+    classes, discs: SOURCES.filter(source => value?.discs?.some(disc => disc.source === source.discId && disc.status === 'recognized-header')).map(source => ({ source: source.discId, status: 'recognized-header' })) };
+}
+
+// This is cod.city progression, not a claim to reproduce retail XP tables.
+export function rankForXP(xp) {
+  const total = count(xp), level = Math.min(55, 1 + Math.floor(Math.sqrt(total / 500)));
+  const floor = 500 * (level - 1) ** 2, next = 500 * level ** 2;
+  return { level, xp: total, next: level === 55 ? null : next, progress: level === 55 ? 1 : (total - floor) / (next - floor) };
+}
+
+export function loadoutForMode(profile, mode) {
+  if (!['multiplayer', 'coop', 'zombies', 'survival'].includes(mode)) throw new Error('Unknown game mode.');
+  if (mode === 'zombies' || mode === 'survival') return null;
+  const normalized = normalizeProfile(profile);
+  return { ...normalized.classes[normalized.selectedClass] };
+}
+
+export function saveProfile(storage, profile) {
+  const normalized = normalizeProfile(profile);
+  // Never retain a File, ROM bytes, file path or an ownership claim.
+  storage.setItem(PROFILE_KEY, JSON.stringify(normalized));
+  return normalized;
+}
+
+export function readProfile(storage) {
+  try { return normalizeProfile(JSON.parse(storage.getItem(PROFILE_KEY))); }
+  catch { return normalizeProfile(null); }
+}

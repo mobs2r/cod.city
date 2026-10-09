@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Portal artwork check</title>
+<link rel="stylesheet" href="/web/menu-polish.css">
+<style>body{margin:0;background:#091c18;color:#d5e3d7;font:16px sans-serif}nav{position:fixed;bottom:24px;left:24px;z-index:60}button{padding:12px}output{display:block;margin-top:12px}.boot-era-scene{opacity:1;mask-image:none}.portal-art-layer{z-index:41}</style>
+<svg class="boot-era-scene" aria-hidden="true">
+<defs><mask id="era-ribbon-mask" maskUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="white"/></mask><clipPath id="era-ribbon-clip" clipPathUnits="userSpaceOnUse"><path class="era-clip-edge"/></clipPath></defs>
+<g mask="url(#era-ribbon-mask)" clip-path="url(#era-ribbon-clip)"><image href="/web/assets/splash/era-horizon.svg"/></g>
+</svg>
+<nav><button id="impact" disabled>Impact artwork</button> <button id="clear" disabled>Clear debris</button><output>Loading artwork</output></nav>
+<script type="module">
+import {loadPortalArtwork,preparePortalArtwork} from '../portal-art.mjs';
+import {sceneryClipPath} from '../boot-portal.mjs';
+const scene=document.querySelector('.boot-era-scene'),image=scene.querySelector('image'),width=innerWidth,height=innerHeight;
+const metrics={width,height,centerX:width/2,centerY:height*.49,signalTop:height*.56,signalHeight:120};
+scene.setAttribute('viewBox',`0 0 ${width} ${height}`);image.setAttribute('width',width);image.setAttribute('height',height*.62);
+scene.querySelector('mask').setAttribute('width',width);scene.querySelector('mask').setAttribute('height',height);
+scene.querySelector('.era-clip-edge').setAttribute('d',sceneryClipPath(0,{x:0,y:0},metrics));
+const art=await loadPortalArtwork(image);art.setAttribute('preserveAspectRatio','xMidYMax meet');image.replaceWith(art);
+const impact=document.querySelector('#impact'),clear=document.querySelector('#clear'),output=document.querySelector('output');
+impact.disabled=false;output.textContent='Ready: 37 detachable pieces';let physics;
+impact.onclick=()=>{physics??=preparePortalArtwork(art,metrics);physics.step({radius:width*.39,frontSpeed:600,dt:.07});impact.disabled=true;clear.disabled=false;output.textContent=`Released: ${[...art.querySelectorAll('[data-era-piece],.wheel-pod,[data-era-sandbags] rect')].filter(x=>!x.closest('defs')&&x.style.visibility==='hidden').length}; flying: ${document.querySelectorAll('.portal-art-piece:not([hidden])').length}`;};
+clear.onclick=()=>{physics.dispose();output.textContent=`Remaining layers: ${document.querySelectorAll('.portal-art-layer').length}`;};
+</script></html>

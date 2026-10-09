@@ -1,0 +1,423 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T14:17:07.379Z",
+  "product": "cod.city",
+  "source": {
+    "discId": "SC7E52",
+    "file": ".runtime\\host\\SC7E52\\DATA\\files\\zombie_theater.ff",
+    "compressedBytes": 10863776,
+    "decompressedBytes": 19012810,
+    "zlibOffset": 12,
+    "compressedSha256": "1736ebf89dfa569f34fc7b40a4cd5a81347fc44811ed8eff5c72bf8fc3432f64",
+    "decompressedSha256": "75ee4b911ef491fcc5a4987d0a2316918e6f05093f7717be0569e362fd3f66a6"
+  },
+  "status": "numbered-string-registry-extracted-asset-struct-linkage-pending",
+  "interpretation": "Contiguous numbered Zombies weapon-name registry embedded in the host zone. Slots are registry evidence until linked to decoded WeaponVariantDef bodies.",
+  "entryCount": 76,
+  "startOffset": 42072,
+  "endOffset": 43929,
+  "wonderWeapons": {
+    "rayGun": {
+      "slot": 56,
+      "name": "ray_gun_zm",
+      "offset": 43311
+    },
+    "rayGunUpgraded": {
+      "slot": 57,
+      "name": "ray_gun_upgraded_zm",
+      "offset": 43330
+    },
+    "thunderGun": {
+      "slot": 58,
+      "name": "thundergun_zm",
+      "offset": 43358
+    },
+    "thunderGunUpgraded": {
+      "slot": 59,
+      "name": "thundergun_upgraded_zm",
+      "offset": 43380
+    }
+  },
+  "entries": [
+    {
+      "slot": 1,
+      "name": "defaultweapon",
+      "offset": 42072
+    },
+    {
+      "slot": 2,
+      "name": "zombie_bullet_crouch",
+      "offset": 42093
+    },
+    {
+      "slot": 3,
+      "name": "default_vehicle_weapon",
+      "offset": 42121
+    },
+    {
+      "slot": 4,
+      "name": "ak47_zm",
+      "offset": 42151
+    },
+    {
+      "slot": 5,
+      "name": "m1911_zm",
+      "offset": 42166
+    },
+    {
+      "slot": 6,
+      "name": "frag_grenade_zm",
+      "offset": 42182
+    },
+    {
+      "slot": 7,
+      "name": "dog_bite_zm",
+      "offset": 42205
+    },
+    {
+      "slot": 8,
+      "name": "claymore_zm",
+      "offset": 42224
+    },
+    {
+      "slot": 9,
+      "name": "m1911_upgraded_zm",
+      "offset": 42243
+    },
+    {
+      "slot": 10,
+      "name": "m1911lh_upgraded_zm",
+      "offset": 42268
+    },
+    {
+      "slot": 11,
+      "name": "m14_zm",
+      "offset": 42296
+    },
+    {
+      "slot": 12,
+      "name": "m14_upgraded_zm",
+      "offset": 42311
+    },
+    {
+      "slot": 13,
+      "name": "m16_zm",
+      "offset": 42335
+    },
+    {
+      "slot": 14,
+      "name": "m16_gl_upgraded_zm",
+      "offset": 42350
+    },
+    {
+      "slot": 15,
+      "name": "gl_m16_upgraded_zm",
+      "offset": 42377
+    },
+    {
+      "slot": 16,
+      "name": "g11_lps_zm",
+      "offset": 42404
+    },
+    {
+      "slot": 17,
+      "name": "g11_lps_upgraded_zm",
+      "offset": 42423
+    },
+    {
+      "slot": 18,
+      "name": "famas_zm",
+      "offset": 42451
+    },
+    {
+      "slot": 19,
+      "name": "famas_upgraded_zm",
+      "offset": 42468
+    },
+    {
+      "slot": 20,
+      "name": "ak74u_zm",
+      "offset": 42494
+    },
+    {
+      "slot": 21,
+      "name": "ak74u_upgraded_zm",
+      "offset": 42511
+    },
+    {
+      "slot": 22,
+      "name": "mp5k_zm",
+      "offset": 42537
+    },
+    {
+      "slot": 23,
+      "name": "mp5k_upgraded_zm",
+      "offset": 42553
+    },
+    {
+      "slot": 24,
+      "name": "mp40_zm",
+      "offset": 42578
+    },
+    {
+      "slot": 25,
+      "name": "mp40_upgraded_zm",
+      "offset": 42594
+    },
+    {
+      "slot": 26,
+      "name": "mpl_zm",
+      "offset": 42619
+    },
+    {
+      "slot": 27,
+      "name": "mpl_upgraded_zm",
+      "offset": 42634
+    },
+    {
+      "slot": 28,
+      "name": "pm63_zm",
+      "offset": 42658
+    },
+    {
+      "slot": 29,
+      "name": "pm63_upgraded_zm",
+      "offset": 42674
+    },
+    {
+      "slot": 30,
+      "name": "pm63lh_upgraded_zm",
+      "offset": 42699
+    },
+    {
+      "slot": 31,
+      "name": "cz75dw_zm",
+      "offset": 42726
+    },
+    {
+      "slot": 32,
+      "name": "cz75lh_zm",
+      "offset": 42744
+    },
+    {
+      "slot": 33,
+      "name": "cz75dw_upgraded_zm",
+      "offset": 42762
+    },
+    {
+      "slot": 34,
+      "name": "cz75lh_upgraded_zm",
+      "offset": 42789
+    },
+    {
+      "slot": 35,
+      "name": "ithaca_zm",
+      "offset": 42816
+    },
+    {
+      "slot": 36,
+      "name": "ithaca_upgraded_zm",
+      "offset": 42834
+    },
+    {
+      "slot": 37,
+      "name": "rottweil72_zm",
+      "offset": 42861
+    },
+    {
+      "slot": 38,
+      "name": "rottweil72_upgraded_zm",
+      "offset": 42883
+    },
+    {
+      "slot": 39,
+      "name": "spas_zm",
+      "offset": 42914
+    },
+    {
+      "slot": 40,
+      "name": "spas_upgraded_zm",
+      "offset": 42930
+    },
+    {
+      "slot": 41,
+      "name": "hs10_zm",
+      "offset": 42955
+    },
+    {
+      "slot": 42,
+      "name": "hs10_upgraded_zm",
+      "offset": 42971
+    },
+    {
+      "slot": 43,
+      "name": "hs10lh_upgraded_zm",
+      "offset": 42996
+    },
+    {
+      "slot": 44,
+      "name": "aug_acog_zm",
+      "offset": 43023
+    },
+    {
+      "slot": 45,
+      "name": "aug_acog_mk_upgraded_zm",
+      "offset": 43043
+    },
+    {
+      "slot": 46,
+      "name": "mk_aug_upgraded_zm",
+      "offset": 43075
+    },
+    {
+      "slot": 47,
+      "name": "galil_zm",
+      "offset": 43102
+    },
+    {
+      "slot": 48,
+      "name": "galil_upgraded_zm",
+      "offset": 43119
+    },
+    {
+      "slot": 49,
+      "name": "commando_zm",
+      "offset": 43145
+    },
+    {
+      "slot": 50,
+      "name": "commando_upgraded_zm",
+      "offset": 43165
+    },
+    {
+      "slot": 51,
+      "name": "hk21_zm",
+      "offset": 43194
+    },
+    {
+      "slot": 52,
+      "name": "hk21_upgraded_zm",
+      "offset": 43210
+    },
+    {
+      "slot": 53,
+      "name": "m72_law_zm",
+      "offset": 43235
+    },
+    {
+      "slot": 54,
+      "name": "m72_law_upgraded_zm",
+      "offset": 43254
+    },
+    {
+      "slot": 55,
+      "name": "zombie_cymbal_monkey",
+      "offset": 43282
+    },
+    {
+      "slot": 56,
+      "name": "ray_gun_zm",
+      "offset": 43311
+    },
+    {
+      "slot": 57,
+      "name": "ray_gun_upgraded_zm",
+      "offset": 43330
+    },
+    {
+      "slot": 58,
+      "name": "thundergun_zm",
+      "offset": 43358
+    },
+    {
+      "slot": 59,
+      "name": "thundergun_upgraded_zm",
+      "offset": 43380
+    },
+    {
+      "slot": 60,
+      "name": "crossbow_explosive_zm",
+      "offset": 43411
+    },
+    {
+      "slot": 61,
+      "name": "crossbow_explosive_upgraded_zm",
+      "offset": 43441
+    },
+    {
+      "slot": 62,
+      "name": "knife_ballistic_zm",
+      "offset": 43480
+    },
+    {
+      "slot": 63,
+      "name": "knife_ballistic_upgraded_zm",
+      "offset": 43507
+    },
+    {
+      "slot": 64,
+      "name": "knife_ballistic_bowie_zm",
+      "offset": 43543
+    },
+    {
+      "slot": 65,
+      "name": "knife_ballistic_bowie_upgraded_zm",
+      "offset": 43576
+    },
+    {
+      "slot": 66,
+      "name": "explosive_bolt_zm",
+      "offset": 43618
+    },
+    {
+      "slot": 67,
+      "name": "explosive_bolt_upgraded_zm",
+      "offset": 43644
+    },
+    {
+      "slot": 68,
+      "name": "knife_zm",
+      "offset": 43679
+    },
+    {
+      "slot": 69,
+      "name": "bowie_knife_zm",
+      "offset": 43696
+    },
+    {
+      "slot": 70,
+      "name": "syrette_sp",
+      "offset": 43719
+    },
+    {
+      "slot": 71,
+      "name": "zombie_perk_bottle_doubletap",
+      "offset": 43738
+    },
+    {
+      "slot": 72,
+      "name": "zombie_perk_bottle_jugg",
+      "offset": 43775
+    },
+    {
+      "slot": 73,
+      "name": "zombie_perk_bottle_revive",
+      "offset": 43807
+    },
+    {
+      "slot": 74,
+      "name": "zombie_perk_bottle_sleight",
+      "offset": 43841
+    },
+    {
+      "slot": 75,
+      "name": "zombie_knuckle_crack",
+      "offset": 43876
+    },
+    {
+      "slot": 76,
+      "name": "zombie_bowie_flourish",
+      "offset": 43905
+    }
+  ]
+}

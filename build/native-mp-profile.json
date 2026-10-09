@@ -1,0 +1,64 @@
+{
+  "id": "multiplayer",
+  "code": {
+    "allocatePools": 2157168816,
+    "initializePools": 2157155176,
+    "initializeArena": 2158623128,
+    "initializeMutexes": 2158639828,
+    "heapInit": 2158623528,
+    "dbThreadInit": 2158637148,
+    "threadRole": 2158064144,
+    "eventInit": 2158063232,
+    "stringsInit": [
+      2159051628,
+      2159060320,
+      2159070200
+    ],
+    "stringsFinish": 2159065056,
+    "fileDefaults": 2160974620,
+    "fileLayout": 2160968364,
+    "fileInit": 2160974380,
+    "outerZone": 2157164872,
+    "findEntry": 2157156960,
+    "packedKey": 2157169888,
+    "packedLookup": 2157142460,
+    "assetName": 2157068200,
+    "modelStreamCallback": 2160169392,
+    "comError": 2157992460
+  },
+  "data": {
+    "arenaState": 2164211224,
+    "threadData": 2163903340,
+    "events": [
+      2163909116,
+      2163909144,
+      2163909172,
+      2163909200
+    ],
+    "assetList": 2162913080,
+    "fileState": 2162910600,
+    "zoneCount": 2163045772,
+    "zoneRecords": 2163041088,
+    "eventLabels": [
+      2161763376,
+      2161763396,
+      2161763424,
+      2161763448
+    ]
+  },
+  "dol": {
+    "osStartupSetting": 2149829656,
+    "dvdInit": 2148307088,
+    "osInit": 2148182160,
+    "cacheVectors": 2148222800,
+    "threadSwitchCallback": 2148222912,
+    "osInitThread": 2148223024,
+    "osThreadStack": 2149901616,
+    "getMsr": 2148176576,
+    "setMsr": 2148176592,
+    "pathToEntry": 2148307136
+  },
+  "memory": {
+    "zoneArenaEnd": 2473590784
+  }
+}

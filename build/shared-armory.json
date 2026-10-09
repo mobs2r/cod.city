@@ -1,0 +1,4468 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T14:01:39.7950898Z",
+  "product": "cod.city",
+  "model": "one-shared-armory",
+  "status": "candidate-index-needs-binary-asset-parser",
+  "policy": {
+    "multiplayer": "all-compatible-weapons",
+    "mysteryBox": "all-compatible-weapons",
+    "survivalTerminals": "all-compatible-weapons",
+    "wonderWeaponsInMultiplayer": true,
+    "wonderWeaponsInSurvival": true
+  },
+  "wonderWeaponsLocated": [
+    "Ray Gun",
+    "Thunder Gun",
+    "Wunderwaffe DG-2"
+  ],
+  "canonicalCandidateCount": 515,
+  "canonicalCandidates": [
+    {
+      "key": "WEAPON_30CAL",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_30CAL_BIPOD",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_30CAL_BIPOD_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_357MAGNUM",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_44_MAGNUM",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AA12",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ACOUSTIC_SENSOR",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ACR",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AG36",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_AIR_SUPPORT_STROBE",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AIRBURST_HINT",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AIRDROP_JUGGERNAUT_MARKER",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AIRDROP_MARKER",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AIRDROP_MEGA_MARKER",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AIRDROP_SENTRY_MARKER",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AK47",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AK47_GP25",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_AK74U",
+      "sources": [
+        "RJAE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AK74U_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ANM8_SMOKE_GRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ANTITANK_GUNNER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_APERTURE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_ARMYENGINEER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_AS50",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ASP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ASP_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ASSAULTRIFLES",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_AT4",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_AT4_LOCKAIR",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AUG",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_AW50",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BALLISTIC_KNIFE_PICKUP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_BAR",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BAR_BIPOD",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BAR_BIPOD_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BARRETT",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_BAZOOKA",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BAZOOKA_MAN",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BENELLI",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_BERETTA",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_BETTY",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BINOCULARS",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BOUNCING_BETTY",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_BOUNCINGBETTY",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_BREN",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_BRIEFCASE_BOMB_DEFUSE",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_BRIEFCASE_BOMB_PLANT",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_C4",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_C4_DETONATOR",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_CAMERA_SPIKE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CHINA_LAKE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CLAYMORE",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CLAYMORE_DETONATOR",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_CLAYMORE_PICKUP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CM901",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_COLT1911",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_COLT45",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_COMMANDO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CONCUSSION_GRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_COOKOFF",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_CROSSBOW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CROSSBOW_EXPLOSIVE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CROSSBOW_VZOOM",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CZ75",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CZ75_AUTO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CZ75_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CZ75_DW_AUTO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_CZ75_UPGRADESIGHT",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_DEFAULTWEAPON",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_DESERTEAGLE",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_DESERTEAGLEGOLD",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_DP28",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_DP28_BIPOD",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_DP28_BIPOD_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_DRAGUNOV",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_DRAGUNOV_VZOOM",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_EGLM",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_EMP_GRENADE",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ENFIELD",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FAD",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FAMAS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FASTAUTO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_FG42",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_FG42_BIPOD",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_FG42_BIPOD_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_FG42_SCOPED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_FG42_TELESCOPIC",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_FIREBLOB",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_FLAMETHROWER",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FLAMETHROWER_GUNNER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_FLARE",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FLASH_GRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FLASHBANG",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FLASHGRENADE",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FLASHLIGHT_PYTHON",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FLASHLIGHT_TOKAREV",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FMG9",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FNFAL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FNFIVESEVEN",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FRAGGRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_AK47",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_AUG",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_COMMANDO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_ENFIELD",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_FAMAS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_FNFAL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_GALIL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_M14",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FT_M16",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_FULLAUTO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_G11",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_G11_LPS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_G11_VZOOM",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_G3",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_G36",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_G36C",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GALIL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GASMASK",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GENERIC_PICKUP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GERMANGRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_GEWEHR43",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_GEWEHR43_APERTURE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_GEWEHR43_RIFLE_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_GEWEHR43_SILENCED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_GEWEHR43_TELESCOPIC",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_AK47",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_AK74U",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_AUG",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_COMMANDO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_ENFIELD",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_FAMAS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_FNFAL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_GALIL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_M14",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GL_M16",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GLOCK",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GLOCK_18",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GP25",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GREASEGUN",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_GRENADE_LAUNCHER",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_GRENADELAUNCHER",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_HANDS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_HARDPOINT",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_HATCHET",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_HATCHET_PICKUP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_HK21",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_HK21_BIGAMMO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_HK79",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_HOLDPIN",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_HS10",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_HS10_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ITHACA",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_JAVELIN",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KAR98K",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_KAR98K_BAYONET",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_KAR98K_BAYONET_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_KAR98K_RIFLE_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_KAR98K_SCOPED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_KAR98K_SCOPED_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_KIPARIS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KIPARIS_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KIPARIS_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KNIFE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KNIFE_BALLISTIC",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KNIFE_KARAMBIT",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KNIFE_PRISON",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KNIFE_SOG",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KS23",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_KSG",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_L96A1",
+      "sources": [
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_L96A1_VZOOM",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_LEE_ENFIELD",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_LEE_ENFIELD_SCOPED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_LIGHTSTICK",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_LISTENING_DEVICE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_LOCATION_SELECTOR",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_LOCKON_REQUIRED",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_LUGER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M14",
+      "sources": [
+        "RJAE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M16",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M16A4_GRENADIER",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1911",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1911_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1911_UPGRADESIGHT",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1A1CARBINE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1A1CARBINE_APERTURE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1A1CARBINE_BAYONET",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1A1CARBINE_BAYONET_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1A1CARBINE_BIGAMMO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1A1CARBINE_FLASH",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1GARAND",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1GARAND_BAYONET",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1GARAND_BAYONET_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1GARAND_FLASH",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1GARAND_RIFLE_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M1GARAND_SCOPED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M2_FLAMETHROWER",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M202_FLASH",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M202_FLASH_DROP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M203",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M21",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M220_TOW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M220_TOW_DROP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M240",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M240_REDDOT",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M2FRAGGRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M320",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M4",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M4_CARBINE",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M40A3",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M4M203",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M60",
+      "sources": [
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M60_BIGAMMO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M60E4",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M7_LAUNCHER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_M72_LAW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_M8_WHITE_SMOKE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MAC10",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MAC11",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MAC11_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MAC11_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MAGNUM",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MAKAROV",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MAKAROV_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MAKAROV_UPGRADESIGHT",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MASTERKEY",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MEDICPLACEHOLDER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MG36",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MG42",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MG42_BIPOD",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MG42_BIPOD_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MINE_BOUNCING_BETTY",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MINE_SHOEBOX",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MINIGUN",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MINIGUN_DROP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_AK47",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_AUG",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_COMMANDO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_ENFIELD",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_FAMAS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_FNFAL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_GALIL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_M14",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK_M16",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK1_FRAG_GRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK12SPR",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK14",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MK46",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MODEL1887",
+      "sources": [
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOLOTOV",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MORTAR_ROUND",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN_LAUNCHER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN_RIFLE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN_RIFLE_BAYONET",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN_RIFLE_BAYONET_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN_RIFLE_RIFLE_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN_RIFLE_SCOPED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN_RIFLE_SCOPED_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSIN_SCOPE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MOSINNAGANTAMMO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP40",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP40_APERTURE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP40_BIGAMMO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP40_BLINGED",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP40_DROP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP40_SILENCED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP412",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP44",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP5",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP5K",
+      "sources": [
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP5K_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP5K_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP7",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MP9",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MPL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MPL_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MPL_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_MSR",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_NAMBU",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_NEBELHANDGRANATE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_NIGHTINGALE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_NO_AMMO",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_NO_EQUIPMENT",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_NO_FLASH_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_NO_FRAG_GRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_NO_SMOKE_GRENADE",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_NO_SPECIAL_GRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_NO77_WP_SMOKE_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_NULL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_P90",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_P99",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PANZERFAUST",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_PANZERSCHRECK",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PANZERSCHREK",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_PANZERSHREK",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_PECHENEG",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PM63",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PM63_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PM63_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP_10",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP_3",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP_4",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP_5",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP_6",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP_7",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP_8",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POPUP_9",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PORTABLE_RADAR_ITEM",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_POTATO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_PP90M1",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PPS42",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_PPSH",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PPSH_APERTURE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_PPSH_BIGAMMO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_PSG1",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PSG1_VZOOM",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PTRS41",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_PYTHON",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PYTHON_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PYTHON_SNUB",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_PYTHON_SPEED",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_RAY_GUN",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_REDDOT",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_REMINGTON700",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_REMINGTONMODEL11",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_REMOTE_TANK_PROJECTILE",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_RGD1_SMOKE_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_RIFLEMAN",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_RIOTSHIELD",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ROTTWEIL72",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_RPD",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_RPG",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_RPG_LAUNCHER",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_RPK",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_RPK_BIGAMMO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_RPK_UPGRADETEXTURE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_RSASS",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_RUSSIAN_FLAG",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_RUSSIANGRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SA80",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SAILOR",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SAM",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SATCHEL",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SATCHEL_CHARGE",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SATCHEL_CHARGE_PICKUP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SAW",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SCAR",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SCAVENGER_BAG",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SCOPEDG43",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SCOPEDKAR98K",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SCRAMBLER",
+      "sources": [
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SCRAMBLER_ITEM",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SEMIAUTO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SEMTEX",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SEMTEX_GRENADE",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SENTRY_TURRET_DROP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SHOTGUN",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SHOTGUN_BAYONET",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SHOTGUN_DOUBLE_BARRELED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SHOTGUN_DOUBLE_BARRELED_SAWOFF",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SHOTGUNNER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SHOTGUNS",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SIGNAL_FLARE",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SKORPION",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SKORPION_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SKORPION_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SLOWAUTO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SMAW",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SMGS",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SMOKE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SMOKE_GRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SMOKEGRENADE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SNIPER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SNIPERRIFLES",
+      "sources": [
+        "RJAE52",
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPAS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPAS_DB",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPAS12",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPECTRE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPECTRE_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPRINGFIELD",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPRINGFIELD_BAYONET",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPRINGFIELD_BAYONET_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPRINGFIELD_RIFLE_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPRINGFIELD_SCOPED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SPRINGFIELD_SCOPED_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_STEN",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STEN_SILENCED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_STG44",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STICKY_GRENADE",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STINGER",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STONER63",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STONER63_BIGAMMO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STRELA",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STRIKE_MARKER",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STRIKER",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_STUN_GRENADE",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SUBMACHINEGUNNER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SUPPLY_DROP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SUPPLY_STATION",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_SUPPORTGUNNER",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SVT40",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SVT40_APERTURE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SVT40_FLASH",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SVT40_SELECT_FIRE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SVT40_TELESCOPIC",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_SYRETTE",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TABUN_GRENADE",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TACTICAL_INSERTION",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TARGET_NOT_ENOUGH_CLEARANCE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TARGET_TOO_CLOSE",
+      "sources": [
+        "RJAE52",
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TESLA_GUN",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_THOMPSON",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_THOMPSON_APERTURE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_THOMPSON_BIGAMMO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_THOMPSON_SILENCED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_THROWING_KNIFE",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_THUNDERGUN",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TOKAREV",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TOKAREV_TT30",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TOW_TURRET_DROP",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TROPHY",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE100_SMG",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE100_SMG_APERTURE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE100_SMG_BIGAMMO",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE100_SMG_SILENCED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE95",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_LMG",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_LMG_BAYONET",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_LMG_BIPOD",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_LMG_BIPOD_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_RIFLE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_RIFLE_BAYONET",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_RIFLE_BAYONET_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_RIFLE_RIFLE_GRENADE",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_RIFLE_SCOPED",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_TYPE99_RIFLE_SCOPED_SP",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_UAV_STRIKE",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UAV_STRIKE_MARKER",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UAV_STRIKE_MISSILE",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UMP45",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP_10",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP_11",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP_12",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP_4",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP_5",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP_6",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP_8",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UPGRADE_POPUP_9",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_USAS12",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_USP",
+      "sources": [
+        "RJAE52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UZI",
+      "sources": [
+        "RJAE52",
+        "SC7E52",
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UZI_DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UZI_RF",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_UZIM9",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_WA2000",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_WA2000_VZOOM",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_WALTHER_P38",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_WEBLEY",
+      "sources": [
+        "RVYE52"
+      ]
+    },
+    {
+      "key": "WEAPON_WILLY_PETE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_WINCHESTER1200",
+      "sources": [
+        "RJAE52"
+      ]
+    },
+    {
+      "key": "WEAPON_XM25",
+      "sources": [
+        "SM8E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ZOMBIE_MELEE",
+      "sources": [
+        "RVYE52",
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "WEAPON_ZOMBIE_PERK_BOTTLE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_AK47",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_AK74U",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_AUG",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_BOWIE_BUY",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_BOX_STORE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_CHINA_LAKE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_CLAYMORE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_COMMANDO",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_CROSSBOW_EXPLOSIVE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_CZ75DW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_DRAGUNOV",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_ENFIELD",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_FAMAS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_FNFAL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_FRAG_GRENADE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_G11",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_GALIL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_HK21",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_HS10",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_ITHACA",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_KIPARIS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_L96A1",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_M14",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_M16",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_M1911",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_M202_FLASH",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_M60",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_M72_LAW",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_MAC11",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_MINIGUN",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_MP40",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_MP5K",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_MPL",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_P90",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_PM63",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_PYTHON",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_RAYGUN",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_ROTTWEIL72",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_RPK",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_SABERTOOTH",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_SKORPION",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_SPAS",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_SPECTRE",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_STICKY",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_STONER63",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_TESLA",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_THUNDERGUN",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_UZI",
+      "sources": [
+        "SC7E52"
+      ]
+    },
+    {
+      "key": "ZOMBIE_WEAPON_WA2000",
+      "sources": [
+        "SC7E52"
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "discId": "RVYE52",
+      "mode": "multiplayer",
+      "fastfile": "common_mp.ff",
+      "decompressedBytes": 21949708,
+      "weaponKeyCount": 337,
+      "weaponKeys": [
+        "WEAPON_30CAL",
+        "WEAPON_30CAL_BIPOD",
+        "WEAPON_30CAL_BIPOD_DESC",
+        "WEAPON_30CAL_BIPOD_SP",
+        "WEAPON_30CAL_NO_ATTACHMENT",
+        "WEAPON_30CAL_NO_ATTACHMENT_DESC",
+        "WEAPON_30CAL_NO_BIPOD_DESC",
+        "WEAPON_357MAGNUM",
+        "WEAPON_357MAGNUM_NO_ATTACHMENT",
+        "WEAPON_ANM8_SMOKE_GRENADE",
+        "WEAPON_ANTITANK_GUNNER",
+        "WEAPON_APERTURE",
+        "WEAPON_ARMYENGINEER",
+        "WEAPON_ASSAULTRIFLES",
+        "WEAPON_BAR",
+        "WEAPON_BAR_BIPOD",
+        "WEAPON_BAR_BIPOD_DESC",
+        "WEAPON_BAR_BIPOD_SP",
+        "WEAPON_BAR_NO_ATTACHMENT",
+        "WEAPON_BAR_NO_ATTACHMENT_DESC",
+        "WEAPON_BAR_NO_BIPOD_DESC",
+        "WEAPON_BAZOOKA",
+        "WEAPON_BAZOOKA_MAN",
+        "WEAPON_BETTY",
+        "WEAPON_BINOCULARS",
+        "WEAPON_BREN",
+        "WEAPON_COLT45",
+        "WEAPON_COLT45_NO_ATTACHMENT",
+        "WEAPON_CONCUSSION_GRENADE",
+        "WEAPON_COOKOFF",
+        "WEAPON_DEFAULTWEAPON",
+        "WEAPON_DP28",
+        "WEAPON_DP28_BIPOD",
+        "WEAPON_DP28_BIPOD_DESC",
+        "WEAPON_DP28_BIPOD_SP",
+        "WEAPON_DP28_NO_ATTACHMENT",
+        "WEAPON_DP28_NO_ATTACHMENT_DESC",
+        "WEAPON_DP28_NO_BIPOD_DESC",
+        "WEAPON_FASTAUTO",
+        "WEAPON_FG42",
+        "WEAPON_FG42_BIPOD",
+        "WEAPON_FG42_BIPOD_DESC",
+        "WEAPON_FG42_BIPOD_SP",
+        "WEAPON_FG42_NO_ATTACHMENT",
+        "WEAPON_FG42_NO_ATTACHMENT_DESC",
+        "WEAPON_FG42_NO_BIPOD_DESC",
+        "WEAPON_FG42_NO_TELESCOPIC_DESC",
+        "WEAPON_FG42_SCOPED",
+        "WEAPON_FG42_TELESCOPIC",
+        "WEAPON_FG42_TELESCOPIC_DESC",
+        "WEAPON_FIREBLOB",
+        "WEAPON_FLAMETHROWER_GUNNER",
+        "WEAPON_FLASH_GRENADE",
+        "WEAPON_FRAGGRENADE",
+        "WEAPON_FULLAUTO",
+        "WEAPON_GERMANGRENADE",
+        "WEAPON_GEWEHR43",
+        "WEAPON_GEWEHR43_APERTURE",
+        "WEAPON_GEWEHR43_APERTURE_DESC",
+        "WEAPON_GEWEHR43_NO_APERTURE_DESC",
+        "WEAPON_GEWEHR43_NO_ATTACHMENT",
+        "WEAPON_GEWEHR43_NO_ATTACHMENT_DESC",
+        "WEAPON_GEWEHR43_NO_RIFLE_GRENADE_DESC",
+        "WEAPON_GEWEHR43_NO_SILENCED_DESC",
+        "WEAPON_GEWEHR43_NO_TELESCOPIC_DESC",
+        "WEAPON_GEWEHR43_RIFLE_GRENADE",
+        "WEAPON_GEWEHR43_RIFLE_GRENADE_DESC",
+        "WEAPON_GEWEHR43_SILENCED",
+        "WEAPON_GEWEHR43_SILENCED_DESC",
+        "WEAPON_GEWEHR43_TELESCOPIC",
+        "WEAPON_GEWEHR43_TELESCOPIC_DESC",
+        "WEAPON_GOLDEN_CAMO",
+        "WEAPON_GREASEGUN",
+        "WEAPON_GRENADE_LAUNCHER",
+        "WEAPON_GRIP",
+        "WEAPON_HARDPOINT",
+        "WEAPON_HOLDPIN",
+        "WEAPON_KAR98K",
+        "WEAPON_KAR98K_BAYONET",
+        "WEAPON_KAR98K_BAYONET_DESC",
+        "WEAPON_KAR98K_BAYONET_SP",
+        "WEAPON_KAR98K_NO_ATTACHMENT",
+        "WEAPON_KAR98K_NO_ATTACHMENT_DESC",
+        "WEAPON_KAR98K_NO_BAYONET_DESC",
+        "WEAPON_KAR98K_NO_RIFLE_GRENADE_DESC",
+        "WEAPON_KAR98K_NO_SCOPED_DESC",
+        "WEAPON_KAR98K_RIFLE_GRENADE",
+        "WEAPON_KAR98K_RIFLE_GRENADE_DESC",
+        "WEAPON_KAR98K_SCOPED",
+        "WEAPON_KAR98K_SCOPED_DESC",
+        "WEAPON_KAR98K_SCOPED_SP",
+        "WEAPON_LEE_ENFIELD",
+        "WEAPON_LEE_ENFIELD_SCOPED",
+        "WEAPON_LOCATION_SELECTOR",
+        "WEAPON_LOCKON_REQUIRED",
+        "WEAPON_LUGER",
+        "WEAPON_M16A4_GRENADIER",
+        "WEAPON_M1A1CARBINE",
+        "WEAPON_M1A1CARBINE_APERTURE",
+        "WEAPON_M1A1CARBINE_APERTURE_DESC",
+        "WEAPON_M1A1CARBINE_BAYONET",
+        "WEAPON_M1A1CARBINE_BAYONET_DESC",
+        "WEAPON_M1A1CARBINE_BAYONET_SP",
+        "WEAPON_M1A1CARBINE_BIGAMMO",
+        "WEAPON_M1A1CARBINE_BIGAMMO_DESC",
+        "WEAPON_M1A1CARBINE_FLASH",
+        "WEAPON_M1A1CARBINE_FLASH_DESC",
+        "WEAPON_M1A1CARBINE_NO_APERTURE_DESC",
+        "WEAPON_M1A1CARBINE_NO_ATTACHMENT",
+        "WEAPON_M1A1CARBINE_NO_ATTACHMENT_DESC",
+        "WEAPON_M1A1CARBINE_NO_BAYONET_DESC",
+        "WEAPON_M1A1CARBINE_NO_BIGAMMO_DESC",
+        "WEAPON_M1A1CARBINE_NO_FLASH_DESC",
+        "WEAPON_M1GARAND",
+        "WEAPON_M1GARAND_BAYONET",
+        "WEAPON_M1GARAND_BAYONET_DESC",
+        "WEAPON_M1GARAND_BAYONET_SP",
+        "WEAPON_M1GARAND_FLASH",
+        "WEAPON_M1GARAND_FLASH_DESC",
+        "WEAPON_M1GARAND_GL",
+        "WEAPON_M1GARAND_NO_ATTACHMENT",
+        "WEAPON_M1GARAND_NO_ATTACHMENT_DESC",
+        "WEAPON_M1GARAND_NO_BAYONET_DESC",
+        "WEAPON_M1GARAND_NO_FLASH_DESC",
+        "WEAPON_M1GARAND_NO_RIFLE_GRENADE_DESC",
+        "WEAPON_M1GARAND_NO_SCOPED_DESC",
+        "WEAPON_M1GARAND_RIFLE_GRENADE",
+        "WEAPON_M1GARAND_RIFLE_GRENADE_DESC",
+        "WEAPON_M1GARAND_SCOPED",
+        "WEAPON_M1GARAND_SCOPED_DESC",
+        "WEAPON_M2_FLAMETHROWER",
+        "WEAPON_M2FRAGGRENADE",
+        "WEAPON_M7_LAUNCHER",
+        "WEAPON_M8_WHITE_SMOKE",
+        "WEAPON_MEDICPLACEHOLDER",
+        "WEAPON_MG42",
+        "WEAPON_MG42_BIPOD",
+        "WEAPON_MG42_BIPOD_DESC",
+        "WEAPON_MG42_BIPOD_SP",
+        "WEAPON_MG42_NO_ATTACHMENT",
+        "WEAPON_MG42_NO_ATTACHMENT_DESC",
+        "WEAPON_MG42_NO_BIPOD_DESC",
+        "WEAPON_MINE_BOUNCING_BETTY",
+        "WEAPON_MINE_SHOEBOX",
+        "WEAPON_MK1_FRAG_GRENADE",
+        "WEAPON_MOLOTOV",
+        "WEAPON_MORTAR_ROUND",
+        "WEAPON_MOSIN_LAUNCHER",
+        "WEAPON_MOSIN_RIFLE",
+        "WEAPON_MOSIN_RIFLE_BAYONET",
+        "WEAPON_MOSIN_RIFLE_BAYONET_DESC",
+        "WEAPON_MOSIN_RIFLE_BAYONET_SP",
+        "WEAPON_MOSIN_RIFLE_NO_ATTACHMENT",
+        "WEAPON_MOSIN_RIFLE_NO_ATTACHMENT_DESC",
+        "WEAPON_MOSIN_RIFLE_NO_BAYONET_DESC",
+        "WEAPON_MOSIN_RIFLE_NO_RIFLE_GRENADE_DESC",
+        "WEAPON_MOSIN_RIFLE_NO_SCOPED_DESC",
+        "WEAPON_MOSIN_RIFLE_RIFLE_GRENADE",
+        "WEAPON_MOSIN_RIFLE_RIFLE_GRENADE_DESC",
+        "WEAPON_MOSIN_RIFLE_SCOPED",
+        "WEAPON_MOSIN_RIFLE_SCOPED_DESC",
+        "WEAPON_MOSIN_RIFLE_SCOPED_SP",
+        "WEAPON_MOSINNAGANTAMMO",
+        "WEAPON_MP40",
+        "WEAPON_MP40_APERTURE",
+        "WEAPON_MP40_APERTURE_DESC",
+        "WEAPON_MP40_BIGAMMO",
+        "WEAPON_MP40_BIGAMMO_DESC",
+        "WEAPON_MP40_NO_APERTURE_DESC",
+        "WEAPON_MP40_NO_ATTACHMENT",
+        "WEAPON_MP40_NO_ATTACHMENT_DESC",
+        "WEAPON_MP40_NO_BIGAMMO_DESC",
+        "WEAPON_MP40_NO_SILENCED_DESC",
+        "WEAPON_MP40_SILENCED",
+        "WEAPON_MP40_SILENCED_DESC",
+        "WEAPON_MP44",
+        "WEAPON_NAMBU",
+        "WEAPON_NAMBU_NO_ATTACHMENT",
+        "WEAPON_NEBELHANDGRANATE",
+        "WEAPON_NO_AMMO",
+        "WEAPON_NO_ATTACHMENT",
+        "WEAPON_NO_CAMO",
+        "WEAPON_NO_FLASH_GRENADE",
+        "WEAPON_NO_FRAG_GRENADE",
+        "WEAPON_NO_SMOKE_GRENADE",
+        "WEAPON_NO_SPECIAL_GRENADE",
+        "WEAPON_NO77_WP_SMOKE_GRENADE",
+        "WEAPON_PANZERFAUST",
+        "WEAPON_PANZERSCHREK",
+        "WEAPON_PANZERSHREK",
+        "WEAPON_POTATO",
+        "WEAPON_PPS42",
+        "WEAPON_PPSH",
+        "WEAPON_PPSH_APERTURE",
+        "WEAPON_PPSH_APERTURE_DESC",
+        "WEAPON_PPSH_BIGAMMO",
+        "WEAPON_PPSH_BIGAMMO_DESC",
+        "WEAPON_PPSH_NO_APERTURE_DESC",
+        "WEAPON_PPSH_NO_ATTACHMENT",
+        "WEAPON_PPSH_NO_ATTACHMENT_DESC",
+        "WEAPON_PPSH_NO_BIGAMMO_DESC",
+        "WEAPON_PRESTIGE_CAMO",
+        "WEAPON_PTRS41",
+        "WEAPON_PTRS41_NO_ATTACHMENT",
+        "WEAPON_RAY_GUN",
+        "WEAPON_REMINGTONMODEL11",
+        "WEAPON_RGD1_SMOKE_GRENADE",
+        "WEAPON_RIFLEMAN",
+        "WEAPON_RUSSIAN_FLAG",
+        "WEAPON_RUSSIANGRENADE",
+        "WEAPON_SAILOR",
+        "WEAPON_SATCHEL",
+        "WEAPON_SATCHEL_CHARGE",
+        "WEAPON_SCOPEDG43",
+        "WEAPON_SCOPEDKAR98K",
+        "WEAPON_SEMIAUTO",
+        "WEAPON_SHOTGUN",
+        "WEAPON_SHOTGUN_BAYONET",
+        "WEAPON_SHOTGUN_BAYONET_DESC",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_GRIP",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_GRIP_DESC",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_NO_ATTACHMENT",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_NO_ATTACHMENT_DESC",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_NO_GRIP_DESC",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_NO_SAWOFF_DESC",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_SAWED_GRIP",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_SAWOFF",
+        "WEAPON_SHOTGUN_DOUBLE_BARRELED_SAWOFF_DESC",
+        "WEAPON_SHOTGUN_GRIP",
+        "WEAPON_SHOTGUN_GRIP_DESC",
+        "WEAPON_SHOTGUN_NO_ATTACHMENT",
+        "WEAPON_SHOTGUN_NO_ATTACHMENT_DESC",
+        "WEAPON_SHOTGUN_NO_BAYONET_DESC",
+        "WEAPON_SHOTGUN_NO_GRIP_DESC",
+        "WEAPON_SHOTGUNNER",
+        "WEAPON_SHOTGUNS",
+        "WEAPON_SIGNAL_FLARE",
+        "WEAPON_SILENCER",
+        "WEAPON_SLOWAUTO",
+        "WEAPON_SMGS",
+        "WEAPON_SMOKE",
+        "WEAPON_SMOKE_GRENADE",
+        "WEAPON_SMOKEGRENADE",
+        "WEAPON_SNIPER",
+        "WEAPON_SNIPERRIFLES",
+        "WEAPON_SPRINGFIELD",
+        "WEAPON_SPRINGFIELD_BAYONET",
+        "WEAPON_SPRINGFIELD_BAYONET_DESC",
+        "WEAPON_SPRINGFIELD_BAYONET_SP",
+        "WEAPON_SPRINGFIELD_NO_ATTACHMENT",
+        "WEAPON_SPRINGFIELD_NO_ATTACHMENT_DESC",
+        "WEAPON_SPRINGFIELD_NO_BAYONET_DESC",
+        "WEAPON_SPRINGFIELD_NO_RIFLE_GRENADE_DESC",
+        "WEAPON_SPRINGFIELD_RIFLE_GRENADE",
+        "WEAPON_SPRINGFIELD_RIFLE_GRENADE_DESC",
+        "WEAPON_SPRINGFIELD_SCOPED",
+        "WEAPON_SPRINGFIELD_SCOPED_DESC",
+        "WEAPON_SPRINGFIELD_SCOPED_SP",
+        "WEAPON_STEN",
+        "WEAPON_STEN_SILENCED",
+        "WEAPON_STICKY_GRENADE",
+        "WEAPON_SUBMACHINEGUNNER",
+        "WEAPON_SUPPORTGUNNER",
+        "WEAPON_SVT40",
+        "WEAPON_SVT40_APERTURE",
+        "WEAPON_SVT40_APERTURE_DESC",
+        "WEAPON_SVT40_FLASH",
+        "WEAPON_SVT40_FLASH_DESC",
+        "WEAPON_SVT40_NO_APERTURE_DESC",
+        "WEAPON_SVT40_NO_ATTACHMENT",
+        "WEAPON_SVT40_NO_ATTACHMENT_DESC",
+        "WEAPON_SVT40_NO_FLASH_DESC",
+        "WEAPON_SVT40_NO_TELESCOPIC_DESC",
+        "WEAPON_SVT40_SELECT_FIRE",
+        "WEAPON_SVT40_SELECT_FIRE_DESC",
+        "WEAPON_SVT40_TELESCOPIC",
+        "WEAPON_SVT40_TELESCOPIC_DESC",
+        "WEAPON_SYRETTE",
+        "WEAPON_TABUN_GRENADE",
+        "WEAPON_TARGET_NOT_ENOUGH_CLEARANCE",
+        "WEAPON_TARGET_TOO_CLOSE",
+        "WEAPON_THOMPSON",
+        "WEAPON_THOMPSON_APERTURE",
+        "WEAPON_THOMPSON_APERTURE_DESC",
+        "WEAPON_THOMPSON_BIGAMMO",
+        "WEAPON_THOMPSON_BIGAMMO_DESC",
+        "WEAPON_THOMPSON_NO_APERTURE_DESC",
+        "WEAPON_THOMPSON_NO_ATTACHMENT",
+        "WEAPON_THOMPSON_NO_ATTACHMENT_DESC",
+        "WEAPON_THOMPSON_NO_BIGAMMO_DESC",
+        "WEAPON_THOMPSON_NO_SILENCED_DESC",
+        "WEAPON_THOMPSON_SILENCED",
+        "WEAPON_THOMPSON_SILENCED_DESC",
+        "WEAPON_TOKAREV",
+        "WEAPON_TOKAREV_NO_ATTACHMENT",
+        "WEAPON_TOKAREV_TT30",
+        "WEAPON_TYPE100_SMG",
+        "WEAPON_TYPE100_SMG_APERTURE",
+        "WEAPON_TYPE100_SMG_APERTURE_DESC",
+        "WEAPON_TYPE100_SMG_BIGAMMO",
+        "WEAPON_TYPE100_SMG_BIGAMMO_DESC",
+        "WEAPON_TYPE100_SMG_NO_APERTURE_DESC",
+        "WEAPON_TYPE100_SMG_NO_ATTACHMENT",
+        "WEAPON_TYPE100_SMG_NO_ATTACHMENT_DESC",
+        "WEAPON_TYPE100_SMG_NO_BIGAMMO_DESC",
+        "WEAPON_TYPE100_SMG_NO_SILENCED_DESC",
+        "WEAPON_TYPE100_SMG_SILENCED",
+        "WEAPON_TYPE100_SMG_SILENCED_DESC",
+        "WEAPON_TYPE99_LMG",
+        "WEAPON_TYPE99_LMG_BAYONET",
+        "WEAPON_TYPE99_LMG_BAYONET_DESC",
+        "WEAPON_TYPE99_LMG_BIPOD",
+        "WEAPON_TYPE99_LMG_BIPOD_DESC",
+        "WEAPON_TYPE99_LMG_BIPOD_SP",
+        "WEAPON_TYPE99_LMG_NO_ATTACHMENT",
+        "WEAPON_TYPE99_LMG_NO_ATTACHMENT_DESC",
+        "WEAPON_TYPE99_LMG_NO_BAYONET_DESC",
+        "WEAPON_TYPE99_LMG_NO_BIPOD_DESC",
+        "WEAPON_TYPE99_RIFLE",
+        "WEAPON_TYPE99_RIFLE_BAYONET",
+        "WEAPON_TYPE99_RIFLE_BAYONET_DESC",
+        "WEAPON_TYPE99_RIFLE_BAYONET_SP",
+        "WEAPON_TYPE99_RIFLE_NO_ATTACHMENT",
+        "WEAPON_TYPE99_RIFLE_NO_ATTACHMENT_DESC",
+        "WEAPON_TYPE99_RIFLE_NO_BAYONET_DESC",
+        "WEAPON_TYPE99_RIFLE_NO_RIFLE_GRENADE_DESC",
+        "WEAPON_TYPE99_RIFLE_NO_SCOPED_DESC",
+        "WEAPON_TYPE99_RIFLE_RIFLE_GRENADE",
+        "WEAPON_TYPE99_RIFLE_RIFLE_GRENADE_DESC",
+        "WEAPON_TYPE99_RIFLE_SCOPED",
+        "WEAPON_TYPE99_RIFLE_SCOPED_DESC",
+        "WEAPON_TYPE99_RIFLE_SCOPED_SP",
+        "WEAPON_WALTHER_P38",
+        "WEAPON_WALTHER_P38_NO_ATTACHMENT",
+        "WEAPON_WEBLEY",
+        "WEAPON_ZOMBIE_MELEE"
+      ]
+    },
+    {
+      "discId": "RJAE52",
+      "mode": "multiplayer",
+      "fastfile": "common_mp.ff",
+      "decompressedBytes": 22623170,
+      "weaponKeyCount": 96,
+      "weaponKeys": [
+        "WEAPON_ACOG",
+        "WEAPON_AG36",
+        "WEAPON_AK47",
+        "WEAPON_AK47_GP25",
+        "WEAPON_AK74U",
+        "WEAPON_ANM8_SMOKE_GRENADE",
+        "WEAPON_ASSAULTRIFLES",
+        "WEAPON_AT4",
+        "WEAPON_AW50",
+        "WEAPON_BARRETT",
+        "WEAPON_BENELLI",
+        "WEAPON_BERETTA",
+        "WEAPON_BINOCULARS",
+        "WEAPON_BLUE_TIGER_CAMO",
+        "WEAPON_BRIEFCASE_BOMB_DEFUSE",
+        "WEAPON_BRIEFCASE_BOMB_PLANT",
+        "WEAPON_C4",
+        "WEAPON_C4_DETONATOR",
+        "WEAPON_CLAYMORE",
+        "WEAPON_CLAYMORE_DETONATOR",
+        "WEAPON_COLT1911",
+        "WEAPON_COLT45",
+        "WEAPON_CONCUSSION_GRENADE",
+        "WEAPON_COOKOFF",
+        "WEAPON_DEFAULTWEAPON",
+        "WEAPON_DESERT_CAMO",
+        "WEAPON_DESERTEAGLE",
+        "WEAPON_DESERTEAGLEGOLD",
+        "WEAPON_DIGITAL_CAMO",
+        "WEAPON_DRAGUNOV",
+        "WEAPON_EGLM",
+        "WEAPON_FLASH_GRENADE",
+        "WEAPON_FLASHGRENADE",
+        "WEAPON_FRAGGRENADE",
+        "WEAPON_G3",
+        "WEAPON_G36C",
+        "WEAPON_GOLDEN_CAMO",
+        "WEAPON_GP25",
+        "WEAPON_GRENADE_LAUNCHER",
+        "WEAPON_GRIP",
+        "WEAPON_HARDPOINT",
+        "WEAPON_HK79",
+        "WEAPON_HOLDPIN",
+        "WEAPON_JAVELIN",
+        "WEAPON_LOCATION_SELECTOR",
+        "WEAPON_LOCKON_REQUIRED",
+        "WEAPON_M14",
+        "WEAPON_M16",
+        "WEAPON_M16A4_GRENADIER",
+        "WEAPON_M203",
+        "WEAPON_M21",
+        "WEAPON_M21_SILENCER",
+        "WEAPON_M2FRAGGRENADE",
+        "WEAPON_M4",
+        "WEAPON_M4_CARBINE",
+        "WEAPON_M4_SILENCER",
+        "WEAPON_M40A3",
+        "WEAPON_M4M203",
+        "WEAPON_M4M203_SILENCER",
+        "WEAPON_M60E4",
+        "WEAPON_MAC10",
+        "WEAPON_MK1_FRAG_GRENADE",
+        "WEAPON_MP44",
+        "WEAPON_MP5",
+        "WEAPON_MP5_SILENCER",
+        "WEAPON_NO_AMMO",
+        "WEAPON_NO_ATTACHMENT",
+        "WEAPON_NO_CAMO",
+        "WEAPON_NO_FRAG_GRENADE",
+        "WEAPON_NO_SPECIAL_GRENADE",
+        "WEAPON_P90",
+        "WEAPON_P90_SILENCER",
+        "WEAPON_PRESTIGE_CAMO",
+        "WEAPON_RED_TIGER_CAMO",
+        "WEAPON_REDDOT",
+        "WEAPON_REMINGTON700",
+        "WEAPON_RPD",
+        "WEAPON_RPG",
+        "WEAPON_RPG_LAUNCHER",
+        "WEAPON_SAW",
+        "WEAPON_SHOTGUNS",
+        "WEAPON_SILENCER",
+        "WEAPON_SKORPION",
+        "WEAPON_SMGS",
+        "WEAPON_SMOKE_GRENADE",
+        "WEAPON_SMOKEGRENADE",
+        "WEAPON_SNIPERRIFLES",
+        "WEAPON_STINGER",
+        "WEAPON_STUN_GRENADE",
+        "WEAPON_TARGET_NOT_ENOUGH_CLEARANCE",
+        "WEAPON_TARGET_TOO_CLOSE",
+        "WEAPON_USP",
+        "WEAPON_UZI",
+        "WEAPON_UZI_SILENCER",
+        "WEAPON_WINCHESTER1200",
+        "WEAPON_WOODLAND_CAMO"
+      ]
+    },
+    {
+      "discId": "SC7E52",
+      "mode": "multiplayer",
+      "fastfile": "common_mp.ff",
+      "decompressedBytes": 11012324,
+      "weaponKeyCount": 2,
+      "weaponKeys": [
+        "WEAPON_BRIEFCASE_BOMB_DEFUSE",
+        "WEAPON_BRIEFCASE_BOMB_PLANT"
+      ]
+    },
+    {
+      "discId": "SC7E52",
+      "mode": "zombies",
+      "fastfile": "common_zombie.ff",
+      "decompressedBytes": 8454815,
+      "weaponKeyCount": 538,
+      "weaponKeys": [
+        "WEAPON_ACOUSTIC_SENSOR",
+        "WEAPON_ACOUSTIC_SENSOR_DESC",
+        "WEAPON_AK47",
+        "WEAPON_AK47_ACOG",
+        "WEAPON_AK47_DESC",
+        "WEAPON_AK47_DUAL_ATTACH",
+        "WEAPON_AK47_DUALCLIP",
+        "WEAPON_AK47_ELBIT",
+        "WEAPON_AK47_EXTCLIP",
+        "WEAPON_AK47_FT",
+        "WEAPON_AK47_GL",
+        "WEAPON_AK47_GRIP",
+        "WEAPON_AK47_IR",
+        "WEAPON_AK47_MK",
+        "WEAPON_AK47_REFLEX",
+        "WEAPON_AK47_SILENCER",
+        "WEAPON_AK74U",
+        "WEAPON_AK74U_ACOG",
+        "WEAPON_AK74U_DESC",
+        "WEAPON_AK74U_DUAL_ATTACH",
+        "WEAPON_AK74U_DUALCLIP",
+        "WEAPON_AK74U_ELBIT",
+        "WEAPON_AK74U_EXTCLIP",
+        "WEAPON_AK74U_GL",
+        "WEAPON_AK74U_GRIP",
+        "WEAPON_AK74U_REFLEX",
+        "WEAPON_AK74U_RF",
+        "WEAPON_AK74U_SILENCER",
+        "WEAPON_ASP",
+        "WEAPON_ASP_DESC",
+        "WEAPON_ASP_DW",
+        "WEAPON_ATTACHMENT_KILLS_CHALLENGE_DESC",
+        "WEAPON_ATTACHMENT_SIGHT_KILLS_CHALLENGE_DESC",
+        "WEAPON_AUG",
+        "WEAPON_AUG_ACOG",
+        "WEAPON_AUG_DESC",
+        "WEAPON_AUG_DUAL_ATTACH",
+        "WEAPON_AUG_DUALCLIP",
+        "WEAPON_AUG_ELBIT",
+        "WEAPON_AUG_EXTCLIP",
+        "WEAPON_AUG_FT",
+        "WEAPON_AUG_GL",
+        "WEAPON_AUG_IR",
+        "WEAPON_AUG_MK",
+        "WEAPON_AUG_REFLEX",
+        "WEAPON_AUG_SILENCER",
+        "WEAPON_BALLISTIC_KNIFE_PICKUP",
+        "WEAPON_CAMERA_SPIKE",
+        "WEAPON_CANT_EQUIP_WHILE_PRONE",
+        "WEAPON_CANT_PLACE_TURRET",
+        "WEAPON_CANT_PLANT_EQUIPMENT",
+        "WEAPON_CHINA_LAKE",
+        "WEAPON_CHINA_LAKE_DESC",
+        "WEAPON_CLAYMORE",
+        "WEAPON_CLAYMORE_DESC",
+        "WEAPON_CLAYMORE_PICKUP",
+        "WEAPON_COMMANDO",
+        "WEAPON_COMMANDO_ACOG",
+        "WEAPON_COMMANDO_DESC",
+        "WEAPON_COMMANDO_DUAL_ATTACH",
+        "WEAPON_COMMANDO_DUALCLIP",
+        "WEAPON_COMMANDO_ELBIT",
+        "WEAPON_COMMANDO_EXTCLIP",
+        "WEAPON_COMMANDO_FT",
+        "WEAPON_COMMANDO_GL",
+        "WEAPON_COMMANDO_IR",
+        "WEAPON_COMMANDO_MK",
+        "WEAPON_COMMANDO_REFLEX",
+        "WEAPON_COMMANDO_SILENCER",
+        "WEAPON_CROSSBOW",
+        "WEAPON_CROSSBOW_ACOG",
+        "WEAPON_CROSSBOW_DESC",
+        "WEAPON_CROSSBOW_EXPLOSIVE",
+        "WEAPON_CROSSBOW_EXPLOSIVE_DESC",
+        "WEAPON_CROSSBOW_VZOOM",
+        "WEAPON_CZ75",
+        "WEAPON_CZ75_AUTO",
+        "WEAPON_CZ75_DESC",
+        "WEAPON_CZ75_DUAL_ATTACH",
+        "WEAPON_CZ75_DW",
+        "WEAPON_CZ75_DW_AUTO",
+        "WEAPON_CZ75_DW_DESC",
+        "WEAPON_CZ75_EXTCLIP",
+        "WEAPON_CZ75_SILENCER",
+        "WEAPON_CZ75_UPGRADESIGHT",
+        "WEAPON_DEFAULTWEAPON",
+        "WEAPON_DRAGUNOV",
+        "WEAPON_DRAGUNOV_ACOG",
+        "WEAPON_DRAGUNOV_DESC",
+        "WEAPON_DRAGUNOV_DUAL_ATTACH",
+        "WEAPON_DRAGUNOV_EXTCLIP",
+        "WEAPON_DRAGUNOV_IR",
+        "WEAPON_DRAGUNOV_SILENCER",
+        "WEAPON_DRAGUNOV_VZOOM",
+        "WEAPON_ENFIELD",
+        "WEAPON_ENFIELD_ACOG",
+        "WEAPON_ENFIELD_DESC",
+        "WEAPON_ENFIELD_DUAL_ATTACH",
+        "WEAPON_ENFIELD_DUALCLIP",
+        "WEAPON_ENFIELD_ELBIT",
+        "WEAPON_ENFIELD_EXTCLIP",
+        "WEAPON_ENFIELD_FT",
+        "WEAPON_ENFIELD_GL",
+        "WEAPON_ENFIELD_GRIP",
+        "WEAPON_ENFIELD_IR",
+        "WEAPON_ENFIELD_MK",
+        "WEAPON_ENFIELD_REFLEX",
+        "WEAPON_ENFIELD_SILENCER",
+        "WEAPON_EQUIPMENT_KILLS_CHALLENGE_DESC",
+        "WEAPON_FAMAS",
+        "WEAPON_FAMAS_ACOG",
+        "WEAPON_FAMAS_DESC",
+        "WEAPON_FAMAS_DUAL_ATTACH",
+        "WEAPON_FAMAS_DUALCLIP",
+        "WEAPON_FAMAS_ELBIT",
+        "WEAPON_FAMAS_EXTCLIP",
+        "WEAPON_FAMAS_FT",
+        "WEAPON_FAMAS_GL",
+        "WEAPON_FAMAS_GRIP",
+        "WEAPON_FAMAS_IR",
+        "WEAPON_FAMAS_MK",
+        "WEAPON_FAMAS_REFLEX",
+        "WEAPON_FAMAS_SILENCER",
+        "WEAPON_FLAMETHROWER",
+        "WEAPON_FLASHBANG",
+        "WEAPON_FLASHBANG_DESC",
+        "WEAPON_FLASHLIGHT_PYTHON",
+        "WEAPON_FLASHLIGHT_TOKAREV",
+        "WEAPON_FNFAL",
+        "WEAPON_FNFAL_ACOG",
+        "WEAPON_FNFAL_DESC",
+        "WEAPON_FNFAL_DUAL_ATTACH",
+        "WEAPON_FNFAL_DUALCLIP",
+        "WEAPON_FNFAL_ELBIT",
+        "WEAPON_FNFAL_EXTCLIP",
+        "WEAPON_FNFAL_FT",
+        "WEAPON_FNFAL_GL",
+        "WEAPON_FNFAL_IR",
+        "WEAPON_FNFAL_MK",
+        "WEAPON_FNFAL_REFLEX",
+        "WEAPON_FNFAL_SILENCER",
+        "WEAPON_FRAGGRENADE",
+        "WEAPON_FRAGGRENADE_DESC",
+        "WEAPON_FT_AK47",
+        "WEAPON_FT_AUG",
+        "WEAPON_FT_COMMANDO",
+        "WEAPON_FT_ENFIELD",
+        "WEAPON_FT_FAMAS",
+        "WEAPON_FT_FNFAL",
+        "WEAPON_FT_GALIL",
+        "WEAPON_FT_M14",
+        "WEAPON_FT_M16",
+        "WEAPON_G11",
+        "WEAPON_G11_DESC",
+        "WEAPON_G11_DUAL_ATTACH",
+        "WEAPON_G11_LPS",
+        "WEAPON_G11_VZOOM",
+        "WEAPON_GALIL",
+        "WEAPON_GALIL_ACOG",
+        "WEAPON_GALIL_DESC",
+        "WEAPON_GALIL_DUAL_ATTACH",
+        "WEAPON_GALIL_DUALCLIP",
+        "WEAPON_GALIL_ELBIT",
+        "WEAPON_GALIL_EXTCLIP",
+        "WEAPON_GALIL_FT",
+        "WEAPON_GALIL_GL",
+        "WEAPON_GALIL_IR",
+        "WEAPON_GALIL_MK",
+        "WEAPON_GALIL_REFLEX",
+        "WEAPON_GALIL_SILENCER",
+        "WEAPON_GASMASK",
+        "WEAPON_GENERIC_PICKUP",
+        "WEAPON_GL_AK47",
+        "WEAPON_GL_AK74U",
+        "WEAPON_GL_AUG",
+        "WEAPON_GL_COMMANDO",
+        "WEAPON_GL_ENFIELD",
+        "WEAPON_GL_FAMAS",
+        "WEAPON_GL_FNFAL",
+        "WEAPON_GL_GALIL",
+        "WEAPON_GL_M14",
+        "WEAPON_GL_M16",
+        "WEAPON_GRENADE_KILLS_CHALLENGE_DESC",
+        "WEAPON_GRENADELAUNCHER",
+        "WEAPON_HANDS",
+        "WEAPON_HATCHET",
+        "WEAPON_HATCHET_DESC",
+        "WEAPON_HATCHET_PICKUP",
+        "WEAPON_HK21",
+        "WEAPON_HK21_ACOG",
+        "WEAPON_HK21_BIGAMMO",
+        "WEAPON_HK21_DESC",
+        "WEAPON_HK21_DUAL_ATTACH",
+        "WEAPON_HK21_ELBIT",
+        "WEAPON_HK21_IR",
+        "WEAPON_HK21_REFLEX",
+        "WEAPON_HS10",
+        "WEAPON_HS10_DESC",
+        "WEAPON_HS10_DW",
+        "WEAPON_ITHACA",
+        "WEAPON_ITHACA_DESC",
+        "WEAPON_ITHACA_DUAL_ATTACH",
+        "WEAPON_ITHACA_GRIP",
+        "WEAPON_KIPARIS",
+        "WEAPON_KIPARIS_ACOG",
+        "WEAPON_KIPARIS_DESC",
+        "WEAPON_KIPARIS_DUAL_ATTACH",
+        "WEAPON_KIPARIS_DW",
+        "WEAPON_KIPARIS_DW_DESC",
+        "WEAPON_KIPARIS_ELBIT",
+        "WEAPON_KIPARIS_EXTCLIP",
+        "WEAPON_KIPARIS_GRIP",
+        "WEAPON_KIPARIS_REFLEX",
+        "WEAPON_KIPARIS_RF",
+        "WEAPON_KIPARIS_SILENCER",
+        "WEAPON_KNIFE",
+        "WEAPON_KNIFE_BALLISTIC",
+        "WEAPON_KNIFE_BALLISTIC_DESC",
+        "WEAPON_KNIFE_KARAMBIT",
+        "WEAPON_KNIFE_PRISON",
+        "WEAPON_KNIFE_SOG",
+        "WEAPON_KS23",
+        "WEAPON_L96A1",
+        "WEAPON_L96A1_ACOG",
+        "WEAPON_L96A1_DESC",
+        "WEAPON_L96A1_DUAL_ATTACH",
+        "WEAPON_L96A1_EXTCLIP",
+        "WEAPON_L96A1_IR",
+        "WEAPON_L96A1_SILENCER",
+        "WEAPON_L96A1_VZOOM",
+        "WEAPON_LAUNCHER_KILLS_CHALLENGE_DESC",
+        "WEAPON_LISTENING_DEVICE",
+        "WEAPON_LOCKON_REQUIRED",
+        "WEAPON_M14",
+        "WEAPON_M14_ACOG",
+        "WEAPON_M14_DESC",
+        "WEAPON_M14_DUAL_ATTACH",
+        "WEAPON_M14_ELBIT",
+        "WEAPON_M14_EXTCLIP",
+        "WEAPON_M14_FT",
+        "WEAPON_M14_GL",
+        "WEAPON_M14_GRIP",
+        "WEAPON_M14_IR",
+        "WEAPON_M14_MK",
+        "WEAPON_M14_REFLEX",
+        "WEAPON_M14_SILENCER",
+        "WEAPON_M16",
+        "WEAPON_M16_ACOG",
+        "WEAPON_M16_DESC",
+        "WEAPON_M16_DUAL_ATTACH",
+        "WEAPON_M16_DUALCLIP",
+        "WEAPON_M16_ELBIT",
+        "WEAPON_M16_EXTCLIP",
+        "WEAPON_M16_FT",
+        "WEAPON_M16_GL",
+        "WEAPON_M16_IR",
+        "WEAPON_M16_MK",
+        "WEAPON_M16_REFLEX",
+        "WEAPON_M16_SILENCER",
+        "WEAPON_M1911",
+        "WEAPON_M1911_DESC",
+        "WEAPON_M1911_DUAL_ATTACH",
+        "WEAPON_M1911_DW",
+        "WEAPON_M1911_DW_DESC",
+        "WEAPON_M1911_EXTCLIP",
+        "WEAPON_M1911_SILENCER",
+        "WEAPON_M1911_UPGRADESIGHT",
+        "WEAPON_M2_FLAMETHROWER",
+        "WEAPON_M202_FLASH",
+        "WEAPON_M202_FLASH_DESC",
+        "WEAPON_M202_FLASH_DROP",
+        "WEAPON_M220_TOW",
+        "WEAPON_M220_TOW_DROP",
+        "WEAPON_M2FRAGGRENADE",
+        "WEAPON_M60",
+        "WEAPON_M60_ACOG",
+        "WEAPON_M60_BIGAMMO",
+        "WEAPON_M60_DESC",
+        "WEAPON_M60_DUAL_ATTACH",
+        "WEAPON_M60_ELBIT",
+        "WEAPON_M60_GRIP",
+        "WEAPON_M60_IR",
+        "WEAPON_M60_REFLEX",
+        "WEAPON_M72_LAW",
+        "WEAPON_M72_LAW_DESC",
+        "WEAPON_MAC11",
+        "WEAPON_MAC11_DESC",
+        "WEAPON_MAC11_DUAL_ATTACH",
+        "WEAPON_MAC11_DW",
+        "WEAPON_MAC11_DW_DESC",
+        "WEAPON_MAC11_ELBIT",
+        "WEAPON_MAC11_EXTCLIP",
+        "WEAPON_MAC11_GRIP",
+        "WEAPON_MAC11_REFLEX",
+        "WEAPON_MAC11_RF",
+        "WEAPON_MAC11_SILENCER",
+        "WEAPON_MAKAROV",
+        "WEAPON_MAKAROV_DESC",
+        "WEAPON_MAKAROV_DUAL_ATTACH",
+        "WEAPON_MAKAROV_DW",
+        "WEAPON_MAKAROV_DW_DESC",
+        "WEAPON_MAKAROV_EXTCLIP",
+        "WEAPON_MAKAROV_SILENCER",
+        "WEAPON_MAKAROV_UPGRADESIGHT",
+        "WEAPON_MASTERKEY",
+        "WEAPON_MINIGUN",
+        "WEAPON_MINIGUN_DROP",
+        "WEAPON_MK_AK47",
+        "WEAPON_MK_AUG",
+        "WEAPON_MK_COMMANDO",
+        "WEAPON_MK_ENFIELD",
+        "WEAPON_MK_FAMAS",
+        "WEAPON_MK_FNFAL",
+        "WEAPON_MK_GALIL",
+        "WEAPON_MK_M14",
+        "WEAPON_MK_M16",
+        "WEAPON_MODEL1887",
+        "WEAPON_MOSIN",
+        "WEAPON_MOSIN_SCOPE",
+        "WEAPON_MP40",
+        "WEAPON_MP40_BLINGED",
+        "WEAPON_MP40_DROP",
+        "WEAPON_MP5K",
+        "WEAPON_MP5K_ACOG",
+        "WEAPON_MP5K_DESC",
+        "WEAPON_MP5K_DUAL_ATTACH",
+        "WEAPON_MP5K_DW",
+        "WEAPON_MP5K_DW_DESC",
+        "WEAPON_MP5K_ELBIT",
+        "WEAPON_MP5K_EXTCLIP",
+        "WEAPON_MP5K_REFLEX",
+        "WEAPON_MP5K_RF",
+        "WEAPON_MP5K_SILENCER",
+        "WEAPON_MPL",
+        "WEAPON_MPL_ACOG",
+        "WEAPON_MPL_DESC",
+        "WEAPON_MPL_DUAL_ATTACH",
+        "WEAPON_MPL_DUALCLIP",
+        "WEAPON_MPL_DW",
+        "WEAPON_MPL_DW_DESC",
+        "WEAPON_MPL_ELBIT",
+        "WEAPON_MPL_EXTCLIP",
+        "WEAPON_MPL_GRIP",
+        "WEAPON_MPL_REFLEX",
+        "WEAPON_MPL_RF",
+        "WEAPON_MPL_SILENCER",
+        "WEAPON_NIGHTINGALE",
+        "WEAPON_NIGHTINGALE_DESC",
+        "WEAPON_NO_AMMO",
+        "WEAPON_NO_EQUIPMENT",
+        "WEAPON_NO_FRAG_GRENADE",
+        "WEAPON_NO_SMOKE_GRENADE",
+        "WEAPON_NO_SPECIAL_GRENADE",
+        "WEAPON_NULL",
+        "WEAPON_PANZERSCHRECK",
+        "WEAPON_PM63",
+        "WEAPON_PM63_DESC",
+        "WEAPON_PM63_DUAL_ATTACH",
+        "WEAPON_PM63_DW",
+        "WEAPON_PM63_DW_DESC",
+        "WEAPON_PM63_EXTCLIP",
+        "WEAPON_PM63_GRIP",
+        "WEAPON_PM63_RF",
+        "WEAPON_PM63_SILENCER",
+        "WEAPON_PPSH",
+        "WEAPON_PSG1",
+        "WEAPON_PSG1_ACOG",
+        "WEAPON_PSG1_DESC",
+        "WEAPON_PSG1_DUAL_ATTACH",
+        "WEAPON_PSG1_EXTCLIP",
+        "WEAPON_PSG1_IR",
+        "WEAPON_PSG1_SILENCER",
+        "WEAPON_PSG1_VZOOM",
+        "WEAPON_PYTHON",
+        "WEAPON_PYTHON_ACOG",
+        "WEAPON_PYTHON_DESC",
+        "WEAPON_PYTHON_DUAL_ATTACH",
+        "WEAPON_PYTHON_DW",
+        "WEAPON_PYTHON_DW_DESC",
+        "WEAPON_PYTHON_SNUB",
+        "WEAPON_PYTHON_SPEED",
+        "WEAPON_RAY_GUN",
+        "WEAPON_ROTTWEIL72",
+        "WEAPON_ROTTWEIL72_DESC",
+        "WEAPON_RPG",
+        "WEAPON_RPG_DESC",
+        "WEAPON_RPK",
+        "WEAPON_RPK_ACOG",
+        "WEAPON_RPK_BIGAMMO",
+        "WEAPON_RPK_DESC",
+        "WEAPON_RPK_DUAL_ATTACH",
+        "WEAPON_RPK_DUALCLIP",
+        "WEAPON_RPK_ELBIT",
+        "WEAPON_RPK_IR",
+        "WEAPON_RPK_REFLEX",
+        "WEAPON_RPK_UPGRADETEXTURE",
+        "WEAPON_SATCHEL_CHARGE",
+        "WEAPON_SATCHEL_CHARGE_DESC",
+        "WEAPON_SATCHEL_CHARGE_PICKUP",
+        "WEAPON_SCRAMBLER",
+        "WEAPON_SCRAMBLER_DESC",
+        "WEAPON_SENTRY_TURRET_DROP",
+        "WEAPON_SIGNAL_FLARE",
+        "WEAPON_SKORPION",
+        "WEAPON_SKORPION_DESC",
+        "WEAPON_SKORPION_DUAL_ATTACH",
+        "WEAPON_SKORPION_DW",
+        "WEAPON_SKORPION_DW_DESC",
+        "WEAPON_SKORPION_EXTCLIP",
+        "WEAPON_SKORPION_GRIP",
+        "WEAPON_SKORPION_RF",
+        "WEAPON_SKORPION_SILENCER",
+        "WEAPON_SMOKE_GRENADE",
+        "WEAPON_SPAS",
+        "WEAPON_SPAS_DB",
+        "WEAPON_SPAS_DESC",
+        "WEAPON_SPAS_DUAL_ATTACH",
+        "WEAPON_SPAS_SILENCER",
+        "WEAPON_SPECTRE",
+        "WEAPON_SPECTRE_ACOG",
+        "WEAPON_SPECTRE_DESC",
+        "WEAPON_SPECTRE_DUAL_ATTACH",
+        "WEAPON_SPECTRE_ELBIT",
+        "WEAPON_SPECTRE_EXTCLIP",
+        "WEAPON_SPECTRE_GRIP",
+        "WEAPON_SPECTRE_REFLEX",
+        "WEAPON_SPECTRE_RF",
+        "WEAPON_SPECTRE_SILENCER",
+        "WEAPON_STEN",
+        "WEAPON_STG44",
+        "WEAPON_STICKY_GRENADE",
+        "WEAPON_STICKY_GRENADE_DESC",
+        "WEAPON_STONER63",
+        "WEAPON_STONER63_ACOG",
+        "WEAPON_STONER63_BIGAMMO",
+        "WEAPON_STONER63_DESC",
+        "WEAPON_STONER63_DUAL_ATTACH",
+        "WEAPON_STONER63_ELBIT",
+        "WEAPON_STONER63_IR",
+        "WEAPON_STONER63_REFLEX",
+        "WEAPON_STRELA",
+        "WEAPON_STRELA_DESC",
+        "WEAPON_STRELA_LAUNCHER_KILLS_CHALLENGE_DESC",
+        "WEAPON_STUN_GRENADE",
+        "WEAPON_STUN_GRENADE_DESC",
+        "WEAPON_SUPPLY_DROP",
+        "WEAPON_SUPPLY_STATION",
+        "WEAPON_SYRETTE",
+        "WEAPON_TABUN_GRENADE",
+        "WEAPON_TABUN_GRENADE_DESC",
+        "WEAPON_TACTICAL_INSERTION",
+        "WEAPON_TACTICAL_INSERTION_DESC",
+        "WEAPON_TACTICAL_INSERTION_EQUIPMENT_KILLS_CHALLENGE_DESC",
+        "WEAPON_TARGET_NOT_ENOUGH_CLEARANCE",
+        "WEAPON_TARGET_TOO_CLOSE",
+        "WEAPON_TESLA_GUN",
+        "WEAPON_THOMPSON",
+        "WEAPON_THUNDERGUN",
+        "WEAPON_TOKAREV",
+        "WEAPON_TOTAL_LAUNCHER_KILLS_CHALLENGE_DESC",
+        "WEAPON_TOTAL_LAUNCHER_MULTIKILLS_CHALLENGE_DESC",
+        "WEAPON_TOW_TURRET_DROP",
+        "WEAPON_UZI",
+        "WEAPON_UZI_ACOG",
+        "WEAPON_UZI_DESC",
+        "WEAPON_UZI_DUAL_ATTACH",
+        "WEAPON_UZI_DW",
+        "WEAPON_UZI_DW_DESC",
+        "WEAPON_UZI_ELBIT",
+        "WEAPON_UZI_EXTCLIP",
+        "WEAPON_UZI_GRIP",
+        "WEAPON_UZI_REFLEX",
+        "WEAPON_UZI_RF",
+        "WEAPON_UZI_SILENCER",
+        "WEAPON_WA2000",
+        "WEAPON_WA2000_ACOG",
+        "WEAPON_WA2000_DESC",
+        "WEAPON_WA2000_DUAL_ATTACH",
+        "WEAPON_WA2000_EXTCLIP",
+        "WEAPON_WA2000_IR",
+        "WEAPON_WA2000_SILENCER",
+        "WEAPON_WA2000_VZOOM",
+        "WEAPON_WALTHER_P38",
+        "WEAPON_WILLY_PETE",
+        "WEAPON_WILLY_PETE_DESC",
+        "WEAPON_ZOMBIE_MELEE",
+        "WEAPON_ZOMBIE_PERK_BOTTLE",
+        "ZOMBIE_WEAPON_AK47",
+        "ZOMBIE_WEAPON_AK47_MK",
+        "ZOMBIE_WEAPON_AK74U",
+        "ZOMBIE_WEAPON_AUG",
+        "ZOMBIE_WEAPON_BOWIE_BUY",
+        "ZOMBIE_WEAPON_BOX_STORE",
+        "ZOMBIE_WEAPON_CHINA_LAKE",
+        "ZOMBIE_WEAPON_CLAYMORE",
+        "ZOMBIE_WEAPON_COMMANDO",
+        "ZOMBIE_WEAPON_CROSSBOW_EXPLOSIVE",
+        "ZOMBIE_WEAPON_CZ75DW",
+        "ZOMBIE_WEAPON_DRAGUNOV",
+        "ZOMBIE_WEAPON_ENFIELD",
+        "ZOMBIE_WEAPON_FAMAS",
+        "ZOMBIE_WEAPON_FNFAL",
+        "ZOMBIE_WEAPON_FRAG_GRENADE",
+        "ZOMBIE_WEAPON_G11",
+        "ZOMBIE_WEAPON_GALIL",
+        "ZOMBIE_WEAPON_HK21",
+        "ZOMBIE_WEAPON_HS10",
+        "ZOMBIE_WEAPON_ITHACA",
+        "ZOMBIE_WEAPON_KIPARIS",
+        "ZOMBIE_WEAPON_L96A1",
+        "ZOMBIE_WEAPON_M14",
+        "ZOMBIE_WEAPON_M16",
+        "ZOMBIE_WEAPON_M16_GL",
+        "ZOMBIE_WEAPON_M1911",
+        "ZOMBIE_WEAPON_M202_FLASH",
+        "ZOMBIE_WEAPON_M60",
+        "ZOMBIE_WEAPON_M72_LAW",
+        "ZOMBIE_WEAPON_MAC11",
+        "ZOMBIE_WEAPON_MINIGUN",
+        "ZOMBIE_WEAPON_MP40",
+        "ZOMBIE_WEAPON_MP5K",
+        "ZOMBIE_WEAPON_MPL",
+        "ZOMBIE_WEAPON_P90",
+        "ZOMBIE_WEAPON_PM63",
+        "ZOMBIE_WEAPON_PYTHON",
+        "ZOMBIE_WEAPON_RAYGUN",
+        "ZOMBIE_WEAPON_ROTTWEIL72",
+        "ZOMBIE_WEAPON_RPK",
+        "ZOMBIE_WEAPON_SABERTOOTH",
+        "ZOMBIE_WEAPON_SKORPION",
+        "ZOMBIE_WEAPON_SPAS",
+        "ZOMBIE_WEAPON_SPECTRE",
+        "ZOMBIE_WEAPON_STICKY",
+        "ZOMBIE_WEAPON_STONER63",
+        "ZOMBIE_WEAPON_TESLA",
+        "ZOMBIE_WEAPON_THUNDERGUN",
+        "ZOMBIE_WEAPON_UZI",
+        "ZOMBIE_WEAPON_WA2000"
+      ]
+    },
+    {
+      "discId": "SM8E52",
+      "mode": "multiplayer",
+      "fastfile": "common_mp.ff",
+      "decompressedBytes": 15602328,
+      "weaponKeyCount": 103,
+      "weaponKeys": [
+        "WEAPON_44_MAGNUM",
+        "WEAPON_AA12",
+        "WEAPON_ACOG_ATTACHMENT",
+        "WEAPON_ACR",
+        "WEAPON_AIRBURST_HINT",
+        "WEAPON_AIRDROP_JUGGERNAUT_MARKER",
+        "WEAPON_AIRDROP_MARKER",
+        "WEAPON_AIRDROP_MEGA_MARKER",
+        "WEAPON_AIRDROP_SENTRY_MARKER",
+        "WEAPON_AK47",
+        "WEAPON_AKIMBO_ATTACHMENT",
+        "WEAPON_AS50",
+        "WEAPON_AT4_LOCKAIR",
+        "WEAPON_BARRETT",
+        "WEAPON_BOUNCING_BETTY",
+        "WEAPON_BRIEFCASE_BOMB_DEFUSE",
+        "WEAPON_BRIEFCASE_BOMB_PLANT",
+        "WEAPON_C4",
+        "WEAPON_CLAYMORE",
+        "WEAPON_CM901",
+        "WEAPON_CONCUSSION_GRENADE",
+        "WEAPON_DEFAULTWEAPON",
+        "WEAPON_DESERTEAGLE",
+        "WEAPON_DRAGUNOV",
+        "WEAPON_EMP_GRENADE",
+        "WEAPON_EOTECH_ATTACHMENT",
+        "WEAPON_FAD",
+        "WEAPON_FLARE",
+        "WEAPON_FLASH_GRENADE",
+        "WEAPON_FLASHGRENADE",
+        "WEAPON_FMG9",
+        "WEAPON_FNFIVESEVEN",
+        "WEAPON_FRAGGRENADE",
+        "WEAPON_G36C",
+        "WEAPON_GL_ATTACHMENT",
+        "WEAPON_GLOCK_18",
+        "WEAPON_GP25",
+        "WEAPON_GRIP_ATTACHMENT",
+        "WEAPON_HAMR_ATTACHMENT",
+        "WEAPON_HARDPOINT",
+        "WEAPON_HEARTBEAT_ATTACHMENT",
+        "WEAPON_HYBRID_ATTACHMENT",
+        "WEAPON_JAVELIN",
+        "WEAPON_KSG",
+        "WEAPON_L96A1",
+        "WEAPON_LIGHTSTICK",
+        "WEAPON_M16",
+        "WEAPON_M203",
+        "WEAPON_M2FRAGGRENADE",
+        "WEAPON_M320",
+        "WEAPON_M320_ATTACHMENT",
+        "WEAPON_M4_CARBINE",
+        "WEAPON_M60",
+        "WEAPON_MG36",
+        "WEAPON_MK12SPR",
+        "WEAPON_MK14",
+        "WEAPON_MK46",
+        "WEAPON_MODEL1887",
+        "WEAPON_MP412",
+        "WEAPON_MP5K",
+        "WEAPON_MP7",
+        "WEAPON_MP9",
+        "WEAPON_MSR",
+        "WEAPON_P90",
+        "WEAPON_P99",
+        "WEAPON_PECHENEG",
+        "WEAPON_PORTABLE_RADAR_ITEM",
+        "WEAPON_PP90M1",
+        "WEAPON_RAPIDFIRE_ATTACHMENT",
+        "WEAPON_REFLEX_ATTACHMENT",
+        "WEAPON_REMOTE_TANK_PROJECTILE",
+        "WEAPON_RIOTSHIELD",
+        "WEAPON_RPG",
+        "WEAPON_RSASS",
+        "WEAPON_SA80",
+        "WEAPON_SAM",
+        "WEAPON_SCAR",
+        "WEAPON_SCAVENGER_BAG",
+        "WEAPON_SCOPE_ATTACHMENT",
+        "WEAPON_SCRAMBLER_ITEM",
+        "WEAPON_SEMTEX",
+        "WEAPON_SHOTGUN_ATTACHMENT",
+        "WEAPON_SILENCER_ATTACHMENT",
+        "WEAPON_SKORPION",
+        "WEAPON_SMOKE_GRENADE",
+        "WEAPON_SPAS12",
+        "WEAPON_STINGER",
+        "WEAPON_STRIKE_MARKER",
+        "WEAPON_STRIKER",
+        "WEAPON_TACTICAL_ATTACHMENT",
+        "WEAPON_THERMAL_ATTACHMENT",
+        "WEAPON_THROWING_KNIFE",
+        "WEAPON_TROPHY",
+        "WEAPON_TYPE95",
+        "WEAPON_UAV_STRIKE",
+        "WEAPON_UAV_STRIKE_MISSILE",
+        "WEAPON_UMP45",
+        "WEAPON_USAS12",
+        "WEAPON_USP",
+        "WEAPON_UZIM9",
+        "WEAPON_VZSCOPE_ATTACHMENT",
+        "WEAPON_XM25",
+        "WEAPON_XMAGS_ATTACHMENT"
+      ]
+    },
+    {
+      "discId": "SM8E52",
+      "mode": "survival",
+      "fastfile": "common_survival.ff",
+      "decompressedBytes": 14227729,
+      "weaponKeyCount": 118,
+      "weaponKeys": [
+        "WEAPON_44_MAGNUM",
+        "WEAPON_AA12",
+        "WEAPON_ACOG_ATTACHMENT",
+        "WEAPON_ACR",
+        "WEAPON_AIR_SUPPORT_STROBE",
+        "WEAPON_AIRDROP_MARKER",
+        "WEAPON_AK47",
+        "WEAPON_AKIMBO_ATTACHMENT",
+        "WEAPON_ANM8_SMOKE_GRENADE",
+        "WEAPON_AS50",
+        "WEAPON_BARRETT",
+        "WEAPON_BENELLI",
+        "WEAPON_BERETTA",
+        "WEAPON_BOUNCINGBETTY",
+        "WEAPON_C4",
+        "WEAPON_CLAYMORE",
+        "WEAPON_CM901",
+        "WEAPON_DEFAULTWEAPON",
+        "WEAPON_DESERTEAGLE",
+        "WEAPON_DRAGUNOV",
+        "WEAPON_EMP_GRENADE",
+        "WEAPON_EOTECH_ATTACHMENT",
+        "WEAPON_FAD",
+        "WEAPON_FLASH_GRENADE",
+        "WEAPON_FMG9",
+        "WEAPON_FNFIVESEVEN",
+        "WEAPON_FRAGGRENADE",
+        "WEAPON_G36",
+        "WEAPON_G36C",
+        "WEAPON_GL_ATTACHMENT",
+        "WEAPON_GLOCK",
+        "WEAPON_GLOCK_18",
+        "WEAPON_GP25",
+        "WEAPON_GRENADE_LAUNCHER",
+        "WEAPON_GRIP_ATTACHMENT",
+        "WEAPON_HAMR_ATTACHMENT",
+        "WEAPON_HEARTBEAT_ATTACHMENT",
+        "WEAPON_HYBRID_ATTACHMENT",
+        "WEAPON_JAVELIN",
+        "WEAPON_KSG",
+        "WEAPON_L96A1",
+        "WEAPON_M16",
+        "WEAPON_M240",
+        "WEAPON_M240_ACOG",
+        "WEAPON_M240_REDDOT",
+        "WEAPON_M320",
+        "WEAPON_M320_ATTACHMENT",
+        "WEAPON_M4",
+        "WEAPON_M4_CARBINE",
+        "WEAPON_M60",
+        "WEAPON_MAGNUM",
+        "WEAPON_MG36",
+        "WEAPON_MK14",
+        "WEAPON_MK46",
+        "WEAPON_MODEL1887",
+        "WEAPON_MP412",
+        "WEAPON_MP5",
+        "WEAPON_MP5K",
+        "WEAPON_MP7",
+        "WEAPON_MP9",
+        "WEAPON_MSR",
+        "WEAPON_P90",
+        "WEAPON_P99",
+        "WEAPON_PECHENEG",
+        "WEAPON_POPUP",
+        "WEAPON_POPUP_10",
+        "WEAPON_POPUP_3",
+        "WEAPON_POPUP_4",
+        "WEAPON_POPUP_5",
+        "WEAPON_POPUP_6",
+        "WEAPON_POPUP_7",
+        "WEAPON_POPUP_8",
+        "WEAPON_POPUP_9",
+        "WEAPON_PP90M1",
+        "WEAPON_RAPIDFIRE_ATTACHMENT",
+        "WEAPON_REFLEX_ATTACHMENT",
+        "WEAPON_RIOTSHIELD",
+        "WEAPON_RPG",
+        "WEAPON_RSASS",
+        "WEAPON_SA80",
+        "WEAPON_SCAR",
+        "WEAPON_SCOPE_ATTACHMENT",
+        "WEAPON_SCRAMBLER",
+        "WEAPON_SEMTEX",
+        "WEAPON_SEMTEX_GRENADE",
+        "WEAPON_SHOTGUN_ATTACHMENT",
+        "WEAPON_SILENCER_ATTACHMENT",
+        "WEAPON_SKORPION",
+        "WEAPON_SMAW",
+        "WEAPON_SMOKE_GRENADE",
+        "WEAPON_SMOKEGRENADE",
+        "WEAPON_SPAS12",
+        "WEAPON_STINGER",
+        "WEAPON_STRIKER",
+        "WEAPON_STUN_GRENADE",
+        "WEAPON_TACTICAL_ATTACHMENT",
+        "WEAPON_THERMAL_ATTACHMENT",
+        "WEAPON_THROWING_KNIFE",
+        "WEAPON_TROPHY",
+        "WEAPON_TYPE95",
+        "WEAPON_UAV_STRIKE_MARKER",
+        "WEAPON_UMP45",
+        "WEAPON_UPGRADE_POPUP",
+        "WEAPON_UPGRADE_POPUP_10",
+        "WEAPON_UPGRADE_POPUP_11",
+        "WEAPON_UPGRADE_POPUP_12",
+        "WEAPON_UPGRADE_POPUP_4",
+        "WEAPON_UPGRADE_POPUP_5",
+        "WEAPON_UPGRADE_POPUP_6",
+        "WEAPON_UPGRADE_POPUP_8",
+        "WEAPON_UPGRADE_POPUP_9",
+        "WEAPON_USAS12",
+        "WEAPON_USP",
+        "WEAPON_UZI",
+        "WEAPON_UZIM9",
+        "WEAPON_VZSCOPE_ATTACHMENT",
+        "WEAPON_XM25",
+        "WEAPON_XMAGS_ATTACHMENT"
+      ]
+    }
+  ]
+}

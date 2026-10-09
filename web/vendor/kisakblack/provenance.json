@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "upstream": "https://github.com/SwagSoftware/KisakBlack",
+  "revision": "306bb14a8e052a6244bd1df4e4df7d8504c04ef4",
+  "license": "GPL-3.0-only",
+  "licenseFile": "LICENSE",
+  "licenseSha256": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
+  "selection": "Black Ops source-level mechanics base, not an adopted complete browser client",
+  "upstreamTarget": "PC Black Ops multiplayer, Windows/DirectX",
+  "adaptations": [
+    {
+      "file": "../../game/cod-mechanics.mjs",
+      "source": "src/bgame/bg_pmove.cpp",
+      "sourceSha256": "fddb355c670fe615481fa4ff67e55d8a89bc17652486ce1c130015c2a182feac",
+      "functions": ["PM_Accelerate", "PM_ClipVelocity"],
+      "wiiReferenceEntries": ["0x80816A64", "0x80815938"],
+      "validation": "Differential component tests against local Wii translation; not full-controller or bit-exact parity"
+    }
+  ],
+  "nextSourceAreas": [
+    { "file": "src/bgame/bg_dtp.cpp", "sha256": "20a4a6a25627e939ebaf494e6f47508f7dad11322fd6e681916fb273a9e9872a", "purpose": "Dive-to-prone state, trajectory, friction and recovery; Wii parity unverified" },
+    { "file": "src/bgame/bg_weapons.cpp", "sha256": "a97d6076d0766c256ed2e7585dc10f71a07708542b4c0a12c83f181c1807d466", "purpose": "Weapon state machine and dive weapon transitions; not ported" }
+  ],
+  "notProvided": ["Browser renderer/platform port", "Wii asset conversion", "Verified Wii-specific full movement", "Kino Zombies scripts and round logic", "MW3 Survival integration"],
+  "gameplayReady": false
+}

@@ -1,0 +1,27 @@
+const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const stat = value => Number.isFinite(Number(value)) ? Math.max(0,Math.floor(Number(value))) : 0;
+
+export function menuTickerContent(version,profile={}) {
+  const name=escapeHTML(profile.name);
+  return `<span>cod.city v${escapeHTML(version)}</span><span>${name} Kills: ${stat(profile.kills)}</span><span>${name} Wins: ${stat(profile.wins)}</span><span>Rank ${Math.max(1,stat(profile.level))}</span>`;
+}
+
+export function menuTickerTrackMarkup(version,profile,copies=1) {
+  const content=menuTickerContent(version,profile),count=Math.max(1,Math.min(32,Math.floor(copies)||1));
+  const cycle=content+(count>1?`<span class="cod-ticker-copy" aria-hidden="true">${content.repeat(count-1)}</span>`:'');
+  return cycle+`<span aria-hidden="true" class="cod-ticker-copy">${cycle}</span>`;
+}
+
+const signatures=new WeakMap();
+// Match the multiplayer ticker, repeat to fill wide viewports, and never restart
+// its animation on every clock tick unless profile content or width changes.
+export function updateMenuTicker(track,version,profile) {
+  if(!track)return;
+  const width=track.parentElement.clientWidth;
+  const signature=menuTickerContent(version,profile)+'|'+width;
+  if(signatures.get(track)===signature)return;
+  signatures.set(track,signature);
+  track.innerHTML=menuTickerTrackMarkup(version,profile);
+  const cycleWidth=track.scrollWidth/2;
+  if(cycleWidth>0&&width>cycleWidth)track.innerHTML=menuTickerTrackMarkup(version,profile,Math.ceil(width/cycleWidth));
+}

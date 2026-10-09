@@ -1,0 +1,455 @@
+// WebGL presentation of the original Kino GfxWorld returned by loadWorld().
+// Geometry, UVs, vertex colors, material->image links and sampler bits are the
+// original data, including baked lighting, layers and static XModel placements.
+// Dynamic lighting and Wii TEV shader effects remain approximations.
+// Coordinates stay retail Z-up.
+import { configureOriginalSampler } from '../customization-preview.mjs';
+
+const COLOR_MAP = 2695565377; // nameHash of the color map sampler in Wii T5 materials
+// Wii T5 splits blended color maps in two: "~name_c-rgb" (CMPR, alpha 255) on
+// the color sampler and "~name_c-a" (intensity) on this sampler. Without it
+// puddles, blood, glass and trash draw as opaque slabs.
+export const ALPHA_MAP = 170923560;
+const UP = [0, 0, 1];
+
+// One RGBA image from the color half and the alpha half (nearest resample
+// when their sizes differ; the alpha image's intensity is in every channel).
+export function composeAlphaImage(color, alpha) {
+  if (!alpha?.rgba || !color?.rgba) return color;
+  const { width: w, height: h } = color, rgba = new Uint8Array(color.rgba);
+  for (let y = 0; y < h; y++) {
+    const ay = Math.min(alpha.height - 1, Math.floor(y * alpha.height / h));
+    for (let x = 0; x < w; x++) rgba[(y * w + x) * 4 + 3] = alpha.rgba[(ay * alpha.width + Math.min(alpha.width - 1, Math.floor(x * alpha.width / w))) * 4];
+  }
+  return { ...color, id: `${color.id}+${alpha.id}`, rgba };
+}
+export const alphaLink = material => material?.textures?.find(t => t.nameHash === ALPHA_MAP && t.imageId !== null) ?? null;
+// Wii layered world materials ("*90_44": base *90 blended into *44) carry
+// extra color maps on these samplers; their vertex color is not a tint but
+// the blend weights (R = A = 1, G = base over layer 1, B = result over layer 2).
+// Each layer samples its own texcoord set (GX TEX1, TEX2; the last set is the
+// lightmap); layer 1 may carry a split alpha half on LAYER1_ALPHA.
+export const LAYER_MAPS = Object.freeze([3054311504, 3054311507]);
+export const LAYER1_ALPHA = 1345510169;
+export function layerLinks(material) {
+  const out = [];
+  for (const h of LAYER_MAPS) { const t = material?.textures?.find(x => x.nameHash === h && x.imageId !== null); if (!t) break; out.push(t); }
+  return out;
+}
+// Base over layer 1 by G, then that over layer 2 by B (layer 1 also by its alpha).
+export function layerBlend(base, layers, g, b) {
+  const [l1, l2] = layers, mix = (x, y, w) => x.map((n, i) => n + (y[i] - n) * w);
+  let c = base;
+  if (l1) c = mix(c, l1, (1 - g) * (l1[3] ?? 1));
+  if (l2) c = mix(c, l2, (1 - b) * (l2[3] ?? 1));
+  return c;
+}
+export const VIEWMODEL_OFFSET = Object.freeze([10, -3.4, -3.9]);
+
+// GfxStaticModelDrawInst carries scaled axes, not a unit rotation plus scale.
+// Multiplying by its redundant scale field again turns a 5x prop into 25x.
+export function staticPlacementMatrix(origin, axis) {
+  const [f, r, u] = axis;
+  return [f[0], r[0], u[0], origin[0], f[1], r[1], u[1], origin[1], f[2], r[2], u[2], origin[2], 0, 0, 0, 1];
+}
+
+// Desktop preview uses the authored highest-detail level. Rendering every
+// level at once seals Nuketown's openings with the far-distance house shell.
+export function hiddenWorldLodSurfaces(chains = []) {
+  const high = new Set(), low = new Set();
+  for (const chain of chains) chain.levels.forEach((level, i) => level.surfaceIds.forEach(id => (i ? low : high).add(id)));
+  for (const id of high) low.delete(id);
+  return low;
+}
+
+function anglesForward([pitch, yaw]) {
+  const p = pitch * Math.PI / 180, y = yaw * Math.PI / 180;
+  return [Math.cos(p) * Math.cos(y), Math.cos(p) * Math.sin(y), -Math.sin(p)];
+}
+
+// Tool surfaces the retail renderer never shows as color (shadow casters,
+// HDR portals, the extra-camera render target) are skipped. Decal and glass
+// layers get approximate blending until Wii TEV/techset translation exists.
+const HIDDEN_MATERIAL = /^wc?\/(shadowcaster|caulk_shadow|hdrportal_(darken|lighten)|extracam_)/;
+const DECAL_MATERIAL = /decal|_dec_|chalk|scrawl|blood|stain|poster|signs|fence|trashpile_blend/;
+const GLASS_MATERIAL = /global_glass/;
+const CHALK_MATERIAL = /chalk|scrawl/;
+export function materialPresentation(name, hasAlpha) {
+  if (HIDDEN_MATERIAL.test(name)) return { hidden: true };
+  if (GLASS_MATERIAL.test(name)) return { transparent: true, opacity: .35, depthWrite: false };
+  // Chalk/scrawl art is light-on-black without alpha: additive approximates it.
+  if (CHALK_MATERIAL.test(name) && !hasAlpha) return { transparent: true, additive: true, depthWrite: false, decal: true };
+  if (DECAL_MATERIAL.test(name)) return hasAlpha ? { transparent: true, alphaTest: .02, depthWrite: false, decal: true } : { transparent: true, multiply: true, depthWrite: false, decal: true };
+  return { alphaTest: hasAlpha ? .5 : 0 };
+}
+
+// Original material draw state (GfxStateBits loadBits, IW layout, read by
+// createNativeMaterialReader): loadBits[0] src blend (bits 0-3), dst blend
+// (4-7), blend op (8-10, 0 = no blending), alpha test (0x3800: 0x800 off,
+// 0x1000 >0, 0x2000 <128, 0x3000 >=128), cull (14-15); loadBits[1] depth
+// write (bit 0), depth test (1-3), polygon offset (4-5: 0 none, 1-2 decal
+// levels, 3 shadow map).
+export const BLEND_FACTORS = Object.freeze({ 1: 'zero', 2: 'one', 3: 'srcColor', 4: 'oneMinusSrcColor', 5: 'srcAlpha', 6: 'oneMinusSrcAlpha', 7: 'dstAlpha', 8: 'oneMinusDstAlpha', 9: 'dstColor', 10: 'oneMinusDstColor' });
+export function decodeStateBits(stateBits) {
+  if (!Array.isArray(stateBits) || stateBits.length < 2) return null;
+  const [b0, b1] = stateBits.map(n => n >>> 0), at = b0 & 0x3800;
+  return {
+    src: BLEND_FACTORS[b0 & 15] ?? null, dst: BLEND_FACTORS[(b0 >>> 4) & 15] ?? null, op: ['none', 'add', 'subtract', 'reverseSubtract', 'min', 'max'][(b0 >>> 8) & 7] ?? 'none',
+    alphaTest: at === 0x1000 ? 'gt0' : at === 0x2000 ? 'lt128' : at === 0x3000 ? 'ge128' : 'none',
+    cull: ['?', 'none', 'back', 'front'][(b0 >>> 14) & 3], depthWrite: !!(b1 & 1), depthTest: (b1 >>> 1) & 7, polygonOffset: (b1 >>> 4) & 3,
+  };
+}
+// Presentation from the original state: opaque (optionally alpha-tested),
+// multiply (dst*src), additive, or alpha blend; the decal polygon offset and
+// depth write as authored; draw order from the material sort key.
+export function statePresentation(material, hasAlpha) {
+  const s = decodeStateBits(material?.stateBits);
+  if (!s) return null;
+  const look = { depthWrite: s.depthWrite, sortKey: material.sortKey ?? 0, polygonOffset: s.polygonOffset === 3 ? 0 : s.polygonOffset, state: s };
+  if (s.op === 'none') return { ...look, alphaTest: s.alphaTest === 'ge128' ? .5 : s.alphaTest === 'gt0' ? .01 : hasAlpha && s.alphaTest !== 'none' ? .5 : 0 };
+  if ((s.src === 'zero' && s.dst === 'srcColor') || (s.src === 'dstColor' && s.dst === 'zero')) return { ...look, transparent: true, multiply: true };
+  if (s.dst === 'one' && (s.src === 'one' || s.src === 'srcAlpha')) return { ...look, transparent: true, additive: true, srcAlpha: s.src === 'srcAlpha' };
+  return { ...look, transparent: true, blend: { src: s.src, dst: s.dst, op: s.op } };
+}
+
+// GX world triangles arrive with the opposite winding to Three.js (their
+// decoded normals point against the WebGL face normal). Preserve the authored
+// Wii cull mode while accounting for that handedness change. Previously every
+// batch was DoubleSide, which exposed the backs of sealed walls/ceilings and
+// made large exterior materials appear through Nuketown and Kino interiors.
+export function authoredSide(cull) {
+  if (cull === 'back') return 'back-side';
+  if (cull === 'front') return 'front-side';
+  return 'double-side';
+}
+
+// Engine AnglesToAxis (pitch, yaw, roll in degrees): forward, right, up.
+export function anglesToAxis([pitch, yaw, roll]) {
+  const r = Math.PI / 180, sp = Math.sin(pitch * r), cp = Math.cos(pitch * r), sy = Math.sin(yaw * r), cy = Math.cos(yaw * r), sr = Math.sin(roll * r), cr = Math.cos(roll * r);
+  return { forward: [cp * cy, cp * sy, -sp], right: [-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp], up: [cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp] };
+}
+
+export function buildWorldBatches(world) {
+  // One batch per original material, preserving surface order inside it.
+  const images = new Map(world.images.map(i => [i.id, i])), materials = new Map(world.materials.map(m => [m.id, m]));
+  // Batches split by baked lightmap too (GfxSurface lightmap index; 31 = none).
+  const lightmapped = s => Number.isInteger(s.lightmapIndex) && !!world.lightmaps?.[s.lightmapIndex]?.primary && !!s.channels?.some(c => c.name === 'Lightmap');
+  const groups = new Map();
+  for (const s of world.surfaces) {
+    const key = s.materialId + ':' + (lightmapped(s) ? s.lightmapIndex : -1);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  const batches = [];
+  for (const [, surfaces] of groups) {
+    const materialId = surfaces[0].materialId, lightmap = lightmapped(surfaces[0]) ? surfaces[0].lightmapIndex : null;
+    const material = materials.get(materialId);
+    if (!material) throw new Error('World surface references an unknown original material.');
+    const link = material.textures.find(t => t.nameHash === COLOR_MAP) ?? material.textures[0] ?? null;
+    // imageId null: a tolerant reader could not decode it (e.g. WaW C8 palettes); drawn untextured.
+    const colorImage = link && link.imageId !== null ? images.get(link.imageId) : null;
+    if (link && link.imageId !== null && !colorImage) throw new Error('Original material references an unknown image.');
+    const alpha = alphaLink(material), image = alpha && colorImage ? composeAlphaImage(colorImage, images.get(alpha.imageId)) : colorImage;
+    const vertices = surfaces.reduce((n, s) => n + s.positions.length / 3, 0);
+    const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3), uvs = new Float32Array(vertices * 2), colors = new Float32Array(vertices * 3);
+    // Layered materials: per-layer images/UVs and blend weights instead of a tint.
+    const links = layerLinks(material), layerAlpha = material.textures.find(t => t.nameHash === LAYER1_ALPHA && t.imageId !== null);
+    const layers = links.map((t, i) => ({ image: i === 0 && layerAlpha ? composeAlphaImage(images.get(t.imageId), images.get(layerAlpha.imageId)) : images.get(t.imageId), samplerState: t.samplerState, uvs: new Float32Array(vertices * 2) })).filter(l => l.image);
+    const weights = layers.length ? new Float32Array(vertices * 2) : null, lightmapUvs = lightmap !== null ? new Float32Array(vertices * 2) : null;
+    let v = 0, hasNormals = true;
+    for (const s of surfaces) {
+      const count = s.positions.length / 3, color = s.channels.find(c => c.gxId === 11)?.values;
+      positions.set(s.positions, v * 3);
+      if (lightmapUvs) { const lm = s.channels.find(c => c.name === 'Lightmap')?.values; if (lm?.length === count * 2) lightmapUvs.set(lm, v * 2); }
+      if (s.normals.length === s.positions.length) normals.set(s.normals, v * 3); else hasNormals = false;
+      if (s.uvs.length === count * 2) uvs.set(s.uvs, v * 2);
+      if (weights) {
+        layers.forEach((l, k) => { const ch = s.channels.find(c => c.gxId === 14 + k)?.values; if (ch?.length === count * 2) l.uvs.set(ch, v * 2); });
+        for (let i = 0; i < count; i++) { weights[(v + i) * 2] = color ? color[i * 4 + 1] : 1; weights[(v + i) * 2 + 1] = color ? color[i * 4 + 2] : 1; }
+        colors.fill(1, v * 3, (v + count) * 3);
+      } else for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) colors[(v + i) * 3 + k] = color ? color[i * 4 + k] : 1;
+      v += count;
+    }
+    batches.push({ materialId, name: material.name, material, image, samplerState: link?.samplerState ?? null, positions, normals: hasNormals ? normals : null, uvs, colors, layers, weights, lightmap, lightmapUvs, surfaces: surfaces.length, triangles: vertices / 3 });
+  }
+  return batches;
+}
+
+export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.autoClear = false;
+  if (THREE.ACESFilmicToneMapping !== undefined) renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  const scene = new THREE.Scene(), resources = [];
+  const outdoor = !!worldspawn?.skyboxModel, clear = outdoor ? 0x1b2730 : 0x07090b;
+  scene.background = new THREE.Color(clear); scene.fog = new THREE.Fog(clear, outdoor ? 2600 : 1800, outdoor ? 8500 : 6000);
+  const ambient = worldspawn?.ambientColor ?? [.57, .61, .65], sun = worldspawn?.sunColor ?? [.82, .76, .67];
+  scene.add(new THREE.AmbientLight(new THREE.Color(...ambient), .78 * (Number.isFinite(worldspawn?.ambientIntensity) ? worldspawn.ambientIntensity / .4 : 1)));
+  scene.add(new THREE.HemisphereLight(outdoor ? 0xbfd7df : 0xe9e2d6, outdoor ? 0x27301f : 0x2a2420, outdoor ? .5 : .38));
+  const sunLight = new THREE.DirectionalLight(new THREE.Color(...sun), 1.15 * (Number.isFinite(worldspawn?.sunLight) ? worldspawn.sunLight : 1));
+  const toSun = worldspawn?.sunDirection ? anglesForward(worldspawn.sunDirection) : [.3, .4, .86];
+  sunLight.position.set(toSun[0] * 1000, toSun[1] * 1000, toSun[2] * 1000); scene.add(sunLight, sunLight.target);
+  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0 };
+  const sideOf = look => {
+    const side = authoredSide(look?.state?.cull);
+    return side === 'back-side' ? THREE.BackSide : side === 'front-side' ? THREE.FrontSide : THREE.DoubleSide;
+  };
+  const texture = (image, sampler) => {
+    const key = image.id + ':' + sampler;
+    if (textures.has(key)) return textures.get(key);
+    const t = new THREE.DataTexture(image.rgba, image.width, image.height, THREE.RGBAFormat);
+    t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true;
+    if (Number.isInteger(sampler)) configureOriginalSampler(THREE, t, sampler); else { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; }
+    // GX anisotropic filtering (GX_ANISO_4, the Wii maximum): Kino's 64x64 floor
+    // and wall maps otherwise smear into streaks at grazing angles.
+    t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    t.needsUpdate = true; resources.push(t); textures.set(key, t); stats.textures++;
+    let alpha = false; for (let i = 3; i < image.rgba.length; i += 4) if (image.rgba[i] < 128) { alpha = true; break; }
+    t.userData.alpha = alpha;
+    return t;
+  };
+  // Baked lighting: a lightmapped surface is its color map modulated by the
+  // original lightmap (2x overbright, the usual Wii TEV modulate2x), so it
+  // ignores the scene lights; unlit surfaces (index 31) keep the light rig.
+  // Wii T5 lightmap pair: "_sec" (CMPR) is the baked RGB light, "_pri" (I4) the
+  // sun visibility; the light is sec + pri x worldspawn sun colour.
+  const LIGHTMAP_SCALE = 2, lightmapTextures = new Map();
+  const lightmapImage = index => {
+    const { primary, secondary } = world.lightmaps[index];
+    if (!secondary?.rgba || secondary.width !== primary.width || secondary.height !== primary.height) return primary;
+    const rgba = new Uint8Array(secondary.rgba.length);
+    for (let i = 0; i < rgba.length; i += 4) { const sunVis = primary.rgba[i] / 255; for (let k = 0; k < 3; k++) rgba[i + k] = Math.min(255, secondary.rgba[i + k] + sunVis * sun[k] * 255); rgba[i + 3] = 255; }
+    return { width: secondary.width, height: secondary.height, rgba };
+  };
+  const lightmapTexture = index => {
+    if (lightmapTextures.has(index)) return lightmapTextures.get(index);
+    const image = lightmapImage(index), t = new THREE.DataTexture(image.rgba, image.width, image.height, THREE.RGBAFormat);
+    t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.channel = 1; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+    resources.push(t); lightmapTextures.set(index, t); stats.lightmaps = lightmapTextures.size; return t;
+  };
+  function bake(m, batch) {
+    if (batch.lightmap === null || batch.lightmap === undefined || !m.isMeshLambertMaterial) return m;
+    const b = new THREE.MeshBasicMaterial({ map: m.map, side: m.side, alphaTest: m.alphaTest, transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite,
+      blending: m.blending, blendSrc: m.blendSrc, blendDst: m.blendDst, blendEquation: m.blendEquation,
+      polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits,
+      lightMap: lightmapTexture(batch.lightmap), lightMapIntensity: Math.PI * LIGHTMAP_SCALE });
+    m.dispose(); stats.lightmappedBatches = (stats.lightmappedBatches ?? 0) + 1; return b;
+  }
+  // Brush submodel surfaces are entity-local (see readNativeWorld brushModels):
+  // they are drawn only through addBrushModel at their entity's placement.
+  const localSurface = new Set();
+  for (const m of world.brushModels ?? []) if (m.index > 0) for (let s = m.surfaceStart; s < m.surfaceStart + m.surfaceCount; s++) localSurface.add(s);
+  const hiddenLods = hiddenWorldLodSurfaces(world.lodChains);
+  stats.hiddenLodSurfaces = hiddenLods.size;
+  const staticWorld = { ...world, surfaces: world.surfaces.filter(s => !localSurface.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)) };
+  function batchMesh(batch) {
+    const map = batch.image ? texture(batch.image, batch.samplerState) : null, hasAlpha = !!map?.userData.alpha;
+    // Tool surfaces stay hidden by name; everything else uses the original
+    // material state when the material carries it, the name rules otherwise.
+    const named = materialPresentation(batch.name, hasAlpha);
+    if (named.hidden) return null;
+    const original = statePresentation(batch.material, hasAlpha), look = original ?? named;
+    if (original) return stateMesh(batch, map, look);
+    const g = geometryOf(batch);
+    const side = sideOf(look);
+    let m = look.additive
+      ? new THREE.MeshBasicMaterial({ map, vertexColors: true, side, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .85 })
+      : look.multiply
+      ? new THREE.MeshBasicMaterial({ map, vertexColors: true, side, transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true })
+      : new THREE.MeshLambertMaterial({ map, vertexColors: true, side, alphaTest: look.alphaTest ?? 0, transparent: !!look.transparent, opacity: look.opacity ?? 1, depthWrite: look.depthWrite ?? true });
+    if (look.decal) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
+    m = bake(m, batch);
+    applyLayers(m, batch);
+    const mesh = new THREE.Mesh(g, m); mesh.name = batch.name; if (look.decal) mesh.renderOrder = 1;
+    resources.push(g, m); return mesh;
+  }
+  const FACTOR = { zero: THREE.ZeroFactor, one: THREE.OneFactor, srcColor: THREE.SrcColorFactor, oneMinusSrcColor: THREE.OneMinusSrcColorFactor, srcAlpha: THREE.SrcAlphaFactor, oneMinusSrcAlpha: THREE.OneMinusSrcAlphaFactor, dstAlpha: THREE.DstAlphaFactor, oneMinusDstAlpha: THREE.OneMinusDstAlphaFactor, dstColor: THREE.DstColorFactor, oneMinusDstColor: THREE.OneMinusDstColorFactor };
+  const EQUATION = { add: THREE.AddEquation, subtract: THREE.SubtractEquation, reverseSubtract: THREE.ReverseSubtractEquation, min: THREE.MinEquation, max: THREE.MaxEquation };
+  function geometryOf(batch) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(batch.positions, 3)); g.setAttribute('uv', new THREE.BufferAttribute(batch.uvs, 2)); g.setAttribute('color', new THREE.BufferAttribute(batch.colors, 3));
+    if (batch.normals) g.setAttribute('normal', new THREE.BufferAttribute(batch.normals, 3)); else g.computeVertexNormals();
+    if (batch.weights) { g.setAttribute('layerWeight', new THREE.BufferAttribute(batch.weights, 2)); batch.layers.forEach((l, i) => g.setAttribute(`layerUv${i + 1}`, new THREE.BufferAttribute(l.uvs, 2))); }
+    if (batch.lightmapUvs) g.setAttribute('uv1', new THREE.BufferAttribute(batch.lightmapUvs, 2));
+    g.computeBoundingSphere(); return g;
+  }
+  // layerBlend() in the fragment shader: the base map over the layer maps.
+  function applyLayers(m, batch) {
+    if (!batch.layers?.length) return m;
+    const n = batch.layers.length, maps = batch.layers.map(l => texture(l.image, l.samplerState));
+    m.onBeforeCompile = shader => {
+      maps.forEach((t, i) => { shader.uniforms[`layerMap${i + 1}`] = { value: t }; });
+      const decl = Array.from({ length: n }, (_, i) => `attribute vec2 layerUv${i + 1}; varying vec2 vLayerUv${i + 1};`).join('\n');
+      shader.vertexShader = `attribute vec2 layerWeight; varying vec2 vLayerWeight;\n${decl}\n` + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvLayerWeight = layerWeight;\n${Array.from({ length: n }, (_, i) => `vLayerUv${i + 1} = layerUv${i + 1};`).join('\n')}`);
+      const blend = Array.from({ length: n }, (_, i) => `{ vec4 l = texture2D(layerMap${i + 1}, vLayerUv${i + 1}); sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, l.rgb, (1.0 - vLayerWeight.${i ? 'y' : 'x'}) * l.a); }`).join('\n');
+      shader.fragmentShader = `varying vec2 vLayerWeight;\n${Array.from({ length: n }, (_, i) => `uniform sampler2D layerMap${i + 1}; varying vec2 vLayerUv${i + 1};`).join('\n')}\n` + shader.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP\nvec4 sampledDiffuseColor = texture2D( map, vMapUv );\n${blend}\ndiffuseColor *= sampledDiffuseColor;\n#endif`);
+    };
+    m.customProgramCacheKey = () => `layers${n}`;
+    return m;
+  }
+  // Mesh from the original draw state (statePresentation).
+  function stateMesh(batch, map, look) {
+    const g = geometryOf(batch);
+    const side = sideOf(look);
+    let m;
+    if (look.multiply) m = new THREE.MeshBasicMaterial({ map, vertexColors: true, side, transparent: true, depthWrite: look.depthWrite, blending: THREE.MultiplyBlending, premultipliedAlpha: true });
+    else if (look.additive) m = new THREE.MeshBasicMaterial({ map, vertexColors: true, side, transparent: true, depthWrite: look.depthWrite, blending: look.srcAlpha ? THREE.CustomBlending : THREE.AdditiveBlending, ...(look.srcAlpha ? { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation } : {}) });
+    else if (look.blend) m = new THREE.MeshLambertMaterial({ map, vertexColors: true, side, transparent: true, depthWrite: look.depthWrite, blending: THREE.CustomBlending, blendSrc: FACTOR[look.blend.src] ?? THREE.SrcAlphaFactor, blendDst: FACTOR[look.blend.dst] ?? THREE.OneMinusSrcAlphaFactor, blendEquation: EQUATION[look.blend.op] ?? THREE.AddEquation });
+    else m = new THREE.MeshLambertMaterial({ map, vertexColors: true, side, alphaTest: look.alphaTest ?? 0, depthWrite: look.depthWrite });
+    if (look.polygonOffset) { m.polygonOffset = true; m.polygonOffsetFactor = -look.polygonOffset; m.polygonOffsetUnits = -4 * look.polygonOffset; }
+    m = bake(m, batch);
+    applyLayers(m, batch);
+    const mesh = new THREE.Mesh(g, m); mesh.name = batch.name; mesh.renderOrder = look.sortKey;
+    resources.push(g, m); stats.originalState = (stats.originalState ?? 0) + 1; return mesh;
+  }
+  for (const batch of buildWorldBatches(staticWorld)) {
+    const mesh = batchMesh(batch);
+    if (!mesh) { stats.hiddenToolBatches = (stats.hiddenToolBatches ?? 0) + 1; continue; }
+    scene.add(mesh); stats.batches++; stats.triangles += batch.triangles; stats.surfaces += batch.surfaces;
+  }
+  // script_brushmodel placement: model-local surfaces under an entity transform.
+  const brushSets = new Map(), byIndex = new Map((world.brushModels ?? []).map(m => [m.index, m]));
+  stats.brushModels = 0;
+  function addBrushModel(index) {
+    const model = byIndex.get(index);
+    if (!model || index === 0) throw new Error(`Unknown original brush model *${index}.`);
+    if (!brushSets.has(index)) {
+      const ids = new Set(Array.from({ length: model.surfaceCount }, (_, k) => model.surfaceStart + k));
+      const meshes = buildWorldBatches({ ...world, surfaces: world.surfaces.filter(s => ids.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)) }).map(batchMesh).filter(Boolean);
+      brushSets.set(index, meshes);
+    }
+    const group = new THREE.Group(); group.matrixAutoUpdate = false;
+    for (const mesh of brushSets.get(index)) { const copy = new THREE.Mesh(mesh.geometry, mesh.material); copy.renderOrder = mesh.renderOrder; group.add(copy); }
+    scene.add(group); stats.brushModels++;
+    const basis = new THREE.Matrix4();
+    return {
+      index, group, surfaces: model.surfaceCount, mins: model.mins, maxs: model.maxs,
+      setPose(origin, angles, visible = true) {
+        group.visible = visible; if (!visible) return;
+        const { forward: f, right: r, up: u } = anglesToAxis(angles);
+        basis.set(f[0], -r[0], u[0], origin[0], f[1], -r[1], u[1], origin[1], f[2], -r[2], u[2], origin[2], 0, 0, 0, 1);
+        group.matrix.copy(basis); group.matrixWorldNeedsUpdate = true;
+      },
+    };
+  }
+  // near 4 = the engine's r_znear default: twice the depth precision of 2 (decal/coplanar flicker).
+  const camera = new THREE.PerspectiveCamera(55, 1, 4, 12000); camera.up.set(...UP);
+
+  // Original prop XModels (session.loadProp): one geometry/material set per
+  // model, instances placed with MapEnts origins/angles (model X forward,
+  // Y left, Z up). Untextured surfaces (unsupported/unresident images) are grey.
+  const propSets = new Map(), propInstances = new Set();
+  stats.props = 0;
+  function propSet(prop) {
+    if (propSets.has(prop.name)) return propSets.get(prop.name);
+    const parts = [];
+    for (const s of prop.surfaces ?? prop.flat?.surfaces ?? []) {
+      const link = s.material?.textures.find(t => t.nameHash === COLOR_MAP && t.imageId !== null) ?? s.material?.textures.find(t => t.imageId !== null) ?? null;
+      const alpha = alphaLink(s.material), colorImage = link ? prop.images.get(link.imageId) : null;
+      const image = alpha && colorImage ? composeAlphaImage(colorImage, prop.images.get(alpha.imageId)) : colorImage, map = image ? texture(image, link.samplerState) : null;
+      const hasAlpha = !!map?.userData.alpha, named = materialPresentation(s.material?.name ?? '', hasAlpha);
+      if (named.hidden) continue;
+      const original = statePresentation(s.material, hasAlpha), look = original ?? named;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(s.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(s.normals, 3)); g.setAttribute('uv', new THREE.BufferAttribute(s.uvs, 2));
+      g.computeBoundingSphere();
+      const blend = look.multiply ? { blending: THREE.MultiplyBlending, premultipliedAlpha: true } : look.additive ? { blending: THREE.AdditiveBlending } : look.blend ? { blending: THREE.CustomBlending, blendSrc: FACTOR[look.blend.src] ?? THREE.SrcAlphaFactor, blendDst: FACTOR[look.blend.dst] ?? THREE.OneMinusSrcAlphaFactor } : {};
+      const m = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : 0x8a8a8a, side: sideOf(look), alphaTest: look.alphaTest ?? 0, transparent: !!look.transparent, opacity: look.opacity ?? 1, depthWrite: look.depthWrite ?? true, ...blend });
+      if (look.polygonOffset) { m.polygonOffset = true; m.polygonOffsetFactor = -look.polygonOffset; m.polygonOffsetUnits = -4 * look.polygonOffset; }
+      m.name = s.material?.name ?? ''; resources.push(g, m); parts.push({ g, m });
+    }
+    propSets.set(prop.name, parts); return parts;
+  }
+  function addProp(prop) {
+    const group = new THREE.Group(); group.matrixAutoUpdate = false;
+    group.name = prop.name;
+    for (const { g, m } of propSet(prop)) group.add(new THREE.Mesh(g, m));
+    scene.add(group); stats.props++;
+    const basis = new THREE.Matrix4();
+    const instance = {
+      name: prop.name, group,
+      setPose(origin, angles, visible = true) {
+        group.visible = visible; if (!visible) return;
+        const { forward: f, right: r, up: u } = anglesToAxis(angles);
+        basis.set(f[0], -r[0], u[0], origin[0], f[1], -r[1], u[1], origin[1], f[2], -r[2], u[2], origin[2], 0, 0, 0, 1);
+        group.matrix.copy(basis); group.matrixWorldNeedsUpdate = true;
+      },
+      setPlacement(origin, axis, scale = 1, visible = true) {
+        group.visible = visible; if (!visible) return;
+        basis.set(...staticPlacementMatrix(origin, axis));
+        group.matrix.copy(basis); group.matrixWorldNeedsUpdate = true;
+      },
+      remove() { scene.remove(group); propInstances.delete(instance); stats.props--; },
+    };
+    propInstances.add(instance); return instance;
+  }
+  function makePropRoot(prop) {
+    const group = new THREE.Group();
+    for (const { g, m } of propSet(prop)) group.add(new THREE.Mesh(g, m));
+    return group;
+  }
+  let skybox = null;
+  function addSkybox(prop) {
+    if (skybox) scene.remove(skybox);
+    skybox = new THREE.Group(); skybox.renderOrder = -1000;
+    for (const { g, m } of propSet(prop)) {
+      const material = new THREE.MeshBasicMaterial({ map: m.map, color: m.map ? 0xffffff : 0x607080, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+      material.transparent = m.transparent; material.alphaTest = m.alphaTest; material.opacity = m.opacity;
+      const mesh = new THREE.Mesh(g, material); mesh.renderOrder = -1000; skybox.add(mesh); resources.push(material);
+    }
+    skybox.scale.setScalar(48); scene.add(skybox); stats.skybox = prop.name; return skybox;
+  }
+
+  // Impact marks from original CM_BoxTrace hits: small dark decals + a flash.
+  const markGeometry = new THREE.CircleGeometry(2.4, 10), markMaterial = new THREE.MeshBasicMaterial({ color: 0x14100c, transparent: true, opacity: .85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  const sparkMaterial = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 1, depthWrite: false });
+  resources.push(markGeometry, markMaterial, sparkMaterial);
+  const marks = [], sparks = [];
+  function addImpact(hit) {
+    stats.impacts = (stats.impacts ?? 0) + 1;
+    const n = new THREE.Vector3(...hit.normal), p = new THREE.Vector3(...hit.point).addScaledVector(n, .3);
+    const mark = new THREE.Mesh(markGeometry, markMaterial); mark.position.copy(p); mark.lookAt(p.clone().add(n)); scene.add(mark); marks.push(mark);
+    if (marks.length > 48) scene.remove(marks.shift());
+    const spark = new THREE.Mesh(markGeometry, sparkMaterial.clone()); spark.position.copy(p).addScaledVector(n, .2); spark.lookAt(p.clone().add(n)); spark.scale.setScalar(2.2); spark.userData.life = .09; scene.add(spark); sparks.push(spark);
+  }
+
+  // Viewmodel pass: separate scene, cleared depth, retail viewmodel axes
+  // (X forward, Y left, Z up) with the camera at the view origin.
+  const viewScene = new THREE.Scene(), viewCamera = new THREE.PerspectiveCamera(50, 1, .5, 200); viewCamera.up.set(0, 0, 1); viewCamera.lookAt(1, 0, 0);
+  viewScene.add(new THREE.HemisphereLight(0xf2ece2, 0x3a342e, 2.1));
+  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-2, 3, 6); viewScene.add(key, key.target);
+  const flash = new THREE.PointLight(0xffc070, 0, 60, 2); viewScene.add(flash);
+  // The gun-only rig is authored around its own origin; the original hands
+  // model and tag_view/tag_weapon chain are not decoded yet, so a fixed
+  // presentation offset (forward, right, down in view units) places it.
+  const viewmodelMount = new THREE.Group(); viewmodelMount.position.set(...VIEWMODEL_OFFSET); viewScene.add(viewmodelMount);
+  if (viewmodel?.root) viewmodelMount.add(viewmodel.root);
+  let width = 0, height = 0, flashLife = 0, last = performance.now();
+  const verticalFov = (horizontalDeg4x3, aspect) => 2 * Math.atan(Math.tan(horizontalDeg4x3 * Math.PI / 360) / (4 / 3)) * 180 / Math.PI;
+  return {
+    stats,
+    addImpact, addProp, addBrushModel, addSkybox, makePropRoot,
+    // Actor service / AI hooks: the world scene, the original-image texture
+    // cache and the material presentation rules.
+    scene, THREE, makeTexture: texture, materialPresentation,
+    setViewmodelOffset(x, y, z) { viewmodelMount.position.set(x, y, z); },
+    setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i])); viewmodelMount.rotation.set(...angles, 'ZYX'); },
+    setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
+    muzzleFlash() { flashLife = .05; },
+    render(cameraFrame) {
+      const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+      if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); camera.aspect = viewCamera.aspect = w / h; }
+      camera.fov = verticalFov(cameraFrame.fov, camera.aspect); camera.updateProjectionMatrix();
+      viewCamera.fov = verticalFov(cameraFrame.viewmodelFov ?? 65, camera.aspect); viewCamera.updateProjectionMatrix();
+      const [x, y, z] = cameraFrame.position, f = cameraFrame.forward;
+      camera.position.set(x, y, z); camera.lookAt(x + f[0], y + f[1], z + f[2]);
+      if (skybox) skybox.position.set(x, y, z);
+      for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.material.opacity = Math.max(0, s.userData.life / .09); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); sparks.splice(i, 1); } }
+      flashLife = Math.max(0, flashLife - dt); flash.intensity = flashLife > 0 ? 900 : 0; flash.position.set(24, -4, -2);
+      renderer.clear(); renderer.render(scene, camera); if(!cameraFrame.hideViewmodel){renderer.clearDepth(); renderer.render(viewScene, viewCamera);}
+    },
+    dispose() { for (const s of sparks) s.material.dispose(); resources.forEach(r => r.dispose()); renderer.dispose(); },
+  };
+}

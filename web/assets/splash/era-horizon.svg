@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax meet" fill="none">
+  <style>
+    @keyframes wheel-turn{to{transform:rotate(360deg)}}
+    .wheel-rotor{transform-origin:278px 277px;animation:wheel-turn 160s linear infinite}
+    .wheel-pod{transform-origin:0 0;animation:wheel-turn 160s linear infinite reverse}
+    @keyframes palm-breeze{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(3deg)}}
+    .palm-leaves{transform-origin:0 0;animation:palm-breeze var(--sway-time,9s) ease-in-out var(--sway-delay,0s) infinite}
+    @keyframes chimney-drift{0%{opacity:0;transform:translate(0,4px)}25%{opacity:.3}100%{opacity:0;transform:translate(-12px,-20px)}}
+    .chimney-smoke{animation:chimney-drift 12s linear infinite}
+    .chimney-smoke.second{animation-delay:-6s}
+    @media(prefers-reduced-motion:reduce){.wheel-rotor,.wheel-pod,.palm-leaves,.chimney-smoke{animation:none}}
+  </style>
+  <defs>
+    <linearGradient id="winter" x1="0" y1="70" x2="0" y2="520" gradientUnits="userSpaceOnUse"><stop stop-color="#9cbfb8" stop-opacity=".06"/><stop offset="1" stop-color="#69978c" stop-opacity=".26"/></linearGradient>
+    <linearGradient id="pacific-hills" x1="0" y1="210" x2="0" y2="520" gradientUnits="userSpaceOnUse"><stop stop-color="#a2b9a2" stop-opacity=".1"/><stop offset="1" stop-color="#7c9a7a" stop-opacity=".28"/></linearGradient>
+    <linearGradient id="beach-sand" x1="0" y1="400" x2="0" y2="520" gradientUnits="userSpaceOnUse"><stop stop-color="#b6ad87" stop-opacity=".13"/><stop offset="1" stop-color="#cbc39d" stop-opacity=".27"/></linearGradient>
+    <pattern id="windows" x="13" y="306" width="22" height="26" patternUnits="userSpaceOnUse"><rect width="8" height="12" fill="#9fbeb4" fill-opacity=".34"/></pattern>
+    <g id="pacific-palm" fill="#415a48" stroke="#809880" stroke-opacity=".38">
+      <path d="M-15 280C-7 186 10 89-3 0H7C26 96 9 190-2 280Z"/>
+      <g class="palm-leaves">
+        <path data-era-piece="palm-frond" d="M0 0C-52-31-96-28-123-9-79-20-45-5 0 6Z"/>
+        <path data-era-piece="palm-frond" d="M0 6C-41 5-77 25-87 54-52 23-25 16 5 7Z"/>
+        <path data-era-piece="palm-frond" d="M5 7C-11 42-7 72 11 98 4 58 8 31 10 4Z"/>
+        <path data-era-piece="palm-frond" d="M10 4C38 34 74 42 108 29 68 27 42 10 9-2Z"/>
+        <path data-era-piece="palm-frond" d="M9-2C45-14 75-36 88-66 56-41 35-29 7-10Z"/>
+        <path data-era-piece="palm-frond" d="M7-10C9-56-2-84-26-104-12-60-5-37 0 0Z"/>
+      </g>
+    </g>
+  </defs>
+  <!-- Left: abandoned Pripyat amusement park and concrete housing. -->
+  <path d="M0 176 128 178 214 217 318 196 425 231 558 217 720 289V520H0z" fill="url(#winter)"/>
+  <g fill="#344e49" stroke="#729c8d" stroke-opacity=".24">
+    <path d="M0 289h117v231H0z"/>
+    <rect x="13" y="306" width="88" height="208" fill="url(#windows)" stroke="none"/>
+    <path d="M0 285h121v7H0z"/>
+    <!-- Flat-roof stairwell access and Soviet-era ventilation chimneys. -->
+    <path d="M65 252h39v33H65zM61 248h47v5H61z" fill="#4a6159"/>
+    <path d="M76 262h15v23H76z" fill="#243f38"/><path d="M89 276h2"/>
+    <path d="M20 245h9v40h-9zM43 260h8v25h-8zM17 241h15v5H17zM40 256h14v5H40z" fill="#4b5e57"/>
+    <path d="M14 309h88M14 387h88M14 465h88" stroke="#7e9e8e" stroke-opacity=".2"/>
+  </g>
+  <g stroke="#91afa6" stroke-width="5" stroke-linecap="round" opacity=".25">
+    <path class="chimney-smoke" d="M24 235c-9-12 6-18-2-31s3-19-4-33"/>
+    <path class="chimney-smoke second" d="M47 250c-7-13 6-16-1-28s2-18-5-28"/>
+  </g>
+  <g transform="translate(278 520) scale(1.15) translate(-278 -520)">
+  <g class="wheel-rotor">
+  <g stroke="#8daea0" stroke-width="3" stroke-linecap="round" opacity=".8">
+    <circle cx="278" cy="277" r="126"/><circle cx="278" cy="277" r="115" stroke-width="1"/>
+    <path d="M278 151v252M152 277h252M169 214l218 126M215 168l126 218M169 340l218-126M215 386l126-218" stroke-width="1.5"/>
+    <circle cx="278" cy="277" r="9" fill="#678e7e"/>
+  </g>
+  <g fill="#b0b28c" stroke="#6c9182" stroke-width="2" opacity=".8">
+    <g transform="translate(278 151)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(341 168)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(387 214)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(404 277)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(387 340)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(341 386)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(278 403)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(215 386)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(169 340)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(152 277)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(169 214)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+    <g transform="translate(215 168)"><g class="wheel-pod"><path d="M-12-2h24l-3 18H-9z"/></g></g>
+  </g>
+  </g>
+  <path d="m278 287-67 233m67-233 68 233M222 484h112" stroke="#8daea0" stroke-width="7" opacity=".8"/>
+  </g>
+  <g stroke="#658c80" stroke-width="2" opacity=".65">
+    <path d="M40 520v-79m0 35-22-26m22 12 23-34M392 520v-91m0 43-19-20m19 2 26-30"/>
+    <path d="M143 520v-108m0 63-25-27m25 5 23-31m-23 2-13-24m13 15 16-24M183 520v-68m0 31-16-19m16 7 19-26M431 520v-128m0 83-26-29m26 10 30-40m-30 19-12-28m12 14 14-30M489 520v-97m0 59-20-24m20 12 25-34m-25 4-9-20M549 520v-122m0 80-27-34m27 15 24-38m-24 15-13-31m13 14 16-32M607 520v-73m0 37-18-17m18 8 22-31"/>
+  </g>
+  <!-- Right: Pacific ridgeline and a sandy beach, behind the three palms. -->
+  <path d="M720 342 804 314 883 304 948 258 1023 280 1113 249 1204 289 1291 237 1440 287V520H720Z" fill="url(#pacific-hills)"/>
+  <path d="M797 404 877 366 952 313 1012 333 1090 293 1183 354 1282 308 1360 352 1440 323V520H797Z" fill="#3b5146" fill-opacity=".45"/>
+  <path d="M720 520V470c80-4 115-40 191-37s111 40 171 36 104-50 174-44 114 32 184 30v65Z" fill="url(#beach-sand)"/>
+  <path d="M813 474c58-18 93-8 132 4m42 3c65 10 110-22 158-28m48 9c56 12 100 10 151 2" stroke="#c0b99b" stroke-width="2" stroke-opacity=".23"/>
+  <!-- Earth-covered concrete pillbox: overhanging slab, recessed twin ports. -->
+  <g stroke="#9aab94" stroke-width="1.5" stroke-opacity=".4">
+    <path d="M1152 336c12-13 24-31 46-29s32 9 53 4 30 12 44 28Z" fill="#536749" stroke="none"/>
+    <path d="M1170 349h107v57l-53 9-54-12Z" fill="#758177"/>
+    <path d="M1277 349l13-5-2 50-11 12Z" fill="#41584c"/>
+    <path d="M1154 334l13-6h118l10 8-4 15-135-2Z" fill="#879184"/>
+    <path d="M1156 347l135 2-4 7-117 1Z" fill="#34493e" stroke="none"/>
+    <path d="M1180 372h31v30h-31ZM1231 371h35v29h-35Z" fill="#4e6053"/>
+    <path d="M1185 377h21v12h-21ZM1236 376h24v12h-24Z" fill="#142b23" stroke="none"/>
+    <path d="M1180 402l5-13h21l5 13ZM1231 400l5-12h24l6 12Z" fill="#85907d" stroke="none"/>
+    <path d="M1220 358l-3 13 5 12-3 26M1173 359l2 17m99-19-3 8" stroke="#344c3a" stroke-width="3" stroke-opacity=".55"/>
+    <path d="M1164 331v12m29-14-2 14m42-14v14m39-14-1 17" stroke="#53654b"/>
+    <path d="M1157 410c24-11 27-3 39 1s29 4 44-2 32-13 52-12" stroke="#75815c" stroke-width="8" stroke-opacity=".7"/>
+    <path d="m1159 335-6-18m10 10 1-17m16 14-7-14m22 10 4-20m11 21 3-15m25 18-3-19m15 19 8-15m19 19 5-13M1184 410l-5-17m9 16 6-14m61 11 4-20m5 16 8-10" stroke="#849270" stroke-opacity=".5"/>
+    <g fill="#9e9d7b" stroke="#536a55" data-era-sandbags="">
+      <rect x="1180" y="318" width="24" height="10" rx="4"/><rect x="1204" y="318" width="24" height="10" rx="4"/><rect x="1228" y="318" width="24" height="10" rx="4"/><rect x="1252" y="318" width="24" height="10" rx="4"/>
+      <rect x="1192" y="309" width="24" height="10" rx="4"/><rect x="1216" y="309" width="24" height="10" rx="4"/><rect x="1240" y="309" width="24" height="10" rx="4"/>
+    </g>
+  </g>
+  <!-- Separated palms retain independent canopy sway. -->
+  <use href="#pacific-palm" transform="translate(850 262) scale(.65)" style="--sway-time:10s;--sway-delay:-3s"/>
+  <use href="#pacific-palm" transform="translate(1100 244) scale(.78)" style="--sway-time:8s;--sway-delay:-6s"/>
+  <use href="#pacific-palm" transform="translate(1345 285) scale(.60)" style="--sway-time:11s;--sway-delay:-1s"/>
+</svg>

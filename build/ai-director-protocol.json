@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed-by-ai-thread",
+  "note": "DiRECTOR placements over the matchmaking in-match relay. Host-authoritative: the director sends a request, the host (running web/game/ai/director-ai.mjs) validates role, budget, cooldown and placement, applies it, and echoes the result to everyone. Kind names are injected into createDirectorRelay({ kinds }), so these can be renamed to whatever the relay settles on.",
+  "kinds": { "request": "director_place", "result": "director_result", "state": "director_state" },
+  "request": {
+    "from": "director only (players[].role === 'director'); the host rejects anyone else with reason 'not_director'",
+    "data": { "requestId": "number|string, echoed back", "what": "zombie | quad | dog | easy | regular | hardened | veteran | elite | martyrdom | chemical | claymore_guy | dog_reg | dog_splode | jug_regular | jug_riotshield | jug_explosive | claymore | betty (aliases: infantry, soldier -> regular; juggernaut -> jug_regular; bouncing_betty, mine -> betty)", "pos": "[x, y, z] map units", "yaw": "degrees" }
+  },
+  "result": {
+    "data": { "requestId": "echo", "ok": "boolean", "id": "spawned actor or trap id when ok", "budget": "director points left", "reason": "when !ok: unknown | bad_position | cooldown | budget | not_walkable | too_close | trap_limit | actor_limit | spawn_failed | not_director", "what": "echo" }
+  },
+  "state": {
+    "data": { "budget": "director points", "traps": "[{ id, type, pos, yaw }] armed traps (for the director's overhead view)", "cooldowns": "{ what: seconds }" },
+    "rate": "host sends ~2 Hz, director only"
+  },
+  "rules": "web/game/ai/director-core.mjs DIRECTOR_RULES (budget start 1000, max 3000, +25/s; costs and cooldowns per kind; >= 400 from players for enemies, >= 128 for traps; 24 actors, 12 traps)",
+  "traps": "claymore from the Wii claymore_zm WeaponDef (radius 200, 200 -> 50 damage); IW claymore detection (192, cone 0.70, 0.35 s grace); bouncing betty borrowed values (128 trigger, 0.45 s pop, 256 radius, 250 -> 50)"
+}

@@ -1,0 +1,37 @@
+# Never upload user-supplied ROM archives or the local extraction tree.
+.runtime/
+.research/
+*.zip
+*.iso
+*.rvz
+*.wia
+*.wbfs
+*.wad
+imports/
+extracted/
+
+# Development-only material is not needed by the hosted browser shell.
+tests/
+tools/
+Call of Duty - Modern Warfare - Reflex (USA) (EnFr)/
+*.pdb
+*.exe
+*.7z
+.git/
+.cache/
+
+# Retail-derived build outputs (decoded from the discs): never hosted.
+build/kino-*
+build/ai-*
+build/native-*
+build/screenshots/
+build/*.bin
+build/channel-art*
+build/multiplayer-*
+build/mp-*
+build/t4-*
+build/t4mp-*
+build/t5-*
+build/host-*
+build/shared-armory.json
+build/database-*

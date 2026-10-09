@@ -1,0 +1,334 @@
+{
+  "schemaVersion": 1,
+  "status": "partial",
+  "source": "SC7E52 wii_t5zombie_revf_rel.rel + main.dol",
+  "target": "RVYE52 cod5_revf_rel.rel + main.dol",
+  "code": {
+    "0x808C516C": "0x80884790",
+    "0x808D14F4": "0x80889180",
+    "0x808D6E58": "0x80893824",
+    "0x808DA004": "0x80896294",
+    "0x808DD71C": "0x80899080",
+    "0x808DDA1C": "0x80899374",
+    "0x808DDA90": "0x808993E8",
+    "0x808DDAE0": "0x80899438",
+    "0x808DDB58": "0x808994B0",
+    "0x808DDBF8": "0x80899550",
+    "0x808DDD30": "0x80899688",
+    "0x80A3150C": "0x809A3EB0",
+    "0x80A318A0": "0x809A4244",
+    "0x80A9AEAC": "0x809DD030",
+    "0x80A9B03C": "0x809DD1BC",
+    "0x80A9E5B8": "0x809E01A0",
+    "0x80B627B0": "0x80A68044",
+    "0x80CE0C20": "0x80B18750",
+    "0x80CE249C": "0x80B19F64",
+    "0x808D0748": "0x8088CC40",
+    "0x808DA6FC": "0x80896944",
+    "0x80A26D30": "0x80999A34",
+    "0x80CE23AC": "0x80B1A284",
+    "0x800AA890": "0x8009ACD4",
+    "0x800B4750": "0x800A44F4",
+    "0x800B47C0": "0x800A4558",
+    "0x800B4830": "0x800A45C8",
+    "0x800C90C0": "0x800B9370",
+    "0x800C96B0": "0x800B9B70",
+    "0x800C97A0": "0x800B9C58",
+    "0x800C9B40": "0x800B9EF8",
+    "0x800CDAD0": "0x800BDDA8",
+    "0x800C9090": "0x800B9340"
+  },
+  "data": {
+    "0x80D94DF8": "0x80B6A1A0",
+    "0x80D94E0C": "0x80B6A1B4",
+    "0x80D94E28": "0x80B6A1D0",
+    "0x80D94E40": "0x80B6A1E8",
+    "0x80E3A8F8": "0x80BE64C4",
+    "0x80E59148": "0x80C00494",
+    "0x80E5A394": "0x80C016DC",
+    "0x80EFAE34": "0x80CBDE38",
+    "0x80EFC51C": "0x80CBF51C",
+    "0x80EFC538": "0x80CBF538",
+    "0x80EFC554": "0x80CBF554",
+    "0x80EFC570": "0x80CBF570",
+    "0x80F33CF8": "0x80D11CC0",
+    "0x8023CC18": "0x801EEE18",
+    "0x8023D538": "0x801EF778",
+    "0x8023D53C": "0x801EF77C",
+    "0x8024E530": "0x802005D0"
+  },
+  "dataHow": {
+    "0x80D94DF8": "string",
+    "0x80D94E0C": "string",
+    "0x80D94E28": "string",
+    "0x80D94E40": "string",
+    "0x80E3A8F8": "exact-reference (4 votes)",
+    "0x80E59148": "exact-reference (1 vote)",
+    "0x80E5A394": "neighbour-delta (3 votes; verify at runtime)",
+    "0x80EFAE34": "exact-reference (6 votes)",
+    "0x80EFC51C": "neighbour-delta (5 votes; verify at runtime)",
+    "0x80EFC538": "neighbour-delta (3 votes; verify at runtime)",
+    "0x80EFC554": "exact-reference (1 vote)",
+    "0x80EFC570": "exact-reference (1 vote)",
+    "0x80F33CF8": "exact-reference (1 vote)",
+    "0x8023CC18": "exact-reference (1 vote)",
+    "0x8023D538": "exact-reference (9 votes)",
+    "0x8023D53C": "neighbour-delta (7 votes; verify at runtime)",
+    "0x8024E530": "exact-reference (1 vote)"
+  },
+  "failures": [
+    {
+      "address": "0x808C4C44",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x808843fc",
+          18
+        ]
+      ]
+    },
+    {
+      "address": "0x808DC700",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x80951f80",
+          8
+        ],
+        [
+          "0x80805828",
+          7
+        ],
+        [
+          "0x808078cc",
+          7
+        ]
+      ]
+    },
+    {
+      "address": "0x80A9E864",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x80ada058",
+          6
+        ]
+      ]
+    },
+    {
+      "address": "0x80B5AF48",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x8080a3f4",
+          13
+        ],
+        [
+          "0x8081ec28",
+          13
+        ],
+        [
+          "0x809e1378",
+          13
+        ]
+      ]
+    },
+    {
+      "address": "0x80B5D134",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x8080a3f4",
+          13
+        ],
+        [
+          "0x8081ec28",
+          13
+        ],
+        [
+          "0x809e1378",
+          13
+        ]
+      ]
+    },
+    {
+      "address": "0x80B61398",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x8080d028",
+          7
+        ],
+        [
+          "0x8085dc10",
+          7
+        ],
+        [
+          "0x8085dcb8",
+          7
+        ]
+      ]
+    },
+    {
+      "address": "0x80C1DBB0",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x80808710",
+          6
+        ]
+      ]
+    },
+    {
+      "address": "0x80E39F48",
+      "kind": "data",
+      "votes": []
+    },
+    {
+      "address": "0x800A92C0",
+      "kind": "code",
+      "candidates": []
+    },
+    {
+      "address": "0x800A92D0",
+      "kind": "code",
+      "candidates": []
+    }
+  ],
+  "resolved": [
+    {
+      "address": "0x808DD71C",
+      "kind": "code",
+      "resolved": "string-anchor (10/12 literals)"
+    },
+    {
+      "address": "0x80A9E5B8",
+      "kind": "code",
+      "resolved": "string-anchor (1/1 literals)"
+    },
+    {
+      "address": "0x80B627B0",
+      "kind": "code",
+      "resolved": "string-anchor (1/1 literals)"
+    },
+    {
+      "address": "0x808D0748",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x80886454",
+          14
+        ],
+        [
+          "0x80886534",
+          14
+        ],
+        [
+          "0x80887918",
+          14
+        ]
+      ],
+      "resolved": "layout (14/48 matched, 2976 from prediction)"
+    },
+    {
+      "address": "0x808DA6FC",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x80896944",
+          12
+        ],
+        [
+          "0x80897108",
+          12
+        ],
+        [
+          "0x80a4c9c4",
+          10
+        ]
+      ],
+      "resolved": "layout (12/48 matched, 2288 from prediction)"
+    },
+    {
+      "address": "0x80A26D30",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x8096b248",
+          7
+        ],
+        [
+          "0x8080198c",
+          7
+        ],
+        [
+          "0x80804a5c",
+          7
+        ]
+      ],
+      "resolved": "layout (7/48 matched, 864 from prediction)"
+    },
+    {
+      "address": "0x80CE23AC",
+      "kind": "code",
+      "candidates": [
+        [
+          "0x808df858",
+          8
+        ],
+        [
+          "0x80921148",
+          8
+        ],
+        [
+          "0x80926d7c",
+          8
+        ]
+      ],
+      "resolved": "layout (6/48 matched, 936 from prediction)"
+    },
+    {
+      "address": "0x800C9090",
+      "kind": "code",
+      "candidates": [],
+      "resolved": "call-graph (1 mapped caller)"
+    }
+  ],
+  "stringCheck": {
+    "agree": 7,
+    "unchecked": 25,
+    "disagree": [
+      {
+        "address": "0x80A26D30",
+        "mapped": "0x80999A34",
+        "shared": 0,
+        "of": 2,
+        "sample": [
+          "readString",
+          "Com_Error: %s"
+        ]
+      }
+    ]
+  },
+  "callCheck": {
+    "agree": 7,
+    "disagree": [
+      {
+        "address": "0x80A26D30",
+        "mapped": "0x80999A34",
+        "calledAs": "0x8099ABC4",
+        "n": 1
+      }
+    ]
+  },
+  "sda": {
+    "source": {
+      "r2": 2149865920,
+      "r13": 2149860992
+    },
+    "target": {
+      "r2": 2149546848,
+      "r13": 2149540832
+    }
+  }
+}

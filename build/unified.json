@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-03T14:01:21.1174531Z",
+  "product": "cod.city",
+  "hostDiscId": "SC7E52",
+  "hostExtracted": true,
+  "runtimeBootVerified": true,
+  "contentIndexReady": true,
+  "unifiedBuildReady": false,
+  "browserRuntimeReady": false,
+  "stage": "native-hook-mapping",
+  "mapPackages": {
+    "multiplayer": 54,
+    "zombies": 1,
+    "survival": 16
+  },
+  "playerLimits": {
+    "multiplayer": 10,
+    "zombies": 8,
+    "survival": 8,
+    "coop": 8,
+    "status": "target-needs-runtime-validation"
+  },
+  "armory": {
+    "status": "asset-directory-parsed-asset-bodies-pending",
+    "policy": "all-imported-weapons-available-to-all-modes",
+    "wonderWeaponsInMultiplayer": true,
+    "wonderWeaponsInSurvivalTerminals": true,
+    "wonderWeaponsInMysteryBox": true,
+    "canonicalCandidateCount": 515,
+    "wonderWeaponsLocated": [
+      "Ray Gun",
+      "Thunder Gun",
+      "Wunderwaffe DG-2"
+    ],
+    "hostWeaponAssetEntries": 64,
+    "hostAssetDirectoryEntries": 5385,
+    "t5ZoneLayout": "big-endian-8-block",
+    "hostFastfilesParsed": 179,
+    "hostFastfilesWithWeapons": 30,
+    "hostWeaponDirectoryEntries": 2290,
+    "multiplayerRegistryWeaponEntries": 1433,
+    "zombieCommonWeaponEntries": 60,
+    "zombieWeaponRegistryEntries": 76,
+    "wonderWeaponSlots": {
+      "rayGun": 56,
+      "rayGunUpgraded": 57,
+      "thunderGun": 58,
+      "thunderGunUpgraded": 59
+    },
+    "weaponRegistryStatus": "numbered-string-registry-extracted-asset-struct-linkage-pending",
+    "weaponStructStatus": "weapon-variant-headers-decoded-nested-weapondef-pending",
+    "weaponVariantHeadersDecoded": 2187,
+    "weaponVariantUniqueNames": 1760,
+    "weaponVariantHeaderCoveragePercent": 95.5,
+    "wonderWeaponStructsDecoded": 4
+  },
+  "nativePatch": {
+    "status": "anchors-mapped-patches-not-applied",
+    "moduleCount": 3,
+    "anchorCount": 86,
+    "relocationReferenceCount": 37,
+    "categories": {
+      "player-limits": 35,
+      "weapon-registry": 10,
+      "coop-state": 14,
+      "mode-routing": 27
+    },
+    "moduleHashesLocked": true
+  }
+}
