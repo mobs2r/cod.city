@@ -52,6 +52,8 @@
 .mp-score span{font:600 16px/1 system-ui,sans-serif;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.45)}
 .mp-feed{position:absolute;left:24px;top:24px;white-space:pre-line;font:600 14px/1.5 system-ui,sans-serif;color:#efe9da}
 .mp-feed[hidden]{display:none}
+.mp-objective{position:absolute;left:50%;top:84px;transform:translateX(-50%);font:600 13px/1 system-ui,sans-serif;letter-spacing:.08em;padding:5px 10px;border-radius:6px;background:rgba(0,0,0,.45);color:#efe9da;white-space:nowrap}
+.mp-objective[hidden]{display:none}
 .mp-hurt{position:absolute;inset:0;box-shadow:inset 0 0 140px rgba(190,20,10,.9);opacity:0;transition:opacity .25s}
 .kino-points[hidden]{display:none}
 .mp-armory{font:600 11px/1.3 system-ui,sans-serif;font-style:normal;letter-spacing:.06em;color:#cfe3c4}

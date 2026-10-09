@@ -9,10 +9,10 @@ const profile = normalizeProfile({ name: 'Test', xp: 4500, classes: [{ name: 'Wo
 const players = () => [{ id: 'a', team: 0, loadout: profile.classes[0] }, { id: 'b', team: 1, loadout: profile.classes[0] }, { id: 'c', team: 0, loadout: profile.classes[0] }];
 const config = mode => createMatchConfig({ mode, mapId: mode === 'zombies' ? 'zombie_theater' : 'mp_nuked', source: 'SC7E52', profile });
 
-// The six original playlists plus DiRECTOR, requested later as its own mode
+// The six original playlists, Headquarters (bot matches) and DiRECTOR, requested later as its own mode
 // (one player directs enemies and traps; matchmaking playlist "director").
 test('only the requested Multiplayer playlists are selectable', () => {
-  assert.deepEqual(PLAYLISTS.map(entry => entry.id), ['tdm', 'ffa', 'dom', 'ctf', 'sd', 'infected', 'director']);
+  assert.deepEqual(PLAYLISTS.map(entry => entry.id), ['tdm', 'ffa', 'dom', 'ctf', 'sd', 'hq', 'infected', 'director']);
   assert.equal(PLAYLISTS.find(p => p.id === 'director').teams, false);
   assert.throws(() => new MultiplayerRules('hardpoint', players()));
   assert.throws(() => new MultiplayerRules('tdm', [{ id: 'a', team: 0 }, { id: 'a', team: 1 }]));

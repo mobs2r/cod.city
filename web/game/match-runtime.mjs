@@ -61,7 +61,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
         if (status.textContent !== text) status.textContent = text;
       }
       const playerFrame=controller.advance(command,dt);
-      if (input.active || adapter.freePointer || chat.open) { adapter.step(command, dt, rules, playerFrame); if (config.playlist !== 'director') rules?.tick(dt); }
+      if (input.active || adapter.freePointer || chat.open) { adapter.step(command, dt, rules, playerFrame); if (config.playlist !== 'director' && !adapter.ownsMatchClock) rules?.tick(dt); }
       adapter.render(playerFrame); chat.update(); frame = requestAnimationFrame(draw);
       } catch(error) {dispose();onRuntimeError(error);}
     };

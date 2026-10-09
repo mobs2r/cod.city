@@ -146,6 +146,28 @@ whose structures differ from the Zombies REL. The work is separate from Kino:
 - Order: Nuketown, then Firing Range, Summit, Array, Launch; then other titles
   (MW Reflex is IW3 and MW3 is IW5, so they need new decoding).
 
+## Multiplayer bots (gameplay queue a)
+
+`web/game/mp-bot-match.mjs` runs the AI thread's `web/game/ai/mp-bots.mjs` in a real
+match on the verified MP maps: Team Deathmatch, Free-for-All, Domination, Search & Destroy
+and Headquarters. The host (or the solo player) is the authority; other lobby members draw
+its 10 Hz snapshot and send their shots on bots to it. Bodies are the map zone's own
+multiplayer bodies (allies and axis wear different ones) with the original `pb_*` clips.
+Humans capture, plant and defuse by standing in the original MapEnts triggers.
+Verified on Nuketown in a local browser run (`tools/scenario-mp-bots.mjs`): bots fight and
+score, the HUD clock and score follow the bot authority, S&D plants, defuses and resets
+rounds, Domination captures and ticks.
+
+Borrowed or chosen values (beyond those marked in `mp-bots.mjs` / `mp-objectives.mjs`):
+
+- Bullet damage on bots uses the weapon's original `loc*` hit-location multipliers (same as
+  player-vs-player). Mechanics reference: github.com/PaulCombal/mw2-recompiled.
+- Human respawn: 3 s (unchanged), never inside an S&D round, and not while the human's team
+  holds the HQ (BO1 Headquarters rule, APPROXIMATED as in `mp-objectives.mjs`).
+- Lobby option defaults: bots on, lobby of 6, Regular. Objective modes always run the bot
+  authority (it owns the objective rules), filling no slots when bots are off.
+- Snapshot relay 10 Hz; the view eases toward it, so a 9–16 ms GC pause only lengthens one step.
+
 ## Verified starting point, October 3
 
 Original six-zone loading, native collision and weapon/animation components,

@@ -19,6 +19,7 @@ import { discSource, DISC_TITLES, offlineModes, modeNames, describeLoad, localFi
 import { clockMarkup, clockValues } from './clock.mjs';
 import { updateMenuTicker } from './menu-ticker.mjs';
 import { PLAYLISTS, createMatchConfig } from './game/session.mjs';
+import { BOT_LOBBY_OPTIONS, normalizeBotSettings } from './game/mp-bot-settings.mjs';
 import { launchAvailability, launchMatch } from './game/match-runtime.mjs';
 import { renderCodMenu, focusCodMenu } from './cod-menu.mjs';
 import { createMatchmaking } from './matchmaking.mjs';
@@ -38,7 +39,7 @@ const state = {
   profile: readProfile(storage), profileTab: 'overview', editingClass: 0,
   loading: true, launching: false, session: null, discBusy: false,
   channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '',
-  account: null, accountProgress: null,
+  account: null, accountProgress: null, bots: normalizeBotSettings(),
 };
 // DiRECTOR: a Zombies and Survival blend with one overhead director player. Its gameplay is in
 // development; the menu can already find a 2-5 player DiRECTOR lobby.
@@ -46,10 +47,11 @@ const HOME_CHANNELS = [...MODES, { id: 'director', nav: 'DiRECTOR', title: 'DiRE
 try {
   const setup = JSON.parse(storage?.getItem('cod.city.match-setup.v1'));
   if (PLAYLISTS.some(entry => entry.id === setup?.playlist)) state.playlist = setup.playlist;
+  if (setup?.bots) state.bots = normalizeBotSettings(setup.bots);
   for (const mode of MODES) if (typeof setup?.maps?.[mode.id] === 'string') state.maps[mode.id] = setup.maps[mode.id];
 } catch {}
 function persistSetup() {
-  try { storage?.setItem('cod.city.match-setup.v1', JSON.stringify({ playlist: state.playlist, maps: state.maps })); } catch {}
+  try { storage?.setItem('cod.city.match-setup.v1', JSON.stringify({ playlist: state.playlist, maps: state.maps, bots: state.bots })); } catch {}
 }
 const dialogs = [...document.querySelectorAll('dialog')];
 const pointer = $('#wii-pointer');
@@ -177,7 +179,7 @@ function mapChoices(mode) {
 function selectedMap(mode) { return mapChoices(mode).find(map => map.id === state.maps[mode]) ?? mapChoices(mode)[0]; }
 function matchConfig(mode) {
   const map = selectedMap(mode);
-  return createMatchConfig({ mode, mapId: map.mapId, source: map.source, playlist: state.playlist, profile: state.profile, appearance: readCustomization(storage), account: state.account, progress: state.accountProgress, players: state.netMatch ? matchNet()?.players.length ?? 1 : 1 });
+  return createMatchConfig({ mode, mapId: map.mapId, source: map.source, playlist: state.playlist, profile: state.profile, appearance: readCustomization(storage), account: state.account, progress: state.accountProgress, players: state.netMatch ? matchNet()?.players.length ?? 1 : 1, bots: state.bots });
 }
 // Each launch gets a fresh adapter; a probe instance only answers capability
 // questions. Only Kino has an adapter, and it is a labelled Stage 1.1 preview.
@@ -241,6 +243,8 @@ function menuActions(modeId) {
     play: () => { state.launchError = ''; launchMode(modeId); },
     back: menuBack,
     playlist: id => { state.playlist = id; persistSetup(); renderModeView(); },
+    // Lobby bots option ({enabled, lobbySize, difficulty}); the menu thread draws its control.
+    bots: settings => { state.bots = normalizeBotSettings({ ...state.bots, ...settings }); persistSetup(); renderModeView(); },
     map: id => { state.maps[modeId] = id; persistSetup(); renderModeView(); },
     cls: index => { if (!unlocks().classes) return; state.profile.selectedClass = index; persistProfile(); renderModeView(); },
     editClass: () => { state.profileTab = 'classes'; state.editingClass = state.profile.selectedClass; openProfile($('#edit-loadout')); },
@@ -334,6 +338,7 @@ function renderModeView() {
   renderCodMenu($('#mode-view'), {
     mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
     map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name })),
+    bots: { ...state.bots, options: BOT_LOBBY_OPTIONS },
     playlist: { id: playlist.id, name: playlist.name, description: playlist.description }, playlists: PLAYLISTS.filter(entry => state.menuScreen !== 'find' || MATCHMAKING_PLAYLISTS.includes(entry.id)).map(entry => ({ id: entry.id, name: entry.name, description: entry.description })),
     classes: state.profile.classes.map((entry, index) => ({ id: index, name: entry.name })), selectedClass: state.profile.selectedClass,
     classesLocked: !unlocks().classes,

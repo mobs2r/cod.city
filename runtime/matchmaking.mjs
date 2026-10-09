@@ -17,10 +17,13 @@ export const PLAYLISTS = Object.freeze({
   zombies: { id: 'zombies', name: 'Zombies Co-op', teams: false, min: 2, max: 4, coop: 'zombies', map: { id: 'zombie_theater', name: 'Kino der Toten' } },
   survival_coop: { id: 'survival_coop', name: 'Survival Co-op', teams: false, min: 2, max: 2, coop: 'survival' },
 });
-const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points']);
+const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit']);
 // Co-op channel (co-op playlists only): the host relays AI snapshots (zsnap) and
 // awarded points; clients send their shots on actors to the host (zhit);
 // coop carries world events (doors, box, revives, downs) to everyone.
+// Multiplayer bots (mp-bot-match.mjs): the host runs them and relays snapshots and match
+// events; members send their shots on bots to the host.
+export const MP_BOT_KINDS = Object.freeze({ mpbots: { from: 'host', to: 'all' }, mpbot_event: { from: 'host', to: 'all' }, mpbot_hit: { from: 'any', to: 'host' } });
 export const COOP_KINDS = Object.freeze({ zsnap: { from: 'host', to: 'all' }, points: { from: 'host', to: 'all' }, zresult: { from: 'host', to: 'all' }, zhit: { from: 'any', to: 'host' }, coop: { from: 'any', to: 'all' } });
 
 // DiRECTOR placement channel (host-authoritative, MATCHMAKING.md): the
@@ -170,6 +173,14 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       if (chunked && !validDirectorSnapshotPart(message.data)) return;
       const data = chunked ? { seq: message.data.seq, part: message.data.part, parts: message.data.parts, chunk: message.data.chunk } : JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
       const targets = coop.to === 'host' ? lobby.members.filter(m => m.host && m !== client) : lobby.members.filter(m => m !== client);
+      for (const m of targets) if (!m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
+      return;
+    }
+    const bots = MP_BOT_KINDS[message.kind];
+    if (bots) {
+      if (PLAYLISTS[lobby.playlist.id]?.coop || lobby.playlist.id === 'director' || (bots.from === 'host' && !client.host)) return;
+      const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+      const targets = bots.to === 'host' ? lobby.members.filter(m => m.host && m !== client) : lobby.members.filter(m => m !== client);
       for (const m of targets) if (!m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
       return;
     }

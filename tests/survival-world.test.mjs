@@ -116,7 +116,7 @@ test('world.box.place puts the original box logic at a placement with the Kino c
 test('Survival adapter: stand-in stage, world members wired for the AI module', async () => {
   const a = createMpAdapter({ mode: 'survival' });
   assert.equal(a.previewStage, SURVIVAL_PREVIEW_STAGE); assert.equal(SURVIVAL_STAND_IN, 'mp_nuked'); assert.equal(a.capabilities.networked, true, 'Survival co-op (2 players) runs over the relay');
-  assert.deepEqual(createMpAdapter().capabilities.playlists, ['tdm', 'ffa', 'director'], 'the DiRECTOR playlist can launch');
+  assert.deepEqual(createMpAdapter().capabilities.playlists, ['tdm', 'ffa', 'dom', 'sd', 'hq', 'director'], 'the DiRECTOR playlist can launch');
   const src = await readFile(new URL('../web/game/mp-adapter.mjs', import.meta.url), 'utf8');
   for (const member of ['infantry: sw.infantry', 'shop: sw.shop', 'waves: sw.waves', ": damageSurvivor(amount, info)", "targetable: roleOf(localId) !== 'director'", "roleOf(r.id) !== 'director'",'place: (origin, yaw) => box.place(origin, yaw)', 'matchNet: net', 'damageRemotePlayer:', "loadAIModule(aiMode)", 'skipIntermission']) assert.ok(src.includes(member), member);
 });

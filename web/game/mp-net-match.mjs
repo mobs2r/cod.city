@@ -26,7 +26,7 @@ export function locationMultiplier(stats, location) {
 // DiRECTOR: the director (lobby players[].role) plays from an overhead camera
 // and has no body: no actor, no hit box, and hits addressed to them are ignored.
 export const roleFromLobby = net => id => net?.players?.find(p => p.id === id)?.role ?? 'player';
-export function createMpNetMatch({ net, localId, actors = null, motion = null, bodies = TEAM_BODIES, stats, rules, random = Math.random, roleOf = roleFromLobby(net), onLocalDeath = () => {}, onLocalRespawn = () => {}, onFeed = () => {}, onDamage = () => {}, roundSurvival = false }) {
+export function createMpNetMatch({ net, localId, actors = null, motion = null, bodies = TEAM_BODIES, stats, rules, random = Math.random, roleOf = roleFromLobby(net), onLocalDeath = () => {}, onLocalRespawn = () => {}, onFeed = () => {}, onDamage = () => {}, roundSurvival = false, canRespawn = () => true }) {
   const remotes = new Map(), actorToPlayer = new Map(), isDirector = id => roleOf(id) === 'director';
   let maxHealth = MP_MAX_HEALTH, health = MP_MAX_HEALTH, alive = true, deadFor = 0, sendTimer = 0, unsubscribe = () => {}, sinceDamage = Infinity;
   const team = id => rules()?.players.get(id)?.team;
@@ -59,10 +59,9 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
     if (msg.kind === 'state') { const s = readState(d); if (s) { r.state = s; if (roundSurvival && !s.alive) r.alive = false; ensureActor(r); } }
     else if (msg.kind === 'hit' && d.target === localId && alive && !isDirector(localId)) {
       if (roundSurvival && !isDirector(msg.from)) return;
-      const damage = Math.max(0, Math.min(1000, Number(d.damage) || 0));
-      sinceDamage = 0;
-      health -= damage; onDamage({ amount: damage, from: msg.from, location: d.location, health: Math.max(0, health) });
-      if (health <= 0) die(msg.from, d.weapon);
+      // The host runs the multiplayer bots: its hits may name the bot that fired (mp-bot-match.mjs).
+      const byBot = typeof d.by === 'string' && /^bot\d{1,3}$/.test(d.by) && net?.players.find(p => p.id === msg.from)?.host;
+      takeDamage(Number(d.damage) || 0, byBot ? d.by : msg.from, d.weapon, d.location);
     }
     else if (msg.kind === 'kill') {
       const victim = String(d.victim ?? ''), killer = d.killer == null ? null : String(d.killer);
@@ -72,6 +71,12 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       onFeed({ killer, victim, weapon: typeof d.weapon === 'string' ? d.weapon : '' });
     }
     else if (msg.kind === 'respawn') { rules()?.respawn(msg.from); r.alive = true; r.death = null; }
+  }
+  function takeDamage(amount, from, weapon, location) {
+    const damage = Math.max(0, Math.min(1000, amount));
+    sinceDamage = 0;
+    health -= damage; onDamage({ amount: damage, from, location, health: Math.max(0, health) });
+    if (health <= 0) die(from, weapon);
   }
   function die(killer, weapon) {
     alive = false; deadFor = 0; health = 0;
@@ -105,10 +110,21 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       if (roundSurvival && alive && sinceDamage > 2.5) health = maxHealth;
       if (!alive) {
         deadFor += dt;
-        if (!roundSurvival && deadFor >= RESPAWN_SECONDS && rules()?.respawn(localId) !== false) { alive = true; health = MP_MAX_HEALTH; const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); }
+        if (!roundSurvival && deadFor >= RESPAWN_SECONDS && canRespawn() && rules()?.respawn(localId) !== false) { alive = true; health = MP_MAX_HEALTH; const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); }
       }
       sendTimer -= dt;
       if (net && sendTimer <= 0) { sendTimer = 1 / STATE_HZ; net.relay('state', stateMessage({ ...local, health, alive })); }
+    },
+    // Host-run bots hit the host's own player here (no relay); ignored while dead.
+    damageLocal(amount, killer = null, weapon = '', location = 'torso_upper') {
+      if (!alive || isDirector(localId)) return { health, dead: !alive, ignored: true };
+      takeDamage(Number(amount) || 0, killer, weapon, location); return { health: Math.max(0, health), dead: !alive, killed: !alive };
+    },
+    // Round-based modes (S&D): everyone comes back at the round start, wherever the round puts them.
+    forceRespawn(spawn = null) {
+      const player = rules()?.players.get(localId); if (player) player.alive = true;
+      const was = alive; alive = true; health = maxHealth; deadFor = 0;
+      const s = onLocalRespawn(spawn); if (!was) net?.relay('respawn', { spawn: s?.origin ?? null }); return true;
     },
     roundRespawn() { if (alive || !roundSurvival) return false; rules()?.respawn(localId); alive = true; health = maxHealth; const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); return true; },
     setMaxHealth(value) { if (Number.isFinite(value) && value >= 100 && value <= 250) { maxHealth = value; health = Math.min(health, maxHealth); } },
