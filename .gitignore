@@ -1,0 +1,66 @@
+# cod.city keeps code only. Disc images, game data and everything decoded from
+# them stay on the admin's machine and are rebuilt by tools/ (see README:
+# "Bring your own disc").
+
+# Disc images and archives
+*.iso
+*.rvz
+*.wia
+*.wbfs
+*.wad
+*.wux
+*.wud
+*.zip
+*.7z
+# Fastfiles and other raw game containers
+*.ff
+*.iwd
+*.dol
+*.rel
+*.rpx
+
+# Local extraction and build output (decoded art, audio, models, catalog.json)
+.runtime/
+imports/
+extracted/
+.research/
+crashes/
+build/kino-prop-bundles/
+build/screenshots/
+build/*.bin
+build/*.tmp
+# Game-derived data packs (scripts, paths, weapons, motion) rebuilt by tools/
+build/ai-*-pack-*.json
+build/ai-*-scripts.json
+build/ai-*-motion.json
+build/ai-asylum-*.json
+build/ai-kino-*.json
+build/ai-mw3-survival-tables.json
+build/kino-actors.json
+build/kino-map.json
+build/kino-paths.json
+build/kino-reachability.json
+build/kino-shock.json
+build/kino-weapons.json
+build/mp-actors.json
+build/mp-*-motion.json
+build/mp-weapons.json
+build/host-weapon-structs.json
+# Decoded decal images if a tool is pointed at the repo by mistake
+decal-*.png
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+keys.txt
+otp.bin
+seeprom.bin
+
+# Tooling
+node_modules/
+.claude/
+.DS_Store
+Thumbs.db
