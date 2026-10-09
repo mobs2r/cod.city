@@ -81,7 +81,7 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
       await send(0x12, [0x04, 0x37]);
     } finally { initialising = false; }
   }
-  let previousAccel = null;
+  let previousAccel = null, lastSetup = -Infinity, leds = 0;
   function onInput(event) {
     const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
     if (event.reportId === 0x21 && pendingRead) {
@@ -93,6 +93,14 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
       const connected = !!(data[2] & 2);
       if (extensionConnected !== null && extensionConnected !== connected && !initialising) initialiseExtension().catch(() => {});
       extensionConnected = connected; return;
+    }
+    // A remote that syncs to a DolphinBar slot after it was opened starts in
+    // the default core-buttons report (0x30): show its buttons (the join screen
+    // reads A / +) and set it up for 0x37.
+    if (event.reportId === 0x30 && data.length >= 2) {
+      state = { ...state, connected: true, buttons: parseButtons(data[0], data[1]), at: performance.now() }; emit();
+      if (!initialising && performance.now() - lastSetup > 1500) { lastSetup = performance.now(); initialise().catch(() => {}); }
+      return;
     }
     if (event.reportId !== 0x37 || data.length < 21) return;
     const r = parseReport37(data);
@@ -111,17 +119,39 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
     get supported() { return !!hid; },
     get state() { return state; },
     calibrate() { calibration.reset(); state = { ...state, gyro: null }; emit(); },
+    get device() { return device; },
+    // Player LEDs (output report 0x11, bits 4-7); local play lights the slot.
+    async setLeds(mask) { leds = mask & 0xf0; if (device) await send(0x11, [leds]); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // Must run from a user gesture (Chrome shows the device picker).
     async connect() {
       if (!hid) throw new Error('WebHID is not available in this browser (use Chrome or Edge).');
       const [picked] = await hid.requestDevice({ filters: WIIMOTE_FILTERS });
       if (!picked) return false;
+      await this.open(picked); state = { ...state, connected: true }; emit(); return true;
+    },
+    // An already-granted device (navigator.hid.getDevices()). A DolphinBar in
+    // mode 4 exposes four of these, one per Wii Remote slot, remote or not:
+    // the remote counts as present once it sends a report.
+    async open(picked) {
       device = picked; if (!device.opened) await device.open();
-      hid.addEventListener?.('disconnect', disconnected);
-      device.addEventListener('inputreport', onInput); await initialise();
-      state = { ...state, connected: true }; emit(); return true;
+      hid?.addEventListener?.('disconnect', disconnected);
+      device.addEventListener('inputreport', onInput); lastSetup = performance.now();
+      await initialise();
+      if (leds) await send(0x11, [leds]).catch(() => {});
     },
     async disconnect() { hid?.removeEventListener?.('disconnect', disconnected); pendingRead?.reject(); if (device) { device.removeEventListener('inputreport', onInput); try { await device.close(); } catch {} } device = null; state = { ...state, connected: false, gyro: null, nunchuk: null, ir: null }; emit(); },
   };
+}
+
+const isWiimote = d => WIIMOTE_FILTERS.some(f => d?.vendorId === f.vendorId && d?.productId === f.productId);
+// Wii Remotes this site may already open without a picker.
+export async function grantedWiimotes(hid = globalThis.navigator?.hid) {
+  if (!hid?.getDevices) return [];
+  return (await hid.getDevices()).filter(isWiimote);
+}
+// The device picker (needs a user gesture); Chrome lists each DolphinBar slot.
+export async function requestWiimotes(hid = globalThis.navigator?.hid) {
+  if (!hid?.requestDevice) throw new Error('WebHID is not available in this browser (use Chrome or Edge).');
+  return (await hid.requestDevice({ filters: WIIMOTE_FILTERS })).filter(isWiimote);
 }

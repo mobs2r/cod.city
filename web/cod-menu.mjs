@@ -28,6 +28,16 @@ function screenMarkup(view) {
     const rows = (mm.signInRequired ? item('signin', 'Sign in', 'Sign in with iLL (Steam, Xbox or PSN) to play online.', ' data-signin') : '') + back();
     return { header: mm.signInRequired ? 'SIGN IN' : 'MATCHMAKING', rows, info: [mm.note || view.notice || (mm.signInRequired ? 'Online matches need an iLL sign-in.' : 'The matchmaking server isn’t answering. Try again later.')] };
   }
+  // Local play: split screen for 2-4 players on this PC, one controller each (local-join.mjs).
+  if (screen === 'local' && view.local) {
+    const local = view.local, mp = mode.id === 'multiplayer';
+    const start = '<button class="cod-item" data-key="local-start" data-local-start data-desc="Start with everyone who joined."' + (local.ready ? '' : ' disabled') + '><span>Start match</span>' + button('A') + '</button>';
+    const wii = item('local-wii', 'Connect Wii Remotes', local.wiiSupported ? 'Pick the Wii Remotes this browser may use. Set the DolphinBar to mode 4 so each remote is its own player; modes 1–3 only drive the keyboard-and-mouse player as a pointer.' : 'Wii Remotes need WebHID: use Chrome or Edge.', ' data-local-wii' + (local.wiiSupported ? '' : ' disabled'));
+    const rows = start + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + (mp ? mapRow : '') + wii + back();
+    const summary = (mp ? playlist.name : 'Co-op') + ': ' + view.map.name;
+    return { header: 'LOCAL PLAY', rows, info: [summary, local.note || view.notice || (local.ready ? 'Ready. Player 1 presses Start, + or Enter to begin.' : 'Press A or Start on a controller, A on a Wii Remote, or Enter on the keyboard to join.')],
+      blurb: 'Wii Remotes: set the DolphinBar to mode 4 so each remote is its own player. In modes 1–3 the DolphinBar acts as a mouse pointer and can only drive the keyboard-and-mouse player.' + (mp ? ' Empty slots stay empty: bots are not in local matches yet.' : '') };
+  }
   if (mode.id === 'director' && screen === 'main') {
     return { header: mode.title, rows: item('find', 'Find match', 'Join a 2–5 player DiRECTOR lobby. The host directs from overhead.', ' data-find="director"') + back(),
       info: ['10 rounds · 1 Director vs 1–4 survivors'], blurb: view.directorText };
@@ -36,7 +46,8 @@ function screenMarkup(view) {
     const mp = mode.id === 'multiplayer';
     // Zombies and Survival can also be played online with friends (co-op playlists, MATCHMAKING.md).
     const coop = !mp && view.coop ? item('coop', 'Play co-op', view.coop.description, ' data-find="' + escapeHTML(view.coop.id) + '"') : '';
-    const rows = play + coop + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
+    const local = !mp && view.localPlay ? item('local', 'Local play', 'Split-screen co-op for 2–4 players on this PC.', ' data-go="local"') : '';
+    const rows = play + coop + local + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
     return { header: mp ? 'PRIVATE MATCH' : mode.title, rows, info: [(mp ? playlist.name : mode.id === 'coop' ? 'Campaign' : 'Solo') + ': ' + view.map.name], extra: test };
   }
   if (screen === 'find') {
@@ -54,6 +65,7 @@ function screenMarkup(view) {
   }
   const rows = item('find', 'Find match', 'Pick a game mode and quickly join a match online.', ' data-go="find"') +
     item('private', 'Private match', 'Set up your own match: game type, map and class.', ' data-go="private"') +
+    (view.localPlay ? item('local', 'Local play', 'Split-screen versus for 2–4 players on this PC.', ' data-go="local"') : '') +
     (view.loadout ? item('create-class', view.classesLocked ? 'Create a class · Level 4' : 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"' + (view.classesLocked ? ' disabled' : '')) : '') +
     item('barracks', 'Barracks', 'Your profile, rank and stats.', ' data-barracks') + back();
   return { header: mode.title, rows, info: [mm.unavailable ? 'Matchmaking: Offline' : 'Matchmaking: Online'] };
@@ -83,6 +95,12 @@ function partyMarkup(view) {
   const emblem = entry => '<span class="cod-emblem" aria-hidden="true">' + (entry.you && profile.emblem ? profile.emblem : '') + '</span>';
   const row = entry => '<li class="' + (entry.you ? 'is-you' : '') + '">' + emblem(entry) + '<span>' + (entry.clan ? '[' + escapeHTML(entry.clan) + '] ' : '') + escapeHTML(entry.name) + '</span>' +
     (entry.role === 'director' ? '<em>Director</em>' : entry.host ? '<em>Host</em>' : '') + '<i class="cod-rank" aria-hidden="true"></i><b>' + entry.level + '</b></li>';
+  if (screen === 'local' && view.local) {
+    const card = s => '<li class="local-slot' + (s.open ? ' is-open' : '') + '"' + (s.color ? ' style="--slot-color:' + escapeHTML(s.color) + '"' : '') + '><b>P' + (s.slot + 1) + '</b><span>' +
+      (s.open ? 'Press A / Start to join' : escapeHTML(s.label)) + '</span><small>' + escapeHTML(s.open ? s.name : s.status) + '</small>' +
+      (s.open ? '' : '<button type="button" class="local-remove" data-local-remove="' + s.slot + '" aria-label="Remove player ' + (s.slot + 1) + '">×</button>') + '</li>';
+    return '<h3>' + view.local.slots.filter(s => !s.open).length + ' of 4 players joined.</h3><ol class="local-slots">' + view.local.slots.map(card).join('') + '</ol>';
+  }
   if (screen === 'lobby' && mm.players.length) {
     const you = mm.players.find(entry => entry.you);
     const groups = mm.players.some(entry => entry.team) ? (you?.team === 'b' ? [['b', 'Your team'], ['a', 'Enemy team']] : [['a', 'Your team'], ['b', 'Enemy team']]) : [[null, mm.players.length + ' player(s) in lobby.']];
@@ -157,6 +175,9 @@ export function renderCodMenu(root, view, actions) {
   on('[data-menu-social]', 'click', actions.social);
   on('[data-go-overlay]', 'click', event => actions.overlay(event.currentTarget.dataset.goOverlay));
   on('[data-invite]', 'click', actions.invite);
+  on('[data-local-start]', 'click', () => actions.localStart?.());
+  on('[data-local-wii]', 'click', () => actions.localWii?.());
+  on('[data-local-remove]', 'click', event => actions.localRemove?.(Number(event.currentTarget.dataset.localRemove)));
   on('[data-clan-save]', 'click', () => actions.saveClan(root.querySelector('#clan-tag')?.value ?? ''));
   on('#clan-tag', 'keydown', event => { if (event.key === 'Enter') { event.preventDefault(); actions.saveClan(event.target.value); } });
   if (focusedKey) focusCodMenu(root, focusedKey);

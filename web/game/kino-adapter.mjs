@@ -488,8 +488,9 @@ export function createKinoAdapter() {
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: true, playlists: ['zombies'], campaignTriggers: false },
     movement,
     interactables,
-    async initialize(config, slice, { canvas, preview = false, test = {}, onResult = () => null } = {}) {
-      const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,matchNet()); return createMatchRecorder({ mode: 'zombies', map: 'Kino der Toten', assisted: test.unlimitedPoints === true }); };
+    // netLink: a match-net.mjs link; local split-screen play passes one per player.
+    async initialize(config, slice, { canvas, preview = false, test = {}, onResult = () => null, netLink = matchNet() } = {}) {
+      const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,netLink); return createMatchRecorder({ mode: 'zombies', map: 'Kino der Toten', assisted: test.unlimitedPoints === true }); };
       recorder = newRecorder(); finishResult = onResult;
       if (config.mode !== 'zombies' || config.mapId !== 'zombie_theater') throw new Error('This adapter only runs Kino der Toten.');
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
@@ -513,7 +514,7 @@ export function createKinoAdapter() {
       const factory = await importVerifiedModule(moduleBytes), runtime = await factory({ wasmBinary, locateFile: () => manifest.movement.wasm.route });
       nativeMovement = createNativeMovement(runtime, session.executables.dol, session.executables.rel);
       // Co-op: the lobby's zombies match (host runs the AI); each player takes the next initial_spawn_points struct.
-      const net = matchNet(), coopNet = isKinoCoopNet(net) ? net : null, coopIndex = coopNet ? Math.max(0, coopNet.players.findIndex(p => p.id === coopNet.you)) : 0;
+      const net = netLink, coopNet = isKinoCoopNet(net) ? net : null, coopIndex = coopNet ? Math.max(0, coopNet.players.findIndex(p => p.id === coopNet.you)) : 0;
       const coopHost = !coopNet || coopNet.players.find(p => p.id === coopNet.you)?.host !== false;
       const spawn = entities.spawns[coopIndex % entities.spawns.length]; spawnPoint = spawn;
       // World + script_brushmodel clipping (doors, boards, clips) with the

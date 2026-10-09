@@ -329,11 +329,12 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     // (non-authoritative); the slice stays a labelled preview (gameplayReady false).
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: true, playlists: survival ? [] : ['tdm', 'ffa', 'director'], campaignTriggers: false },
     movement,
-    async initialize(matchConfig, slice, { canvas, preview = false, test = {}, onResult = () => null } = {}) {
+    // netLink: a match-net.mjs link; local split-screen play passes one per player.
+    async initialize(matchConfig, slice, { canvas, preview = false, test = {}, onResult = () => null, netLink = matchNet() } = {}) {
       config = matchConfig;
       directorMode = config.playlist === 'director';
       const entry = mpMap(survival ? survivalMapFor(config.mapId) : config.mapId);
-      const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,matchNet()); return createMatchRecorder({ mode, map: entry?.title ?? config.mapId, assisted: test.unlimitedPoints === true }); };
+      const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,netLink); return createMatchRecorder({ mode, map: entry?.title ?? config.mapId, assisted: test.unlimitedPoints === true }); };
       recorder = newRecorder(); finishResult = onResult;
       if (config.mode !== mode || !entry) throw new Error(survival ? 'This adapter runs Survival on a verified multiplayer map stand-in.' : 'This adapter runs the verified multiplayer maps only.');
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
@@ -389,7 +390,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       shown = first; shownWeapon = loadout.primary;
       // Other players: original multiplayer bodies (resident in the map zone)
       // animated by the original pb_* clips, over the matchmaking relay.
-      net = survival ? null : matchNet(); localId = net?.you ?? 'local';
+      net = survival ? null : netLink; localId = net?.you ?? 'local';
       const roleOf = roleFromLobby(net);
       isDirector = directorMode && roleOf(localId) === 'director';
       const aiMode = survival ? 'survival' : config.playlist === 'director' ? 'director' : null;
@@ -413,7 +414,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       // (the DiRECTOR playlist; the host runs it). Missing module = no AI; a
       // failing module is reported and the game goes on.
       // Survival co-op (2 players, the lobby's survival_coop match): the host runs the AI.
-      const coopNet = survival && isSurvivalCoopNet(matchNet()) ? matchNet() : null;
+      const coopNet = survival && isSurvivalCoopNet(netLink) ? netLink : null;
       const isHost = coopNet ? coopNet.players.find(p => p.id === coopNet.you)?.host !== false : !net || net.players.find(p => p.id === net.you)?.host !== false;
       const mapTriggers = createMapTriggers({ entities: entities.entities, brushModels: world.brushModels });
       if (aiMode) {
