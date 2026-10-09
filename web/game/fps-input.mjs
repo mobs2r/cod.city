@@ -28,9 +28,16 @@ export function readFPSGamepad(pad, profile = null, deadzone = .18) {
   // adapters require a calibrated profile because their button order varies.
   const mapping = profile ?? (pad.mapping === 'standard' ? STANDARD_PAD : null);
   if (!mapping) return { needsMapping: true, id: pad.id };
+  // Calibrated raw pads may report a trigger as an axis ({ axis, sign }) and a
+  // stick reversed (invert: ['moveY', ...]).
   const button = name => {
     const index = mapping[name];
     if (index === undefined) return false;
+    if (index && typeof index === 'object') {
+      if (!Number.isInteger(index.axis) || index.axis < 0 || index.axis > 255 || ![1, -1].includes(index.sign)) throw new Error('Invalid gamepad button mapping.');
+      const value = pad.axes?.[index.axis];
+      return Number.isFinite(value) && value * index.sign > .5;
+    }
     if (!Number.isInteger(index) || index < 0 || index > 255) throw new Error('Invalid gamepad button mapping.');
     const b = pad.buttons?.[index];
     return !!b && (b.pressed === true || Number.isFinite(b.value) && b.value > .5);
@@ -38,7 +45,8 @@ export function readFPSGamepad(pad, profile = null, deadzone = .18) {
   const axis = name => {
     const index = mapping[name];
     if (!Number.isInteger(index) || index < 0 || index > 255) throw new Error('Invalid gamepad axis mapping.');
-    return pad.axes?.[index];
+    const value = pad.axes?.[index];
+    return mapping.invert?.includes(name) && Number.isFinite(value) ? -value : value;
   };
   const move = stickVector(axis('moveX'), axis('moveY'), deadzone), look = stickVector(axis('lookX'), axis('lookY'), deadzone);
   return { moveX: move[0], moveY: move[1] ? -move[1] : 0, lookX: look[0], lookY: look[1], ...Object.fromEntries(ACTIONS.map(name => [name, button(name)])) };
