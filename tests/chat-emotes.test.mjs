@@ -2,20 +2,21 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chatLibrary,emoteCompletion,insertEmote,localChatMessage} from '../web/game/chat-emotes.mjs';
 import {mountMatchChat} from '../web/game/match-chat.mjs';
+import {B1_EMOTE_ICON_URL} from '../web/game/chat-protocol.mjs';
 
-const owned=chatLibrary([{name:'B1',code:':bad:'},{name:'banana'},{name:'B1'},{name:'<script>'}]);
-test('backpack suggestions preserve Steam casing and complete partial or fully typed B1',()=>{
+const owned=chatLibrary([{name:'b1',code:':bad:'},{name:'banana'},{name:'B1'},{name:'<>'}]);
+test('backpack suggestions use Omerta names and codes and complete partial or fully typed B1',()=>{
  assert.deepEqual(owned.map(e=>e.code),[':B1:',':banana:']);
  for(const text of [':B',':b1',':B1:','hello :B1:']){
-  const c=emoteCompletion(text,text.length,owned);assert.equal(c.matches[0].name,'B1');
+  const c=emoteCompletion(text,text.length,owned);assert.equal(c.matches[0].name,'b1');
   assert.equal(insertEmote(text,c.start,c.end,c.matches[0]).value,text.startsWith('hello')?'hello :B1: ':':B1: ');
  }
  assert.equal(emoteCompletion('https:',6,owned),null);
  assert.equal(emoteCompletion(':B1: more',9,owned),null);
  assert.equal(emoteCompletion(':unowned',8,owned).matches.length,0);
  assert.equal(insertEmote('x'.repeat(238),238,238,owned[0]),null);
- assert.equal(insertEmote('',0,0,{name:'../bad'}),null);
- assert.deepEqual(localChatMessage(':B1: :fake:','all',owned).emotes,['B1']);
+ assert.equal(insertEmote('',0,0,{name:'x',code:':../bad:'}),null);
+ assert.deepEqual(localChatMessage(':B1: :fake:','all',owned).emotes.map(e=>e.name),['b1']);
 });
 
 // Small DOM fixture exercises the actual mounted chat handlers, fetch timing,
@@ -54,7 +55,7 @@ test('solo submission waits for pending backpack lookup and never grants unowned
  const f=fixture(),chat=mountMatchChat({...f,net:null,capture(){}});t.after(()=>chat.dispose());
  f.key('KeyU');f.field.value=':B1: :fake:';const sending=f.form.onsubmit({preventDefault(){}});
  assert.equal(f.feed.children.length,0);resolve(new Response(JSON.stringify({emotes:[{name:'B1'}]})));await sending;
- const line=f.feed.children[0];assert.equal(line.children.filter(n=>n.tag==='img').length,1);assert.ok(line.children.some(n=>n.textContent===':fake:'));
+ const line=f.feed.children[0];assert.equal(line.children.filter(n=>n.tag==='img').length,1);assert.ok(line.children.some(n=>n.textContent?.includes(':fake:')));
 });
 test('failed authentication shows an actionable message, retries, and cannot render claimed images',async t=>{
  let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response(JSON.stringify({error:'Link Steam through Omerta Chat.',emotes:[{name:'B1'}]}),{status:401});});
@@ -70,7 +71,8 @@ test('network messages still use server-approved emote permissions, not client c
  f.key('KeyY');await settle();f.field.value=':B1:';await f.form.onsubmit({preventDefault(){}});
  assert.deepEqual(sent,{kind:'chat',data:{channel:'all',text:':B1:'}});assert.equal(f.feed.children.length,0);
  receive({kind:'chat',matchId:'match',data:{text:':B1:',emotes:[]}});assert.equal(f.feed.children[0].children.filter(n=>n.tag==='img').length,0);
- receive({kind:'chat',matchId:'match',data:{text:':B1:',emotes:['B1']}});assert.equal(f.feed.children[1].children.filter(n=>n.tag==='img').length,1);
+ receive({kind:'chat',matchId:'match',data:{text:':B1:',emotes:['B1']}});assert.equal(f.feed.children[1].children.filter(n=>n.tag==='img').length,0);
+ receive({kind:'chat',matchId:'match',data:{text:':B1:',emotes:[{name:'b1'}]}});const img=f.feed.children[2].children.find(n=>n.tag==='img');assert.equal(img.src,B1_EMOTE_ICON_URL);assert.equal(img.alt,':B1:');
 });
 test('suggestion arrows select another emote and Escape dismisses suggestions before closing chat',async t=>{
  t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({emotes:[{name:'B1'},{name:'banana'}]})));

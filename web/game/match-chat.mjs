@@ -1,4 +1,4 @@
-import { chatText, emoteUrl } from './chat-protocol.mjs';
+import { chatText, chatParts } from './chat-protocol.mjs';
 import {chatLibrary,emoteCompletion,insertEmote,localChatMessage} from './chat-emotes.mjs';
 
 export function mountMatchChat({ parent, canvas, net, input, capture, freePointer = false }) {
@@ -21,7 +21,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
     if(!open||!picker.hidden||field.selectionStart!==field.selectionEnd||!completion?.matches.length){hideSuggestions();return;}
     if(previous?.start!==completion.start||previous?.end!==completion.end)selected=0;
     selected=Math.min(selected,completion.matches.length-1);suggestions.replaceChildren();
-    completion.matches.forEach((e,i)=>{const b=doc.createElement('button');b.type='button';b.id=`match-emote-option-${i}`;b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===selected));const img=doc.createElement('img');img.src=emoteUrl(e.name);img.alt='';img.referrerPolicy='no-referrer';b.append(img,doc.createTextNode(e.code));b.onpointerdown=e=>e.preventDefault();b.onclick=()=>insert(e,completion.start,completion.end);suggestions.append(b);});
+    completion.matches.forEach((e,i)=>{const b=doc.createElement('button');b.type='button';b.id=`match-emote-option-${i}`;b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===selected));const img=doc.createElement('img');img.src=e.url;img.alt='';img.referrerPolicy='no-referrer';b.append(img,doc.createTextNode(e.code));b.onpointerdown=e=>e.preventDefault();b.onclick=()=>insert(e,completion.start,completion.end);suggestions.append(b);});
     suggestions.hidden=false;field.setAttribute('aria-expanded','true');field.setAttribute('aria-activedescendant',`match-emote-option-${selected}`);
   }
   async function loadLibrary(){
@@ -38,15 +38,12 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
   function append(data) {
     const line = doc.createElement('p'), who = doc.createElement('b');
     who.textContent = `${data.channel === 'team' ? '[TEAM] ' : ''}${String(data.name || 'Player').slice(0, 24)}: `; line.append(who);
-    const text = chatText(data.text), allowed = new Set(Array.isArray(data.emotes) ? data.emotes : []);
-    let at = 0;
-    for (const m of text.matchAll(/:([A-Za-z0-9_\-]{1,80}):/g)) {
-      line.append(doc.createTextNode(text.slice(at, m.index)));
-      if (allowed.has(m[1]) && emoteUrl(m[1])) { const img = doc.createElement('img'); img.src = emoteUrl(m[1]); img.alt = m[0]; img.title = m[0]; img.referrerPolicy = 'no-referrer'; line.append(img); }
-      else line.append(doc.createTextNode(m[0]));
-      at = m.index + m[0].length;
+    // Only emotes the server approved for this sender become images.
+    for (const part of chatParts(chatText(data.text), data.emotes)) {
+      if (typeof part === 'string') { line.append(doc.createTextNode(part)); continue; }
+      const img = doc.createElement('img'); img.src = part.url; img.alt = part.code; img.title = part.code; img.referrerPolicy = 'no-referrer'; line.append(img);
     }
-    line.append(doc.createTextNode(text.slice(at))); feed.append(line);
+    feed.append(line);
     while (feed.children.length > 40) feed.firstElementChild.remove();
     feed.scrollTop = feed.scrollHeight;
   }
@@ -69,7 +66,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
     const matches = library.filter(e => e.name.toLowerCase().includes(search.value.trim().toLowerCase()));
     for (const e of matches.slice(offset, offset + 80)) {
       const button = doc.createElement('button'); button.type = 'button'; button.title = e.code; button.setAttribute('aria-label', e.code);
-      const img = doc.createElement('img'); img.src = emoteUrl(e.name); img.alt = e.code; img.loading = 'lazy'; button.append(img);
+      const img = doc.createElement('img'); img.src = e.url; img.alt = e.code; img.referrerPolicy = 'no-referrer'; img.loading = 'lazy'; button.append(img);
       button.onclick = () => insert(e);
       grid.append(button);
     }
