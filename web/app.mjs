@@ -5,7 +5,7 @@ import { mountMenuGamepad } from './menu-gamepad.mjs';
 import { PRODUCT, CODCITY_VERSION } from './product.mjs';
 import { icon } from './icons.mjs';
 import { channelArtwork, channelPreview } from './channel-art.mjs';
-import { trustedIllicitSignIn } from './illicit-access.mjs';
+import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './illicit-access.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
 import { createMpAdapter } from './game/mp-adapter.mjs';
@@ -537,7 +537,7 @@ async function openProfile(trigger = $('#profile-button'), destination = 'profil
       const url = trustedIllicitSignIn(state.access, provider);
       button.disabled = !url;
       button.title = url ? provider === 'xbox' ? 'Xbox / Microsoft sign-in · retro styling only' : 'Sign in through Illicit' : 'Provider unavailable or not configured';
-      button.onclick = url ? () => window.open(url, '_blank', 'noopener,noreferrer') : null;
+      button.onclick = !url ? null : returnsToCodcity(url) ? () => location.assign(url) : () => window.open(url, '_blank', 'noopener,noreferrer');
     }
   };
   setSignIns();
@@ -719,7 +719,12 @@ async function loadCatalog() {
 }
 async function connectOmertaAccount() {
   const params = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.hash);
-  const ticket = params.get('omerta_ticket');
+  const ticket = params.get('omerta_ticket'), signInError = params.get('omerta_error');
+  if (signInError) {
+    params.delete('omerta_error');
+    history.replaceState(null, '', location.pathname + location.search + (params.size ? '#' + params.toString() : ''));
+    state.launchError = signInErrorMessage(signInError);
+  }
   if (ticket) {
     params.delete('omerta_ticket');
     history.replaceState(null, '', location.pathname + location.search + (params.size ? '#' + params.toString() : ''));

@@ -12,6 +12,20 @@ function trustedOrigin(value) {
 export function trustedIllicitSignIn(status, provider) {
   const origin = trustedOrigin(status?.identity?.origin);
   if (!origin || !['steam', 'xbox', 'psn'].includes(provider) || status.identity.status !== 'available') return null;
-  const entry = status.providers?.[provider], expected = origin + '/auth/' + provider;
-  return entry?.signInAvailable === true && entry.signInUrl === expected ? expected : null;
+  const entry = status.providers?.[provider];
+  const expected = [origin + '/auth/' + provider, ...(provider === 'steam' ? [origin + '/auth/codcity'] : [])];
+  return entry?.signInAvailable === true && expected.includes(entry.signInUrl) ? entry.signInUrl : null;
+}
+// /auth/codcity comes back to this page signed in, so it opens in the same tab.
+export const returnsToCodcity = url => typeof url === 'string' && url.endsWith('/auth/codcity');
+// Short codes Illicit puts in #omerta_error when a Cod.City sign-in fails.
+const SIGN_IN_ERRORS = {
+  account_banned: 'This account is suspended.',
+  codcity_unavailable: 'Cod.City sign-in is offline right now. Try again shortly.',
+  rate_limited: 'Too many sign-ins. Try again in a minute.',
+  steam_not_configured: 'Steam sign-in is not configured on Illicit.',
+  steam_validation_failed: 'Steam could not confirm the sign-in. Try again.',
+};
+export function signInErrorMessage(code) {
+  return 'Steam sign-in failed: ' + (SIGN_IN_ERRORS[code] || 'try again.');
 }
