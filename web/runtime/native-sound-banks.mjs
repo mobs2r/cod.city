@@ -10,6 +10,10 @@
 //   DSP header:         +0 data bytes, +4 flags, +8 samples, +12 rate, +16 format 2,
 //                       +20 nibbles, +28 sixteen s16 ADPCM coefficients
 // Streamed files live in sound.pak / voice.pak under hash("sound/" + path, "/").
+// Multichannel entries (the music stings) carry one DSP header per channel.
+// Their data layout is detected, not assumed: each channel's first frame must
+// start with that channel's initial predictor/scale byte (header +62, the
+// standard DSP field order shifted by this layout's leading data size).
 import { decodeDspAdpcm, dspAdpcmBytes } from './wii-dsp-adpcm.mjs';
 
 export const SOUND_BANK_TYPE = 9, DSP_HEADER_BYTES = 160;
@@ -21,12 +25,47 @@ export function readDspHeader(view, offset = 0) {
   if (format !== 2 || !samples || rate < 4000 || rate > 96000 || dspAdpcmBytes(samples) > dataBytes + 8) throw new Error('Unsupported Wii sound header.');
   return { dataBytes, flags, samples, rate, coefs };
 }
-// One sound.pak / voice.pak entry: header then the ADPCM data.
+// One sound.pak / voice.pak entry: header(s) then the ADPCM data. Returns
+// channel 0 as `pcm` and every channel in `channels`.
 export function decodeSoundEntry(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), h = readDspHeader(view);
-  const header = bytes.length - h.dataBytes;
-  if (header !== DSP_HEADER_BYTES) throw new Error('Multichannel Wii sound entries are not supported yet.');
-  return { rate: h.rate, pcm: decodeDspAdpcm(bytes.subarray(header, header + dspAdpcmBytes(h.samples)), h.samples, h.coefs) };
+  if (bytes.length - h.dataBytes === DSP_HEADER_BYTES) {
+    const pcm = decodeDspAdpcm(bytes.subarray(DSP_HEADER_BYTES, DSP_HEADER_BYTES + dspAdpcmBytes(h.samples)), h.samples, h.coefs);
+    return { rate: h.rate, pcm, channels: [pcm] };
+  }
+  const layout = multichannelLayout(bytes);
+  const channels = layout.headers.map((header, c) => decodeDspAdpcm(layout.channelBytes(c), header.samples, header.coefs));
+  return { rate: h.rate, pcm: channels[0], channels, layout: layout.name };
+}
+
+const PS_OFFSET = 62, BLOCK_SIZES = [0x10000, 0x8000, 0x4000, 0x2000, 0x1000, 0x800, 0x400, 0x200, 0x100];
+// Consecutive per-channel headers with the same length and rate, then the one
+// data layout (contiguous channels, or fixed-size interleaved blocks) whose
+// channel starts all carry their header's initial predictor/scale byte.
+export function multichannelLayout(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), headers = [];
+  for (let o = 0; o + DSP_HEADER_BYTES <= bytes.length && headers.length < 8; o += DSP_HEADER_BYTES) {
+    let h; try { h = readDspHeader(view, o); } catch { break; }
+    if (headers.length && (h.samples !== headers[0].samples || h.rate !== headers[0].rate)) break;
+    headers.push({ ...h, ps: bytes[o + PS_OFFSET] });
+  }
+  const n = headers.length, start = n * DSP_HEADER_BYTES, need = dspAdpcmBytes(headers[0]?.samples ?? 0);
+  if (n < 2) throw new Error('Unsupported Wii sound entry layout.');
+  const candidates = [];
+  for (const stride of new Set([headers[0].dataBytes, Math.ceil(need / 32) * 32, need]))
+    if (stride >= need && start + (n - 1) * stride + need <= bytes.length) candidates.push({ name: `contiguous-${stride}`, at: c => start + c * stride, channelBytes: c => bytes.subarray(start + c * stride, start + c * stride + need) });
+  for (const block of BLOCK_SIZES) {
+    const blocks = Math.ceil(need / block);
+    if (blocks < 2 || start + ((blocks - 1) * n + n - 1) * block + (need - (blocks - 1) * block) > bytes.length) continue;
+    candidates.push({ name: `interleaved-${block}`, at: c => start + c * block, channelBytes: c => {
+      const out = new Uint8Array(need);
+      for (let k = 0; k < blocks; k++) { const from = start + (k * n + c) * block; out.set(bytes.subarray(from, from + Math.min(block, need - k * block)), k * block); }
+      return out;
+    } });
+  }
+  const matches = candidates.filter(l => headers.every((h, c) => bytes[l.at(c)] === h.ps && (h.ps & 0x80) === 0));
+  if (matches.length !== 1) throw new Error(matches.length ? 'Ambiguous multichannel Wii sound layout.' : 'Unsupported multichannel Wii sound layout.');
+  return { ...matches[0], headers };
 }
 
 export function readSoundBanks(memory, banks) {
