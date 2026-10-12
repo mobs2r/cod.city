@@ -5,7 +5,7 @@ import { createNativeDatabase } from '../web/runtime/native-database.mjs';
 import { createNativeCollision } from '../web/runtime/native-collision.mjs';
 import { createNativeMovement } from '../web/runtime/native-movement.mjs';
 import { readNativeMapEntsHeader, parseEntityString, originalZombiesSpawns, readNativeStringTable, zombieStartingPoints } from '../web/runtime/native-map-ents.mjs';
-import { createKinoPmove } from '../web/game/kino-pmove.mjs';
+import { createKinoPmove, PMOVE_RETAIL } from '../web/game/kino-pmove.mjs';
 import { createInventory, MASK_SHOT } from '../web/game/kino-weapon.mjs';
 import { findWeaponFieldTable, weaponCombatStats } from '../web/runtime/native-weapon-fields.mjs';
 
@@ -41,7 +41,7 @@ test('Kino Stage 1.1: original spawn, native movement/collision walk and M1911 h
     const open = cm.traceModel({ model: 46, start: [20, -260, 60], end: [20, -130, 60], mask: 1, origin: [60, -194, 44], angles: [0, 103, 0] });
     assert.ok(shut.fraction < 1 && open.fraction === 1, 'rotated to its script_angles the leaf leaves the doorway');
     assert.equal(cm.trace({ start: [60, -260, 60], end: [60, -130, 60] }).fraction, 1, 'the world itself leaves the doorway open');
-    const pm = createKinoPmove({ trace: r => cm.trace(r), accelerate: a => nm.accelerate(a), clipVelocity: (v, n) => nm.clipVelocity(v, n), spawn: spawns[0] });
+    const pm = createKinoPmove({ trace: r => cm.trace(r), accelerate: a => nm.accelerate(a), clipVelocity: (v, n) => nm.clipVelocity(v, n), spawn: spawns[0], constants: PMOVE_RETAIL });
     assert.ok(Math.abs(pm.spawn.placedOrigin[2] - 80.125) < .01, `placed ${pm.spawn.placedOrigin}`);
     const yaw = spawns[0].angles[1] * Math.PI / 180, forward = [Math.cos(yaw), Math.sin(yaw), 0], right = [Math.sin(yaw), -Math.cos(yaw), 0];
     let state;
