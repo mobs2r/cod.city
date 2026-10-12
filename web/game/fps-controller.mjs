@@ -16,10 +16,11 @@ function movementState(state) {
 // step(command, dt) and getState() must be synchronous; worker integrations run
 // this controller beside their native movement code and post camera snapshots.
 export class FPSController {
-  constructor({ movement, fixedStep = 1 / 120, maxFrame = .25, maxSteps = 32, yaw = 0, pitch = 0, pitchLimit = Math.PI / 2 - .01, hipFov = 78, adsFov = 55, adsInSeconds = .1, adsOutSeconds = .1, eyeResponseSeconds = .08, proneHoldSeconds = .35 } = {}) {
+  constructor({ movement, fixedStep = 1 / 120, maxFrame = .25, maxSteps = 32, yaw = 0, pitch = 0, pitchLimit = Math.PI / 2 - .01, hipFov = 78, adsFov = 55, adsInSeconds = .1, adsOutSeconds = .1, eyeResponseSeconds = .08, proneHoldSeconds = .35, sprintFovKick = 6, diveFovKick = 10, fovKickSeconds = .18 } = {}) {
     if (!movement || typeof movement.step !== 'function' || typeof movement.getState !== 'function') throw new Error('FPS controller requires an actual movement/collision adapter.');
-    if (![fixedStep, maxFrame, pitchLimit, hipFov, adsFov, adsInSeconds, adsOutSeconds, eyeResponseSeconds, proneHoldSeconds].every(n => Number.isFinite(n) && n > 0) || fixedStep > .066 || fixedStep < .001 || maxFrame > 1 || !Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 240 || pitchLimit >= Math.PI / 2 || hipFov >= 180 || adsFov >= 180 || !Number.isFinite(yaw) || !Number.isFinite(pitch)) throw new Error('Invalid FPS controller settings.');
-    Object.assign(this, { movement, fixedStep, maxFrame, maxSteps, pitchLimit, hipFov, adsFov, adsInSeconds, adsOutSeconds, eyeResponseSeconds, proneHoldSeconds });
+    if (![fixedStep, maxFrame, pitchLimit, hipFov, adsFov, adsInSeconds, adsOutSeconds, eyeResponseSeconds, proneHoldSeconds, fovKickSeconds].every(n => Number.isFinite(n) && n > 0) || ![sprintFovKick, diveFovKick].every(n => Number.isFinite(n) && n >= 0 && n < 40) || fixedStep > .066 || fixedStep < .001 || maxFrame > 1 || !Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 240 || pitchLimit >= Math.PI / 2 || hipFov >= 180 || adsFov >= 180 || !Number.isFinite(yaw) || !Number.isFinite(pitch)) throw new Error('Invalid FPS controller settings.');
+    Object.assign(this, { movement, fixedStep, maxFrame, maxSteps, pitchLimit, hipFov, adsFov, adsInSeconds, adsOutSeconds, eyeResponseSeconds, proneHoldSeconds, sprintFovKick, diveFovKick, fovKickSeconds });
+    this.fovKick = 0;
     this.state = movementState(movement.getState());
     this.yaw = angle(yaw); this.pitch = clamp(pitch, -pitchLimit, pitchLimit);
     this.eyeHeight = this.state.eyeHeight; this.adsBlend = 0; this.ads = false;
@@ -77,14 +78,19 @@ export class FPSController {
         const packet = { ...held, moveX, moveY, yaw: this.yaw, pitch: this.pitch,
           forward: [c, s, 0], right: [s, -c, 0], wishDirection: wishMagnitude ? wish.map(n => n / wishMagnitude) : [0, 0, 0], wishMagnitude,
           stance: this.desiredStance, sprint: held.sprint && moveY > 0 && !held.ads && this.desiredStance === 'stand' && this.state.dive === 'none',
+          // Raw sprint intent, so movement can let the player sprint out of a dive.
+          sprintHeld: held.sprint && moveY > 0 && !held.ads,
           jumpRequested: pressed.jump, diveRequested, pressed, aimYaw: this.aim.yaw, aimPitch: this.aim.pitch };
         // A quick click released between two movement ticks still occupies
         // one native command; holding a button continues through later ticks.
         for (const action of ['fire', 'reload', 'use', 'melee', 'jump', 'switchWeapon', 'throwLethal', 'throwTactical']) packet[action] ||= pressed[action];
         const result = this.movement.step(packet, this.fixedStep);
         if (result?.then) throw new Error('FPS movement must run synchronously beside the native runtime.');
+        const priorDive = this.state.dive;
         this.state = movementState(result ?? this.movement.getState());
         if (this.state.dive !== 'none') this.desiredStance = 'prone';
+        // A dive that ends standing (sprint/jump out) keeps the player up.
+        else if (priorDive !== 'none') this.desiredStance = this.state.stance;
         if (this.state.fireAccepted || this.state.reloadAccepted) actions.push({ fireAccepted: !!this.state.fireAccepted, reloadAccepted: !!this.state.reloadAccepted });
         this.accumulator = Math.max(0, this.accumulator - this.fixedStep); this.elapsed += this.fixedStep; steps++;
       }
@@ -98,6 +104,9 @@ export class FPSController {
     const response = this.ads ? this.adsInSeconds : this.adsOutSeconds;
     this.adsBlend = clamp(this.adsBlend + (this.ads ? 1 : -1) * elapsed / response, 0, 1);
     this.eyeHeight += (this.state.eyeHeight - this.eyeHeight) * -Math.expm1(-3 * elapsed / this.eyeResponseSeconds);
+    // Speed FOV kick: a few degrees wider while sprinting, more mid-dive.
+    const kick = this.state.dive === 'start' || this.state.dive === 'airborne' ? this.diveFovKick : this.state.sprint ? this.sprintFovKick : 0;
+    this.fovKick += (kick - this.fovKick) * -Math.expm1(-3 * elapsed / this.fovKickSeconds);
     return this.snapshot(steps, actions, false);
   }
   snapshot(steps, actions, paused) {
@@ -105,7 +114,7 @@ export class FPSController {
     return { steps, paused, elapsed: this.elapsed, droppedSeconds: this.droppedSeconds, interpolation: this.accumulator / this.fixedStep,
       state: { ...this.state, position: this.state.position.slice(), velocity: this.state.velocity.slice() },
       camera: { yaw: this.yaw, pitch: this.pitch, position: [this.state.position[0], this.state.position[1], this.state.position[2] + this.eyeHeight],
-        forward: [c * Math.cos(this.yaw), c * Math.sin(this.yaw), -s], fov: this.hipFov + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
+        forward: [c * Math.cos(this.yaw), c * Math.sin(this.yaw), -s], fov: this.hipFov + this.fovKick * (1 - this.adsBlend) + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
       viewmodel: { command: { ads: this.ads }, state: { empty: !!this.state.empty, sprint: this.state.sprint, dive: this.state.dive,
         fireAccepted: actions.some(a => a.fireAccepted), reloadAccepted: actions.some(a => a.reloadAccepted) }, adsBlend: this.adsBlend }, actions };
   }

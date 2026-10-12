@@ -7,8 +7,11 @@
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const delta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)) / RAD;
+// Dolphin dive: the viewmodel rides a little higher (units up) and tilts its
+// muzzle up (degrees) so the weapon stays in frame while prone in the air.
+export const DIVE_VIEWMODEL_RAISE = 1.8, DIVE_VIEWMODEL_PITCH = 2.5, DIVE_VIEWMODEL_RESPONSE = 18;
 export function createWeaponMovement() {
-  let cycle = 0, ads = 0, prior = null, wasGrounded = true, mantleLower = 0, landingDip = 0, previousZSpeed = 0;
+  let cycle = 0, ads = 0, prior = null, wasGrounded = true, mantleLower = 0, landingDip = 0, previousZSpeed = 0, diveLift = 0;
   const sway = [0, 0, 0, 0];
   return {
     step(packet, player, stats = {}, dt) {
@@ -37,8 +40,11 @@ export function createWeaponMovement() {
       if (landed) landingDip = Math.min(2.4, Math.max(0, -previousZSpeed) / 150);
       previousZSpeed = player.velocity[2]; landingDip *= Math.exp(-12 * dt);
       mantleLower += ((player.mantling ? 1 : 0) - mantleLower) * -Math.expm1(-24 * dt);
-      return { offset: [-2 * mantleLower, sway[2], sway[3] - 18 * mantleLower - landingDip], angles: [roll * RAD, (sway[0] - v) * RAD + .18 * mantleLower, (sway[1] - h) * RAD], footstep, landed, sprint: player.sprint, adsBlend: ads };
+      diveLift += ((player.dive && player.dive !== 'none' ? 1 : 0) - diveLift) * -Math.expm1(-DIVE_VIEWMODEL_RESPONSE * dt);
+      // The dive's own landing is absorbed by the raise instead of dipping.
+      const dip = landingDip * (1 - diveLift);
+      return { offset: [-2 * mantleLower, sway[2], sway[3] - 18 * mantleLower - dip + DIVE_VIEWMODEL_RAISE * diveLift], angles: [roll * RAD, (sway[0] - v) * RAD + .18 * mantleLower - DIVE_VIEWMODEL_PITCH * RAD * diveLift, (sway[1] - h) * RAD], footstep, landed, sprint: player.sprint, adsBlend: ads };
     },
-    reset() { cycle = 0; ads = 0; prior = null; sway.fill(0); wasGrounded = true; mantleLower = landingDip = previousZSpeed = 0; },
+    reset() { cycle = 0; ads = 0; prior = null; sway.fill(0); wasGrounded = true; mantleLower = landingDip = previousZSpeed = diveLift = 0; },
   };
 }
