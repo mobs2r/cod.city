@@ -689,6 +689,25 @@
         "retailDiveToProneVerified": false,
         "gameplayReady": false
       }
+    },
+    {
+      "id": "zombies-zm_asylum",
+      "mode": "zombies",
+      "map": "Asylum",
+      "mapId": "zm_asylum",
+      "level": "mp_asylum",
+      "discId": "RVYE52",
+      "nativeManifest": "/api/native-t4mp",
+      "executionModel": "Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter",
+      "readiness": {
+        "translatedConstructor": false,
+        "retailWorldRendered": false,
+        "retailViewmodelRendered": false,
+        "retailCollisionLoaded": false,
+        "retailGameLoopRunning": false,
+        "retailDiveToProneVerified": false,
+        "gameplayReady": false
+      }
     }
   ]
 }
