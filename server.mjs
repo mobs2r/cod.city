@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { createIllicitStatusLoader } from './runtime/access-status.mjs';
 import { createCosmeticProgressionService, createOmertaCoinReader } from './runtime/cosmetic-progression.mjs';
 import { loadConfig, assertDeployable, publicConfig } from './runtime/config.mjs';
+import { transportFor } from './runtime/transport.mjs';
 import { hasGameAccess } from './web/access-policy.mjs';
 import { localDevelopmentStatus } from './runtime/local-development.mjs';
 import { acceptWebSocket } from './runtime/websocket.mjs';
@@ -189,7 +190,7 @@ function sameOriginUpgrade(request) {
   let parsed; try { parsed = new URL(origin); } catch { return false; }
   if (parsed.host !== hostHeader || !['http:', 'https:'].includes(parsed.protocol)) return false;
   if (['127.0.0.1', 'localhost', '::1'].includes(host)) return ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
-  return config.publicHosts.includes(parsed.hostname);
+  return config.publicHosts.includes(parsed.hostname) || (config.onionUrl !== null && parsed.origin === config.onionUrl);
 }
 // Ready multiplayer maps for the lobby rotation (build/multiplayer-maps.json,
 // entries with ready: true). None are ready until the MP map loader lands.
@@ -218,6 +219,9 @@ async function readJson(request) {
 
 const server = createServer(async (request, response) => {
   const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
+  const transport = transportFor(request, config);
+  if (transport.redirect) { response.writeHead(301, { Location: transport.redirect }); response.end(); return; }
+  for (const [name, value] of Object.entries(transport.headers)) response.setHeader(name, value);
 
   if (requestUrl.pathname === "/api/health" && request.method === "GET") {
     json(response, 200, { ok: true, service: "cod.city", stage: "browser-shell" });

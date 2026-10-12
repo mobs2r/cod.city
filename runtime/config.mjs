@@ -1,3 +1,5 @@
+import { onionOrigin } from './transport.mjs';
+
 // Instance configuration. Every deployment-specific value is read here from the
 // environment so another server admin can run their own cod.city instance by
 // setting variables (Railway, Docker, a local .env) without editing code.
@@ -44,6 +46,8 @@ export function loadConfig(env = process.env, args = []) {
     voiceIceServers: voiceIceServers(env.CODCITY_VOICE_ICE_SERVERS),
     // Hostnames allowed to open the matchmaking WebSocket when hosted.
     publicHosts: list(env.PUBLIC_HOSTS ?? env.RAILWAY_PUBLIC_DOMAIN),
+    // Optional Tor mirror address from the Illicit onion gateway.
+    onionUrl: onionOrigin(env.ONION_URL),
     // Illicit API: identity (Steam/Xbox/PSN sign-in) and the omerta.chat coin ledger.
     illicitApiUrl: originOf(env.ILLICIT_API_URL || DEFAULTS.ILLICIT_API_URL, 'ILLICIT_API_URL'),
     illicitApiConfigured: Boolean(env.ILLICIT_API_URL),
