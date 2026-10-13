@@ -48,6 +48,7 @@
     </section>
 
     <main id="game-shell" class="game-shell" aria-hidden="true" inert>
+      <h1 class="sr-only">cod.city channels</h1>
       <section class="channel-stage">
         <div id="mode-list" class="channel-grid" aria-label="Game modes"></div>
         <p id="channel-help" class="sr-only">Drag a channel to an empty slot or a page arrow. Keyboard: arrows to browse, Page Up or Page Down to change pages, Space to pick up, Enter or Space to place, Escape to cancel.</p>
@@ -58,13 +59,13 @@
         <div class="cod-ticker home-ticker" aria-label="Player stats ticker"><div id="home-ticker-track" class="cod-ticker-track"></div></div>
         <svg class="system-curve" viewBox="0 0 1440 150" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="bar-fill" x2="0" y2="1"><stop stop-color="#334c3c"/><stop offset="1" stop-color="#16291f"/></linearGradient></defs><path d="M0 4H195C295 4 330 64 470 64H970C1110 64 1145 4 1245 4H1440V150H0Z" fill="url(#bar-fill)"/><path d="M0 4H195C295 4 330 64 470 64H970C1110 64 1145 4 1245 4H1440" fill="none" stroke="#8acbb2" stroke-width="3"/></svg>
         <div class="system-left"><button id="profile-button" class="home-orb" aria-label="iLL profile and sign-in"><span>iLL</span></button><button id="sd-button" class="sd-button" aria-label="SD card: load your discs"></button></div>
-        <div class="footer-status"><time id="calendar-date"></time><time id="clock" aria-label="Current time"></time></div>
+        <div class="footer-status"><time id="calendar-date"></time><time id="clock" role="timer" aria-label="Current time"></time></div>
         <button id="settings-button" class="home-orb" aria-label="Settings"></button>
       </footer>
-      <div class="corporation-footer">
-        <a class="corporation-brand" href="https://illicit.page/" target="_blank" rel="noopener noreferrer"><span class="corporation-copy">ILLICIT<small>CORPORATION</small></span></a>
-        <nav aria-label="Illicit Corporation"><a href="https://illicit.page/#platform" target="_blank" rel="noopener noreferrer">Platform</a><a href="https://omerta.chat/" target="_blank" rel="noopener noreferrer">Omerta Chat</a><a href="https://www.mayflash.com/product/W010.html" target="_blank" rel="noopener noreferrer">Mayflash</a></nav>
-      </div>
+      <footer class="corporation-footer illicit-footer">
+        <div class="illicit-lockup"><a class="illicit-mark" href="https://illicit.page/" target="_blank" rel="noopener noreferrer">ILLICIT<small>CORPORATION</small></a></div>
+        <nav class="illicit-links" aria-label="Illicit Corporation"><a href="https://illicit.page/" target="_blank" rel="noopener noreferrer">Illicit<span aria-hidden="true">↗</span></a><a href="https://omerta.chat/" target="_blank" rel="noopener noreferrer">Omerta Chat<span aria-hidden="true">↗</span></a><a href="https://ill.up.railway.app/" target="_blank" rel="noopener noreferrer">Atlantis<span aria-hidden="true">↗</span></a><a href="/" aria-current="page">cod.city</a><a href="https://www.gk.style/" target="_blank" rel="noopener noreferrer">gKnuckle<span aria-hidden="true">↗</span></a><a href="https://www.mayflash.com/product/W010.html" target="_blank" rel="noopener noreferrer">Mayflash<span aria-hidden="true">↗</span></a></nav>
+      </footer>
     </main>
 
     <dialog id="mode-dialog" class="city-dialog lobby-dialog" aria-label="Game menu"><section id="mode-view"></section></dialog>

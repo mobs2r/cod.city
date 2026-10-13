@@ -54,8 +54,6 @@
 #settings-feedback{min-height:20px;line-height:1.8}
 #edit-user-settings{margin:24px 0}
 .channel-stage,.city-dialog{scrollbar-width:thin;scrollbar-color:#829b76 #0c1c12;overscroll-behavior:contain;scroll-padding:18px}
-.corporation-footer{padding-block:6px 12px;gap:6px}
-.corporation-footer nav a{display:inline-flex;align-items:center;min-height:32px}
 #clock .clock-digit,#clock .clock-colon{display:block}
 #calendar-date{max-width:calc(100vw - 210px);font-size:clamp(12px,1.65vw,22px);white-space:normal;text-wrap:balance;text-align:center;line-height:1.4}
 .keyboard-navigation .wii-pointer{visibility:hidden}
@@ -63,7 +61,6 @@
 .gamepad-navigation :where(button,select,input,a,[tabindex="0"]):focus{outline:2px solid #d0eabb;outline-offset:4px}
 .wii-pointer.pointer-idle{visibility:hidden}
 .city-dialog .tap-arrow{min-width:44px;min-height:64px}
-@media(pointer:coarse){.corporation-footer{padding-block:4px 8px;gap:4px}.corporation-footer nav a{min-height:44px}}
 @media(max-width:460px){.boot-mark{font-size:clamp(54px,15vw,68px)}.boot-signal{height:100px;top:calc(50% + clamp(80px,12vh,106px) - 50px)}#calendar-date{max-width:calc(100vw - 150px);font-size:11px}.city-dialog{max-height:94svh}.city-dialog-head{padding:16px}.city-dialog-body{padding:20px}.profile-tabs{padding-inline:16px}.custom-tabs{column-gap:0}.custom-tabs button{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){.boot-signal{filter:none}.portal-dot span{transition:none}.game-shell.is-previewing{transform:none}}
 

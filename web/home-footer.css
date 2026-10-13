@@ -9,5 +9,5 @@
 .home-footer .footer-status{z-index:2;top:calc(100% * .4267 + 8px);gap:6px}
 .home-footer .footer-status #clock{transform:none}
 @media(max-height:740px) and (min-width:761px){#game-shell{grid-template-rows:minmax(0,1fr) 158px 84px}.home-footer .footer-status #calendar-date{font-size:20px}.home-footer .footer-status #clock{transform:scale(.86);transform-origin:top center;margin-bottom:-7px}}
-@media(max-width:760px){#game-shell{grid-template-rows:minmax(0,1fr) 150px 94px}.home-footer .footer-status{gap:6px}.home-footer .footer-status #calendar-date{max-width:calc(100vw - 180px);font-size:13px;line-height:1.3;white-space:normal;text-align:center}.home-footer .footer-status #clock{transform:scale(.7);transform-origin:top center;margin-bottom:-15px}.home-footer .home-ticker{font-size:12px}}
+@media(max-width:760px){#game-shell{grid-template-rows:minmax(0,1fr) 150px auto}.home-footer .footer-status{gap:6px}.home-footer .footer-status #calendar-date{max-width:calc(100vw - 180px);font-size:13px;line-height:1.3;white-space:normal;text-align:center}.home-footer .footer-status #clock{transform:scale(.7);transform-origin:top center;margin-bottom:-15px}.home-footer .home-ticker{font-size:12px}}
 @media(max-width:460px){.home-footer .footer-status #calendar-date{font-size:11px}.home-footer .footer-status #clock{transform:scale(.65);margin-bottom:-18px}}
