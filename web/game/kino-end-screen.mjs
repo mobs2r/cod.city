@@ -46,7 +46,8 @@ export function createMenuNav(count) {
 
 // Held menu buttons from a Wii Remote state and/or a standard gamepad.
 export function menuButtons({ wii = null, pad = null } = {}) {
-  const b = wii?.connected ? wii.buttons ?? {} : {}, btn = i => !!pad?.buttons?.[i]?.pressed, ax = i => pad?.axes?.[i] ?? 0;
+  const fresh = wii?.connected && (!Number.isFinite(wii.at) || performance.now() - wii.at < 250);
+  const b = fresh ? wii.buttons ?? {} : {}, btn = i => pad?.connected !== false && !!pad?.buttons?.[i]?.pressed, ax = i => pad?.connected === false ? 0 : pad?.axes?.[i] ?? 0;
   return {
     prev: !!(b.left || b.up) || btn(14) || btn(12) || ax(0) < -.6 || ax(1) < -.6,
     next: !!(b.right || b.down) || btn(15) || btn(13) || ax(0) > .6 || ax(1) > .6,

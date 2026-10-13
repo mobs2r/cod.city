@@ -24,7 +24,7 @@ import { createKinoEffects } from './kino-effects.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { createMapTriggers } from './map-triggers.mjs';
 import { AI_HOOK_VERSION, loadAIModule, validateAIInstance } from './ai-hooks.mjs';
-import { createWiimoteDriver } from './wiimote-hid.mjs';
+import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
 import { createCampaignObjectives } from './campaign-objectives.mjs';
@@ -249,11 +249,7 @@ export function createCampaignAdapter() {
     attachInput(input) {
       inputRef = input;
       input.setAimGeometry(() => { const c = lastCamera ?? { fov: 65 }, el = hud?.parentElement?.querySelector('canvas'), aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9; return { hfov: 2 * Math.atan(Math.tan((c.fov ?? 65) * Math.PI / 360) / (4 / 3) * aspect) * 180 / Math.PI, aspect }; });
-      const button = hud?.querySelector('[data-wii-connect]'), status = hud?.querySelector('[data-wii-status]'), driver = createWiimoteDriver();
-      if (button) {
-        if (!driver.supported) { button.disabled = true; button.title = 'WebHID needs Chrome or Edge'; }
-        button.addEventListener('click', async event => { event.stopPropagation(); try { if (await driver.connect()) { input.setWiimote(driver); status.textContent = 'Wii Remote connected'; } } catch (error) { status.textContent = error.message; } });
-      }
+      attachWiiControls(input, hud);
     },
     dispose() {
       if (disposed) return; disposed = true; loading?.done(); loading = null;

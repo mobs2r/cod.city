@@ -4,6 +4,7 @@ import { MultiplayerRules, PLAYLISTS } from './session.mjs';
 import { mountMatchChat } from './match-chat.mjs';
 import { matchNet } from './match-net.mjs';
 import { cityWordmark } from '../brand.mjs';
+import { wiiDevices, WiiCaptureInput } from './wii-devices.mjs';
 
 const REQUIREMENTS = ['originalWorldRendered', 'materialsBound', 'animatedViewmodel', 'playerCollision', 'combatLoop', 'originalActorsRendered'];
 // Only these gates may be deferred by a labelled stage preview. World,
@@ -32,7 +33,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
   if (!availability.available) throw new Error('This match is not available in this build. Original map rendering, animated actors and the combat loop still need integration.');
   if (!canvas?.ownerDocument || !canvas.isConnected) throw new Error('A connected game canvas is required.');
   if (config.mode === 'multiplayer' && !PLAYLISTS.some(entry => entry.id === config.playlist)) throw new Error('Unknown playlist.');
-  const input = new FPSInput(); let controls, controller, frame, chat, disposed = false, previousTime = null;
+  const input = new FPSInput(), wiiCapture = new WiiCaptureInput(); let controls, controller, frame, chat, disposed = false, previousTime = null;
   const watermark = canvas.parentElement ? canvas.ownerDocument.createElement('div') : null;
   if (watermark) { watermark.className = 'match-watermark'; watermark.innerHTML = cityWordmark(); (canvas.ownerDocument.body ?? canvas.parentElement).append(watermark); }
   const dispose=()=>{if(disposed)return;disposed=true;cancelAnimationFrame(frame);chat?.dispose();watermark?.remove();try{controls?.dispose();}finally{try{controller?.dispose();}finally{adapter.dispose();}}};
@@ -53,8 +54,19 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
       if (disposed) return;
       try {
       const dt = previousTime === null ? 0 : Math.min(.05, Math.max(0, (now - previousTime) / 1000)); previousTime = now;
+      if (!input.wiimote) { const remote = wiiDevices.primary(now); if (remote) input.setWiimote(remote); }
+      // IR aiming does not require a mouse pointer lock. A resumes; +/Home
+      // pauses below. Never resume on a held menu button or in a hidden tab.
+      const focused = !canvas.ownerDocument.hidden && canvas.ownerDocument.hasFocus();
+      const resume = wiiCapture.sample(input.wiimote?.state, { active: input.active, focused, now });
+      if (resume && !chat.open && !adapter.freePointer) { input.clear(); input.active = true; adapter.setCaptured?.(true); }
       const pad = [...(navigator.getGamepads?.() ?? [])].find(pad => pad?.connected && pad.mapping === 'standard');
-      const command = chat.open ? { active: true, resetSerial: input.resetSerial, moveX: 0, moveY: 0, pressed: {} } : input.sample(dt, pad);
+      let command = chat.open || resume ? { active: true, resetSerial: input.resetSerial, moveX: 0, moveY: 0, pressed: {} } : input.sample(dt, pad);
+      if (command.pressed?.pause && !adapter.freePointer) {
+        input.active = false; input.clear(); adapter.setCaptured?.(false);
+        if (canvas.ownerDocument.pointerLockElement === canvas) canvas.ownerDocument.exitPointerLock();
+        onPause(); command = input.sample(dt);
+      }
       const wii = input.wiimote?.state, status = canvas.parentElement?.querySelector('[data-wii-status]');
       if (wii?.connected && status) {
         const text = wii.motionPlus ? wii.gyro?.calibrated ? 'MotionPlus ready · 1 sprint · 2 recalibrate' : 'MotionPlus · hold still to calibrate' : 'Wii Remote · 1 sprint · hold C to dive while sprinting';
