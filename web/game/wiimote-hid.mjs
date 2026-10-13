@@ -53,7 +53,8 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   let pendingRead = null, motionPlus = false, initialising = false, extensionConnected = null;
   const calibration = createGyroCalibration();
-  const disconnected = event => { if (event.device === device) { state = { ...state, connected: false, nunchuk: null, gyro: null, ir: null, shake: 0 }; emit(); } };
+  const resetState = () => { previousAccel = null; calibration.reset(); state = { ...state, connected: false, buttons: parseButtons(0, 0), nunchuk: null, gyro: null, ir: null, shake: 0, at: undefined }; emit(); };
+  const disconnected = event => { if (event.device === device) { pendingRead?.reject(); resetState(); } };
   function readRegister(address, length) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { pendingRead = null; reject(new Error('Extension did not respond')); }, 500);
@@ -84,12 +85,12 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
   let previousAccel = null, lastSetup = -Infinity, leds = 0;
   function onInput(event) {
     const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
-    if (event.reportId === 0x21 && pendingRead) {
+    if (event.reportId === 0x21 && pendingRead && data.length >= 5) {
       if (data[2] & 15) pendingRead.reject();
       else if ((data[3] << 8 | data[4]) === pendingRead.offset) pendingRead.resolve(data.slice(5, 5 + (data[2] >> 4) + 1));
       return;
     }
-    if (event.reportId === 0x20) {
+    if (event.reportId === 0x20 && data.length >= 3) {
       const connected = !!(data[2] & 2);
       if (extensionConnected !== null && extensionConnected !== connected && !initialising) initialiseExtension().catch(() => {});
       extensionConnected = connected; return;
@@ -98,7 +99,7 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
     // the default core-buttons report (0x30): show its buttons (the join screen
     // reads A / +) and set it up for 0x37.
     if (event.reportId === 0x30 && data.length >= 2) {
-      state = { ...state, connected: true, buttons: parseButtons(data[0], data[1]), at: performance.now() }; emit();
+      state = { ...state, connected: true, buttons: parseButtons(data[0], data[1]), nunchuk: null, gyro: null, ir: null, shake: 0, at: performance.now() }; previousAccel = null; emit();
       if (!initialising && performance.now() - lastSetup > 1500) { lastSetup = performance.now(); initialise().catch(() => {}); }
       return;
     }
@@ -128,19 +129,20 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
       if (!hid) throw new Error('WebHID is not available in this browser (use Chrome or Edge).');
       const [picked] = await hid.requestDevice({ filters: WIIMOTE_FILTERS });
       if (!picked) return false;
-      await this.open(picked); state = { ...state, connected: true }; emit(); return true;
+      await this.open(picked); return true;
     },
     // An already-granted device (navigator.hid.getDevices()). A DolphinBar in
     // mode 4 exposes four of these, one per Wii Remote slot, remote or not:
     // the remote counts as present once it sends a report.
     async open(picked) {
+      if (device && device !== picked) await this.disconnect();
       device = picked; if (!device.opened) await device.open();
       hid?.addEventListener?.('disconnect', disconnected);
       device.addEventListener('inputreport', onInput); lastSetup = performance.now();
       await initialise();
       if (leds) await send(0x11, [leds]).catch(() => {});
     },
-    async disconnect() { hid?.removeEventListener?.('disconnect', disconnected); pendingRead?.reject(); if (device) { device.removeEventListener('inputreport', onInput); try { await device.close(); } catch {} } device = null; state = { ...state, connected: false, gyro: null, nunchuk: null, ir: null }; emit(); },
+    async disconnect() { hid?.removeEventListener?.('disconnect', disconnected); pendingRead?.reject(); if (device) { device.removeEventListener('inputreport', onInput); try { await device.close(); } catch {} } device = null; resetState(); },
   };
 }
 

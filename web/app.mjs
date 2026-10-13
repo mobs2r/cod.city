@@ -12,7 +12,7 @@ import { createMpAdapter } from './game/mp-adapter.mjs';
 import { createCampaignAdapter } from './game/campaign-adapter.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
 import { mountCustomizationMenu } from './customization-menu.mjs';
-import { readCustomization, saveCustomization, emblemSVG } from './customization.mjs';
+import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode } from './profile.mjs';
 import { discSource, DISC_TITLES, offlineModes, modeNames, describeLoad, localFileEntries } from './disc-library.mjs';
@@ -741,7 +741,7 @@ async function connectOmertaAccount() {
     const remote = data.locker?.customization;
     if (remote) {
       const current = readCustomization(storage);
-      saveCustomization(storage, { ...current, ...remote, weapon: current.weapon, weaponSkins: { ...current.weaponSkins, ...remote.weaponSkins }, playercard: { ...current.playercard, name: data.account.name || current.playercard.name } });
+      saveCustomization(storage, mergeLockerCustomization(current, remote, data.account.name));
     }
   } catch { /* Omerta being unavailable leaves the local shell usable. */ }
 }

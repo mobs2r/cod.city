@@ -22,7 +22,7 @@ import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import { placeNativeSkybox, placeNativeStaticModels, placeNativeDecorations } from './native-scene-props.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
-import { createWiimoteDriver } from './wiimote-hid.mjs';
+import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { createActorService } from './kino-actors.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
@@ -623,7 +623,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
       if (hud && !directorMode && (economy || sw)) renderModeHud();
       if (directorMode) updateDirectorHud();
-      if (survEnd) survEnd.poll({ wii: inputRef?.wiimote?.state ?? null, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
+      if (survEnd) survEnd.poll({ wii: inputRef?.wiimote?.state ?? null, pad: inputRef?.ownPad ? inputRef.ownPad() : [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const cross = hud?.querySelector('.kino-crosshair'), ptr = frame.camera.pointer;
       feedback?.render(ptr, inventory.state); if (cross) cross.classList.toggle('is-ads', !!frame.viewmodel.command.ads);
       if (cross) { cross.style.left = ptr ? `calc(50% + ${ptr.x * 50}%)` : ''; cross.style.top = ptr ? `calc(50% + ${ptr.y * 50}%)` : ''; }
@@ -657,14 +657,10 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       inputRef = input;
       if (isDirector) return;
       input.setAimGeometry(() => { const c = lastCamera ?? { fov: 65 }, el = hud?.parentElement?.querySelector('canvas'), aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9; return { hfov: 2 * Math.atan(Math.tan((c.fov ?? 65) * Math.PI / 360) / (4 / 3) * aspect) * 180 / Math.PI, aspect }; });
-      const status = hud?.querySelector('[data-wii-status]'), button = hud?.querySelector('[data-wii-connect]'), toggle = hud?.querySelector('[data-pointer-mode]'), driver = createWiimoteDriver();
-      if (button) {
-        if (!driver.supported) { button.disabled = true; button.title = 'WebHID needs Chrome or Edge'; }
-        button.addEventListener('click', async event => { event.stopPropagation(); try { if (await driver.connect()) { input.setWiimote(driver); status.textContent = 'Wii Remote connected'; } } catch (error) { status.textContent = error.message; } });
-      }
+      const toggle = hud?.querySelector('[data-pointer-mode]');
+      attachWiiControls(input, hud);
       let pointerMode = false; try { pointerMode = localStorage.getItem('cod-city:pointer-mode') === '1'; } catch {}
       if (toggle) { toggle.checked = pointerMode; input.setPointerMode(pointerMode); toggle.addEventListener('click', event => event.stopPropagation()); toggle.addEventListener('change', () => { input.setPointerMode(toggle.checked); try { localStorage.setItem('cod-city:pointer-mode', toggle.checked ? '1' : '0'); } catch {} }); }
-      this.wiimote = driver;
     },
     dispose() {
       presentation?.dispose();

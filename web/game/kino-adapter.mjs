@@ -39,7 +39,7 @@ import { loadKinoCoopMotions } from './kino-coop-view.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { createKinoAudio } from './kino-audio.mjs';
 import { KINO_SOUND_EVENTS as SND } from './kino-sound-events.mjs';
-import { createWiimoteDriver } from './wiimote-hid.mjs';
+import { attachWiiControls } from './wii-devices.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
 import { createTraps } from './kino-traps.mjs';
 import { createTeleporter } from './kino-teleporter.mjs';
@@ -730,7 +730,7 @@ export function createKinoAdapter() {
         }
       }
       renderHudEvents();
-      if (endScreen) endScreen.poll({ wii: inputRef?.wiimote?.state ?? null, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
+      if (endScreen) endScreen.poll({ wii: inputRef?.wiimote?.state ?? null, pad: inputRef?.ownPad ? inputRef.ownPad() : [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock.filter();
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
       // Wii pointer: the crosshair follows the pointer.
@@ -771,23 +771,14 @@ export function createKinoAdapter() {
       // Shots and the crosshair follow the pointer: actual horizontal fov from
       // the CoD 4:3 fov convention and the canvas aspect.
       input.setAimGeometry(() => { const c = lastCamera ?? { fov: 65 }, el = hud?.parentElement?.querySelector('canvas'), aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9; return { hfov: 2 * Math.atan(Math.tan((c.fov ?? 65) * Math.PI / 360) / (4 / 3) * aspect) * 180 / Math.PI, aspect }; });
-      const status = hud?.querySelector('[data-wii-status]'), button = hud?.querySelector('[data-wii-connect]'), toggle = hud?.querySelector('[data-pointer-mode]');
-      const driver = createWiimoteDriver();
-      if (button) {
-        if (!driver.supported) { button.disabled = true; button.title = 'WebHID needs Chrome or Edge'; }
-        button.addEventListener('click', async event => {
-          event.stopPropagation();
-          try { if (await driver.connect()) { input.setWiimote(driver); status.textContent = 'Wii Remote connected'; } }
-          catch (error) { status.textContent = error.message; }
-        });
-      }
+      const toggle = hud?.querySelector('[data-pointer-mode]');
+      attachWiiControls(input, hud);
       let pointerMode = false; try { pointerMode = localStorage.getItem('cod-city:pointer-mode') === '1'; } catch {}
       if (toggle) {
         toggle.checked = pointerMode; input.setPointerMode(pointerMode);
         toggle.addEventListener('click', event => event.stopPropagation());
         toggle.addEventListener('change', () => { input.setPointerMode(toggle.checked); try { localStorage.setItem('cod-city:pointer-mode', toggle.checked ? '1' : '0'); } catch {} });
       }
-      this.wiimote = driver;
     },
     dispose() {
       presentation?.dispose();

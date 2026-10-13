@@ -28,7 +28,7 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
   root.classList.add('local-split'); root.dataset.count = String(players.length);
   const watermark = doc.createElement('div'); watermark.className = 'match-watermark'; watermark.innerHTML = cityWordmark(); root.append(watermark);
   const seats = [];
-  let frame = 0, disposed = false, previousTime = null;
+  let frame = 0, disposed = false, previousTime = null, pads = new Map();
   const dispose = () => {
     if (disposed) return; disposed = true; cancelAnimationFrame(frame); watermark.remove();
     for (const seat of seats) {
@@ -58,6 +58,7 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
       seat.controller = new FPSController({ ...initial.controllerSettings, movement: adapter.movement });
       seat.rules = config.mode === 'multiplayer' ? new MultiplayerRules(config.playlist, initial.players) : null;
       seat.input = new FPSInput({ padProfile: player.profile ?? null });
+      seat.input.ownPad = () => player.kind === 'pad' ? pads.get(player.key) ?? null : null;
       if (player.kind === 'kbm') {
         // Keyboard + mouse (or a DolphinBar in modes 1-3, as the mouse pointer):
         // the only player that captures the pointer.
@@ -75,7 +76,7 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
       if (disposed) return;
       try {
         const dt = previousTime === null ? 0 : Math.min(.05, Math.max(0, (now - previousTime) / 1000)); previousTime = now;
-        const pads = routePads(players, [...(navigator.getGamepads?.() ?? [])]);
+        pads = routePads(players, [...(navigator.getGamepads?.() ?? [])]);
         for (const seat of seats) {
           const { input, player } = seat;
           // The match never pauses for one player: an uncaptured keyboard player stands still.

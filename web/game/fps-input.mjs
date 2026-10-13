@@ -69,7 +69,8 @@ export class FPSInput {
     this.wiimote = null; this.pointerMode = false; this.rawPointer = null; this.wiiSettings = { ...WII_POINTER_DEFAULTS };
     this.pointerFilter = createPointerFilter(this.wiiSettings); this.aimGeometry = null; this.cHeld = 0; this.shakeCooldown = 0;
   }
-  setWiimote(driver) { this.wiimote = driver; }
+  resetWii() { this.wiiSprint = false; this.wiiOne = false; this.wiiTwo = false; this.cHeld = 0; this.shakeCooldown = 0; this.pointerFilter.reset(); }
+  setWiimote(driver) { if (driver !== this.wiimote) this.resetWii(); this.wiimote = driver; }
   setPointerMode(enabled) { this.pointerMode = !!enabled; this.rawPointer = null; this.pointerFilter.reset(); }
   setWiiSettings(settings) { Object.assign(this.wiiSettings, settings); this.pointerFilter = createPointerFilter(this.wiiSettings); }
   // () => ({ hfov (degrees), aspect }) so shots and the crosshair follow the pointer.
@@ -78,7 +79,7 @@ export class FPSInput {
     const wii = this.wiimote?.state, out = {};
     let pointer = this.pointerMode ? this.rawPointer : null, move = null;
     if (wii?.connected && (!Number.isFinite(wii.at) || performance.now() - wii.at < 250)) {
-      const b = wii.buttons;
+      const b = wii.buttons ?? {};
       if (b.one && !this.wiiOne) this.wiiSprint = !this.wiiSprint;
       if (b.two && !this.wiiTwo) this.wiimote?.calibrate?.();
       this.wiiOne = !!b.one; this.wiiTwo = !!b.two;
@@ -93,7 +94,7 @@ export class FPSInput {
         // longer hold into prone).
         if (wii.nunchuk.c) { this.cHeld += dt; if (this.cHeld >= .3) out.crouch = true; }
         else { if (this.cHeld > 0 && this.cHeld < .3) out.jump = true; this.cHeld = 0; }
-      }
+      } else { this.cHeld = 0; this.wiiSprint = false; }
       this.shakeCooldown = Math.max(0, this.shakeCooldown - dt);
       if (wii.shake > WII_SHAKE_THRESHOLD && this.shakeCooldown === 0) { out.melee = true; this.shakeCooldown = .6; }
       if (wii.ir) pointer = wii.ir;
@@ -103,10 +104,10 @@ export class FPSInput {
         out.gyroYaw = -wii.gyro.rates[0] * dt;
         out.gyroPitch = wii.gyro.rates[1] * dt;
       }
-    }
+    } else if (this.wiimote) this.resetWii();
     return { out, move, pointer: this.pointerFilter.update(pointer, dt) };
   }
-  clear() { this.keys.clear(); this.taps.clear(); this.buttons.clear(); this.tapButtons.clear(); this.mouse[0] = this.mouse[1] = 0; this.wheel = 0; this.previous = {}; this.wiiSprint = false; this.cHeld = 0; this.resetSerial++; }
+  clear() { this.keys.clear(); this.taps.clear(); this.buttons.clear(); this.tapButtons.clear(); this.mouse[0] = this.mouse[1] = 0; this.wheel = 0; this.previous = {}; this.resetWii(); this.resetSerial++; }
   held(action) { return [this.bindings[action]].flat().some(code => this.keys.has(code) || this.taps.has(code)); }
   sample(dt, pad = null) {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Invalid FPS input timestep.');
