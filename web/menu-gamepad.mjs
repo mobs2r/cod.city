@@ -16,7 +16,10 @@ export function directionalTarget(items, origin, direction) {
   return winner;
 }
 
-export function mountMenuGamepad({ document: doc = document, entered, enter, enabled = () => true }) {
+// wiiPointing: while the Wii Remote points at the screen its A clicks at the
+// hand (wii-menu-remote.mjs), so A is left out here. intercept(value) lets the
+// on-screen keyboard take B / + / − first.
+export function mountMenuGamepad({ document: doc = document, entered, enter, enabled = () => true, wiiPointing = () => false, intercept = () => false }) {
   const win = doc.defaultView, input = new MenuPadInput(), wiiInput = new MenuPadInput();
   let timer = 0, frame = 0, disposed = false, lastPoll = -Infinity;
   const isAwake = () => !disposed && !doc.hidden && doc.hasFocus();
@@ -102,7 +105,8 @@ export function mountMenuGamepad({ document: doc = document, entered, enter, ena
     let pad;
     try { pad = [...(win.navigator.getGamepads?.() ?? [])].find(pad => pad?.connected && pad.mapping === 'standard'); } catch {}
     const wii = wiiMenuPad(wiiDevices.primary(now)?.state, now);
-    if (enabled() && now - lastPoll >= 1000 / 30) { lastPoll = now; [...new Set([...input.sample(pad, now), ...wiiInput.sample(wii, now)])].forEach(action); }
+    if (wii && entered() && wiiPointing()) wii.buttons[0] = { pressed: false, value: 0 };
+    if (enabled() && now - lastPoll >= 1000 / 30) { lastPoll = now; [...new Set([...input.sample(pad, now), ...wiiInput.sample(wii, now)])].forEach(value => { if (!intercept(value)) action(value); }); }
     else if (!enabled()) { input.reset(); wiiInput.reset(); }
     if ((pad || wii || wiiDevices.drivers.size) && enabled()) frame = win.requestAnimationFrame(poll);
     else timer = win.setTimeout(() => poll(win.performance.now()), 500);
@@ -113,5 +117,5 @@ export function mountMenuGamepad({ document: doc = document, entered, enter, ena
   doc.addEventListener('visibilitychange', wake);
   wiiDevices.restore().then(() => { if (!disposed) wake(); }).catch(() => {});
   wake();
-  return { dispose() { disposed = true; stop(); win.removeEventListener('focus', wake); win.removeEventListener('blur', stop); win.removeEventListener('gamepadconnected', wake); win.removeEventListener('gamepaddisconnected', wake); doc.removeEventListener('visibilitychange', wake); } };
+  return { action, dispose() { disposed = true; stop(); win.removeEventListener('focus', wake); win.removeEventListener('blur', stop); win.removeEventListener('gamepadconnected', wake); win.removeEventListener('gamepaddisconnected', wake); doc.removeEventListener('visibilitychange', wake); } };
 }

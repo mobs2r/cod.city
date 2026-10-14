@@ -1,0 +1,57 @@
+/* Wii Remote: button glyphs, controller status, Press A prompts, hover from the
+   IR pointer and the on-screen keyboard. Palette follows city.css. */
+.wii-glyph{display:inline-grid;place-items:center;vertical-align:-.28em;min-width:1.45em;height:1.45em;margin:0 .12em;padding:0 .2em;border-radius:50%;background:#e9f0e6;color:#14241a;font:700 .78em/1 Arial,sans-serif;box-shadow:inset 0 -2px 0 #9fb5a3,0 0 0 1px #0006}
+.wii-glyph svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.wii-glyph-a{min-width:1.6em;height:1.6em;background:radial-gradient(circle at 35% 30%,#fff,#d7e2d4);font-size:.85em}
+.wii-glyph-b{border-radius:.35em .35em .7em .7em;background:linear-gradient(#e9f0e6,#c6d4c5)}
+.wii-glyph-plus,.wii-glyph-minus,.wii-glyph-home,.wii-glyph-one,.wii-glyph-two{min-width:1.3em;height:1.3em;background:#cfdacd;font-size:.72em}
+.wii-glyph-home{background:#cfdacd;color:#2b6fb6}
+.wii-glyph-c{min-width:1.3em;height:1.3em;font-size:.72em}
+.wii-glyph-z{border-radius:.3em;min-width:1.8em}
+.wii-glyph-dpad{background:none;box-shadow:none;color:#e9f0e6}.wii-glyph-dpad svg{width:1.25em;height:1.25em;fill:currentColor;stroke:#0008;stroke-width:1}
+.wii-glyph-stick{background:#6b7d70;box-shadow:inset 0 0 0 .22em #3a4a3f}.wii-glyph-stick i{width:.55em;height:.55em;border-radius:50%;background:#e9f0e6}
+.wii-glyph-shake,.wii-glyph-point{background:none;box-shadow:none;color:#bfe0c6;font-size:1em}
+
+.wii-only{display:none}
+.wii-ready .wii-only,.wii-input .wii-only{display:inline}
+
+/* Status chip: top-right, above the channel grid, below dialogs. */
+.wii-status{position:fixed;top:14px;right:18px;z-index:120;display:flex;align-items:center;gap:10px;padding:6px 8px 6px 12px;border:1px solid #6f9579aa;border-radius:20px;background:#0b1710d9;color:#cfe3cf;font:500 12px/1.2 system-ui,sans-serif;box-shadow:0 4px 18px #0007;backdrop-filter:blur(6px)}
+.wii-status[hidden],.in-match .wii-status{display:none}
+.wii-status[data-state=unpaired]{padding:4px}
+.wii-status[data-state=wrong-mode]{border-color:#e0b46b;color:#ffe0a8}
+.wii-status-text{max-width:42ch}
+.wii-pair{border:1px solid #87b28f;border-radius:14px;padding:5px 11px;background:linear-gradient(#2f4a37,#1a2c20);color:#e1f0de;font:600 11px system-ui,sans-serif;cursor:pointer}
+.wii-pair:hover,.wii-pair:focus-visible,.wii-pair.wii-hover{filter:brightness(1.2);outline:2px solid #a7c993;outline-offset:2px}
+.wii-remote{display:inline-flex;align-items:center;gap:7px}
+.wii-lights{display:inline-flex;gap:3px}.wii-lights i{width:6px;height:6px;border-radius:50%;background:#2d3d33;box-shadow:inset 0 0 0 1px #4d6656}.wii-lights i.on{background:#6fc3ff;box-shadow:0 0 6px #6fc3ff}
+.wii-nunchuk .wii-glyph{font-size:10px}
+.wii-battery{display:inline-flex;gap:1.5px;padding:2px;border:1px solid #8aa592;border-radius:3px}.wii-battery i{width:4px;height:8px;background:#2d3d33}.wii-battery i.on{background:#9fd8a9}
+.wii-remote.is-low .wii-battery{border-color:#e07a6b}.wii-remote.is-low .wii-battery i.on{background:#e07a6b}
+
+/* Splash: "Press A" once a remote is reporting. */
+.boot-screen>.boot-press-a{position:absolute;z-index:6;left:50%;bottom:13vh;transform:translateX(-50%);margin:0;color:#e3efe0;font:600 clamp(14px,1.6vw,20px)/1 system-ui,sans-serif;letter-spacing:.06em;text-shadow:0 2px 10px #000;opacity:0;pointer-events:none;transition:opacity .4s}
+.wii-ready .boot-screen>.boot-press-a{opacity:1;animation:wii-press-pulse 1.8s ease-in-out infinite}
+.boot-screen.is-opening .boot-press-a,.boot-screen[hidden] .boot-press-a{display:none}
+@keyframes wii-press-pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.wii-ready .boot-screen>.boot-press-a{animation:none}}
+
+/* Hover from the IR pointer (synthetic events can't trigger :hover). */
+.playlist-choice.wii-hover{background:#a5c8a818;border-color:#82ac8b77;color:#f2f8ed}
+.city-button.wii-hover:not(:disabled){filter:brightness(1.15);box-shadow:0 0 0 2px #abd1b333}
+.cod-prompts button.wii-hover{color:var(--accent)}
+.tap-arrow.wii-hover{color:#efffef}
+.wii-input .wii-hover:focus-visible{outline-color:#b9db9f}
+
+/* On-screen keyboard. Lives inside the open dialog (top layer). */
+.wii-keyboard{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);z-index:250;width:min(760px,calc(100vw - 32px));padding:14px;border:2px solid #87b28f;border-radius:18px;background:linear-gradient(#18291ef2,#0b150ff2);box-shadow:0 18px 50px #000b;color:#e1f0de;font:500 14px system-ui,sans-serif}
+.wii-keyboard header{display:flex;gap:12px;align-items:baseline;margin:0 4px 10px}
+.wii-keyboard header span{color:#9fbea6;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.wii-keyboard output{flex:1;min-height:1.4em;padding:6px 10px;border-radius:8px;background:#050b07;color:#fff;font:600 18px/1.2 system-ui,sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wii-keyboard-keys>div{display:flex;justify-content:center;gap:6px;margin:6px 0}
+.wii-key{flex:0 0 auto;width:min(60px,8.4vw);height:min(52px,8vw);border:1px solid #6f9579;border-radius:10px;background:linear-gradient(#2c4433,#18281d);color:#eef7ec;font:600 clamp(13px,2vw,18px) system-ui,sans-serif;cursor:pointer}
+.wii-key-wide{width:min(110px,16vw)}.wii-key-space{width:min(260px,34vw)}
+.wii-key.is-on,.wii-key-done{background:linear-gradient(#b1d7a4,#7caf76);color:#0c1b0e;border-color:#b2d2a7}
+.wii-key:hover,.wii-key.wii-hover,.wii-key:focus-visible{outline:2px solid #e6f6e0;outline-offset:1px;filter:brightness(1.15)}
+.wii-keyboard footer{margin:8px 4px 0;color:#9fbea6;font-size:11px;text-align:center}
+.wii-keyboard footer b{color:#e1f0de}

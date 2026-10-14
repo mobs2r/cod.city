@@ -12,6 +12,7 @@
 //  - Mystery Box      the Kino box rules on the authored box spots (Kino box models)
 // Player movement is the native Black Ops movement over WaW collision; weapons are the
 // Kino weapons (WaW MP viewmodels are not decoded yet). A labelled preview (gameplayReady false).
+import { wiiGlyph } from '../wii-glyphs.mjs';
 import { loadNativeT4Session } from '../runtime/native-t4-session.mjs';
 import { verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
@@ -65,7 +66,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><span data-banner-text></span></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${ASYLUM_PREVIEW_STAGE.label.toUpperCase()} · ASYLUM</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use (hold to rebuild) · Q switch · V melee · Space jump / mantle · C crouch · Z prone · Shift sprint · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play<span class="wii-only"> or press ${wiiGlyph('a')}</span></b><span>WASD move · Mouse aim / fire · R reload · E use (hold to rebuild) · Q switch · V melee · Space jump / mantle · C crouch · Z prone · Shift sprint · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;

@@ -2,6 +2,9 @@ import { MODES, SOURCES } from './model.mjs';
 import { mountChannels } from './channels.mjs';
 import { mountBootPortal } from './boot-portal.mjs';
 import { mountMenuGamepad } from './menu-gamepad.mjs';
+import { wiiDevices } from './game/wii-devices.mjs';
+import { mountWiiMenuRemote } from './wii-menu-remote.mjs';
+import { mountWiiStatus } from './wii-status.mjs';
 import { PRODUCT, CODCITY_VERSION } from './product.mjs';
 import { icon } from './icons.mjs';
 import { channelArtwork, channelPreview } from './channel-art.mjs';
@@ -741,7 +744,17 @@ function updateClock() {
 }
 updateClock(); setInterval(updateClock, 1000);
 // The local-play join screen reads every pad itself (A joins, B leaves).
-mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.session && !state.localJoin });
+// Wii Remotes (DolphinBar mode 4): the IR hand pointer clicks and drags in the
+// menus, text fields get an on-screen keyboard, Home goes back to the channels
+// (and leaves a paused match). The corner chip pairs remotes and shows battery.
+function pausedMatch() {
+  const root = document.querySelector('.city-match');
+  if (!state.session || !root?.querySelector('[data-capture]:not([hidden])')) return null;
+  return { leave: () => root.querySelector('.city-match-leave')?.click() };
+}
+const wiiMenu = mountWiiMenuRemote({ devices: wiiDevices, pointer, entered: () => state.entered, enabled: () => !state.session && !state.localJoin, paused: pausedMatch });
+mountWiiStatus({ devices: wiiDevices, hidden: () => !!state.session });
+mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.session && !state.localJoin, wiiPointing: () => wiiMenu.pointing, intercept: value => wiiMenu.intercept(value) });
 async function loadCatalog() {
   const results = await Promise.allSettled([fetch('/build/product-scope.json', { cache: 'no-store' }), fetch('/api/playable-slices', { cache: 'no-store' }), fetch('/api/channel-art', { cache: 'no-store' }), fetch('/api/access/status', { cache: 'no-store', credentials: 'same-origin' })]);
   try {

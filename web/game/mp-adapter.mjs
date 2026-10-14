@@ -23,6 +23,7 @@ import { placeNativeSkybox, placeNativeStaticModels, placeNativeDecorations } fr
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
+import { wiiGlyph } from '../wii-glyphs.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { createActorService } from './kino-actors.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
@@ -109,7 +110,7 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play<span class="wii-only"> or press ${wiiGlyph('a')}</span></b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;

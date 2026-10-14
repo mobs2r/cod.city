@@ -45,6 +45,13 @@ export function parseReport37(data) {
   return { buttons, accel, ir: irPointer(parseBasicIR(data.subarray(5, 15))), nunchuk: parseNunchuk(data.subarray(15, 21)) };
 }
 
+// Status report 0x20 (after the report id): 2 buttons, flags, 2 reserved, battery.
+// Battery reads about 0xC8 on fresh cells; flag bit 0 is the remote's own low warning.
+export function parseStatus(data) {
+  if (!data || data.length < 6) return null;
+  return { battery: Math.max(0, Math.min(1, data[5] / 0xc8)), low: !!(data[2] & 1), extension: !!(data[2] & 2), leds: data[2] >> 4 };
+}
+
 export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
   let device = null, state = { connected: false, buttons: parseButtons(0, 0), accel: [512, 512, 512], ir: null, nunchuk: null, shake: 0 };
   const listeners = new Set(), emit = () => listeners.forEach(fn => fn(state));
@@ -80,9 +87,10 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
         if (id[5] === 5) { await writeRegister(0xa600fe, [0x05]); await wait(100); motionPlus = true; }
       } catch { /* Ordinary Remote + Nunchuk: keep its original report format. */ }
       await send(0x12, [0x04, 0x37]);
+      await send(0x15, [rumbling]).catch(() => {}); // status report: battery level
     } finally { initialising = false; }
   }
-  let previousAccel = null, lastSetup = -Infinity, leds = 0;
+  let previousAccel = null, lastSetup = -Infinity, leds = 0, rumbling = 0, rumbleTimer = 0;
   function onInput(event) {
     const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
     if (event.reportId === 0x21 && pendingRead && data.length >= 5) {
@@ -91,8 +99,11 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
       return;
     }
     if (event.reportId === 0x20 && data.length >= 3) {
-      const connected = !!(data[2] & 2);
+      const connected = !!(data[2] & 2), status = parseStatus(data);
+      if (status) { state = { ...state, battery: status.battery, batteryLow: status.low }; emit(); }
       if (extensionConnected !== null && extensionConnected !== connected && !initialising) initialiseExtension().catch(() => {});
+      // WiiBrew: a status report can stop data reports until the mode is set again.
+      else if (!initialising && device) send(0x12, [0x04 | rumbling, 0x37]).catch(() => {});
       extensionConnected = connected; return;
     }
     // A remote that syncs to a DolphinBar slot after it was opened starts in
@@ -113,7 +124,7 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
     }
     // Shake (melee): a sharp change of the remote's acceleration vector.
     const jolt = previousAccel ? Math.hypot(...r.accel.map((v, i) => v - previousAccel[i])) : 0; previousAccel = r.accel;
-    state = { connected: true, ...r, gyro, motionPlus, at: performance.now(), shake: jolt };
+    state = { connected: true, ...r, gyro, motionPlus, battery: state.battery, batteryLow: state.batteryLow, at: performance.now(), shake: jolt };
     emit();
   }
   return {
@@ -122,7 +133,15 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
     calibrate() { calibration.reset(); state = { ...state, gyro: null }; emit(); },
     get device() { return device; },
     // Player LEDs (output report 0x11, bits 4-7); local play lights the slot.
-    async setLeds(mask) { leds = mask & 0xf0; if (device) await send(0x11, [leds]); },
+    async setLeds(mask) { leds = mask & 0xf0; if (device) await send(0x11, [leds | rumbling]); },
+    get leds() { return leds; },
+    // Rumble (bit 0 of every output report): a short pulse, like the Wii Menu's hover tick.
+    rumble(ms = 40) {
+      if (!device) return;
+      clearTimeout(rumbleTimer); rumbling = 1; send(0x10, [1]).catch(() => {});
+      rumbleTimer = setTimeout(() => { rumbling = 0; if (device) send(0x10, [0]).catch(() => {}); }, Math.max(10, Math.min(1000, ms)));
+    },
+    requestStatus() { if (device) send(0x15, [rumbling]).catch(() => {}); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // Must run from a user gesture (Chrome shows the device picker).
     async connect() {
@@ -142,7 +161,7 @@ export function createWiimoteDriver(hid = globalThis.navigator?.hid) {
       await initialise();
       if (leds) await send(0x11, [leds]).catch(() => {});
     },
-    async disconnect() { hid?.removeEventListener?.('disconnect', disconnected); pendingRead?.reject(); if (device) { device.removeEventListener('inputreport', onInput); try { await device.close(); } catch {} } device = null; resetState(); },
+    async disconnect() { clearTimeout(rumbleTimer); rumbling = 0; hid?.removeEventListener?.('disconnect', disconnected); pendingRead?.reject(); if (device) { device.removeEventListener('inputreport', onInput); try { await device.close(); } catch {} } device = null; resetState(); },
   };
 }
 

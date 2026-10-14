@@ -3,23 +3,30 @@ import { createWiimoteDriver, grantedWiimotes, requestWiimotes } from './wiimote
 // One driver per physical HID device, shared by channels, local join and matches.
 // Failed opens are evicted so the next permission/connect attempt can recover.
 export function createWiiDevicePool({ hid = globalThis.navigator?.hid, createDriver = () => createWiimoteDriver(hid) } = {}) {
-  const drivers = new Map(), opening = new Map();
+  const drivers = new Map(), opening = new Map(), listeners = new Set();
+  const changed = () => listeners.forEach(fn => { try { fn(); } catch (error) { console.warn(error); } });
   async function open(device) {
     if (opening.has(device)) return opening.get(device);
     if (drivers.has(device) && device.opened) return drivers.get(device);
     const driver = drivers.get(device) ?? createDriver();
     const pending = (async () => {
-      try { await driver.open(device); drivers.set(device, driver); return driver; }
+      try { await driver.open(device); drivers.set(device, driver); changed(); return driver; }
       catch (error) { drivers.delete(device); await driver.disconnect().catch(() => {}); throw error; }
       finally { opening.delete(device); }
     })();
     opening.set(device, pending);
     return pending;
   }
+  // A DolphinBar plugged in (or switched to mode 4) after the page loaded reopens on its own.
+  hid?.addEventListener?.('connect', () => { grantedWiimotes(hid).then(devices => Promise.allSettled(devices.map(open))).catch(() => {}); });
   return {
     drivers, open,
     async restore() { return Promise.allSettled((await grantedWiimotes(hid)).map(open)); },
     async connect() { const [device] = await requestWiimotes(hid); return device ? open(device) : null; },
+    get supported() { return !!hid?.requestDevice; },
+    // The picker lists every DolphinBar slot: open all the player picked.
+    async pairAll() { const devices = await requestWiimotes(hid); await Promise.allSettled(devices.map(open)); return devices.length; },
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     primary(now = performance.now()) { return [...drivers.values()].find(driver => wiiFresh(driver.state, now)) ?? null; },
   };
 }

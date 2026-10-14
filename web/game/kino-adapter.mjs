@@ -41,6 +41,7 @@ import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { createKinoAudio } from './kino-audio.mjs';
 import { KINO_SOUND_EVENTS as SND } from './kino-sound-events.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
+import { wiiGlyph } from '../wii-glyphs.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
 import { createTraps } from './kino-traps.mjs';
 import { createTeleporter } from './kino-teleporter.mjs';
@@ -123,7 +124,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · G grenade · T monkey bomb · 4 Claymore · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play<span class="wii-only"> or press ${wiiGlyph('a')}</span></b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · G grenade · T monkey bomb · 4 Claymore · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1 + D-pad down Claymore · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
