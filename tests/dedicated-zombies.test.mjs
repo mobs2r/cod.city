@@ -67,6 +67,8 @@ test('co-op revive needs a living helper holding use nearby; interrupted progres
   p.health = 0; f.systems.playerDowned(p);
   helper.movement.teleport(p.movement.getState().position.map((n, i) => n + (i === 0 ? 40 : 0)));
   f.tick(3, [{}, { use: true }]); assert.equal(p.health, 0);
+  assert.equal(f.systems.playerSnapshot(p.id).reviveDuration, 5);
+  assert.ok(f.systems.playerSnapshot(p.id).reviveProgress > 2.9);
   f.tick(.1); assert.equal(f.systems.playerSnapshot(p.id).reviveProgress, 0);
   f.tick(5.1, [{}, { use: true }]); assert.equal(p.health, 100);
 });

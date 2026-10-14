@@ -10,6 +10,13 @@ function adapter(update = () => ({}), initial = {}) {
     step(command, dt) { calls.push({ command, dt }); state = { ...state, fireAccepted: false, reloadAccepted: false, ...update(command, state, dt) }; return state; } };
 }
 const close = (a, b, tolerance = 1e-10) => assert.ok(Math.abs(a - b) < tolerance, `${a} differs from ${b}`);
+test('scripted camera handoff restores authored yaw and pitch to the controller', () => {
+  const movement = adapter(() => ({ viewAngles:[1.2,-.3] })), controller = new FPSController({ movement });
+  const result = controller.advance({ yawDelta:5, pitchDelta:2 }, 1/120);
+  close(result.camera.yaw, 1.2); close(result.camera.pitch, -.3);
+  const bad = new FPSController({ movement:adapter(() => ({ viewAngles:[NaN,0] })) });
+  assert.throws(() => bad.advance({}, 1/120), /camera handoff/);
+});
 test('PC Shift + Control requests a dolphin dive once without overriding prone with hold-crouch',()=>{
   const movement=adapter((command,state)=>command.diveRequested?{stance:'prone',dive:'start',sprint:false}:{}),controller=new FPSController({movement});
   controller.advance({moveY:1,sprint:true,crouchHold:true,pressed:{crouchHold:true}},1/120);

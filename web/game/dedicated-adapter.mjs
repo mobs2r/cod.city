@@ -14,6 +14,8 @@ import { createKinoAudio } from './kino-audio.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';
+import { createDedicatedHud, createWeaponPresentationEvents } from './dedicated-presentation.mjs';
+import { KINO_SOUND_EVENTS as SND, animationSoundAliases } from './kino-sound-events.mjs';
 
 // Presentation only. The client does not instantiate Pmove, inventory, AI,
 // points, round rules or a match recorder. Inputs still use the existing
@@ -21,6 +23,7 @@ import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';
 export function createDedicatedAdapter() {
   let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii;
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null;
+  let hudView, weaponEvents, unsubscribe;
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
   const checkOpen = () => { if (disposed) throw Error('Dedicated launch cancelled.'); };
@@ -40,6 +43,7 @@ export function createDedicatedAdapter() {
       const entry = await rigs.load(stats[name]?.rig ?? stats[name]?.rigStandIn ?? name);
       if (disposed || client.player.weapon?.weapon !== name) return;
       shown = entry; shownName = name; renderer.setViewmodel(entry.rig.root);
+      audio?.warm([...Object.values(stats[name]?.sounds ?? {}), ...animationSoundAliases(entry.viewmodel.sampler.pack)]);
     } catch (e) { failure = e; }
     finally { if (weaponLoading === name) weaponLoading = null; }
   }
@@ -93,6 +97,7 @@ export function createDedicatedAdapter() {
   }
   return {
     id: 'dedicated-browser-preview', ownsMatchClock: true,
+    get presentation() { return { weapon: shownName, action: shown?.viewmodel.action, hands: shown?.rig.root.userData, audio: audio?.diagnostics }; },
     previewStage: { id: 'dedicated-browser-preview', summary: 'server-owned gameplay test; no ranked awards', deferred: ['combatLoop', 'originalActorsRendered', 'verifiedPlayableMap'] },
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: true, playlists: ['tdm', 'ffa', 'zombies'] },
     movement: { step(packet) { command = packet; client.input(packet); return state(); }, getState: state, resetInput },
@@ -127,19 +132,43 @@ export function createDedicatedAdapter() {
       motion = await loadMpPlayerMotion();
       if (zombies) zombieView = createKinoSnapshotView({ actors, motions: await loadKinoCoopMotions() });
       audio = createKinoAudio({ session });
+      audio?.warm([...Object.values(stats[name]?.sounds ?? {}), ...animationSoundAliases(first.viewmodel.sampler.pack), ...Object.values(SND)]);
       if (disposed) throw Error('Dedicated launch cancelled.');
       if (!document.querySelector('[data-dedicated-hud-style]')) { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./dedicated-hud.css', import.meta.url).href; css.dataset.dedicatedHudStyle = ''; document.head.append(css); }
       hud = document.createElement('div'); hud.className = 'dedicated-hud';
-      hud.innerHTML = '<div class="dedicated-status" data-status></div><div class="dedicated-reticle">+</div><div class="dedicated-vitals" data-vitals></div><div class="dedicated-ammo" data-ammo></div><div class="dedicated-hint" data-hint></div><div class="dedicated-capture" data-capture><b>Click to play · Esc to release</b><button data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode>Pointer aim</label><span data-wii-status></span></div>';
+      hudView = createDedicatedHud(hud); weaponEvents = createWeaponPresentationEvents(client.player.weapon);
       canvas.parentElement.classList.add('is-dedicated'); canvas.parentElement.append(hud);
-      client.subscribe((s, events) => { for (const e of events) if (e.type === 'shot' && e.player === client.you) { renderer.muzzleFlash(); const sound = stats[e.weapon]?.sounds; audio?.play(sound?.fireSoundPlayer ?? sound?.fireSound); } });
+      unsubscribe = client.subscribe((s, events) => {
+        weaponEvents.observe(s.players.find(p => p.id === client.you)?.weapon);
+        for (const e of events) {
+          hudView.event(e, client.you);
+          if (e.type === 'shot') {
+            const sound = stats[e.weapon]?.sounds, local = e.player === client.you;
+            const shooter = s.players.find(p => p.id === e.player);
+            if (local) renderer.muzzleFlash();
+            if (local || shooter) audio?.play(local ? sound?.fireSoundPlayer ?? sound?.fireSound : sound?.fireSound, { position: local ? null : shooter.position });
+          }
+          if (e.type === 'round_start') audio?.play(e.dogs ? SND.dogRoundStart : SND.roundStart);
+          if (e.type === 'round_end') audio?.play(SND.roundOver);
+          if (e.type === 'explosion') audio?.play(SND.grenadeExplode, { position: e.origin });
+          if (e.type === 'offhand_throw' && e.player === client.you) audio?.play(SND.grenadeThrow);
+          if (e.type === 'purchase' && e.player === client.you) audio?.play(e.result?.bought ? SND.purchase : SND.deny);
+          if (e.type === 'power_on') audio?.play(SND.powerSwitch);
+          if (e.type === 'player_revived' && e.player === client.you) audio?.play(SND.revived);
+        }
+      });
       client.ready(); loading.done(); loading = null;
       return { controllerSettings: { fixedStep: 1 / 60, maxSteps: 6, yaw: client.player.yaw ?? 0, hipFov: 65 }, players: snapshot.players };
       } catch (error) { disposed = true; client?.dispose(); loading?.done(); hud?.remove(); throw error; }
       finally { initializing = false; if (disposed) releaseGraphics(); }
     },
-    attachInput(input) { attachWiiControls(input, hud); hud.querySelector('[data-pointer-mode]').onchange = event => input.setPointerMode?.(event.target.checked); },
-    setCaptured(captured) { if (hud) { hud.querySelector('[data-capture]').hidden = captured; hud.parentElement?.classList.toggle('is-captured', captured); } if (!captured) resetInput(); },
+    attachInput(input) {
+      attachWiiControls(input, hud);
+      const toggle = hud.querySelector('[data-pointer-mode]');
+      toggle.closest('label').addEventListener('click', event => event.stopPropagation());
+      toggle.onchange = event => input.setPointerMode?.(event.target.checked);
+    },
+    setCaptured(captured) { if (hud) { hud.querySelector('[data-capture]').hidden = captured; hud.parentElement?.classList.toggle('is-captured', captured); } if (!captured) resetInput(); else audio?.resume(); },
     step() {},
     render(frame) {
       if (failure) throw failure;
@@ -148,23 +177,30 @@ export function createDedicatedAdapter() {
       const snapshot = client.snapshot, p = client.player, w = p.weapon;
       if (snapshot.tick !== lastTick) { lastTick = snapshot.tick; if (snapshot.zombies) applyWorld(snapshot.zombies); }
       zombieView?.render(dt); animatePlayers(snapshot, dt); weapon(w.weapon);
-      if (shown && dt > 0) {
-        const visual = { ...p, ...w, adsAllowed: state().adsAllowed };
+      if (shown && shownName === w.weapon && dt > 0) {
+        const cues = weaponEvents.consume();
+        const visual = { ...p, ...w, ...cues, adsAllowed: state().adsAllowed };
+        if (cues.reloadAccepted) {
+          visual.empty = cues.emptyReload;
+          visual.reloadDuration = ((cues.emptyReload ? stats[w.weapon]?.reloadEmptyTime : 0) || stats[w.weapon]?.reloadTime || 1000) / 1000;
+          if (p.perks?.includes('specialty_fastreload')) visual.reloadDuration *= .5;
+        }
         shown.viewmodel.command(command, visual); const pose = shown.viewmodel.update(dt); shown.rig.applyPose(pose.pose);
+        for (const e of pose.events) if (e.name.startsWith('sndnt#')) audio?.play(e.name.slice(6));
         shown.rig.root.visible = w.phase !== 'occupied' && (!p.grenade || p.grenade.phase === 'idle');
-        renderer.setViewmodelMotion(sway.step(command, visual, stats[w.weapon], dt));
+        const movement = sway.step(command, visual, stats[w.weapon], dt);
+        renderer.setViewmodelMotion(movement);
+        if (movement.footstep) audio?.play(movement.sprint ? SND.gearSprint : SND.gearRun, { volume: .45 });
+        if (movement.landed) audio?.play(SND.gearLand, { volume: .65 });
       }
-      const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? p.eyeHeight : 0)), viewmodelFov: 65 };
+      // Keep the controller's eased eye height for crouch, dive and mantle.
+      const eye = frame.camera.position[2] - frame.state.position[2];
+      const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: 65 };
       renderer.render(camera); audio?.listen(camera.position, camera.forward);
-      const text = (selector, value) => { const el = hud.querySelector(selector); if (el.textContent !== value) el.textContent = value; };
-      const result = client.result;
-      text('[data-status]', result ? (snapshot.phase === 'ended' ? snapshot.zombies ? 'SURVIVORS ELIMINATED' : 'MATCH COMPLETE' : 'MATCH INTERRUPTED') : client.status !== 'playing' ? client.status.toUpperCase() : snapshot.zombies ? `ROUND ${snapshot.zombies.round} · DEDICATED TEST` : `${snapshot.mode.toUpperCase()} · ${Math.ceil(snapshot.remaining)}s · DEDICATED TEST`);
-      text('[data-vitals]', `${Math.ceil(p.health)} HEALTH${snapshot.zombies ? ' · ' + p.points + ' POINTS' : ' · ' + p.kills + ' KILLS'}`);
-      text('[data-ammo]', `${w.clip} / ${w.stock} · ${w.weapon ?? ''}${p.offhand ? ' · ' + (p.offhand.frag_grenade_zm ?? 0) + ' FRAGS' : ''}`);
-      text('[data-hint]', result ? `${snapshot.zombies ? snapshot.completedRounds + ' ROUNDS COMPLETED · ' : ''}${p.kills} KILLS · ${result.recorded ? 'RESULT VERIFIED' : 'UNRANKED TEST · NOT ADDED TO LEADERBOARDS'}` : p.reviveProgress > 0 ? 'REVIVING…' : p.hint ?? '');
+      hudView.render(snapshot, p, frame, { status: client.status, result: client.result });
     },
     dispose() {
-      if (disposed) return; disposed = true; detachWii?.(); client?.dispose(); loading?.done(); hud?.remove();
+      if (disposed) return; disposed = true; unsubscribe?.(); detachWii?.(); client?.dispose(); loading?.done(); hud?.remove();
       // Let in-flight asset loads settle before releasing their native heaps.
       if (!initializing) releaseGraphics();
     },

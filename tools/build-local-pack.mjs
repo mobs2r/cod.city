@@ -26,7 +26,7 @@ for (const f of await readdir(join(root, 'build/kino-prop-bundles'))) if (/^[a-z
 for (const f of await readdir(join(root, 'build/kino-director-actors')).catch(() => [])) if (/^[a-z0-9_-]+\.(json|bin)$/.test(f)) add('/build/kino-director-actors/' + f, 'build/kino-director-actors/' + f);
 const catalog = JSON.parse(await readFile(join(root, '.runtime/customization/catalog.json')));
 add('/api/customization/catalog', '.runtime/customization/catalog.json');
-const visit = (value, context = '') => { if (!value || typeof value !== 'object') return; for (const [k,v] of Object.entries(value)) { if (typeof v === 'string' && v.startsWith('/api/customization/files/')) { const suffix = /dataRoute/.test(k) ? '.bin' : k === 'route' && ['weapons','players','motion'].includes(context) ? '.json' : '.png'; add(v, '.runtime/customization/' + v.split('/').at(-1) + suffix); } else if (Array.isArray(v)) v.forEach(x => visit(x,k)); else if (typeof v === 'object') visit(v,k); } };
+const visit = (value, context = '') => { if (!value || typeof value !== 'object') return; for (const [k,v] of Object.entries(value)) { if (typeof v === 'string' && v.startsWith('/api/customization/files/')) { const suffix = /dataRoute/.test(k) ? '.bin' : k === 'route' && ['weapons','players','motion','handMotion'].includes(context) ? '.json' : '.png'; add(v, '.runtime/customization/' + v.split('/').at(-1) + suffix); } else if (Array.isArray(v)) v.forEach(x => visit(x,k)); else if (typeof v === 'object') visit(v,k); } };
 visit(catalog);
 const available = [];
 for (const id of ['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference']) {

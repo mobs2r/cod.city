@@ -48,6 +48,7 @@ import { createThrowables, radiusDamageAt } from './kino-throwables.mjs';
 import { createGrenadeActions } from './kino-grenades.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 import { createWeaponRig } from './weapon-rig.mjs';
+import { attachViewmodelHands } from './viewmodel-hands.mjs';
 import { loadViewmodelMotion, WeaponViewmodel } from './viewmodel-motion.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
 import { loadCustomizationCatalog, validateWeaponBundle, configureOriginalSampler } from '../customization-preview.mjs';
@@ -99,7 +100,11 @@ export function createRigLibrary(THREE, appearance = {}) {
     await applyWeaponFinish({THREE,entry,bundle,finish,materials,resources,image:(route,sha256,color,sampler)=>image({route,sha256},sampler,color)});
     const rig = createWeaponRig(THREE, bundle, materials, materials, { hiddenBoneIndices: entry.visibility?.hiddenBoneIndices ?? [] });rig.root.userData.finishId=finishId;
     const viewmodel = new WeaponViewmodel(motion.pack, motion.data);
-    return { id, finishId, name: weaponDisplayName(entry), rig, motion, viewmodel, dispose() { rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); } };
+    let hands;
+    try { hands = await attachViewmodelHands({ THREE, catalog, entry, appearance, rig, get }); }
+    catch (error) { rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); throw error; }
+    if (hands) { const update = viewmodel.update.bind(viewmodel); viewmodel.update = dt => { const frame = update(dt); hands.update(frame); return frame; }; }
+    return { id, finishId, name: weaponDisplayName(entry), rig, motion, viewmodel, hands, dispose() { hands?.dispose(); rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); } };
   }
   return {
     load(id) { if (!cache.has(id)) { const p = build(id); cache.set(id, p); p.catch(() => cache.delete(id)); } return cache.get(id); },

@@ -33,6 +33,7 @@ import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { loadLocalPack, localPackLoaded, localPackMode } from './runtime/local-pack.mjs';
 import { settleMatch } from './game/match-results.mjs';
 import { playerUnlocks } from './player-unlocks.mjs';
+import { mountLockerMenu } from './locker-menu.mjs';
 
 const $ = selector => document.querySelector(selector);
 const LAUNCH_TIMEOUT_MS = 180000; // native loads take ~10-40 s; past this the launch is reported as stalled
@@ -209,6 +210,7 @@ function unlocks() { return playerUnlocks({ account: state.account, progress: st
 function currentRank() {
   if (!state.account?.verified) return rankForXP(state.profile.xp);
   const p = state.accountProgress, xp = Math.max(0, Number(p?.xp) || 0);
+  if (p?.level >= 40) return { level: 40, xp, next: null, progress: 1 };
   const into = Math.max(0, Number(p?.xp_into_level) || 0), needed = Math.max(1, Number(p?.xp_for_next) || 1000);
   return { level: unlocks().level, xp, next: xp - into + needed, progress: Math.min(1, into / needed) };
 }
@@ -265,6 +267,7 @@ function menuActions(modeId) {
     testToggle: checked => { state.testUnlimitedPoints = checked; },
     signIn: () => openProfile($('#mode-view').querySelector('[data-signin]')),
     barracks: () => openProfile($('#mode-view').querySelector('[data-barracks]')),
+    inventory: () => { state.profileTab = 'inventory'; openProfile($('#mode-view')); },
     go,
     stats: () => toggleOverlay('stats'),
     social: () => toggleOverlay('social'),
@@ -592,17 +595,22 @@ async function openCustomize() {
   showDialog('customize-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
 }
 $('#customize-dialog').addEventListener('close', () => { disposeCustomization?.(); disposeCustomization = null; });
+let disposeLocker;
+$('#profile-dialog').addEventListener('close', () => { disposeLocker?.(); disposeLocker = null; });
 function renderProfile() {
+  disposeLocker?.(); disposeLocker = null;
   const rank = currentRank(), entry = state.profile.classes[state.editingClass];
   const locked = !unlocks().classes;
   const identityLabel = devAccount() ? '2iLL · LOCAL DEV ACCOUNT' : 'iLL · PLAYER PROFILE';
   $('#profile-view').innerHTML = '<header class="city-dialog-head"><div><small>' + identityLabel + '</small><h1>' + escapeHTML(state.profile.name) + '</h1></div><button data-close="profile-dialog" aria-label="Close profile">×</button></header><nav class="profile-tabs" aria-label="Profile sections"><button data-profile-tab="overview" aria-pressed="' + (state.profileTab === 'overview') + '">Overview</button><button data-profile-tab="classes" aria-pressed="' + (state.profileTab === 'classes') + '">Create a class</button></nav>' +
-    '<div class="city-dialog-body">' + (state.profileTab === 'overview'
+    '<div class="city-dialog-body">' + (state.profileTab === 'inventory' ? '<section id="owned-locker" aria-label="Inventory and prestige"></section>' : state.profileTab === 'overview'
       ? '<div class="rank-panel">' + icon('rank') + '<div><small>LEVEL</small><strong>' + rank.level + '</strong><span>' + (rank.next ? rank.xp + ' / ' + rank.next + ' XP' : 'MAX LEVEL') + '</span></div><div class="xp-track"><i style="width:' + (rank.progress * 100) + '%"></i></div></div><button id="edit-user-settings" class="city-button">User settings</button><div class="profile-stats">' + [['Matches', 'matches'], ['Kills', 'kills'], ['Deaths', 'deaths'], ['Wins', 'wins']].map(([label, key]) => '<div><b>' + state.profile.stats[key] + '</b><span>' + label + '</span></div>').join('') + '</div><p class="fine-print">' + (devAccount() ? '2iLL local development identity · provider checks are bypassed only on this loopback build.' : 'One shared preview rank, earned through completed matches and saved on this browser. Separate from your Illicit account and points.') + '</p>'
       : locked ? '<p class="rank-panel">Create a class unlocks at level 4. Current level: ' + unlocks().level + '.</p>'
       : '<div class="class-editor"><nav aria-label="Custom classes">' + state.profile.classes.map((item, index) => '<button data-class-index="' + index + '" aria-pressed="' + (index === state.editingClass) + '">' + escapeHTML(item.name) + (index === state.profile.selectedClass ? '<i>Equipped</i>' : '') + '</button>').join('') + '</nav><form id="class-form"><label>Class name<input id="class-name" maxlength="24" value="' + escapeHTML(entry.name) + '" required></label>' + ['primary', 'secondary'].map(slot => '<label>' + (slot === 'primary' ? 'Primary weapon' : 'Secondary weapon') + '<select id="class-' + slot + '">' + CLASS_WEAPONS.map(weapon => '<option value="' + weapon.id + '"' + (weapon.id === entry[slot] ? ' selected' : '') + '>' + escapeHTML(weapon.name) + '</option>').join('') + '</select></label>').join('') + '<button class="city-button primary" type="submit">Save & equip</button></form></div><p class="fine-print">Shared by Multiplayer and Campaign wherever mission rules permit. Zombies and Survival start with their own progression weapons. This is a saved loadout selection, not a claim that every weapon is playable yet.</p>') +
     '<p id="profile-feedback" class="profile-feedback" role="status" aria-live="polite"></p></div>';
-  if (state.profileTab === 'overview' && state.account?.verified) $('#profile-view .fine-print').textContent = 'Rank and level unlocks are verified by Omerta. Match statistics shown here are saved on this browser.';
+  $('#profile-view .profile-tabs').insertAdjacentHTML('beforeend', '<button data-profile-tab="inventory" aria-pressed="' + (state.profileTab === 'inventory') + '">Inventory & Prestige</button>');
+  if (state.profileTab === 'inventory') disposeLocker = mountLockerMenu($('#owned-locker'), { storage, onProgress: progress => { state.accountProgress = progress; } });
+  if (state.profileTab === 'overview' && state.account?.verified) $('#profile-view .fine-print').textContent = 'Cosmetic-only progression verified by Omerta. All weapons and classes are available immediately. Match statistics shown here are saved on this browser.';
   $('#profile-view').querySelector('[data-close]').onclick = () => $('#profile-dialog').close();
   $('#profile-view').querySelectorAll('[data-profile-tab]').forEach(button => { button.onclick = () => { state.profileTab = button.dataset.profileTab; renderProfile(); $('#profile-view').querySelector('[data-profile-tab="' + state.profileTab + '"]').focus({ preventScroll: true }); }; });
   $('#profile-view').querySelectorAll('[data-class-index]').forEach(button => { button.onclick = () => { state.editingClass = Number(button.dataset.classIndex); renderProfile(); $('#profile-view').querySelector('[data-class-index="' + state.editingClass + '"]').focus({ preventScroll: true }); }; });

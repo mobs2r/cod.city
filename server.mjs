@@ -277,6 +277,20 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (['/api/account/prestige', '/api/account/equip'].includes(requestUrl.pathname) && request.method === 'POST') {
+    // Cookie-authenticated inventory mutations must originate on this site.
+    let sameOrigin = false;
+    try { const origin = new URL(request.headers.origin); sameOrigin = ['http:', 'https:'].includes(origin.protocol) && origin.host === request.headers.host; } catch {}
+    if (!sameOrigin || !/^application\/json(?:;|$)/i.test(request.headers['content-type'] ?? '')) { json(response, 403, { error: 'Open your inventory on cod.city to make changes.' }); return; }
+    const account = omerta.fromRequest(request);
+    if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
+    try {
+      const input = await readJson(request);
+      json(response, 200, requestUrl.pathname.endsWith('/prestige') ? await omerta.prestige(account, input.expected_prestige) : { locker: await omerta.equip(account, input) });
+    } catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'Omerta inventory unavailable.' }); }
+    return;
+  }
+
   if (requestUrl.pathname === '/api/account/signout' && request.method === 'POST') {
     response.setHeader('Set-Cookie', omerta.clearCookie());
     json(response, 200, { success: true }); return;
@@ -334,10 +348,11 @@ const server = createServer(async (request, response) => {
       const player = (catalog.players??[]).find(p=>p.route===requestUrl.pathname);
       const surfaceAtlas = [...catalog.weapons,...(catalog.players??[])].flatMap(w=>w.textures??[]).find(t=>t.route===requestUrl.pathname);
       const paintMask = catalog.weapons.flatMap(w=>w.skinBindings??[]).find(b=>b.maskRoute===requestUrl.pathname);
-      const motion = catalog.weapons.find(w=>w.motion?.route === requestUrl.pathname), motionData = catalog.weapons.find(w=>w.motion?.dataRoute === requestUrl.pathname);
+      const motions = catalog.weapons.flatMap(w => [w.motion, w.handMotion].filter(Boolean));
+      const motion = motions.find(m=>m.route === requestUrl.pathname), motionData = motions.find(m=>m.dataRoute === requestUrl.pathname);
       if (!image && !weapon && !player && !atlas && !surfaceAtlas && !paintMask && !motion && !motionData) { json(response,404,{error:'Unknown customization asset'}); return; }
       const body = await readFile(join(root,'.runtime','customization',id+(weapon || player || motion ? '.json' : motionData ? '.bin' : '.png')));
-      if (createHash('sha256').update(body).digest('hex') !== (image?.sha256 ?? weapon?.sha256 ?? player?.sha256 ?? atlas?.textureSha256 ?? surfaceAtlas?.sha256 ?? paintMask?.maskSha256 ?? motion?.motion.sha256 ?? motionData?.motion.dataSha256)) throw Error('Stale customization asset');
+      if (createHash('sha256').update(body).digest('hex') !== (image?.sha256 ?? weapon?.sha256 ?? player?.sha256 ?? atlas?.textureSha256 ?? surfaceAtlas?.sha256 ?? paintMask?.maskSha256 ?? motion?.sha256 ?? motionData?.dataSha256)) throw Error('Stale customization asset');
       response.writeHead(200,{'Content-Type':weapon || player || motion ? 'application/json' : motionData ? 'application/octet-stream' : 'image/png','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'});response.end(body);
     } catch { json(response,404,{error:'Local customization assets unavailable; rebuild the local asset bundle'}); }
     return;

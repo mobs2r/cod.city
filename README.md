@@ -613,3 +613,31 @@ Protocol reference: [WiiBrew MotionPlus](https://www.wiibrew.org/wiki/Wii_Motion
 
 Y/U chat and the Steam backpack contract are documented in
 [MATCHMAKING.md](MATCHMAKING.md#in-match-text-chat).
+
+### Cosmetic career and first-person hands
+
+Barracks / Stats → Inventory & Prestige reads owned inventory from the linked
+Omerta account. All supported class weapons and customization are available at
+rank one. Verified match XP awards one owned cosmetic for each new level; at
+rank 40, prestige resets the displayed rank and grants one Rare-or-better weapon
+skin or player model. Inventory and weapon access survive the reset. Local
+preview XP never grants persistent items. The Omerta backend must include the
+`20261014210124_codcity_cosmetic_prestige.sql` migration and matching API routes.
+
+Legacy icon stages run CoD3 → CoD4 → WaW → MW2 → Black Ops → MW3 → Black Ops II
+→ Ghosts, exhausting each game's prestige slots before advancing. Original
+artwork comes only from mounted assets; unavailable insignia are labelled, not
+silently replaced with another game's icons. Later eras remain unimplemented.
+
+After building the private armory, run `node tools/build-viewhands-motion.mjs`
+then `node tools/build-local-pack.mjs` to include decoded first-person arm tracks.
+Supported weapons animate the selected soldier's sleeves and glove donor with
+the same glove-color shader as the player model. Third-person finger geometry
+uses a fixed grip on the animated wrist; this is not full retail finger parity.
+Weapons without exported hand tracks retain the older weapon-only viewmodel.
+Never upload this generated asset pack to Git or redistribute game assets.
+
+`node tools/check-locker-browser.mjs` tests inventory interaction with synthetic
+fixtures, not live rewards. `node tools/check-dedicated-browser.mjs` checks native
+combat presentation with mounted private assets, including differing glove
+styles/colors; its matches are explicitly unranked and award nothing.

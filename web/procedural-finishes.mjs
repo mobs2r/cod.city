@@ -1,4 +1,6 @@
 const rows = [
+  ['city-mint-condition', 'Mint Condition', ['#14372f', '#9ee9cb', '#fff5ef'], 'pearl'],
+  ['city-bubblegum-blackout', 'Bubblegum Blackout', ['#191323', '#ff9bd0', '#efe8ff'], 'grid'],
   ['city-night-ops', 'Night Ops', ['#0f141a', '#26313d', '#4fc3f7'], 'solid'],
   ['city-nickel-plate', 'Nickel Plate', ['#6f7378', '#c5cad0', '#ffffff'], 'chrome'],
   ['city-barnwood', 'Barnwood', ['#3e2a1b', '#7b5636', '#c9a77c'], 'wood'],

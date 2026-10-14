@@ -106,7 +106,7 @@ function overlayMarkup(view) {
   }
   if (overlay === 'stats') {
     const cells = [['Shared Rank', profile.level], ['XP', profile.xp + (profile.next ? ' / ' + profile.next : '')], ...playerStatRows(profile)];
-    return { header: 'STATS', rows: item('records', 'Zombies Records', 'Your best runs on this device.', ' data-go-overlay="records"') + back('Close', 'Close your stats.'), info: ['Device stats · Detailed tracking starts with this update.'],
+    return { header: 'STATS', rows: item('inventory', 'Inventory & Prestige', 'Owned Omerta cosmetics. Prestige at rank 40.', ' data-inventory') + item('records', 'Zombies Records', 'Your best runs on this device.', ' data-go-overlay="records"') + back('Close', 'Close your stats.'), info: ['Device stats · Detailed tracking starts with this update.'],
       extra: '<dl class="cod-stats" tabindex="0" aria-label="Player statistics">' + cells.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + escapeHTML(value) + '</dd></div>').join('') + '</dl>' };
   }
   if (overlay === 'clan') {
@@ -200,6 +200,7 @@ export function renderCodMenu(root, view, actions) {
   on('#lobby-class', 'change', event => actions.cls(Number(event.target.value)));
   on('#edit-loadout', 'click', actions.editClass);
   on('[data-barracks]', 'click', actions.barracks);
+  on('[data-inventory]', 'click', () => actions.inventory?.());
   on('#test-unlimited-points', 'change', event => actions.testToggle(event.target.checked));
   on('[data-go]', 'click', event => actions.go(event.currentTarget.dataset.go));
   on('[data-find]', 'click', event => actions.find(event.currentTarget.dataset.find));

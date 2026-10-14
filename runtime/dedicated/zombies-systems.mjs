@@ -159,7 +159,8 @@ export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, 
           const pos = position(p).position;
           const helper = players.find(q => q.id !== p.id && q.health > 0 && q.command?.use && Math.hypot(...position(q).position.map((n, i) => n - pos[i])) <= 80 && visible(position(q).position.map((n, i) => n + (i === 2 ? 30 : 0)), pos.map((n, i) => n + (i === 2 ? 20 : 0))));
           c.reviveProgress = helper ? c.reviveProgress + dt : 0;
-          if (helper && c.reviveProgress >= (contexts.get(helper.id).perks.has('specialty_quickrevive') ? 2 : 5)) revive(p, helper.id);
+          c.reviveDuration = helper && contexts.get(helper.id).perks.has('specialty_quickrevive') ? 2 : 5;
+          if (helper && c.reviveProgress >= c.reviveDuration) revive(p, helper.id);
           else if (time - c.downAt >= 45) { p.out = true; emit('player_bled_out', { player: p.id }); }
         }
         c.perks.player.health = p.health;
@@ -167,7 +168,7 @@ export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, 
       }
       syncSolids(); ai.step(dt);
     },
-    playerSnapshot(id) { const c = contexts.get(id); return { points: c.economy.points, perks: c.perks.owned, offhand: c.offhand.all, hint: c.hint, reviveProgress: c.reviveProgress, grenade: c.grenades.state }; },
+    playerSnapshot(id) { const c = contexts.get(id); return { points: c.economy.points, perks: c.perks.owned, offhand: c.offhand.all, hint: c.hint, reviveProgress: c.reviveProgress, reviveDuration: c.reviveDuration ?? 5, grenade: c.grenades.state }; },
     snapshot() { return { ...ai.snapshot(), power: power.on, doors: doors.groups.flatMap(g => g.pieces.map(p => ({ model: p.model, ...p.pose, solid: p.solid }))), boards: barriers.windows.flatMap(w => w.chunks.map(c => ({ model: c.model, ...c.pose, state: c.state }))), box: box.view(), pap: pap.view(), perks: contexts.get(players[0].id).perks.view(), traps: traps.view(), teleporter: teleporter.state, powerups: ai.state.powerups, throwables: throwables.live }; },
     dispose() { ai.dispose(); },
   };

@@ -151,7 +151,13 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
             if (zombies) {
               const result = ai.damageActor(hit.actor.id, { amount, weapon: hit.weapon, hitLocation: location, mod: hit.mod, point: hit.point, playerId: p.id });
               if (result.killed) { p.kills++; if (location === 'head') p.headshots++; }
-            } else if (damagePlayer(hit.actor.id, amount, p.id, hit.melee ? 'melee' : 'bullet') && location === 'head') p.headshots++;
+              if (result.accepted === true || result.killed) emit('hit_confirm', { player: p.id, killed: !!result.killed, hitLocation: location });
+            } else {
+              const target = roster.get(hit.actor.id), before = target?.health;
+              const killed = damagePlayer(hit.actor.id, amount, p.id, hit.melee ? 'melee' : 'bullet');
+              if (killed && location === 'head') p.headshots++;
+              if (target && target.health < before) emit('hit_confirm', { player: p.id, killed, hitLocation: location });
+            }
           }
           if (rules?.phase === 'ended') finish('completed');
         }

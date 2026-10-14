@@ -41,7 +41,7 @@ try {
       await page.bringToFront();
       await page.waitForFunction(() => qa.client.player.weapon.phase === 'ready');
       await page.locator('.city-match canvas').click();
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await page.waitForFunction(() => document.querySelector('.city-match')?.classList.contains('is-captured'));
       await page.mouse.down(); await new Promise(resolve => setTimeout(resolve, 200)); await page.mouse.up();
       await page.waitForFunction(() => qa.client.player.weapon.shots > 0);
       if (!await page.locator('.match-chat').count() || !await page.locator('.match-watermark').count()) throw Error('Shared chat or brand watermark missing from the menu launch.');
@@ -56,7 +56,7 @@ try {
   await page.goto(origin + '/api/health');
   await page.setContent('<html><body style="margin:0"><main style="position:relative;width:1280px;height:720px"><canvas style="width:100%;height:100%"></canvas></main></body></html>');
   console.log('Loading browser presentation and authoritative ' + mode + '…');
-  await page.evaluate(async mode => {
+  await page.evaluate(async ({ mode, index }) => {
     const { createDedicatedClient } = await import('/web/game/dedicated-client.mjs');
     const { createDedicatedAdapter } = await import('/web/game/dedicated-adapter.mjs');
     const { FPSController } = await import('/web/game/fps-controller.mjs');
@@ -69,28 +69,39 @@ try {
     socket.send(JSON.stringify({ type: 'search', dedicated: true, partySize: 1, playlist: { id: mode } }));
     const client = createDedicatedClient({ initial: await welcome, send: m => socket.send(JSON.stringify(m)), subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); } });
     const adapter = createDedicatedAdapter();
-    const initial = await adapter.initialize({ mode: mode === 'zombies' ? 'zombies' : 'multiplayer', mapId: mode === 'zombies' ? 'zombie_theater' : 'mp_nuked', player: { appearance: {} } }, null, { canvas: document.querySelector('canvas'), netLink: { dedicated: client } });
+    const appearance = { gloves: index ? 'c_usa_cia_mp_body_camo' : 'c_rus_spet_mp_body_standard', accessoryColors: { gloves: { tint: index ? '#ff70bb' : '#6cf5c8' } } };
+    const initial = await adapter.initialize({ mode: mode === 'zombies' ? 'zombies' : 'multiplayer', mapId: mode === 'zombies' ? 'zombie_theater' : 'mp_nuked', player: { appearance } }, null, { canvas: document.querySelector('canvas'), netLink: { dedicated: client } });
     adapter.setCaptured(true);
     const controller = new FPSController({ ...initial.controllerSettings, movement: adapter.movement });
-    let previous = performance.now(), elapsed = 0;
+    let previous = performance.now(), elapsed = 0; const actions = new Set();
     const draw = now => { const dt = Math.max(0, Math.min(.05, (now - previous) / 1000)); previous = now; if (client.status === 'playing') elapsed += dt;
-      adapter.render(controller.advance({ active: true, moveY: elapsed < 1 ? 1 : 0, fire: elapsed > 3 && elapsed < 3.1, throwLethal: elapsed > 6 && elapsed < 6.1 }, dt));
+      adapter.render(controller.advance({ active: true, moveY: elapsed < 1 ? 1 : 0, fire: elapsed > 3 && elapsed < 3.1, reload: elapsed > 4 && elapsed < 4.1, ads: elapsed > 6 && elapsed < 8, throwLethal: elapsed > 8.5 && elapsed < 8.6 }, dt));
+      actions.add(adapter.presentation.action);
       window.qaFrame = requestAnimationFrame(draw);
-    }; window.qaFrame = requestAnimationFrame(draw); window.qa = { client, adapter, socket };
-  }, mode);
+    }; window.qaFrame = requestAnimationFrame(draw); window.qa = { client, adapter, socket, actions };
+  }, { mode, index });
   }
   console.log('Browser is running; checking snapshots, controls and HUD…');
   await page.waitForFunction(() => window.qa.client.snapshot.tick >= 600 || window.qa.client.result, null, { timeout: 30000 });
+  if (!menu) await page.waitForFunction(() => qa.actions.has('fire') && qa.actions.has('reload') || qa.client.result, null, { timeout: 30000 });
   if (process.env.DEDICATED_UNTIL_END === '1') {
     console.log('Waiting for the native Zombies to finish the unattended round…');
     await page.waitForFunction(() => !!window.qa.client.result, null, { timeout: 150000 });
   }
   const result = await page.evaluate(() => ({ status: qa.client.status, tick: qa.client.snapshot.tick, phase: qa.client.snapshot.phase, reason: qa.client.snapshot.reason, eligible: qa.client.snapshot.eligible,
-    round: qa.client.snapshot.zombies?.round, points: qa.client.player.points, grenades: qa.client.player.offhand, weapon: qa.client.player.weapon, hud: document.querySelector('.dedicated-hud').textContent }));
+    round: qa.client.snapshot.zombies?.round, points: qa.client.player.points, grenades: qa.client.player.offhand, weapon: qa.client.player.weapon, hands: qa.adapter?.presentation.hands, actions: qa.actions && [...qa.actions], hud: document.querySelector('.dedicated-hud').textContent }));
+  if (!menu && (!result.hands?.hands || result.hands.gloveStyle !== (index ? 'c_usa_cia_mp_body_camo' : 'c_rus_spet_mp_body_standard') || result.hands.gloveColor.tint !== (index ? '#ff70bb' : '#6cf5c8'))) throw Error('First-person gloves do not match the equipped style and color.');
   if (process.env.DEDICATED_SCREENSHOT && index === 0) await page.screenshot({ path: process.env.DEDICATED_SCREENSHOT });
   console.log(JSON.stringify({ result, errors }));
+  if (!menu && (!result.actions.includes('fire') || !result.actions.includes('reload'))) throw Error('Server-accepted firing/reloading did not reach the first-person animation.');
   const expected = process.env.DEDICATED_UNTIL_END === '1' ? result.phase === 'ended' && result.reason === 'defeated' : result.phase === 'active';
   if (errors.length || !expected || result.tick < 600 || result.eligible || result.weapon.shots < 1) throw Error('Dedicated browser smoke failed.');
   }));
-} catch (error) { console.error(serverLog); throw error; }
+} catch (error) {
+  console.error(serverLog);
+  for (const context of browser?.contexts() ?? []) for (const page of context.pages()) {
+    console.error(await page.evaluate(() => ({ status: window.qa?.client.status, phase: window.qa?.client.snapshot.phase, reason: window.qa?.client.snapshot.reason, weapon: window.qa?.client.player.weapon, focused: document.hasFocus(), locked: !!document.pointerLockElement, match: document.querySelector('.city-match')?.className, hud: document.querySelector('.dedicated-hud')?.innerText })).catch(() => 'Page unavailable'));
+  }
+  throw error;
+}
 finally { await browser?.close(); child.kill(); }

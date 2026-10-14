@@ -34,6 +34,8 @@ test('shared weapon cadence and traces own damage, deaths, ammo and respawns', a
   m.step(); const dead = m.snapshot();
   assert.equal(dead.players[1].health, 0); assert.equal(dead.players[1].deaths, 1); assert.equal(dead.players[0].kills, 1);
   assert.equal(dead.players[0].weapon.clip, 8); assert.deepEqual(dead.scores, [1, 0]);
+  const hits = m.takeEvents().filter(e => e.type === 'hit_confirm');
+  assert.deepEqual(hits.map(e => [e.player, e.killed, e.hitLocation]), [['p1', false, 'torso_upper'], ['p1', true, 'torso_upper']]);
   run(m, 180); assert.equal(m.snapshot().players[1].health, 100);
   assert.equal(m.takeEvents().filter(e => e.type === 'respawn').length, 1);
 });
@@ -48,8 +50,24 @@ test('coalesced press-release packets fire once, without losing clicks or multip
 test('world collision blocks shots and teammates cannot be damaged', async () => {
   const m = await make(fixture({ wall: true })); m.input('p1', { seq: 0, fire: true }); run(m, 15);
   assert.equal(m.snapshot().players[1].health, 100);
+  assert.equal(m.takeEvents().some(e => e.type === 'hit_confirm'), false);
   const team = await make(fixture(), { players: [players[0], { ...players[1], team: 0 }, { id: 'p3', accountId: 'account3', team: 1 }] });
   team.input('p1', { seq: 0, fire: true }); run(team, 15); assert.equal(team.snapshot().players[1].health, 100);
+  assert.equal(team.takeEvents().some(e => e.type === 'hit_confirm'), false);
+});
+
+test('Zombies hit markers require the server AI to accept the hit', async () => {
+  for (const response of [{ accepted: true, killed: false }, { accepted: true, killed: true }, { killed: false }]) {
+    const f = fixture();
+    f.arena.createZombies = async () => ({ step() {}, dispose() {}, snapshot: () => ({ round: 1, actors: [] }),
+      hitTest: () => ({ actorId: 'z1', fraction: .01, hitLocation: 'head' }), damageActor: () => response });
+    const m = await make(f, { mode: 'zombies', players: [players[0]] });
+    m.input('p1', { seq: 0, fire: true }); m.step();
+    const hits = m.takeEvents().filter(e => e.type === 'hit_confirm');
+    assert.equal(hits.length, response.accepted ? 1 : 0);
+    if (response.accepted) assert.deepEqual([hits[0].player, hits[0].killed, hits[0].hitLocation], ['p1', response.killed, 'head']);
+    m.dispose();
+  }
 });
 
 test('head location comes from server trace; mutable snapshots and settings do not alter the match', async () => {
