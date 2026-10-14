@@ -90,6 +90,60 @@ The relay is not authoritative yet: hits are reported by the shooter. A
 server-side damage/score authority (and server-owned XP and stats tied to the
 Illicit identity) replaces that before public play.
 
+## Dedicated authority work in progress
+
+`runtime/dedicated/` is a separate, headless authority implementation. It is
+**not connected to the public relay or browser adapters yet**. Ranked requests
+remain rejected by the relay; existing personal records are not global records.
+
+- `host.mjs` binds a server-selected roster to verified Omerta accounts and
+  connection objects. All members must finish loading before the server clock
+  starts. The wire accepts only ready/input messages for the assigned match;
+  clients cannot choose their player identity, team, weapon stats or outcomes.
+- `match.mjs` advances shared Pmove, weapon timing/ammunition, hits, health,
+  deaths, respawns and TDM/FFA rules at 60 Hz. The Zombies adapter runs the actual
+  existing AI, including its internal round-completion events. Input sequences,
+  stale commands, extra packet volume, disconnects and simulation faults are
+  handled without turning client reports into scores.
+- `native-arena.mjs` mounts local, private Wii inputs for Nuketown and Kino.
+  Executables, WASM, zones and entity ranges are checked against the existing
+  verification manifests. Resident brush bounds avoid loading graphics and
+  avoid tracing every door/board on every movement step. No retail bytes are
+  exposed through this interface or added to the repository.
+- `standings.mjs` accepts only in-process completed-simulation receipts, never
+  JSON posted by a client. It keeps separate TDM/FFA ratings and highest completed
+  Zombies rounds grouped by map, party size and party membership. Tied Zombies
+  records prefer shorter runs. Results are appended and flushed before becoming
+  visible; duplicate receipts do not award twice, including after restart.
+
+The native arenas deliberately advertise `competitiveReady: false`. The current
+slice still needs browser prediction/reconciliation, animated player hitboxes,
+spawn safety, full Zombies purchases/power/pickups/revives/grenades, and transport
+integration. Do not flip that flag to publish a ladder. Server-owned inputs alone
+are not proof of complete gameplay parity. The dev host's `allowDevelopment`
+option permits testing but does not make those results eligible for standings.
+
+Checks (use a D: checkout and D: TEMP/TMP on the development Windows host):
+
+```sh
+npm run test:dedicated
+npm run check:dedicated
+```
+
+The first runs asset-independent authority/transport/persistence tests. The
+second loads the existing private extracts and runs 20 simulated seconds on each
+map, checking native collision placement, firing and Zombies spawning without a
+browser. It does not open a network listener or publish any records.
+
+Deployment work remaining: isolate simulation from the web request loop, connect
+authenticated matchmaking and the browser adapters, mount private game data and
+a persistent standings volume, and validate complete matches end to end before
+unlocking competitive queues. The journal is single-writer, not multi-replica
+storage; a second writer is rejected by an exclusive `standings.lock`. After a
+crash, preserve/inspect the journal and confirm the old process is dead before
+manually removing that lock. Truncated/corrupt journals fail closed, never reset
+silently. Horizontal scaling needs a transactional shared store instead.
+
 ## DiRECTOR placement channel (host-authoritative)
 
 Same socket (`/api/matchmaking`), same `{type:"relay"}` envelope, only inside a

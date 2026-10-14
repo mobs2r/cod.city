@@ -907,15 +907,17 @@ export async function createAI(world, options = {}) {
     if (ended) { if (!Number.isFinite(dt) || dt <= 0 || dt > .25) dt = 1 / 60; for (const z of actors.values()) z.anim.advance(dt); return; }
     if (!Number.isFinite(dt) || dt <= 0 || dt > .25) dt = 1 / 60; // fixed 60 Hz tick
     tick++; time += dt; traceBudget = TRACE_BUDGET;
+    updatePlayer(time);
     if (time - zoneAt >= 1 || zoneAt < 0) {
       // manage_zones runs once a second.
       zoneAt = time; refreshFlags();
-      const p = world.player?.state?.(); spawnList = zones.update(p ? [p.position] : []);
+      // Dedicated servers have no privileged local player. Co-op survivors in
+      // another room must also activate that room's spawners, not just the host.
+      spawnList = zones.update(targets.filter(t => !t.downed).map(t => t.position));
       if (powerOnAt === null && world.power?.on) powerOnAt = time;
       // quad_lobby_roof_break / quad_dining_roof_break (dining_first_floor read as the dining zone).
       if (curtainsDone()) { if (zones.zones.get('foyer_zone')?.occupied) lobbyOccupied = true; if (zones.zones.get('dining_zone')?.occupied) diningOccupied = true; }
     }
-    updatePlayer(time);
     // Co-op: the game ends when every player is down at once.
     if (options.manageGameOver !== false && targets.length > 1 && targets.every(t => t.downed)) { endGame(); return; }
     if (downedHold > 0) { downedHold -= dt; if (downedHold <= 0) { poi = null; emit('player_revived', {}); } }

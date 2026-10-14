@@ -1,0 +1,156 @@
+import { randomUUID } from 'node:crypto';
+import { createInventory } from '../../web/game/kino-weapon.mjs';
+import { MultiplayerRules } from '../../web/game/session.mjs';
+import { locationMultiplier } from '../../web/game/mp-net-match.mjs';
+import { dedicatedInput, idleInput, commandFor } from './input.mjs';
+
+export const DEDICATED_HZ = 60;
+const DT = 1 / DEDICATED_HZ, INPUT_TIMEOUT = 15, RESPAWN_TICKS = 180;
+const receipts = new WeakMap();
+const clone = value => structuredClone(value);
+const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
+
+// Receipts are process-local capabilities, not JSON accepted from a client or
+// the legacy /api/matches/complete endpoint. Only this simulation creates one.
+export function readDedicatedReceipt(receipt) {
+  const result = receipts.get(receipt);
+  if (!result) throw new Error('A completed dedicated simulation receipt is required.');
+  return clone(result);
+}
+
+// Collision adapter owns native map traces, spawn selection and player hulls.
+// AI adapter owns spawning/rounds and receives ONLY server-calculated damage.
+// Neither adapter is supplied by a socket or a browser upload.
+export async function createDedicatedMatch({ mode, mapId, players, arena, stats, weapon, random = Math.random, startedAt = Date.now() }) {
+  if (!['tdm', 'ffa', 'zombies'].includes(mode) || !validId(mapId)) throw new Error('Unsupported dedicated playlist or map.');
+  const zombies = mode === 'zombies';
+  if (!Array.isArray(players) || players.length < (zombies ? 1 : 2) || players.length > (zombies ? 4 : 10)) throw new Error('Invalid dedicated roster.');
+  if (new Set(players.map(p => p.id)).size !== players.length || new Set(players.map(p => p.accountId)).size !== players.length || players.some(p => !validId(p.id) || !validId(p.accountId))) throw new Error('Unique authenticated identities are required.');
+  if (!arena?.createMovement || !arena.trace || !arena.hitPlayers || zombies && !arena.createZombies) throw new Error('Dedicated map simulation is unavailable.');
+  if (!stats?.[weapon]) throw new Error('Server weapon definition is unavailable.');
+  if (!Number.isSafeInteger(startedAt) || startedAt < 0) throw new Error('Invalid server start time.');
+  // Copy all server configuration: mutation by a caller must not change a live
+  // match's weapon damage, roster or eligibility after creation.
+  stats = clone(stats); players = clone(players);
+  const eligible = arena.competitiveReady === true;
+  const rules = zombies ? null : new MultiplayerRules(mode, players);
+  const id = randomUUID(), roster = new Map();
+  let tick = 0, phase = 'active', reason = null, completedRounds = 0, ai = null, receipt = null;
+  const events = [];
+  const emit = (type, data) => { events.push({ tick, type, ...data }); if (events.length > 256) events.shift(); };
+  const living = () => [...roster.values()].filter(p => p.health > 0);
+  const stateOf = p => ({ id: p.id, ...p.movement.getState(), health: p.health, maxHealth: 100, downed: p.health <= 0 });
+  function abort(why) { if (phase === 'active') { phase = 'aborted'; reason = why; emit('aborted', { reason: why }); } }
+  function damagePlayer(targetId, amount, attackerId = null, kind = 'bullet') {
+    const p = roster.get(targetId), attacker = roster.get(attackerId);
+    if (phase !== 'active' || !p || p.health <= 0 || !(Number.isFinite(amount) && amount > 0)) return false;
+    if (!zombies && attacker && (attacker.health <= 0 || mode === 'tdm' && rules.player(attacker.id).team === rules.player(p.id).team)) return false;
+    p.health = Math.max(0, p.health - amount); p.hurtAt = tick;
+    emit('damage', { target: p.id, attacker: attackerId, damage: amount, health: p.health });
+    if (p.health > 0) return false;
+    p.deaths++; p.respawnAt = tick + RESPAWN_TICKS;
+    if (!zombies && rules.kill(attackerId, p.id, kind)) { if (attacker && attacker !== p) attacker.kills++; }
+    emit('death', { target: p.id, attacker: attackerId });
+    // Current dedicated Zombies slice has no self-revive/perk interactions.
+    // Do not certify it until those map systems are mounted server-side.
+    if (zombies && !living().length) finish('defeated');
+    return true;
+  }
+  function finish(why) {
+    if (phase !== 'active') return;
+    phase = 'ended'; reason = why;
+    const result = { schema: 1, matchId: id, authority: 'dedicated', eligible, mode, mapId, startedAt, ticks: tick,
+      durationSeconds: tick / DEDICATED_HZ, completedRounds, reachedRound: ai?.snapshot().round ?? 0,
+      partySize: roster.size, winner: rules?.winner ?? null,
+      players: [...roster.values()].map(p => ({ id: p.id, accountId: p.accountId, name: p.name, team: rules?.player(p.id).team ?? null, kills: p.kills, deaths: p.deaths, headshots: p.headshots })) };
+    receipt = Object.freeze({ matchId: id }); receipts.set(receipt, result);
+    emit('ended', { reason: why });
+  }
+  function weaponTrace(shooter, request) {
+    const wall = arena.trace(request);
+    if (wall.startSolid || wall.allSolid) return wall;
+    const targets = [...roster.values()].filter(p => p.id !== shooter.id && p.health > 0).map(stateOf);
+    const body = zombies ? ai?.hitTest(request) : arena.hitPlayers(request, targets);
+    if (!body || body.fraction >= wall.fraction) return wall;
+    return { fraction: body.fraction, startSolid: false, allSolid: false, normal: [0, 0, 1], contents: 0x2000000, surfaceFlags: 0,
+      actor: { id: body.actorId, hitLocation: body.hitLocation } };
+  }
+  function equip(p) {
+    p.inventory = createInventory({ stats, random, trace: request => weaponTrace(p, request), onShot: shot => emit('shot', { player: p.id, weapon: shot.weapon }) });
+    p.inventory.give(weapon);
+  }
+  for (const [index, player] of players.entries()) {
+    const p = { ...player, name: String(player.name ?? 'Player').slice(0, 40), health: 100, hurtAt: -9999, kills: 0, deaths: 0, headshots: 0,
+      seq: -1, accepted: 0, receivedAt: -9999, input: idleInput(), previous: idleInput(), movement: arena.createMovement(player, index, false) };
+    equip(p); roster.set(p.id, p);
+  }
+  if (zombies) ai = await arena.createZombies({
+    players: () => [...roster.values()].map(stateOf), damagePlayer: (target, amount) => damagePlayer(target, amount),
+    emit(type, data) {
+      if (phase !== 'active') return;
+      if (type === 'round_end') {
+        // Sequential internal round completion only, never a client field.
+        if (data?.round !== completedRounds + 1) { abort('invalid_round_sequence'); return; }
+        completedRounds = data.round;
+      }
+      if (type === 'game_over') finish('defeated');
+      emit(type, data);
+    }, random,
+  });
+  return Object.freeze({
+    id,
+    input(playerId, value) {
+      const p = roster.get(playerId), input = dedicatedInput(value);
+      if (phase !== 'active' || !p || !input || input.seq <= p.seq || input.seq > p.seq + 128 || p.accepted >= 4) return false;
+      p.seq = input.seq; p.accepted++; p.receivedAt = tick; p.input = input; return true;
+    },
+    disconnect(playerId) { if (roster.has(playerId)) abort('player_disconnected'); },
+    abort,
+    step() {
+      if (phase !== 'active') return;
+      tick++;
+      try {
+        // Move everyone before shooting, so a roster's iteration order does
+        // not leave some targets a movement tick behind others.
+        const commands = new Map();
+        for (const p of roster.values()) {
+          p.accepted = 0;
+          if (p.health <= 0) {
+            if (zombies || tick < p.respawnAt) continue;
+            if (!rules.respawn(p.id)) continue;
+            p.movement = arena.createMovement(p, players.findIndex(v => v.id === p.id), true);
+            p.health = 100; p.input = idleInput(p.seq); p.previous = idleInput(); equip(p); emit('respawn', { player: p.id });
+          }
+          const current = tick - p.receivedAt > INPUT_TIMEOUT ? idleInput(p.seq, p.input.yaw, p.input.pitch) : p.input;
+          const command = commandFor(current, p.previous); p.previous = current;
+          p.movement.step(command, DT); commands.set(p.id, command);
+          if (tick - p.hurtAt > 300) p.health = Math.min(100, p.health + 25 * DT);
+        }
+        for (const p of roster.values()) {
+          if (p.health <= 0 || !commands.has(p.id) || phase !== 'active') continue;
+          p.inventory.step(commands.get(p.id), DT, p.movement.getState());
+          for (const hit of p.inventory.takeHits()) {
+            if (!hit.actor || phase !== 'active') continue;
+            const location = hit.actor.hitLocation;
+            const amount = Math.round(hit.damage * locationMultiplier(stats[hit.weapon], location));
+            if (zombies) {
+              const result = ai.damageActor(hit.actor.id, { amount, weapon: hit.weapon, hitLocation: location, mod: hit.mod, point: hit.point, playerId: p.id });
+              if (result.killed) { p.kills++; if (location === 'head') p.headshots++; }
+            } else if (damagePlayer(hit.actor.id, amount, p.id, hit.melee ? 'melee' : 'bullet') && location === 'head') p.headshots++;
+          }
+          if (rules?.phase === 'ended') finish('completed');
+        }
+        if (phase === 'active') {
+          ai?.step(DT); rules?.tick(DT);
+          if (rules?.phase === 'ended') finish('completed');
+        }
+      } catch (error) { abort('simulation_error'); throw error; }
+    },
+    snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, remaining: rules?.remaining ?? null,
+      scores: rules ? [...rules.scores] : null, completedRounds, zombies: ai?.snapshot() ?? null,
+      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state })) }; },
+    takeEvents() { return events.splice(0); },
+    receipt() { return receipt; },
+    dispose() { abort('disposed'); ai?.dispose(); },
+  });
+}

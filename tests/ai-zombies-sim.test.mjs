@@ -170,6 +170,21 @@ test('DiRECTOR on Kino: zombies ignore the director and go for the other player'
   assert.ok(hits.length > 0 && hits.every(h => h === 'p2'));
 });
 
+test('dedicated/co-op zones follow remote survivors even when there is no local host player', async () => {
+  const { world } = makeWorld();
+  const zone = sources.zones.dining_zone.volumes[0];
+  const position = zone.mins.map((n, i) => (n + zone.maxs[i]) / 2);
+  world.player.state = () => null;
+  world.players = () => [{ id: 'server-survivor', position, downed: false }];
+  world.zoneFlags = () => new Set(sources.zoneAdjacency.map(a => a.flag));
+  const ai = await createAI(world, { startDelay: 999 });
+  try {
+    ai.step(1 / 60);
+    assert.ok(ai.state.zones.includes('dining_zone'), 'the remote survivor activates dining spawners');
+    assert.equal(ai.players[0].id, 'server-survivor');
+  } finally { ai.dispose(); }
+});
+
 test('barriers: a chasing zombie outside never walks through a boarded window; it tears in', async () => {
   const { world, barriers, s } = makeWorld();
   const ai = await createAI(world, { startDelay: 1e9 });
