@@ -76,3 +76,10 @@ test('the menu accepts the Wii pointer hooks and exposes its actions', () => {
   assert.equal(typeof menu.action, 'function');
   menu.dispose();
 });
+
+test('a report newer than the frame timestamp still counts as fresh', async () => {
+  const { wiiFresh } = await import('../web/game/wii-devices.mjs');
+  assert.equal(wiiFresh({ connected: true, at: 1008 }, 1000), true);
+  assert.equal(wiiFresh({ connected: true, at: 5000 }, 1000), false);
+  assert.equal(wiiFresh({ connected: true, at: 600 }, 1000), false);
+});

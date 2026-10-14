@@ -26,7 +26,8 @@
 | B | Back |
 | D-pad / Nunchuk stick | Move focus |
 | + / − | The menu's Stats / Social prompts |
-| 1 / 2 | Previous / next tab |
+| 1 | Pick up a channel (move it with the D-pad) |
+| 2 | Switch tab |
 | Home | Close everything, back to the channels |
 
 Text fields open an on-screen keyboard: point + A types, B deletes, − caps, + done.
@@ -34,8 +35,8 @@ Text fields open an on-screen keyboard: point + A types, B deletes, − caps, + 
 ## In a match
 Nunchuk stick move · point to aim (past the box edge turns) · B fire · Z aim down sights ·
 A use (hold to rebuild) · C jump, hold to crouch · − reload · shake melee · D-pad weapons
-and grenades · 1 sprint · 2 recalibrate MotionPlus · **+ pause**.
-While paused: **+** or **A** resumes, **Home** goes back to the channels.
+and grenades · 1 sprint (1 + D-pad down places equipment) · 2 recalibrate MotionPlus ·
+**+ or Home pauses**. While paused: **A** resumes, **Home** goes back to the channels.
 
 ## Local play (split screen)
 Each remote in a DolphinBar slot is its own player: press A on it in the Local Play join screen.

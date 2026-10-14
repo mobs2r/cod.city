@@ -32,7 +32,10 @@ export function createWiiDevicePool({ hid = globalThis.navigator?.hid, createDri
 }
 
 export function wiiFresh(state, now = performance.now()) {
-  return !!state?.connected && Number.isFinite(state.at) && now >= state.at && now - state.at < 250;
+  // rAF timestamps mark the frame start, so a report that arrived during the
+  // frame is slightly "ahead" of now: allow that, but not a stale clock.
+  const age = now - state?.at;
+  return !!state?.connected && Number.isFinite(age) && age > -100 && age < 250;
 }
 
 // Feed the same neutral/repeat/debounce logic as a standard controller.

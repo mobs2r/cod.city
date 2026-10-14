@@ -61,7 +61,7 @@ export function mountWiiMenuRemote({ document: doc = document, devices, entered 
     const target = aDown?.target ?? under(at);
     fire(target ?? doc.body, 'move', at, aDown ? 1 : 0);
     if (aDown?.range) setRange(aDown.range, at);
-    if (!aDown) hover(target);
+    if (!aDown && entered()) hover(target);
   }
   function lost() {
     if (screen) { pointer?.classList.add('pointer-idle'); screen = null; lastMove = null; }
@@ -117,7 +117,7 @@ export function mountWiiMenuRemote({ document: doc = document, devices, entered 
     const homeNow = !!buttons.home;
     if (homeNow && !wasHome) { useInput(); home(match); }
     wasHome = homeNow;
-    if (match || !entered()) { lost(); wasA = !!buttons.a; return; }
+    if (match) { lost(); wasA = !!buttons.a; return; }
     if (keyboard.isOpen && (!keyboard.field?.isConnected || !visible(keyboard.field))) keyboard.close();
     const dt = Math.min(.05, Math.max(0, (now - lastTime) / 1000)) || 1 / 60; lastTime = now;
     const ir = state.ir ? filter.update(state.ir, dt) : null;
@@ -126,7 +126,8 @@ export function mountWiiMenuRemote({ document: doc = document, devices, entered 
     if (at) { if (!screen) useInput(); screen = at; move(at); } else lost();
     // A clicks or drags at the hand; without a pointer, menu-gamepad confirms.
     const a = !!buttons.a;
-    if (a && !wasA && screen) { useInput(); aDown = pressA(); }
+    // On the splash A always means Start (menu-gamepad), wherever the hand is.
+    if (a && !wasA && screen && entered()) { useInput(); aDown = pressA(); }
     else if (!a && wasA) releaseA();
     wasA = a;
   }
