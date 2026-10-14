@@ -2,6 +2,7 @@
 // or grant progression. Screenshots/temp belong on the caller's D: workspace.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const origin = 'http://127.0.0.1:4189';
 const server = spawn(process.execPath, ['server.mjs','--host','127.0.0.1','--port','4189'], { cwd: new URL('..',import.meta.url), windowsHide:true, env:{...process.env,PORT:'',ILLICIT_API_URL:origin}, stdio:'pipe' });
@@ -24,7 +25,9 @@ try {
     const mount=new THREE.Group();mount.position.set(...VIEWMODEL_OFFSET);scene.add(mount);
     window.qa={THREE,createRigLibrary,renderer,scene,camera,mount};
   });
-  const weapons=['m14_zm','m14_upgraded_zm','commando_zm','commando_upgraded_zm','mp40_zm','ray_gun_zm','thundergun_zm','crossbow_explosive_zm','claymore_zm','knife_ballistic_zm'];
+  const map = JSON.parse(await readFile(new URL('../build/kino-map.json', import.meta.url)));
+  const wallGuns = map.wallBuys.filter(b => !['frag_grenade_zm','claymore_zm','bowie_knife_zm'].includes(b.weapon));
+  const weapons=[...new Set([...wallGuns.flatMap(b => [b.weapon, map.weapons[b.weapon].upgrade]),'commando_zm','commando_upgraded_zm','ray_gun_zm','thundergun_zm','crossbow_explosive_zm','claymore_zm','knife_ballistic_zm'])];
   for(const [gloves,tint] of [['c_usa_cia_mp_body_standard','#adb8aa'],['c_rus_spet_mp_body_standard','#6cf5c8'],['c_usa_cia_mp_body_camo','#ff70bb']]) {
     await page.evaluate(({gloves,tint})=>{qa.library=qa.createRigLibrary(qa.THREE,{gloves,accessoryColors:{gloves:{tint}}});},{gloves,tint});
     for(const id of weapons) {
@@ -52,5 +55,5 @@ try {
     await page.evaluate(async()=>{qa.mount.clear();await qa.library.dispose();});
   }
   if(errors.length)throw Error(errors.join('\n'));
-  console.log('PASS: 30 native weapon/glove combinations, sampled action poses, zero browser errors.');
+  console.log(`PASS: ${weapons.length * 3} native weapon/glove combinations, sampled action poses, zero browser errors. Visual deformation still requires screenshot review.`);
 }catch(error){console.error(log);throw error;}finally{await browser?.close();server.kill();}

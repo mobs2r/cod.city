@@ -8,6 +8,7 @@ import { createThrowables } from '../web/game/kino-throwables.mjs';
 import { createGrenadeActions } from '../web/game/kino-grenades.mjs';
 import { validateWeaponBundle } from '../web/customization-preview.mjs';
 import { validateMotionPack } from '../web/game/viewmodel-motion.mjs';
+import { weaponDisplayName } from '../web/game/armory-catalog.mjs';
 const root = new URL('../', import.meta.url);
 const map = JSON.parse(await readFile(new URL('build/kino-map.json', root)));
 const stats = JSON.parse(await readFile(new URL('build/kino-weapons.json', root))).weapons;
@@ -18,6 +19,13 @@ test('decoded special-attack previews cannot accidentally enter playable Zombies
     assert.equal(zombieWeaponEquippable({ [id]: { viewmodelRig: true } }, id), false, id);
   }
   for (const id of ['m14_zm', 'commando_zm']) assert.equal(zombieWeaponEquippable(stats, id), true, id);
+});
+
+test('equipment labels work with id-only records from cross-map boxes', () => {
+  assert.equal(weaponDisplayName({ id: 'bowie_knife_zm' }), 'Bowie Knife');
+  assert.equal(weaponDisplayName({ id: 'zombie_cymbal_monkey' }), 'Monkey Bomb');
+  assert.equal(weaponDisplayName({ id: 'crossbow_explosive_zm' }), 'Explosive Crossbow');
+  assert.equal(weaponDisplayName({ id: 'new_weapon_zm' }), 'new weapon');
 });
 
 test('all original Kino firearm wall buys and upgrades have playable rig bindings', () => {

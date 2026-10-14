@@ -7,7 +7,9 @@ export function canonicalWeaponId(entry) {
   return ALIASES[stem]??stem;
 }
 export function weaponDisplayName(entry) {
-  return NAMES[canonicalWeaponId(entry)]??entry.name.replace(/_(zm|mp|sp)$/,'').replace(/_upgraded$/,'').replaceAll('_',' ');
+  const equipment = { bowie_knife: 'Bowie Knife', knife: 'Combat Knife', frag_grenade: 'Frag Grenade', zombie_cymbal_monkey: 'Monkey Bomb', crossbow_explosive: 'Explosive Crossbow' };
+  const key = canonicalWeaponId(entry);
+  return NAMES[key]??equipment[key]??(entry.name??entry.id).replace(/_(zm|mp|sp)$/,'').replace(/_upgraded$/,'').replaceAll('_',' ');
 }
 function preference(entry) {
   return (entry.id.includes('upgraded')?100:0)+(/lh(?:_|$)/.test(entry.id)?50:0)+(/^(gl_|mk_)/.test(entry.id)?40:0)+(/_gl(?:_|$)|_mk(?:_|$)/.test(entry.id)?5:0)+(entry.motion?0:10);
