@@ -474,6 +474,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       camera.fov = verticalFov(cameraFrame.fov, camera.aspect); camera.updateProjectionMatrix();
       viewCamera.fov = verticalFov(cameraFrame.viewmodelFov ?? 65, camera.aspect); viewCamera.updateProjectionMatrix();
       const [x, y, z] = cameraFrame.position, f = cameraFrame.forward;
+      camera.up.set(...(cameraFrame.up ?? UP));
       camera.position.set(x, y, z); camera.lookAt(x + f[0], y + f[1], z + f[2]);
       if (skybox) skybox.position.set(x, y, z);
       for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.material.opacity = Math.max(0, s.userData.life / .09); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); sparks.splice(i, 1); } }

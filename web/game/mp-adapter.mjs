@@ -22,7 +22,7 @@ import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import { placeNativeSkybox, placeNativeStaticModels, placeNativeDecorations } from './native-scene-props.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
-import { createWiimoteDriver } from './wiimote-hid.mjs';
+import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { createActorService } from './kino-actors.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
@@ -34,6 +34,7 @@ import { createKinoEconomy } from './kino-economy.mjs';
 import { AI_HOOK_VERSION, loadAIModule, validateAIInstance } from './ai-hooks.mjs';
 import { loadKinoMap, createOffhand } from './kino-buyables.mjs';
 import { createPlaceableBox, chestPieceOffsets, loadPropBundles } from './mp-box.mjs';
+import { purchaseStat } from '../player-stats.mjs';
 import { createMapTriggers } from './map-triggers.mjs';
 import { createDirectorNet } from './director-net.mjs';
 import { mountDirectorUI, mountSectorMenu } from './director-ui.mjs';
@@ -166,6 +167,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     if (c.phase === 'recovery' || c.phase === 'over' && c.winner === 'survivors' || c.phase === 'over' && isDirector) recorder?.round(c.round);
     const wallet = c.survivors.find(p => p.id === localId), perks = wallet?.perks ?? [];
     const newPerk = perks.find(p => !previousPerks.includes(p)); previousPerks = [...perks];
+    if (!isDirector && newPerk) recorder?.activity('sodasDrank');
     if (!isDirector && newPerk && sectorWorld) { inventory.drink(2); drink = { mesh: sectorWorld.bottle(newPerk), t: 0 }; drink.mesh.position.set(10, 1, -4); renderer.setViewmodel(drink.mesh); }
     netMatch?.setMaxHealth(perks.includes('juggernog') ? JUGGERNAUT_HEALTH : 100);
     inventory.setPerkScales({ reload: perks.includes('speedcola') ? PERK_RELOAD_MULTIPLIER : 1, rate: perks.includes('doubletap') ? PERK_RATE_MULTIPLIER : 1 });
@@ -342,7 +344,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       config = matchConfig;
       directorMode = config.playlist === 'director';
       const entry = mpMap(survival ? survivalMapFor(config.mapId) : config.mapId);
-      const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,netLink); return createMatchRecorder({ mode, map: entry?.title ?? config.mapId, assisted: test.unlimitedPoints === true }); };
+      const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,netLink); return createMatchRecorder({ mode: directorMode ? 'director' : mode, map: entry?.title ?? config.mapId, assisted: test.unlimitedPoints === true }); };
       recorder = newRecorder(); finishResult = onResult;
       if (config.mode !== mode || !entry) throw new Error(survival ? 'This adapter runs Survival on a verified multiplayer map stand-in.' : 'This adapter runs the verified multiplayer maps only.');
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
@@ -581,7 +583,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (survivalSectors) {
         survivalSectors.setPoints('local', economy.points); sectorWorld.update(survivalSectors.state);
         const c = survivalSectors.state, perks = c.survivors[0].perks, newPerk = perks.find(p => !previousPerks.includes(p)); previousPerks = [...perks];
-        if (newPerk) { inventory.drink(2); drink = { mesh: sectorWorld.bottle(newPerk), t: 0 }; drink.mesh.position.set(10, 1, -4); renderer.setViewmodel(drink.mesh); }
+        if (newPerk) { recorder?.activity('sodasDrank'); inventory.drink(2); drink = { mesh: sectorWorld.bottle(newPerk), t: 0 }; drink.mesh.position.set(10, 1, -4); renderer.setViewmodel(drink.mesh); }
         const max = perks.includes('juggernog') ? JUGGERNAUT_HEALTH : 100;
         if (!surv.reviveAt && surv.t - surv.lastDamage > 2.5 && !surv.downed) surv.health = max;
         inventory.setPerkScales({ reload: perks.includes('speedcola') ? PERK_RELOAD_MULTIPLIER : 1, rate: perks.includes('doubletap') ? PERK_RATE_MULTIPLIER : 1 });
@@ -602,7 +604,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       }
       if (box && economy) {
         box.step(dt, ctx()); updateFocus(p, frame.camera);
-        if (command?.pressed?.use && focus) { const r = focus.use(ctx()); if (r && !r.bought && r.reason === 'no_money') useNotice = { text: survival ? 'Not enough money' : 'Not enough points', until: surv.t + 1.5 }; }
+        if (command?.pressed?.use && focus) { const r = focus.use(ctx()); const activity = purchaseStat(r); if (activity) recorder?.activity(activity); if (r && !r.bought && r.reason === 'no_money') useNotice = { text: survival ? 'Not enough money' : 'Not enough points', until: surv.t + 1.5 }; }
       }
       if (command?.pressed?.use && !focus && sw?.hud.intermission !== null && sw?.hud.intermission !== undefined) { try { ai?.skipIntermission?.(); } catch (error) { console.error(error); } }
       netMatch?.step(dt, { pos: p.position, vel: p.velocity, yaw: (frame.camera?.yaw ?? 0) * 180 / Math.PI, pitch: (frame.camera?.pitch ?? 0) * 180 / Math.PI, stance: p.stance, weapon: inventory.current?.name, ads: !!command?.ads, firing: !!command?.fire, sprint: !!p.sprint });
@@ -623,7 +625,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
       if (hud && !directorMode && (economy || sw)) renderModeHud();
       if (directorMode) updateDirectorHud();
-      if (survEnd) survEnd.poll({ wii: inputRef?.wiimote?.state ?? null, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
+      if (survEnd) survEnd.poll({ wii: inputRef?.wiimote?.state ?? null, pad: inputRef?.ownPad ? inputRef.ownPad() : [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const cross = hud?.querySelector('.kino-crosshair'), ptr = frame.camera.pointer;
       feedback?.render(ptr, inventory.state); if (cross) cross.classList.toggle('is-ads', !!frame.viewmodel.command.ads);
       if (cross) { cross.style.left = ptr ? `calc(50% + ${ptr.x * 50}%)` : ''; cross.style.top = ptr ? `calc(50% + ${ptr.y * 50}%)` : ''; }
@@ -657,14 +659,10 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       inputRef = input;
       if (isDirector) return;
       input.setAimGeometry(() => { const c = lastCamera ?? { fov: 65 }, el = hud?.parentElement?.querySelector('canvas'), aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9; return { hfov: 2 * Math.atan(Math.tan((c.fov ?? 65) * Math.PI / 360) / (4 / 3) * aspect) * 180 / Math.PI, aspect }; });
-      const status = hud?.querySelector('[data-wii-status]'), button = hud?.querySelector('[data-wii-connect]'), toggle = hud?.querySelector('[data-pointer-mode]'), driver = createWiimoteDriver();
-      if (button) {
-        if (!driver.supported) { button.disabled = true; button.title = 'WebHID needs Chrome or Edge'; }
-        button.addEventListener('click', async event => { event.stopPropagation(); try { if (await driver.connect()) { input.setWiimote(driver); status.textContent = 'Wii Remote connected'; } } catch (error) { status.textContent = error.message; } });
-      }
+      const toggle = hud?.querySelector('[data-pointer-mode]');
+      attachWiiControls(input, hud);
       let pointerMode = false; try { pointerMode = localStorage.getItem('cod-city:pointer-mode') === '1'; } catch {}
       if (toggle) { toggle.checked = pointerMode; input.setPointerMode(pointerMode); toggle.addEventListener('click', event => event.stopPropagation()); toggle.addEventListener('change', () => { input.setPointerMode(toggle.checked); try { localStorage.setItem('cod-city:pointer-mode', toggle.checked ? '1' : '0'); } catch {} }); }
-      this.wiimote = driver;
     },
     dispose() {
       presentation?.dispose();

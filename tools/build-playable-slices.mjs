@@ -166,6 +166,18 @@ if (mak?.status === 'zones-loaded' && mak.world?.complete === true && mak.mapEnt
     readiness: { translatedConstructor: false, retailWorldRendered: false, retailViewmodelRendered: false, retailCollisionLoaded: false, retailGameLoopRunning: false, retailDiveToProneVerified: false, gameplayReady: false } });
 } else console.log(`Campaign preview (mak) not listed: ${mak?.status ?? 'no native-t4 record'}`);
 
+// Zombies preview: World at War Wii Asylum (mp_asylum with the Kino zombie
+// rules), once verify-native-t4mp has loaded its zones, collision and entities
+// (build/native-t4mp-status.json). The world may still be partial; the adapter's
+// preview stage says so.
+const t4mpStatus = await readFile(join(root, 'build', 'native-t4mp-status.json'), 'utf8').then(JSON.parse).catch(() => null);
+const asylum = t4mpStatus?.maps?.mp_asylum;
+if (asylum?.status === 'zones-loaded' && asylum.collision?.subModels > 0 && asylum.mapEnts?.entities > 0) {
+  slices.push({ id: 'zombies-zm_asylum', mode: 'zombies', map: 'Asylum', mapId: 'zm_asylum', level: 'mp_asylum', discId: 'RVYE52', nativeManifest: '/api/native-t4mp',
+    executionModel: 'Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter',
+    readiness: { translatedConstructor: false, retailWorldRendered: false, retailViewmodelRendered: false, retailCollisionLoaded: false, retailGameLoopRunning: false, retailDiveToProneVerified: false, gameplayReady: false } });
+} else console.log(`Zombies preview (Asylum) not listed: ${asylum?.status ?? 'no native-t4mp record'}`);
+
 const output = {
   schemaVersion: 1,
   generatedAt: new Date().toISOString(),
@@ -188,4 +200,4 @@ await writeFile(join(root, "build", "playable-slices.json"), `${JSON.stringify(o
 // this build; no map is gameplayReady.
 const rotation = mode => slices.filter(s => s.mode === mode && (mode !== 'survival' || s.standIn)).map(s => ({ id: s.mapId, name: s.map, ready: true, gameplayReady: false }));
 await writeFile(join(root, "build", "multiplayer-maps.json"), `${JSON.stringify({ schemaVersion: 1, status: 'preview-slices-not-gameplay', maps: rotation('multiplayer'), survival: rotation('survival') }, null, 2)}\n`, "utf8");
-console.log(slices.map((entry) => entry.standIn ? `${entry.map}: Survival stand-in (${entry.mapId})` : entry.mode === 'coop' ? `${entry.map}: campaign preview (${entry.level})` : !entry.trace ? `${entry.map}: ${entry.mode} (${entry.mapId}, /api/native-mp)` : `${entry.map}: ${entry.trace.status}, ${entry.trace.dispatches} dispatches`).join("\n"));
+console.log(slices.map((entry) => entry.standIn ? `${entry.map}: Survival stand-in (${entry.mapId})` : entry.mode === 'coop' ? `${entry.map}: campaign preview (${entry.level})` : entry.nativeManifest === '/api/native-t4mp' ? `${entry.map}: zombies preview (${entry.level})` : !entry.trace ? `${entry.map}: ${entry.mode} (${entry.mapId}, /api/native-mp)` : `${entry.map}: ${entry.trace.status}, ${entry.trace.dispatches} dispatches`).join("\n"));

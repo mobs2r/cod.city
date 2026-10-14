@@ -1,6 +1,7 @@
 import { SOURCES } from './model.mjs';
 import { normalizeNameStyle } from './game/match-presentation.mjs';
 import { CUSTOMIZATION_LEVEL } from './player-unlocks.mjs';
+import { normalizePlayerStats, normalizeZombieRecords } from './player-stats.mjs';
 
 export const PROFILE_KEY = 'cod.city.profile.v1';
 export const CLASS_COUNT = 5;
@@ -11,6 +12,20 @@ export const CLASS_WEAPONS = Object.freeze([
   { id: 'ak47_zm', name: 'AK-47', kind: 'rifle' },
   { id: 'm14_zm', name: 'M14', kind: 'rifle' },
   { id: 'm16_zm', name: 'M16', kind: 'rifle' },
+  { id: 'ak74u_zm', name: 'AK74u', kind: 'smg' },
+  { id: 'aug_acog_zm', name: 'AUG', kind: 'rifle' },
+  { id: 'cz75dw_zm', name: 'CZ75 Dual Wield', kind: 'pistol' },
+  { id: 'famas_zm', name: 'FAMAS', kind: 'rifle' },
+  { id: 'g11_lps_zm', name: 'G11', kind: 'rifle' },
+  { id: 'galil_zm', name: 'Galil', kind: 'rifle' },
+  { id: 'hk21_zm', name: 'HK21', kind: 'lmg' },
+  { id: 'hs10_zm', name: 'HS10', kind: 'shotgun' },
+  { id: 'ithaca_zm', name: 'Stakeout', kind: 'shotgun' },
+  { id: 'knife_ballistic_zm', name: 'Ballistic Knife', kind: 'special' },
+  { id: 'mpl_zm', name: 'MPL', kind: 'smg' },
+  { id: 'pm63_zm', name: 'PM63', kind: 'smg' },
+  { id: 'rottweil72_zm', name: 'Olympia', kind: 'shotgun' },
+  { id: 'spas_zm', name: 'SPAS-12', kind: 'shotgun' },
   { id: 'ray_gun_zm', name: 'Ray Gun', kind: 'wonder' },
   { id: 'thundergun_zm', name: 'Thunder Gun', kind: 'wonder' },
 ]);
@@ -31,7 +46,8 @@ export function normalizeProfile(value) {
   });
   return { schema: 1, name: safeText(value?.name, 'Player', 20), nameStyle:normalizeNameStyle(value?.nameStyle??value),
     clan: typeof value?.clan === 'string' ? value.clan.replace(/[^a-z0-9]/gi, '').slice(0, 4) : '', xp: count(value?.xp),
-    stats: { matches: count(value?.stats?.matches), kills: count(value?.stats?.kills), deaths: count(value?.stats?.deaths), wins: count(value?.stats?.wins) },
+    stats: normalizePlayerStats(value?.stats),
+    zombieRecords: normalizeZombieRecords(value?.zombieRecords),
     settledMatches: Array.isArray(value?.settledMatches) ? [...new Set(value.settledMatches.filter(id => typeof id === 'string' && /^[a-z0-9-]{8,80}$/i.test(id)))].slice(-128) : [],
     selectedClass: Number.isInteger(value?.selectedClass) && value.selectedClass >= 0 && value.selectedClass < CLASS_COUNT ? value.selectedClass : 0,
     classes, discs: SOURCES.filter(source => value?.discs?.some(disc => disc.source === source.discId && disc.status === 'recognized-header')).map(source => ({ source: source.discId, status: 'recognized-header' })) };

@@ -1,6 +1,7 @@
 import { EMBLEM_SHAPES, shapeMarkup } from './emblem/emblem-shapes.mjs';
 import { normalizeEmblem } from './emblem/emblem-model.mjs';
 import { renderEmblem } from './emblem/emblem-render.mjs';
+import { canonicalWeaponId } from './game/armory-catalog.mjs';
 export const CUSTOMIZATION_KEY = 'cod.city.customization.v1';
 export const PLAYER_MODELS = Object.freeze([{ id: 'operator', name: 'Operator' }, { id: 'recon', name: 'Recon' }, { id: 'zombie', name: 'Infected' }]);
 export const SKINS = Object.freeze(['standard', 'woodland', 'urban', 'gold', 'pack-a-punch', 'waw-pack-a-punch']);
@@ -27,6 +28,20 @@ export function normalizeCustomization(value) {
     emblem: normalizeEmblem(value?.emblem) };
 }
 export function readCustomization(storage) { try { return normalizeCustomization(JSON.parse(storage?.getItem(CUSTOMIZATION_KEY))); } catch { return normalizeCustomization(); } }
+// The server locker uses canonical gun IDs; retail rigs use _zm/_mp/upgraded
+// aliases. Replace every saved alias, including unequips, before normalization
+// can reintroduce an older local finish on the first-person or lineup model.
+export function mergeLockerCustomization(current, remote, name) {
+  const local = normalizeCustomization(current), skins = { ...local.weaponSkins };
+  for (const [id, finish] of Object.entries(remote?.weaponSkins ?? {})) {
+    if (!itemId(id) || !itemId(finish)) continue;
+    const canonical = canonicalWeaponId({ id });
+    for (const alias of Object.keys(skins)) if (canonicalWeaponId({ id: alias }) === canonical) skins[alias] = finish;
+    skins[id] = finish;
+  }
+  return normalizeCustomization({ ...local, ...remote, weapon: local.weapon, weaponSkins: skins,
+    playercard: { ...local.playercard, name: name || local.playercard.name } });
+}
 export function saveCustomization(storage, value) { const normalized = normalizeCustomization(value); storage?.setItem(CUSTOMIZATION_KEY, JSON.stringify(normalized)); return normalized; }
 export function emblemSVG(value, assets = [], prefix = 'emblem') {
   return renderEmblem(normalizeCustomization(value).emblem, assets, prefix);

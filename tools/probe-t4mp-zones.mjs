@@ -42,9 +42,11 @@ export async function probeT4mpZones(map, { factoryUrl = new URL('.runtime/datab
       const start = ents.find(e => /^mp_(tdm_spawn|dm_spawn)/.test(e.classname)) ?? ents.find(e => e.classname === 'info_player_start');
       const s = (start?.origin ?? '0 0 0').split(/\s+/).map(Number);
       const hull = collision.trace({ start: [s[0], s[1], s[2] + 64], end: [s[0], s[1], s[2] - 512], mins: [-15, -15, 0], maxs: [15, 15, 70], mask: 0x2810011 });
+      // Zero-size trace through the same column: tells a hull/mask problem from an empty column.
+      const point = collision.trace({ start: [s[0], s[1], s[2] + 64], end: [s[0], s[1], s[2] - 512], mins: [0, 0, 0], maxs: [0, 0, 0], mask: 0x2810011 });
       const brush = ents.find(e => e.model === '*1'), o = (brush?.origin ?? '0 0 0').split(/\s+/).map(Number);
       const model = brush ? collision.traceModel({ model: 1, start: [o[0], o[1], o[2] + 256], end: [o[0], o[1], o[2] - 256], mins: [-15, -15, 0], maxs: [15, 15, 70], mask: 0x2810011, origin: o, angles: [0, 0, 0] }) : null;
-      report.collision = { ...clip, entities: ents.length, spawn: s, spawnClass: start?.classname ?? null, hull, model };
+      report.collision = { ...clip, entities: ents.length, spawn: s, spawnClass: start?.classname ?? null, hull, point, model };
       report.collisionCore = collision;
     }
     report.status = 'zones-loaded';

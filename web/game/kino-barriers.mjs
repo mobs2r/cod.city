@@ -50,6 +50,7 @@ export function createBarriers({ windows, trace = null, random = Math.random, ro
       chunks: w.chunks.map(c => ({ ...c, state: 'repaired', pose: { origin: c.origin, angles: c.angles }, tornOrigin: c.origin, tornAngles: c.angles, anim: null })) };
   });
   let rebuildReward = 0, active = null; // per-player reward this round; current rebuild session
+  const rewards = new Map();
   let carpenter = null; // start_carpenter() progress
 
   // trigger_radius touch: the player's bounds (PLAYER_HULL around the feet
@@ -121,7 +122,8 @@ export function createBarriers({ windows, trace = null, random = Math.random, ro
       const w = active.window;
       active.wait -= dt;
       if (active.wait <= 0) {
-        rebuildReward += w.cost;
+        const owner = ctx.player?.id ?? 'local';
+        rebuildReward = (rewards.get(owner) ?? 0) + w.cost; rewards.set(owner, rebuildReward);
         if (rebuildReward < rebuildCap(round())) { ctx.economy.add(w.cost); active.paid += w.cost; }
         active.boards++;
         if (allIntact(w) || !destroyed(w).length || !p || !touching(w, p) || !ctx.holdingUse) active = null; else startBoard(w);
@@ -142,7 +144,7 @@ export function createBarriers({ windows, trace = null, random = Math.random, ro
     // Co-op: apply a board change another player's game made (no points).
     tearChunk(wi, ci) { const w = list[wi], c = w?.chunks[ci]; if (!c || c.state !== 'repaired') return false; launch(w, c); return true; },
     repairChunk(wi, ci, fast = false) { const c = list[wi]?.chunks[ci]; if (!c || c.state !== 'destroyed') return false; c.state = 'mid_repair'; c.anim = { kind: 'repair', t: 0, fast: !!fast }; return true; },
-    resetRound() { rebuildReward = 0; },
+    resetRound() { rebuildReward = 0; rewards.clear(); },
     // Carpenter powerup. Returns the boards it will rebuild; the 200-point
     // carpenter_powerup award belongs to the powerup script (AI module).
     repairAll({ origin = null, onDone } = {}) {

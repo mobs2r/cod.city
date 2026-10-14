@@ -43,6 +43,8 @@ function normalizeLocker(value) {
       xp: Math.max(0, Math.min(1e12, Math.floor(Number(source.progress?.xp) || 0))),
       xp_into_level: Math.max(0, Math.floor(Number(source.progress?.xp_into_level) || 0)),
       xp_for_next: Math.max(0, Math.floor(Number(source.progress?.xp_for_next) || 0)),
+      prestige: Math.max(0, Math.floor(Number(source.progress?.prestige) || 0)),
+      prestige_available: source.progress?.prestige_available === true,
     },
     customization: {
       model: /^[a-z0-9_]{1,80}$/i.test(customization.model || '') ? customization.model : 'c_usa_cia_mp_body_standard',
@@ -53,6 +55,12 @@ function normalizeLocker(value) {
         emblem: customization.cape?.emblem === true,
       },
     },
+    items: Array.isArray(source.items) ? source.items.slice(0, 1000).map(item => ({
+      instance_id: UUID.test(item?.instance_id || '') ? item.instance_id : null,
+      item_id: safeText(item?.item_id, 100), name: safeText(item?.name, 100), rarity: safeText(item?.rarity, 24),
+      slot: safeText(item?.slot, 64), finish: safeText(item?.finish, 64), game_id: safeText(item?.game_id, 100),
+      equipped: typeof item?.equipped_slot === 'string' && item.equipped_slot === item.slot,
+    })).filter(item => item.instance_id) : [],
     weapons: Array.isArray(source.weapons) ? source.weapons.slice(0, 128).map(weapon => ({
       id: safeText(weapon?.id, 48), name: safeText(weapon?.name, 60), kind: safeText(weapon?.kind, 30),
       unlock_level: Math.max(1, Math.floor(Number(weapon?.unlock_level) || 1)), unlocked: weapon?.unlocked === true,
@@ -134,11 +142,21 @@ export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis
     return request('/api/integrations/codcity/status', { method: 'POST', body: status });
   }
 
+  async function prestige(account, expectedPrestige) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(new Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
+    return request('/api/integrations/codcity/prestige', { method: 'POST', body: { link_id: account.linkId, expected_prestige: expectedPrestige } });
+  }
+  async function equip(account, { slot, instance_id }) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(new Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
+    await request('/api/integrations/codcity/equip', { method: 'POST', body: { link_id: account.linkId, slot, instance_id } });
+    return locker(account);
+  }
+
   function fromRequest(request) { return open(cookies(request?.headers?.cookie)[COOKIE]); }
   const setCookie = account => `${COOKIE}=${seal(account)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
   const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
-  return { configured, redeem, locker, emotes, reportMatch, heartbeat, fromRequest, setCookie, clearCookie, seal, open };
+  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, heartbeat, fromRequest, setCookie, clearCookie, seal, open };
 }
 
 export { COOKIE as CODCITY_SESSION_COOKIE, SESSION_SECONDS as CODCITY_SESSION_SECONDS, normalizeLocker };

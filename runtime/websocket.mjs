@@ -15,8 +15,11 @@ export function acceptWebSocket(request, socket, { maxMessageBytes = 4096, maxMe
   socket.setNoDelay(true);
   let buffer = Buffer.alloc(0), fragments = [], fragmentBytes = 0, closed = false, windowStart = Date.now(), windowCount = 0;
   const frame = (opcode, payload) => {
-    const len = payload.length, head = len < 126 ? Buffer.from([0x80 | opcode, len]) : len < 65536 ? Buffer.from([0x80 | opcode, 126, len >> 8, len & 255]) : null;
+    const len = payload.length, head = len < 126 ? Buffer.from([0x80 | opcode, len]) : len < 65536 ? Buffer.from([0x80 | opcode, 126, len >> 8, len & 255]) : len <= 1024 * 1024 ? Buffer.alloc(10) : null;
     if (!head) throw new Error('Outgoing WebSocket message too large.');
+    if (head.length === 10) { head[0] = 0x80 | opcode; head[1] = 127; head.writeBigUInt64BE(BigInt(len), 2); }
+    // A stalled browser must not accumulate an unbounded snapshot backlog.
+    if (socket.writableLength > 2 * 1024 * 1024) { socket.destroy(); closed = true; return; }
     if (!closed) socket.write(Buffer.concat([head, payload]));
   };
   const connection = {

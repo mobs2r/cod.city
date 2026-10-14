@@ -65,7 +65,9 @@
   },
   "memory": {
     "zoneArenaEnd": 2473590784,
-    "zoneDispatchLimit": 268435456
+    "zoneDispatchLimit": 268435456,
+    "dbThreadOffset": 8,
+    "zoneArenaSplit": 2423259136
   },
   "collision": {
     "initializeHunk": 2157628468,

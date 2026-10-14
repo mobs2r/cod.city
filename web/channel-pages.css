@@ -10,4 +10,4 @@
 .channel-page-dots span{width:7px;height:7px;border-radius:50%;background:#65857366;transition:width .15s,background .15s}
 .channel-page-dots [aria-current] span{width:17px;border-radius:5px;background:#b9d9be;box-shadow:0 0 12px #b8e4c94d}
 .channel-page-nav button:focus-visible{outline:2px solid #e1f0d8;outline-offset:3px}
-@media(max-width:650px){.channel-stage .channel-grid{gap:12px}.channel-page-nav{gap:8px}.channel-page-dots button{width:22px}}
+@media(max-width:650px){.channel-stage .channel-grid{gap:12px}.channel-page-nav{gap:8px}.channel-page-dots button{width:24px}}

@@ -38,7 +38,7 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
   function onEvent(e, d, from) {
     if (e === 'damage' && d.target === localId) game.damageLocal(Number(d.amount) || 0, { mod: typeof d.mod === 'string' ? d.mod : 'MOD_MELEE', attacker: typeof d.attacker === 'string' ? d.attacker : 'zombie' });
     else if (e === 'revive' && d.target === localId) lastStand.revived(from);
-    else if (e === 'grenade' && ['frag_grenade_zm', 'zombie_cymbal_monkey'].includes(d.name)) {
+    else if (e === 'grenade' && ['frag_grenade_zm', 'zombie_cymbal_monkey', 'claymore_zm'].includes(d.name)) {
       const vector = v => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n) && Math.abs(n) < 100000);
       if ([d.origin, d.forward, d.velocity].every(vector) && Math.abs(Math.hypot(...d.forward) - 1) < .01 && Number.isFinite(d.cooked) && d.cooked >= 0 && d.cooked <= 8) game.receiveGrenade?.(d, from);
     }
@@ -54,7 +54,7 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
       const ok = d.s === 'tear' ? b.tearChunk(d.w | 0, d.c | 0) : d.s === 'repair' ? b.repairChunk(d.w | 0, d.c | 0, !!d.fast) : false;
       if (ok) suppress.add(`${d.w | 0}:${d.c | 0}:${d.s === 'tear' ? 'mid_tear' : 'mid_repair'}`);
     }
-    else if (e === 'powerup' && !isHost && from === session.hostId && KINO_POWERUPS.includes(d.name)) game.onPowerup?.(d.name);
+    else if (e === 'powerup' && !isHost && from === session.hostId && KINO_POWERUPS.includes(d.name)) game.onPowerup?.(d.name, d.collector);
     // The host applied this player's grenade to its zombies: hit markers and kills for the thrower.
     else if (e === 'grenade_result' && !isHost && from === session.hostId && d.to === localId) game.onGrenadeResult?.({ hits: Math.max(0, Math.min(64, d.hits | 0)), kills: Math.max(0, Math.min(64, d.kills | 0)) });
     else if (e === 'restart') game.restart(from);
@@ -95,7 +95,7 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
     session, lastStand, view, isHost, localId,
     throwGrenade(data) { session.event('grenade', data); },
     // Host: a powerup grab, replayed on every client; a client's grenade result back to it.
-    powerup(name) { if (isHost && KINO_POWERUPS.includes(name)) session.event('powerup', { name }); },
+    powerup(name, collector) { if (isHost && KINO_POWERUPS.includes(name)) session.event('powerup', { name, ...(typeof collector === 'string' ? { collector } : {}) }); },
     grenadeResult(to, { hits = 0, kills = 0 } = {}) { if (isHost && to && to !== localId && (hits || kills)) session.event('grenade_result', { to, hits, kills }); },
     // Host: points every player earns (nuke / carpenter); the host's own share goes through its economy.
     awardAll(points, reason) { if (isHost) for (const t of session.teammates()) session.award(t.id, points, reason); },

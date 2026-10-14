@@ -1,4 +1,5 @@
 import { MenuPadInput } from './menu-pad-input.mjs';
+import { wiiDevices, wiiMenuPad } from './game/wii-devices.mjs';
 
 export function directionalTarget(items, origin, direction) {
   const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[direction] ?? [0, 0];
@@ -16,7 +17,7 @@ export function directionalTarget(items, origin, direction) {
 }
 
 export function mountMenuGamepad({ document: doc = document, entered, enter, enabled = () => true }) {
-  const win = doc.defaultView, input = new MenuPadInput();
+  const win = doc.defaultView, input = new MenuPadInput(), wiiInput = new MenuPadInput();
   let timer = 0, frame = 0, disposed = false, lastPoll = -Infinity;
   const isAwake = () => !disposed && !doc.hidden && doc.hasFocus();
   const scope = () => [...doc.querySelectorAll('dialog[open]')].at(-1) ?? doc.querySelector('#game-shell');
@@ -94,21 +95,23 @@ export function mountMenuGamepad({ document: doc = document, entered, enter, ena
       // External links and auth providers keep their normal browser activation rules.
     }
   }
-  function stop() { win.cancelAnimationFrame(frame); win.clearTimeout(timer); frame = timer = 0; input.reset(); }
+  function stop() { win.cancelAnimationFrame(frame); win.clearTimeout(timer); frame = timer = 0; input.reset(); wiiInput.reset(); }
   function poll(now) {
     frame = timer = 0;
-    if (!isAwake()) { input.reset(); return; }
+    if (!isAwake()) { input.reset(); wiiInput.reset(); return; }
     let pad;
     try { pad = [...(win.navigator.getGamepads?.() ?? [])].find(pad => pad?.connected && pad.mapping === 'standard'); } catch {}
-    if (enabled() && now - lastPoll >= 1000 / 30) { lastPoll = now; input.sample(pad, now).forEach(action); }
-    else if (!enabled()) input.reset();
-    if (pad && enabled()) frame = win.requestAnimationFrame(poll);
+    const wii = wiiMenuPad(wiiDevices.primary(now)?.state, now);
+    if (enabled() && now - lastPoll >= 1000 / 30) { lastPoll = now; [...new Set([...input.sample(pad, now), ...wiiInput.sample(wii, now)])].forEach(action); }
+    else if (!enabled()) { input.reset(); wiiInput.reset(); }
+    if ((pad || wii || wiiDevices.drivers.size) && enabled()) frame = win.requestAnimationFrame(poll);
     else timer = win.setTimeout(() => poll(win.performance.now()), 500);
   }
   function wake() { stop(); lastPoll = -Infinity; if (isAwake()) poll(win.performance.now()); }
   win.addEventListener('focus', wake); win.addEventListener('blur', stop);
   win.addEventListener('gamepadconnected', wake); win.addEventListener('gamepaddisconnected', wake);
   doc.addEventListener('visibilitychange', wake);
+  wiiDevices.restore().then(() => { if (!disposed) wake(); }).catch(() => {});
   wake();
   return { dispose() { disposed = true; stop(); win.removeEventListener('focus', wake); win.removeEventListener('blur', stop); win.removeEventListener('gamepadconnected', wake); win.removeEventListener('gamepaddisconnected', wake); doc.removeEventListener('visibilitychange', wake); } };
 }

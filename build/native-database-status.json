@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-09T16:14:20.001Z",
+  "generatedAt": "2026-10-14T22:08:14.886Z",
   "status": "native-kino-database-model-and-collision-verified",
   "environment": "Node WebAssembly; browser execution and game FPS not verified by this report",
   "gameplayReady": false,
@@ -75,7 +75,7 @@
     },
     {
       "file": "web/runtime/native-map-ents.mjs",
-      "sha256": "7c2546ba4073712ae3eac2643271bd95dfe529a1cbf4d9769d75c7655d329abb"
+      "sha256": "fc851a503a889f1c02b5d8d16f6d0bdb3a8ea4e877429d8f501f4eb12967627e"
     },
     {
       "file": "web/runtime/native-movement.mjs",
@@ -115,7 +115,7 @@
     },
     {
       "file": "tools/probe-kino-props.mjs",
-      "sha256": "e23e04edf3dba619d4fbabe436bc25c8e21f6ad61fe47dbf1fa39f68efc806e2"
+      "sha256": "5f9595a847a32e4d60f0d5ca9a016cd60c147e7fe9064aa11dd47ddd08527516"
     },
     {
       "file": "tools/probe-kino-highmip.mjs",
@@ -127,11 +127,11 @@
     },
     {
       "file": "tools/probe-kino-sounds.mjs",
-      "sha256": "5846d8a8b04e5b84d72537a0ab0b96f2275c85d0a83d15379b6bc74620481efb"
+      "sha256": "eba9e9fca18e6d4ac25b314801d12808d4c635f59cbbc64076cd6c1039aefaae"
     },
     {
       "file": "web/runtime/native-sound-banks.mjs",
-      "sha256": "674fe92146d7ccf97c14cd5e4036adda9ef9cfc9fed02c1b1fba802a9b3b560d"
+      "sha256": "22cb8c7ec8ac034f12b9091b89b62eae092a98e715c2dafadb50dcd1631dee27"
     },
     {
       "file": "web/runtime/wii-dsp-adpcm.mjs",
@@ -1465,6 +1465,32 @@
         ],
         "materials": [
           "m/mtl_weapon_m67_grenade"
+        ]
+      },
+      {
+        "name": "weapon_claymore_no_legs_zm",
+        "stream": {
+          "file": "common_zombie.pak",
+          "key": 542123370,
+          "offset": 270336,
+          "size": 3584,
+          "sha256": "a71fd68ded46a541b0637e0239c0f78e8c650e11107b599eafa6b7cd828241dc",
+          "route": "/api/slice/files/common-zombie-pak"
+        },
+        "surfaces": 1,
+        "triangles": 128,
+        "mins": [
+          -5.150071144104004,
+          -5.521766185760498,
+          -0.7236700057983398
+        ],
+        "maxs": [
+          2.002609968185425,
+          5.521766185760498,
+          1.986232042312622
+        ],
+        "materials": [
+          "m/mtl_weapon_claymore"
         ]
       },
       {
@@ -5890,6 +5916,7 @@
             "sha256": "32aa64be9404369e6043c5294f668db784c736234c37d53f1ba8cefb6b7120fa",
             "samples": 64353,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/voice-pak"
           },
           {
@@ -5902,6 +5929,7 @@
             "sha256": "58ef9668434aebf7fdb22737cea4975d96fd5b24ae13c4aa00235021f2f0b326",
             "samples": 60242,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/voice-pak"
           },
           {
@@ -5914,6 +5942,7 @@
             "sha256": "358a6726c76fe1c60e71c58daa13b18a542b48856e4ad40a73f8ee600aed78ba",
             "samples": 67923,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/voice-pak"
           },
           {
@@ -5926,7 +5955,30 @@
             "sha256": "d97c45a04fdf3789a7a71de786437218f61fe1daf0c1aaa401b5c12c63efabbe",
             "samples": 76630,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/voice-pak"
+          }
+        ]
+      },
+      "evt_belch": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "evt\\zombie_global\\perksacola\\bottle\\belch\\belchmn_00.wds",
+            "samples": 10240,
+            "rate": 24000
+          }
+        ]
+      },
+      "evt_bottle_break": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "evt\\zombie_global\\perksacola\\bottle\\break\\breakmn_00.wds",
+            "samples": 10320,
+            "rate": 24000
           }
         ]
       },
@@ -5943,6 +5995,7 @@
             "sha256": "df9d10e8654718727266e52e3b9c4c1e699268a904d15d548cc89d5317d0396b",
             "samples": 53746,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -6152,6 +6205,39 @@
             "type": "loaded",
             "path": "wpn\\pistol\\m1911\\reload\\fly_colt45_slide_forward.wds",
             "samples": 5680,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_crossbow_draw": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\crossbow\\reload\\fly_crossbow_draw.wds",
+            "samples": 12800,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_crossbow_latch": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\crossbow\\reload\\fly_crossbow_latch.wds",
+            "samples": 4800,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_crossbow_place_bolt": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\crossbow\\reload\\fly_crossbow_lay_bolt.wds",
+            "samples": 5280,
             "rate": 32000
           }
         ]
@@ -6500,6 +6586,50 @@
           }
         ]
       },
+      "fly_m14_bolt_back": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m14\\reload\\fly_m14_bolt_back.wds",
+            "samples": 4832,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_m14_bolt_release": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m14\\reload\\fly_m14_bolt_release.wds",
+            "samples": 3599,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_m14_mag_in": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\ak47\\reload\\fly_ak47_mag_in.wds",
+            "samples": 6720,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_m14_mag_out": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_mag_out.wds",
+            "samples": 8640,
+            "rate": 32000
+          }
+        ]
+      },
       "fly_mk_pull": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -6599,6 +6729,28 @@
           }
         ]
       },
+      "fly_thundergun_cell_lock": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\energy\\thundergun\\reload\\plr\\fly_thundergun_cell_slide_lock.wds",
+            "samples": 8771,
+            "rate": 24000
+          }
+        ]
+      },
+      "fly_thundergun_cell_replace": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\energy\\thundergun\\reload\\plr\\fly_thundergun_cell_replace.wds",
+            "samples": 11859,
+            "rate": 24000
+          }
+        ]
+      },
       "mus_fire_sale": {
         "bank": "zmb_common.all",
         "variants": [
@@ -6612,6 +6764,7 @@
             "sha256": "b552bab686ceb0d30b9a034ba3147d950e2893c58d0769a279913fb2dc40c129",
             "samples": 2508460,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -6629,6 +6782,7 @@
             "sha256": "c0cb4f3fe31fb9ebb926f148678747998dd94dd251911b7f1b03b82ec9e34a94",
             "samples": 168832,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -6646,6 +6800,7 @@
             "sha256": "f2bd2d97f5895a9a4374e8dae842fcfbc00c6bcfe9bbea11abee5001390e5e4e",
             "samples": 134479,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -6663,6 +6818,7 @@
             "sha256": "abb08d9801414b7b2ec493f0ff124d434b77753f7d03d8d548a6d50947b862a4",
             "samples": 284390,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -6680,6 +6836,7 @@
             "sha256": "f28558f8c577ede59c9d59916b27cdaa84c7f1fb03530ae422d0f716b6eeacc5",
             "samples": 220756,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -6697,6 +6854,7 @@
             "sha256": "4bea1bdcf08ce7fce33f4ab6145e5b9f776b3a4818f895f79333bd3ef8e0a288",
             "samples": 148991,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -7034,6 +7192,28 @@
           }
         ]
       },
+      "wpn_commando_button": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_button.wds",
+            "samples": 3840,
+            "rate": 32000
+          }
+        ]
+      },
+      "wpn_commando_charge": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_charge.wds",
+            "samples": 6593,
+            "rate": 32000
+          }
+        ]
+      },
       "wpn_commando_dryfire_plr": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -7098,6 +7278,28 @@
             "path": "wpn\\pap\\pap_shot_wii.wds",
             "samples": 24000,
             "rate": 24000
+          }
+        ]
+      },
+      "wpn_commando_mag_in": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_mag_in.wds",
+            "samples": 6816,
+            "rate": 32000
+          }
+        ]
+      },
+      "wpn_commando_mag_out": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_mag_out.wds",
+            "samples": 8640,
+            "rate": 32000
           }
         ]
       },
@@ -8970,6 +9172,7 @@
             "sha256": "434ed305c1bde89843d5067ca2d4405ef3a7a324ab4336012e0b13d4b85ec321",
             "samples": 52026,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9043,7 +9246,30 @@
             "sha256": "0a49a2a9c2491a89f5db1913fa69db305cf06d0825d185a6ea5b5da507e46046",
             "samples": 39824,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "zmb_monkey_anim_cymb": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\monkey\\monk_cymb_m.wds",
+            "samples": 16000,
+            "rate": 32000
+          }
+        ]
+      },
+      "zmb_monkey_anim_key": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\monkey\\monkey_ratchet.wds",
+            "samples": 11520,
+            "rate": 24000
           }
         ]
       },
@@ -9071,6 +9297,7 @@
             "sha256": "df9ad799aa7f42851dce599feaa6d53488dc6ca75de9a00e457eccb9840961c1",
             "samples": 249218,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9099,6 +9326,7 @@
             "sha256": "bb831b6471ca46733a5e2fab139a06a51df32683f21d63cf8ee00b77bbbd9876",
             "samples": 143692,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9127,6 +9355,7 @@
             "sha256": "3790b082f6b90dc60203b2aef33269bd3535eddf2489722ba793ddd393a0953b",
             "samples": 136622,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9139,6 +9368,7 @@
             "sha256": "7b8071385c88913070dc58b633b5a69b1cb0cf38e69dfcfd11801c37f7a325cf",
             "samples": 136589,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9156,6 +9386,7 @@
             "sha256": "dde691630a67506af8c2cd8bdbe618cd149bc8c7e10cf485229eddc41f8ac9d4",
             "samples": 110502,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9195,6 +9426,7 @@
             "sha256": "ad440dd379b3a71a376687625549fedc5f9d0f50ede3756bf946cd2a0aa53104",
             "samples": 40192,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9207,6 +9439,7 @@
             "sha256": "10d660d7ca405bf2c296455dae184a4c19b2210d3e6d77b72a2bb397131f2e7e",
             "samples": 44373,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9219,6 +9452,7 @@
             "sha256": "ce99a83d21e4495a2d05a019a41e63ba058bc9d50d01040955fa5a01c7a9250b",
             "samples": 32597,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9231,6 +9465,7 @@
             "sha256": "690fb8a977ba1f91bbbfde5a4a44d5a8741e441c47edceb160eb1d70b3d419cd",
             "samples": 29696,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9243,6 +9478,7 @@
             "sha256": "440a7f8cd06d9d98cd6f86828a5852cc8ea22febb30a125b1e56b25e8bd359bc",
             "samples": 19882,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9255,6 +9491,7 @@
             "sha256": "6416e85bebb329580408fa951cfc3426afc5b1ad6d72a00dfa064e2639c891fd",
             "samples": 36266,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9267,6 +9504,7 @@
             "sha256": "3fb6d2f7a9628d9d3979863cb284cdc76e514eee2409b286bb5a44eca1664c15",
             "samples": 39082,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9279,6 +9517,7 @@
             "sha256": "d190d314543270302a872258cc61a4f1688499de9adfb1939956a28e5a8efdd8",
             "samples": 24234,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9291,6 +9530,7 @@
             "sha256": "49f0bfeeb3122839e0f800e5e4a434fc28093406a387e613ef19c5605ac8b2ec",
             "samples": 44885,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9303,6 +9543,7 @@
             "sha256": "a27de372e0d8be9d40145110724e219c62650d1580e803d9c803d583ee4929c1",
             "samples": 44885,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9320,6 +9561,7 @@
             "sha256": "f240334b33d8f3f2ff12a15df328e11a051b9baab5aad78ed5b404426fe9f050",
             "samples": 41472,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9332,6 +9574,7 @@
             "sha256": "a74c250acfdbe761f92cbdcf37ef75aac8cbdd48931435d8cf70fa528d668318",
             "samples": 32597,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9344,6 +9587,7 @@
             "sha256": "94cc644eaa55231e655ea0b31d1ed684cbc20ad2507e6fd2d9beccb49b1a802a",
             "samples": 26282,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9356,6 +9600,7 @@
             "sha256": "11f3cae0872ab9dd63e138dbbe639bbcd1129fb765b192e4d6dcbefc459827b7",
             "samples": 42154,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9368,6 +9613,7 @@
             "sha256": "028ec4b5cef62d9ba3cf4a5af75e970ba20f3a7e440e1864abe50e626828f950",
             "samples": 32597,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9380,6 +9626,7 @@
             "sha256": "f3641dd8f15c64e4c2b4155d4fb6514c3def4f64af2ee281cc9bc60a3c2ceb43",
             "samples": 27306,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9392,6 +9639,7 @@
             "sha256": "4c9ebb3fe9411558efddef89a55844a144e643a7938e23c52c572b324408f15a",
             "samples": 38058,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9404,6 +9652,7 @@
             "sha256": "c179a2d1ff341d1e0ea1c50aa817890e08f2c0a2381134a9498bc77e50e5aef1",
             "samples": 19114,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9421,6 +9670,7 @@
             "sha256": "490425024cce85d5f56caef31e101adab0bb828718b48ba7b7ef8707ac96ff64",
             "samples": 30973,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9433,6 +9683,7 @@
             "sha256": "76cd09a241691954693168c9ccbc4510a2e1c26f476eea4fcad42770f6831459",
             "samples": 51240,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9445,6 +9696,7 @@
             "sha256": "7ceecaa26958bd7769d95b78cc4d4c9028b30c86bb6ee7aafccaed1cb77a7ae0",
             "samples": 37298,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9457,6 +9709,7 @@
             "sha256": "9c58d08c57d7c350564d345579f92062e9c13e367707a6afe1a13f8724158713",
             "samples": 47580,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9469,6 +9722,7 @@
             "sha256": "314a9fcc403f30a79c57bedee6c91353bccc6accff57cca0d177d1018427deb9",
             "samples": 43136,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9481,6 +9735,7 @@
             "sha256": "0a1d71ecbbd9dd63abe622b3a39efb22304e5fb471ce43ce8474dc097cda8f5c",
             "samples": 57600,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9498,6 +9753,7 @@
             "sha256": "2a31f8c677323121576c94af1f1586b1963f79ae20e3af69c4e14b1a3b584b35",
             "samples": 34188,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9510,6 +9766,7 @@
             "sha256": "e7c1f2c0d15ab32f486705cf3e1df9a626787773e9e10992cff8eec509e0a3cd",
             "samples": 27026,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9522,6 +9779,7 @@
             "sha256": "3c573e8246f199fde0838e0b9dd1c0ef36f28508ca75e557a7d1d3daa68e354f",
             "samples": 16479,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9534,6 +9792,7 @@
             "sha256": "7eb9cecebf69324cff6f483e4768584dceffacb5b980098b4a52578b95f7fe18",
             "samples": 15872,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9546,6 +9805,7 @@
             "sha256": "28dafbdfda09b3147eac8237fb905ede4f89e2c965f4ee744ed9a2ad78297326",
             "samples": 16640,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9558,6 +9818,7 @@
             "sha256": "7e754e03e9bd8ca0809934f017b1b40989e19b2129dc932abeb8c83a5c8ff1c1",
             "samples": 18525,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9570,6 +9831,7 @@
             "sha256": "fe0d6fb7dff2f27f5e0da27031624f1150f37c1cf8c4efdcb720944464f615f1",
             "samples": 27243,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9582,6 +9844,7 @@
             "sha256": "632c51c1eba6b1b4613855e96aff2d987f707892c6eb8d4cc0a3328c9a201b88",
             "samples": 27788,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9594,6 +9857,7 @@
             "sha256": "b575af3fc7bcf2ef7d799b9b9a23b9f3f83a30c579a1b11b6095f57bb4fed797",
             "samples": 32000,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9606,6 +9870,7 @@
             "sha256": "6b09aca8f338f073673927d229f73f048681b491ac49773b2770a1b938eb95c5",
             "samples": 17400,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9618,6 +9883,7 @@
             "sha256": "438c730e7e31d033f465a9afe0129d2e3a3a3912262ac2ee9791d3a2e8e0d2fc",
             "samples": 32000,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9630,6 +9896,7 @@
             "sha256": "a3c2a1fe20ad5d001920e6a7a38fec1677409f5a111d707017a95be7eb70cbfd",
             "samples": 23310,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9642,6 +9909,7 @@
             "sha256": "fbdf1a7f39e3b1b55fa8725dfd7de890a491f3bb24d525f60e63d4b225ee666b",
             "samples": 24246,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9654,6 +9922,7 @@
             "sha256": "908471fa3a120935ec4f4c5b2c179e5e9a839682759c8a473b71fbff24fb7849",
             "samples": 10712,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9666,6 +9935,7 @@
             "sha256": "2df4e57dec402b490f7f835e51f89901f81cb8ba41ff6a2ee9261be25c6a09d3",
             "samples": 11992,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9678,6 +9948,7 @@
             "sha256": "04479112795cceda37b4358096c7a9039260ecbdc8054b0e254a207f3266fccf",
             "samples": 14970,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9695,6 +9966,7 @@
             "sha256": "dd2da89593a4d38eef8c9fee38a33c849af9ebd76507aa802bf9889f6b369e49",
             "samples": 46400,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9707,6 +9979,7 @@
             "sha256": "15afe8518660b89be08b7ee487fc7cd1b8a412e778c5ca619787c7e3a87c0a92",
             "samples": 30802,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9719,6 +9992,7 @@
             "sha256": "203580a3b2c5b94bfa7835f6b834a3849558aad4f5cc4cc12e42f6a57973a504",
             "samples": 67200,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9731,6 +10005,7 @@
             "sha256": "43b44363ffd16a77b3b03645a2e1f2816d0aa08e8416922467fdc3de1dc7e3e7",
             "samples": 28166,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9743,6 +10018,7 @@
             "sha256": "1389730a3800a70ab4bac1d298c22695813531975aae256bfe88c3d89dfb4bde",
             "samples": 62810,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9760,6 +10036,7 @@
             "sha256": "2ccb58af7f6f3a6e4f44f5d2c56b63ab321b01a491e138128b2aa881cce63b3a",
             "samples": 32826,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9772,6 +10049,7 @@
             "sha256": "70353b4be558e44b22492bb7d02ea43a02b9f489d988cac134ac2c66fac69c73",
             "samples": 28106,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9784,6 +10062,7 @@
             "sha256": "725458a004275b97e2ccb833ffb33c110ca62e667e76faa2be8da23f3e2068d0",
             "samples": 27012,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9796,6 +10075,7 @@
             "sha256": "fd8ed319043cc3e40daf20058084b95fae68d6599d0cf5aa69a8b21352d8212a",
             "samples": 32000,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9808,6 +10088,7 @@
             "sha256": "b74f36af6efbad98255c6c27d49a52b2bd3443aa465ac42e4ae233b290b18af1",
             "samples": 26870,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9820,6 +10101,7 @@
             "sha256": "4867d9b9af888e47ed3042fe2606e9de400734f7f7466e149e0069cf4ea4b30f",
             "samples": 45905,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9832,6 +10114,7 @@
             "sha256": "1322ee6737474fd0d4e7197c80b2b3f1419d6650ec69c1e1faa6a3651ec9c46e",
             "samples": 18820,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9844,6 +10127,7 @@
             "sha256": "a0d9b88ec0ad2d2c7f3cc825885b6e72a07f6c6f2dbe33ebe9c4206f9d1897c2",
             "samples": 24480,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9856,6 +10140,7 @@
             "sha256": "fc9b8eea342383d56d8e9d21a7775802b95ae40df53ed23465a2f1bace4b40e9",
             "samples": 23255,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9868,6 +10153,7 @@
             "sha256": "21ca2c1718e64ba00aee8eb79da6a7f5a8184f46c734e8fee96ee42451012faf",
             "samples": 20375,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9880,6 +10166,7 @@
             "sha256": "76253c64be78fc58d0e98acde3283402e792d76d645c730861f4f1daeeab5f09",
             "samples": 45905,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9897,6 +10184,7 @@
             "sha256": "066436edf5dc56ddcfbbf67349ee60d14da7ff4e6ab7ac1e7545a6b4c9fcadcc",
             "samples": 157918,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9909,6 +10197,7 @@
             "sha256": "edacebb1f4e53aaa69704116b98461e0d7aee8eb9c7dca3c27a476be4437a313",
             "samples": 97452,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9921,6 +10210,7 @@
             "sha256": "51916e19688b9281f1056df6acf03dc503fa2ad0dbd0ce2dfb109d520d34a9fc",
             "samples": 170140,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9933,6 +10223,7 @@
             "sha256": "91b26a20737d317820acb923e08a69dc461af7f0d6220dc3ce98425c90b5e30c",
             "samples": 166400,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9945,6 +10236,7 @@
             "sha256": "beb93ab2bef2e70cbcef53bab74b9f022d9ca498a6ce1d8a7119d93fff7e539f",
             "samples": 95172,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9957,6 +10249,7 @@
             "sha256": "0f4a548939048b1cef717ec9509eecdb37118150e63fdfeec5d35ffde5ba7973",
             "samples": 131980,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9969,6 +10262,7 @@
             "sha256": "dc376cae1622d9df28cda54e868da36200bc2bae23e370e562e5c97c89a5cd12",
             "samples": 127158,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9981,6 +10275,7 @@
             "sha256": "e9489b0dd94c69a64a25589661e2a31fbfe2b816ffec394cbc7895774cd9d423",
             "samples": 103252,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
           },
           {
@@ -9993,7 +10288,169 @@
             "sha256": "b9c094d0467bf15cef7622c3cebeba4a5c0414c0abb352d22f251d1967f950b4",
             "samples": 147200,
             "rate": 32000,
+            "channels": 1,
             "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "zmb_vox_monkey_raise": {
+        "bank": "zmb_theater.english",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_00.wds",
+            "file": "voice.pak",
+            "key": 3852433581,
+            "offset": 499957760,
+            "size": 15232,
+            "sha256": "7b99d61ce4fafc627b3e0404e52ac1d3c94beb9e96d6a443735ffcdf0d71f017",
+            "samples": 26324,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_01.wds",
+            "file": "voice.pak",
+            "key": 697030574,
+            "offset": 83163136,
+            "size": 23744,
+            "sha256": "d81d779a5d6a7d0b2040597190e10e559473231309bcb244ce42e6316493aba4",
+            "samples": 41250,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_02.wds",
+            "file": "voice.pak",
+            "key": 1836594863,
+            "offset": 222105600,
+            "size": 25984,
+            "sha256": "5eab6fd624090e71402f538e3eb4e349a3e59dba3b39d9759f77957199b1825e",
+            "samples": 45166,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_03.wds",
+            "file": "voice.pak",
+            "key": 2976159152,
+            "offset": 374212608,
+            "size": 29632,
+            "sha256": "bd0e4cc4d35f6fc508bf6711cb809f0db58b353a0b1dc2e681ec9473dac73984",
+            "samples": 51522,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_04.wds",
+            "file": "voice.pak",
+            "key": 4115723441,
+            "offset": 532162560,
+            "size": 34112,
+            "sha256": "aedfc6f88ddf04eaf7cc98c58d114201b234857742fe4cf908a76438ef3c7c05",
+            "samples": 59374,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_05.wds",
+            "file": "voice.pak",
+            "key": 960320434,
+            "offset": 113008640,
+            "size": 33120,
+            "sha256": "d613e833e6dfb7d2b2f969586d383afba60f42245d36a1b0ef4dda31affc953e",
+            "samples": 57665,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_06.wds",
+            "file": "voice.pak",
+            "key": 2099884723,
+            "offset": 254146560,
+            "size": 28672,
+            "sha256": "0fe600e5b2ebff29edee5481d90f67a050a1acb8889a2d3db67cfeed103401e8",
+            "samples": 49886,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_07.wds",
+            "file": "voice.pak",
+            "key": 3239449012,
+            "offset": 423292928,
+            "size": 28640,
+            "sha256": "a9c1f24836c1a0921d65f99e35d65b331267f897e14ff2b20818286b50bfb618",
+            "samples": 49785,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_08.wds",
+            "file": "voice.pak",
+            "key": 84046005,
+            "offset": 9850880,
+            "size": 30752,
+            "sha256": "eac020d041860ebc213be2aac9ebe227a3a8767e375414a1f124146100f5a305",
+            "samples": 53494,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_09.wds",
+            "file": "voice.pak",
+            "key": 1223610294,
+            "offset": 146214912,
+            "size": 32064,
+            "sha256": "e2f52d6f7780670202143aa1646936f12ade9a4d40fca91518eaa20460ba5139",
+            "samples": 55831,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_10.wds",
+            "file": "voice.pak",
+            "key": 4224440812,
+            "offset": 545052672,
+            "size": 41888,
+            "sha256": "2886e6dca7620f18a4bea0a0c67defbab510a0a47a1decf31a19e51f295d791d",
+            "samples": 72971,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_11.wds",
+            "file": "voice.pak",
+            "key": 1069037805,
+            "offset": 127062016,
+            "size": 24928,
+            "sha256": "e9a546f612d5964c5a8aecd6a9ceb4f0930e55e06431f334f8b065f014612de0",
+            "samples": 43336,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/voice-pak"
           }
         ]
       }

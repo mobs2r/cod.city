@@ -3,15 +3,12 @@
 /* Home: channels, clock, two buttons. Nothing else. */
 .crt-sweep{display:none}
 .game-shell{grid-template-rows:minmax(0,1fr) 138px 92px}
-.corporation-footer{display:flex;flex-direction:column;position:relative;z-index:2;align-items:flex-start;justify-content:center;padding:6px 5.5vw 10px;gap:4px;background:#16291f}
-.corporation-footer nav{display:flex;align-items:center;justify-content:flex-start;gap:20px}.corporation-footer a{min-height:32px;display:inline-flex;align-items:center}.corporation-footer nav a{font-size:12px}
 .grain{opacity:.02}
 .segment{opacity:0}
 .segment.on{opacity:1}
 .channel-empty{opacity:.45}
 @media(max-height:740px) and (min-width:761px){.game-shell{grid-template-rows:minmax(0,1fr) 112px 84px}}
-@media(max-width:760px){.game-shell{grid-template-rows:minmax(0,1fr) 120px 96px}.corporation-footer{padding-inline:20px;gap:4px}.corporation-footer nav{gap:4px 18px}.corporation-copy{font-size:13px}.corporation-copy small{font-size:8px}.corporation-footer nav a{font-size:11px;min-height:40px}}
-
+@media(max-width:760px){.game-shell{grid-template-rows:minmax(0,1fr) 120px 96px}}
 /* After Start: full-screen cod.city menu. Right-aligned list on the left, party on the
    right, stats strip at the bottom. Colours follow the cod.city home screen. */
 .city-dialog.cod-menu-dialog{width:100vw;height:100svh;max-width:none;max-height:none;margin:0;inset:0;border:0;border-radius:0;box-shadow:none;overflow:hidden;background:#06100a;animation:cod-in .25s ease-out}
@@ -69,9 +66,23 @@
 .cod-party li em+.cod-rank{margin-left:0}
 .cod-party li b{min-width:26px;font-weight:600;text-align:right}
 .cod-ticker{width:min(760px,56vw);overflow:hidden;padding:6px 0;background:linear-gradient(#0b1610cc,#050b07cc);border-block:1px solid #8acbb240;color:#dfe8de;font:500 clamp(12px,1vw,15px) "Condensed",system-ui,sans-serif;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.cod-ticker-track{display:inline-flex;animation:cod-ticker 26s linear infinite}
+.cod-ticker-track{display:inline-flex;animation:cod-ticker var(--ticker-duration,26s) linear infinite}
+.cod-ticker:hover .cod-ticker-track,.cod-ticker:focus-within .cod-ticker-track{animation-play-state:paused}
+.cod-menu[data-screen="stats"] .cod-stats{max-height:45vh;overflow:auto;overscroll-behavior:contain;padding-bottom:8px}
+.cod-records{max-height:40vh;overflow:auto;overscroll-behavior:contain;margin:16px 1.2vw 0 9vw;color:#eef3ec}
+.cod-records h2{font-size:16px;color:#b9d9be}
+.cod-records table{width:100%;border-collapse:collapse;font-size:14px;color:inherit}
+.cod-records th,.cod-records td{text-align:left;padding:8px;border-bottom:1px solid #8acbb240}
+.cod-records th{font-size:12px;color:#9db9a6}
+.cod-menu:is([data-screen="stats"],[data-screen="records"]) .cod-column{width:min(900px,90vw)}
+.cod-menu:is([data-screen="stats"],[data-screen="records"]) .cod-party{display:none}
+.cod-menu:is([data-screen="stats"],[data-screen="records"]) .cod-info{max-width:calc(100% - 5vw)}
+.cod-menu[data-screen="stats"] .cod-stats div{flex-wrap:wrap}
+.cod-menu[data-screen="records"] .cod-records{align-self:stretch}
+@media(max-width:500px){.cod-menu[data-screen="stats"] .cod-stats{grid-template-columns:1fr}.cod-records{margin-left:5vw}.cod-records th,.cod-records td{padding:6px 4px}}
 .cod-ticker-track span{padding-right:3.5em}
 .cod-ticker-copy{display:inline-flex}
+.cod-ticker-track .cod-ticker-copy{padding-right:0}
 @keyframes cod-ticker{to{transform:translateX(-50%)}}
 .cod-dots::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:cod-dots 1.2s steps(4) infinite}
 @keyframes cod-dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}

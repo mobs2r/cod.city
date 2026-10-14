@@ -1,4 +1,4 @@
-const ACTIONS = ['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical'];
+const ACTIONS = ['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment'];
 const STANCES = new Set(['stand', 'crouch', 'prone']), DIVES = new Set(['none', 'start', 'airborne', 'recover']);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value));
@@ -83,9 +83,16 @@ export class FPSController {
           jumpRequested: pressed.jump, diveRequested, pressed, aimYaw: this.aim.yaw, aimPitch: this.aim.pitch };
         // A quick click released between two movement ticks still occupies
         // one native command; holding a button continues through later ticks.
-        for (const action of ['fire', 'reload', 'use', 'melee', 'jump', 'switchWeapon', 'throwLethal', 'throwTactical']) packet[action] ||= pressed[action];
+        for (const action of ['fire', 'reload', 'use', 'melee', 'jump', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment']) packet[action] ||= pressed[action];
         const result = this.movement.step(packet, this.fixedStep);
         if (result?.then) throw new Error('FPS movement must run synchronously beside the native runtime.');
+        // Preserve the authored orientation when Claude's cinematic hands
+        // control back to the shared gameplay controller.
+        if (result?.viewAngles) {
+          const [yaw, pitch] = result.viewAngles;
+          if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) throw Error('Invalid camera handoff.');
+          this.yaw = angle(yaw); this.pitch = clamp(pitch, -this.pitchLimit, this.pitchLimit);
+        }
         const priorDive = this.state.dive;
         this.state = movementState(result ?? this.movement.getState());
         if (this.state.dive !== 'none') this.desiredStance = 'prone';

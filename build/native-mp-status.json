@@ -16,7 +16,7 @@
     ".runtime/movement-subset-wasm/movement-subset.wasm": "317834ba66d4048692f92224fa208c63afd34458c55b4388c152f3ea6ec36de7",
     ".runtime/database-mp-subset-wasm/database-mp-subset.wasm": "b2505bcc7a9559e81fd0b5c8e08738f25c42fea04570f5cd69c1f5054a701f30",
     ".runtime/database-mp-subset-wasm/database-mp-subset.mjs": "589ce25738c1053938c873a585f486410f1925ef5bc0ebdeff7758dbc3add7a4",
-    "web/runtime/native-database-core.mjs": "5791a5e118e9a5175406e121ab7edae06893f3d1b211bf47ca6431dd29d88997",
+    "web/runtime/native-database-core.mjs": "1205a01c505808583db8490e5fbf15b6e92ba7a5440bdd0f290e571070ff2fe8",
     "build/native-mp-profile.json": "810d58e52af7cf7a93bc129d265ceec1882f64c8bbc76da441da0dffe930b576",
     "build/database-mp-subset-growth.json": "946cd7d070c9d5fd37bd3b710bf9a1643dd1c06eb1d1e14c296bf00e4d293db4",
     "build/mp-rel-address-map.json": "a82272d14064dfc88e5ae4021d0a98ec2dff66b2861ec2088d36d0d99815b58a",
@@ -241,7 +241,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-09T16:03:53.849Z",
+      "verifiedAt": "2026-10-14T22:07:31.390Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_cia_mp_body_standard",
@@ -701,7 +701,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-09T16:04:21.280Z",
+      "verifiedAt": "2026-10-14T22:07:59.443Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_cub_tropas_mp_body_standard",
@@ -1314,7 +1314,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-09T16:04:48.520Z",
+      "verifiedAt": "2026-10-14T22:08:20.584Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_ciawin_mp_body_standard",
@@ -1727,7 +1727,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-09T16:05:11.317Z",
+      "verifiedAt": "2026-10-14T22:08:40.313Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_ciawin_mp_body_standard",
@@ -2223,7 +2223,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-09T16:05:34.079Z",
+      "verifiedAt": "2026-10-14T22:09:00.460Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_cia_mp_body_standard",

@@ -1,4 +1,4 @@
-export const CUSTOMIZATION_LEVEL = 4;
+export const CUSTOMIZATION_LEVEL = 1;
 
 // Online unlocks only use the verified account's server-returned progress.
 // Offline ranks are explicitly local and cannot grant an Omerta entitlement.

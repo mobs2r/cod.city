@@ -5,16 +5,14 @@
 // first press on a device takes the next free slot; B / Back leaves. The menu
 // draws the slots (cod-menu.mjs 'local' screen) from view().
 import { classifyPad, createCalibration, createSlotTable, loadPadProfile, padEdges, padKey, padSample, savePadProfile, wiimoteKey, wiimoteLedMask, KEYBOARD_KEY, SLOT_NAMES } from './game/local-players.mjs';
-import { createWiimoteDriver, grantedWiimotes, requestWiimotes } from './game/wiimote-hid.mjs';
+import { grantedWiimotes, requestWiimotes } from './game/wiimote-hid.mjs';
+import { wiiDevices } from './game/wii-devices.mjs';
 
 // Opened Wii Remotes stay open between join screens and matches (keyed by HIDDevice).
-const wiiDrivers = new Map();
+const wiiDrivers = wiiDevices.drivers;
 const WII_FRESH_MS = 1500, WII_GONE_MS = 4000;
 async function openWiimote(device) {
-  if (wiiDrivers.has(device)) return wiiDrivers.get(device);
-  const driver = createWiimoteDriver(); wiiDrivers.set(device, driver);
-  try { await driver.open(device); } catch (error) { console.warn('Wii Remote slot could not be opened:', error.message); }
-  return driver;
+  return wiiDevices.open(device);
 }
 
 export function mountLocalJoin({ mode, storage = null, onChange = () => {}, onStart = () => {}, onBack = () => {}, win = window }) {

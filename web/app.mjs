@@ -5,14 +5,19 @@ import { mountMenuGamepad } from './menu-gamepad.mjs';
 import { PRODUCT, CODCITY_VERSION } from './product.mjs';
 import { icon } from './icons.mjs';
 import { channelArtwork, channelPreview } from './channel-art.mjs';
-import { trustedIllicitSignIn } from './illicit-access.mjs';
+import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './illicit-access.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
+import { createDedicatedAdapter } from './game/dedicated-adapter.mjs';
+import { createDedicatedClient } from './game/dedicated-client.mjs';
+import { loadCompetitiveBoards } from './competitive.mjs';
 import { createMpAdapter } from './game/mp-adapter.mjs';
 import { createCampaignAdapter } from './game/campaign-adapter.mjs';
+import { createAsylumAdapter } from './game/asylum-adapter.mjs';
+import { ZOMBIES_MAPS, zombiesAdapterFor } from './game/zombies-maps.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
 import { mountCustomizationMenu } from './customization-menu.mjs';
-import { readCustomization, saveCustomization, emblemSVG } from './customization.mjs';
+import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode } from './profile.mjs';
 import { discSource, DISC_TITLES, offlineModes, modeNames, describeLoad, localFileEntries } from './disc-library.mjs';
@@ -30,6 +35,7 @@ import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { loadLocalPack, localPackLoaded, localPackMode } from './runtime/local-pack.mjs';
 import { settleMatch } from './game/match-results.mjs';
 import { playerUnlocks } from './player-unlocks.mjs';
+import { mountLockerMenu } from './locker-menu.mjs';
 
 const $ = selector => document.querySelector(selector);
 const LAUNCH_TIMEOUT_MS = 180000; // native loads take ~10-40 s; past this the launch is reported as stalled
@@ -60,7 +66,7 @@ const pointer = $('#wii-pointer');
 const sources = new Map(SOURCES.map(source => [source.discId, source]));
 const initialMaps = {
   multiplayer: MP_MAPS.map(map => ({ id: map.disc + ':' + map.map, mapId: map.map, source: map.disc, name: map.title })),
-  zombies: [{ id: 'SC7E52:zombie_theater', mapId: 'zombie_theater', source: 'SC7E52', name: 'Kino der Toten' }],
+  zombies: ZOMBIES_MAPS.map(map => ({ ...map })),
   survival: [{ id: 'SM8E52:mp_underground', mapId: 'mp_underground', source: 'SM8E52', name: 'Underground (coming soon)' }],
   coop: SOURCES.map(source => ({ id: source.discId + ':campaign', mapId: 'campaign', source: source.discId, name: source.title })),
 };
@@ -188,13 +194,15 @@ function matchConfig(mode) {
   return createMatchConfig({ mode, mapId: map.mapId, source: map.source, playlist: state.playlist, profile: state.profile, appearance: readCustomization(storage), account: state.account, progress: state.accountProgress, players: state.netMatch ? matchNet()?.players.length ?? 1 : 1, bots: state.bots });
 }
 // Each launch gets a fresh adapter; a probe instance only answers capability
-// questions. Only Kino has an adapter, and it is a labelled Stage 1.1 preview.
-const ADAPTERS = { zombies: createKinoAdapter, multiplayer: createMpAdapter, survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
+// questions. Zombies picks its adapter by map (Kino der Toten or Asylum).
+const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: createKinoAdapter, asylum: createAsylumAdapter }), multiplayer: createMpAdapter, survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
 const adapterProbes = {};
 function adapterFor(mode, fresh = false) {
+  if (matchNet()?.dedicated) return createDedicatedAdapter();
   if (!ADAPTERS[mode]) return null;
-  if (fresh) return ADAPTERS[mode]();
-  return adapterProbes[mode] ??= ADAPTERS[mode]();
+  const map = mode === 'zombies' ? selectedMap(mode) : null, key = mode + ':' + (map?.id ?? '');
+  if (fresh) return ADAPTERS[mode](map);
+  return adapterProbes[key] ??= ADAPTERS[mode](map);
 }
 const gamesOpen = () => gameChannelsOpen(state.access, location.hostname);
 // Offline modes open without signing in once that title's own disc is loaded from the SD card menu.
@@ -205,6 +213,7 @@ function unlocks() { return playerUnlocks({ account: state.account, progress: st
 function currentRank() {
   if (!state.account?.verified) return rankForXP(state.profile.xp);
   const p = state.accountProgress, xp = Math.max(0, Number(p?.xp) || 0);
+  if (p?.level >= 40) return { level: 40, xp, next: null, progress: 1 };
   const into = Math.max(0, Number(p?.xp_into_level) || 0), needed = Math.max(1, Number(p?.xp_for_next) || 1000);
   return { level: unlocks().level, xp, next: xp - into + needed, progress: Math.min(1, into / needed) };
 }
@@ -261,6 +270,7 @@ function menuActions(modeId) {
     testToggle: checked => { state.testUnlimitedPoints = checked; },
     signIn: () => openProfile($('#mode-view').querySelector('[data-signin]')),
     barracks: () => openProfile($('#mode-view').querySelector('[data-barracks]')),
+    inventory: () => { state.profileTab = 'inventory'; openProfile($('#mode-view')); },
     go,
     stats: () => toggleOverlay('stats'),
     social: () => toggleOverlay('social'),
@@ -275,7 +285,7 @@ function menuActions(modeId) {
       const solo = id === 'director' || !!COOP_PLAYLISTS[id];
       if (!solo) { state.playlist = id; persistSetup(); }
       const playlist = solo ? { id, teams: false } : { id, teams: PLAYLISTS.find(entry => entry.id === id)?.teams !== false };
-      state.launchError = ''; matchmaking.search({ playlist, profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); go('searching');
+      state.launchError = ''; matchmaking.search({ playlist, dedicated: devPreview() && new URLSearchParams(location.search).get('dedicated') === '1', profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); go('searching');
     },
     cancel: () => { matchmaking.cancel(); go(modeId === 'multiplayer' ? 'find' : 'main'); },
     leave: () => { matchmaking.leave(); go('main'); },
@@ -289,6 +299,10 @@ function toggleOverlay(name) {
   clickSound();
   state.menuOverlay = state.menuOverlay === name || (name === 'social' && state.menuOverlay === 'clan') ? null : name;
   if (state.menuOverlay !== 'clan') state.socialNote = '';
+  if (['ranked', 'leaderboards'].includes(state.menuOverlay)) {
+    state.competitive = { loading: true };
+    loadCompetitiveBoards().then(data => { state.competitive = data; if (['ranked', 'leaderboards'].includes(state.menuOverlay)) renderModeView(); });
+  }
   renderModeView(); focusCodMenu($('#mode-view'));
 }
 // Friends and clan rosters need cod.city accounts on the server; until then an invite is a link to share.
@@ -312,7 +326,7 @@ function menuEmblem() {
 }
 function menuProfile() {
   const rank = currentRank(), { kills, deaths, wins, matches } = state.profile.stats;
-  return { name: state.profile.name, clan: state.profile.clan, level: rank.level, xp: rank.xp, next: rank.next, kills, deaths, wins, matches, emblem: menuEmblem() };
+  return { name: state.profile.name, clan: state.profile.clan, level: rank.level, xp: rank.xp, next: rank.next, kills, deaths, wins, matches, stats: state.profile.stats, zombieRecords: state.profile.zombieRecords, emblem: menuEmblem() };
 }
 function renderDirectorView() {
   $('#mode-dialog').classList.remove('channel-preview-dialog'); $('#mode-dialog').classList.add('cod-menu-dialog');
@@ -352,6 +366,7 @@ function renderModeView() {
   renderCodMenu($('#mode-view'), {
     mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
     map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name })),
+    competitive: state.competitive,
     bots: { ...state.bots, options: BOT_LOBBY_OPTIONS },
     playlist: { id: playlist.id, name: playlist.name, description: playlist.description }, playlists: PLAYLISTS.filter(entry => !['find', 'local'].includes(state.menuScreen) || MATCHMAKING_PLAYLISTS.includes(entry.id)).map(entry => ({ id: entry.id, name: entry.name, description: entry.description })),
     classes: state.profile.classes.map((entry, index) => ({ id: index, name: entry.name })), selectedClass: state.profile.selectedClass,
@@ -383,6 +398,21 @@ function menuBack() {
 // The lobby follows matchmaking: found players move it from searching to lobby, and a
 // finished countdown starts the match when this build can run multiplayer.
 const matchmaking = createMatchmaking();
+matchmaking.onDedicated(message => {
+  if (message.type === 'dedicated_status') {
+    state.launchError = message.note; if (!state.session) { state.menuScreen = 'notice'; renderModeView(); } return;
+  }
+  if (message.type !== 'dedicated_ready' || state.launching || state.session || state.netMatch) return;
+  const client = createDedicatedClient({ initial: message, send: matchmaking.dedicated, subscribe: matchmaking.onDedicated });
+  const s = client.snapshot, mode = s.mode === 'zombies' ? 'zombies' : 'multiplayer';
+  const map = mapChoices(mode).find(entry => entry.mapId === s.mapId || entry.id === s.mapId);
+  if (!map) { client.dispose(); matchmaking.leave(); state.launchError = 'Dedicated map is not mounted in this browser.'; return; }
+  state.maps[mode] = map.id; if (mode === 'multiplayer') state.playlist = s.mode;
+  setMatchNet({ matchId: client.id, you: client.you, players: s.players, map: { id: s.mapId }, playlist: s.mode, dedicated: client, relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+  state.netMatch = client.id;
+  if (!availability(mode).available) { state.launchError = 'Dedicated presentation is not available in this build.'; client.dispose(); endNetMatch(); return; }
+  launchMode(mode);
+});
 matchmaking.subscribe(mm => {
   if (state.netMatch && matchNet()?.playlist === 'director') {
     if (mm.phase === 'idle') { document.querySelector('.city-match')?.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action: 'leave' } })); return; }
@@ -395,6 +425,7 @@ matchmaking.subscribe(mm => {
     {
       if (state.modePage === 'reserved') state.playlist = 'director';
       const mode = COOP_PLAYLISTS[mm.playlist?.id]?.mode ?? 'multiplayer', name = MODES.find(entry => entry.id === mode)?.title ?? mode;
+      applyLobbyMap(mm, mode); // check the map the lobby picked, not the last local choice
       if (availability(mode).available) { startNetMatch(mm, mode); launchMode(mode); }
       else matchmaking.hold(name + ' can’t start yet: this build can’t run it online.');
     }
@@ -403,9 +434,12 @@ matchmaking.subscribe(mm => {
 });
 // A server match hands the game its relay link (MATCHMAKING.md, web/game/match-net.mjs) and
 // plays the map the lobby picked; the bot stub has no matchId and starts a local match.
-function startNetMatch(mm, mode = 'multiplayer') {
+function applyLobbyMap(mm, mode) {
   const map = mm.map && mapChoices(mode).find(entry => entry.mapId === mm.map.id || entry.id === mm.map.id);
   if (map) state.maps[mode] = map.id;
+}
+function startNetMatch(mm, mode = 'multiplayer') {
+  applyLobbyMap(mm, mode);
   const you = mm.players.find(player => player.you)?.id;
   if (!mm.matchId || !you) return;
   setMatchNet({ matchId: mm.matchId, you, map: mm.map, playlist: mm.playlist?.id ?? null,
@@ -414,9 +448,10 @@ function startNetMatch(mm, mode = 'multiplayer') {
 }
 function endNetMatch() {
   if (!state.netMatch) return;
+  const wasDedicated = !!matchNet()?.dedicated; matchNet()?.dedicated?.dispose();
   state.netMatch = null; setMatchNet(null);
   if (state.playlist === 'director') state.playlist = 'tdm';
-  if (matchmaking.state.phase !== 'idle') matchmaking.leave();
+  if (wasDedicated || matchmaking.state.phase !== 'idle') matchmaking.leave();
 }
 async function launchMode(mode) {
   if (!modeOpen(mode)) { openProfile(); return; }
@@ -537,7 +572,7 @@ async function openProfile(trigger = $('#profile-button'), destination = 'profil
       const url = trustedIllicitSignIn(state.access, provider);
       button.disabled = !url;
       button.title = url ? provider === 'xbox' ? 'Xbox / Microsoft sign-in · retro styling only' : 'Sign in through Illicit' : 'Provider unavailable or not configured';
-      button.onclick = url ? () => window.open(url, '_blank', 'noopener,noreferrer') : null;
+      button.onclick = !url ? null : returnsToCodcity(url) ? () => location.assign(url) : () => window.open(url, '_blank', 'noopener,noreferrer');
     }
   };
   setSignIns();
@@ -567,17 +602,22 @@ async function openCustomize() {
   showDialog('customize-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
 }
 $('#customize-dialog').addEventListener('close', () => { disposeCustomization?.(); disposeCustomization = null; });
+let disposeLocker;
+$('#profile-dialog').addEventListener('close', () => { disposeLocker?.(); disposeLocker = null; });
 function renderProfile() {
+  disposeLocker?.(); disposeLocker = null;
   const rank = currentRank(), entry = state.profile.classes[state.editingClass];
   const locked = !unlocks().classes;
   const identityLabel = devAccount() ? '2iLL · LOCAL DEV ACCOUNT' : 'iLL · PLAYER PROFILE';
   $('#profile-view').innerHTML = '<header class="city-dialog-head"><div><small>' + identityLabel + '</small><h1>' + escapeHTML(state.profile.name) + '</h1></div><button data-close="profile-dialog" aria-label="Close profile">×</button></header><nav class="profile-tabs" aria-label="Profile sections"><button data-profile-tab="overview" aria-pressed="' + (state.profileTab === 'overview') + '">Overview</button><button data-profile-tab="classes" aria-pressed="' + (state.profileTab === 'classes') + '">Create a class</button></nav>' +
-    '<div class="city-dialog-body">' + (state.profileTab === 'overview'
+    '<div class="city-dialog-body">' + (state.profileTab === 'inventory' ? '<section id="owned-locker" aria-label="Inventory and prestige"></section>' : state.profileTab === 'overview'
       ? '<div class="rank-panel">' + icon('rank') + '<div><small>LEVEL</small><strong>' + rank.level + '</strong><span>' + (rank.next ? rank.xp + ' / ' + rank.next + ' XP' : 'MAX LEVEL') + '</span></div><div class="xp-track"><i style="width:' + (rank.progress * 100) + '%"></i></div></div><button id="edit-user-settings" class="city-button">User settings</button><div class="profile-stats">' + [['Matches', 'matches'], ['Kills', 'kills'], ['Deaths', 'deaths'], ['Wins', 'wins']].map(([label, key]) => '<div><b>' + state.profile.stats[key] + '</b><span>' + label + '</span></div>').join('') + '</div><p class="fine-print">' + (devAccount() ? '2iLL local development identity · provider checks are bypassed only on this loopback build.' : 'One shared preview rank, earned through completed matches and saved on this browser. Separate from your Illicit account and points.') + '</p>'
       : locked ? '<p class="rank-panel">Create a class unlocks at level 4. Current level: ' + unlocks().level + '.</p>'
       : '<div class="class-editor"><nav aria-label="Custom classes">' + state.profile.classes.map((item, index) => '<button data-class-index="' + index + '" aria-pressed="' + (index === state.editingClass) + '">' + escapeHTML(item.name) + (index === state.profile.selectedClass ? '<i>Equipped</i>' : '') + '</button>').join('') + '</nav><form id="class-form"><label>Class name<input id="class-name" maxlength="24" value="' + escapeHTML(entry.name) + '" required></label>' + ['primary', 'secondary'].map(slot => '<label>' + (slot === 'primary' ? 'Primary weapon' : 'Secondary weapon') + '<select id="class-' + slot + '">' + CLASS_WEAPONS.map(weapon => '<option value="' + weapon.id + '"' + (weapon.id === entry[slot] ? ' selected' : '') + '>' + escapeHTML(weapon.name) + '</option>').join('') + '</select></label>').join('') + '<button class="city-button primary" type="submit">Save & equip</button></form></div><p class="fine-print">Shared by Multiplayer and Campaign wherever mission rules permit. Zombies and Survival start with their own progression weapons. This is a saved loadout selection, not a claim that every weapon is playable yet.</p>') +
     '<p id="profile-feedback" class="profile-feedback" role="status" aria-live="polite"></p></div>';
-  if (state.profileTab === 'overview' && state.account?.verified) $('#profile-view .fine-print').textContent = 'Rank and level unlocks are verified by Omerta. Match statistics shown here are saved on this browser.';
+  $('#profile-view .profile-tabs').insertAdjacentHTML('beforeend', '<button data-profile-tab="inventory" aria-pressed="' + (state.profileTab === 'inventory') + '">Inventory & Prestige</button>');
+  if (state.profileTab === 'inventory') disposeLocker = mountLockerMenu($('#owned-locker'), { storage, onProgress: progress => { state.accountProgress = progress; } });
+  if (state.profileTab === 'overview' && state.account?.verified) $('#profile-view .fine-print').textContent = 'Cosmetic-only progression verified by Omerta. All weapons and classes are available immediately. Match statistics shown here are saved on this browser.';
   $('#profile-view').querySelector('[data-close]').onclick = () => $('#profile-dialog').close();
   $('#profile-view').querySelectorAll('[data-profile-tab]').forEach(button => { button.onclick = () => { state.profileTab = button.dataset.profileTab; renderProfile(); $('#profile-view').querySelector('[data-profile-tab="' + state.profileTab + '"]').focus({ preventScroll: true }); }; });
   $('#profile-view').querySelectorAll('[data-class-index]').forEach(button => { button.onclick = () => { state.editingClass = Number(button.dataset.classIndex); renderProfile(); $('#profile-view').querySelector('[data-class-index="' + state.editingClass + '"]').focus({ preventScroll: true }); }; });
@@ -719,7 +759,12 @@ async function loadCatalog() {
 }
 async function connectOmertaAccount() {
   const params = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.hash);
-  const ticket = params.get('omerta_ticket');
+  const ticket = params.get('omerta_ticket'), signInError = params.get('omerta_error');
+  if (signInError) {
+    params.delete('omerta_error');
+    history.replaceState(null, '', location.pathname + location.search + (params.size ? '#' + params.toString() : ''));
+    state.launchError = signInErrorMessage(signInError);
+  }
   if (ticket) {
     params.delete('omerta_ticket');
     history.replaceState(null, '', location.pathname + location.search + (params.size ? '#' + params.toString() : ''));
@@ -741,7 +786,7 @@ async function connectOmertaAccount() {
     const remote = data.locker?.customization;
     if (remote) {
       const current = readCustomization(storage);
-      saveCustomization(storage, { ...current, ...remote, weapon: current.weapon, weaponSkins: { ...current.weaponSkins, ...remote.weaponSkins }, playercard: { ...current.playercard, name: data.account.name || current.playercard.name } });
+      saveCustomization(storage, mergeLockerCustomization(current, remote, data.account.name));
     }
   } catch { /* Omerta being unavailable leaves the local shell usable. */ }
 }

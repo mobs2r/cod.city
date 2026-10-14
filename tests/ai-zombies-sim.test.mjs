@@ -26,6 +26,21 @@ function makeWorld({ selfRevive = true } = {}) {
   return { world, barriers, s };
 }
 
+test('dedicated co-op scales rounds and remote damage points advance the shared drop threshold', async () => {
+  const { world, s } = makeWorld(); world.awardPoints = () => {};
+  world.players = () => [{ id: 'remote', position: s.position.slice(), downed: false }];
+  const ai = await createAI(world, { startDelay: 0, players: 2 });
+  ai.step(1 / 60);
+  assert.equal(ai.state.powerups.scoreToDrop, 1000 + (sources.zombieVars.zombie_powerup_drop_increment ?? 2000));
+  const before = ai.state.scoreTotal;
+  const id = ai.spawnActor({ type: 'zombie', origin: s.position.map((n, i) => n + (i === 0 ? 300 : 0)) });
+  const hit = ai.damageActor(id, { amount: 10000, playerId: 'remote', hitLocation: 'head', mod: 'MOD_PISTOL_BULLET' });
+  assert.ok(hit.points > 0); assert.equal(ai.state.scoreTotal, before + hit.points);
+  const solo = await createAI(makeWorld().world, { startDelay: 0 }); solo.step(1 / 60);
+  assert.ok(ai.state.total > solo.state.total, 'co-op must not use solo wave population');
+  ai.dispose(); solo.dispose();
+});
+
 test('zombies spawn, tear boards, climb in, hit the player, die and rounds advance', async () => {
   const { world, barriers, s } = makeWorld();
   const ai = await createAI(world, { startDelay: 1 });
@@ -170,6 +185,21 @@ test('DiRECTOR on Kino: zombies ignore the director and go for the other player'
   assert.ok(hits.length > 0 && hits.every(h => h === 'p2'));
 });
 
+test('dedicated/co-op zones follow remote survivors even when there is no local host player', async () => {
+  const { world } = makeWorld();
+  const zone = sources.zones.dining_zone.volumes[0];
+  const position = zone.mins.map((n, i) => (n + zone.maxs[i]) / 2);
+  world.player.state = () => null;
+  world.players = () => [{ id: 'server-survivor', position, downed: false }];
+  world.zoneFlags = () => new Set(sources.zoneAdjacency.map(a => a.flag));
+  const ai = await createAI(world, { startDelay: 999 });
+  try {
+    ai.step(1 / 60);
+    assert.ok(ai.state.zones.includes('dining_zone'), 'the remote survivor activates dining spawners');
+    assert.equal(ai.players[0].id, 'server-survivor');
+  } finally { ai.dispose(); }
+});
+
 test('barriers: a chasing zombie outside never walks through a boarded window; it tears in', async () => {
   const { world, barriers, s } = makeWorld();
   const ai = await createAI(world, { startDelay: 1e9 });
@@ -277,6 +307,24 @@ test('co-op: counts scale with players, zombies take the closest valid player, d
   const base = world.player.state; world.player.state = () => ({ ...base(), downed: true }); p2.downed = true;
   for (let i = 0; i < 10; i++) ai.step(1 / 60);
   assert.equal(ai.state.phase, 'over');
+});
+
+test('dedicated AI damages remote survivors without a local player damage callback', async () => {
+  const { world, s } = makeWorld(), hits = [];
+  const survivor = { id: 'dedicated', position: s.position.slice(), downed: false };
+  world.player = { state: () => null };
+  world.players = () => [survivor];
+  world.damageRemotePlayer = (id, amount) => hits.push({ id, amount });
+  const ai = await createAI(world, { startDelay: 1e9, manageGameOver: false });
+  try {
+    ai.spawnActor({ type: 'zombie', origin: survivor.position.map((v, i) => i === 1 ? v + 50 : v), cycle: 'run' });
+    for (let i = 0; i < 60 * 5; i++) ai.step(1 / 60);
+    assert.ok(hits.length > 0, 'melee reaches the authoritative survivor');
+    assert.ok(hits.every(h => h.id === survivor.id && h.amount > 0));
+    survivor.downed = true; const count = hits.length;
+    for (let i = 0; i < 60 * 3; i++) ai.step(1 / 60);
+    assert.equal(hits.length, count, 'downed survivor is no longer attacked');
+  } finally { ai.dispose(); }
 });
 
 test('co-op: any player standing on a powerup drop grabs it, not only the host', async () => {

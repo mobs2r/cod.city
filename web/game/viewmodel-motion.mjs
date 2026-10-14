@@ -113,7 +113,7 @@ export class WeaponViewmodel {
   }
   update(dt) {
     if (!Number.isFinite(dt) || dt < 0 || dt > .25) throw Error('Invalid viewmodel timestep.');
-    if (this.aimHold) return { pose: this.sampler.sample(this.clip.name, this.clip.duration), action: this.action, clip: this.clip.name, ads: this.ads, events: [], serial: this.serial };
+    if (this.aimHold) return { pose: this.sampler.sample(this.clip.name, this.clip.duration), clipTime: this.clip.duration, action: this.action, clip: this.clip.name, ads: this.ads, events: [], serial: this.serial };
     const before = this.time; this.time += dt;
     const events = [], clip = this.clip, duration = this.duration;
     // Carry loop cycles without losing notifies when render FPS is below 30.
@@ -124,7 +124,8 @@ export class WeaponViewmodel {
     }
     this.startNotifies = false;
     const pose = this.sampler.sample(clip.name, this.time / duration * clip.duration, this.loop);
-    const snapshot = { pose, action: this.action, clip: clip.name, ads: this.ads, events, serial: this.serial };
+    const clipTime = (this.loop ? this.time % duration : Math.min(this.time, duration)) / duration * clip.duration;
+    const snapshot = { pose, clipTime, action: this.action, clip: clip.name, ads: this.ads, events, serial: this.serial };
     if (!this.loop && this.time >= duration) this.resting();
     return snapshot;
   }

@@ -22,7 +22,8 @@ export function createTraps({ map, power, brushModels = [] }) {
     return { ...t, mins, maxs, phase: 'idle', timer: 0, handleT: 0, handleTarget: 0 };
   });
   const contains = (t, p) => !!t.mins && p[0] >= t.mins[0] && p[0] <= t.maxs[0] && p[1] >= t.mins[1] && p[1] <= t.maxs[1] && p[2] >= t.mins[2] && p[2] <= t.maxs[2];
-  let electrifiedUntil = -Infinity, fireTimer = 0, time = 0, kills = 0;
+  let time = 0, kills = 0;
+  const exposure = new Map();
 
   const interactables = traps.flatMap(t => t.uses.map(u => ({
     kind: 'trap', trap: t.name, label: `${t.type === 'fire' ? 'Fire' : 'Electric'} trap`, origin: u.origin, radius: 96, minFacing: .45,
@@ -42,7 +43,7 @@ export function createTraps({ map, power, brushModels = [] }) {
     },
   })));
 
-  function step(dt, { player = null, perks = null, damagePlayer = () => {} } = {}) {
+  function step(dt, context = {}) {
     time += dt;
     for (const t of traps) {
       const speed = dt / HANDLE_SECONDS; t.handleT = t.handleTarget > t.handleT ? Math.min(t.handleTarget, t.handleT + speed) : Math.max(t.handleTarget, t.handleT - speed);
@@ -52,15 +53,21 @@ export function createTraps({ map, power, brushModels = [] }) {
       if (t.phase === 'active') { t.phase = 'cooldown'; t.timer = TRAP_COOLDOWN; }
       else { t.phase = 'idle'; t.timer = 0; t.handleTarget = 0; }
     }
-    if (!player?.position || player.downed) return;
+    for (const member of context.players ?? [context]) touch(dt, member);
+  }
+  function touch(dt, { player = null, perks = null, damagePlayer = () => {} } = {}) {
+    const id = player?.id ?? 'local';
+    if (!player?.position || player.downed) { exposure.delete(id); return; }
+    if (!exposure.has(id)) exposure.set(id, { electrifiedUntil: -Infinity, fireTimer: 0 });
+    const state = exposure.get(id);
     const p = player.position, inside = traps.filter(t => t.phase === 'active' && (contains(t, p) || contains(t, [p[0], p[1], p[2] + 36])));
-    if (inside.some(t => t.type === 'electric') && time >= electrifiedUntil) {
-      electrifiedUntil = time + ELECTRIFIED_SECONDS;
+    if (inside.some(t => t.type === 'electric') && time >= state.electrifiedUntil) {
+      state.electrifiedUntil = time + ELECTRIFIED_SECONDS;
       const jugg = !!perks?.has?.('specialty_armorvest'), health = player.health ?? 100;
       damagePlayer(!jugg || health - 100 < 1 ? health + 100 : ELEC_JUGG_DAMAGE, { mod: 'MOD_ELECTROCUTED', attacker: 'trap', shellshock: { name: 'electrocution', duration: 2.5 } });
     }
-    if (inside.some(t => t.type === 'fire')) { fireTimer += dt; while (fireTimer >= FIRE_TICK) { fireTimer -= FIRE_TICK; damagePlayer(FIRE_DAMAGE, { mod: 'MOD_BURNED', attacker: 'trap' }); } }
-    else fireTimer = 0;
+    if (inside.some(t => t.type === 'fire')) { state.fireTimer += dt; while (state.fireTimer >= FIRE_TICK) { state.fireTimer -= FIRE_TICK; damagePlayer(FIRE_DAMAGE, { mod: 'MOD_BURNED', attacker: 'trap' }); } }
+    else state.fireTimer = 0;
   }
 
   return {

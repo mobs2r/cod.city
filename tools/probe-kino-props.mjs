@@ -17,7 +17,7 @@ const map = JSON.parse(await readFile(new URL('build/kino-map.json', root), 'utf
 const fixed = ['zombie_treasure_box', 'zombie_treasure_box_lid', 'zombie_coast_bearpile', 'zombie_teddybear', 'zombie_vending_packapunch', 'zombie_vending_packapunch_on', 'zombie_power_lever_handle',
   ...['jugg', 'sleight', 'revive', 'doubletap'].flatMap(p => [`zombie_vending_${p}`, `zombie_vending_${p}_on`]),
   // Traps (zapper handles, cage lights) and thrown offhands (cymbal monkey bomb, frag world model).
-  'zombie_zapper_handle', 'zombie_zapper_cagelight_red', 'zombie_zapper_cagelight_green', 'weapon_zombie_monkey_bomb', 'weapon_m67_grenade'];
+  'zombie_zapper_handle', 'zombie_zapper_cagelight_red', 'zombie_zapper_cagelight_green', 'weapon_zombie_monkey_bomb', 'weapon_m67_grenade', 'weapon_claymore_no_legs_zm'];
 const weaponNames = new Set();
 for (const [name, info] of Object.entries(map.weapons)) if (info.inBox || info.upgrade) { weaponNames.add(name); if (info.upgrade) weaponNames.add(info.upgrade); }
 const worldModels = [...new Set([...weaponNames].map(n => weapons[n]?.worldModel).filter(Boolean))].sort();

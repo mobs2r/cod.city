@@ -6,6 +6,7 @@ import { extname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MP_MAPS, mpZoneChain } from '../web/runtime/native-mp-maps.mjs';
 import { t4StreamRouteId } from '../web/runtime/native-world-t4.mjs';
+import { t4mpZoneId, t4mpStreamId } from '../web/runtime/native-t4mp-routes.mjs';
 import { validatePack } from '../web/runtime/local-pack.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url)), out = join(root, '.runtime', 'playable-pack'), routes = new Map();
 await mkdir(join(out, 'data'), { recursive: true });
@@ -16,7 +17,16 @@ for (const map of MP_MAPS) { for (const z of mpZoneChain(map)) add('/api/slice/f
 add('/api/slice/files/common-mp-pak', '.runtime/host/SC7E52/DATA/files/common_mp.pak');
 for (const n of ['code_post_gfx','common','common_level_temp','mak_temp','mak']) add('/api/slice/files/waw-' + n.replaceAll('_','-'), '.runtime/host/RVYE52/DATA/files/' + n + '.ff');
 for (const f of await readdir(join(root, '.runtime/host/RVYE52/DATA/files/mak')).catch(() => [])) if (f.endsWith('.sgm')) add('/api/slice/files/' + t4StreamRouteId('mak', f), '.runtime/host/RVYE52/DATA/files/mak/' + f);
-for (const [route, file] of Object.entries({ '/api/native-kino':'native-database-status.json','/api/native-mp':'native-mp-status.json','/api/native-t4':'native-t4-status.json','/api/playable-slices':'playable-slices.json','/api/slice':'kino-slice.json' })) {
+// Asylum uses loose WaW MP cells, not the Black Ops PAK route table.
+// Preserve the maps advertised by Claude's verified manifest in live packs.
+const t4mp = JSON.parse(await readFile(join(root, 'build/native-t4mp-status.json')));
+for (const [name, map] of Object.entries(t4mp.maps ?? {})) {
+  if (map.status !== 'zones-loaded') continue;
+  for (const zone of map.zones) add('/api/slice/files/' + t4mpZoneId(zone.file.replace(/\.ff$/, '')), '.runtime/host/RVYE52/DATA/files/' + zone.file);
+  add(map.mapEnts.route, '.runtime/host/RVYE52/DATA/files/' + name + '/' + name + '.mapEnts');
+  for (const cell of map.world.streams) add('/api/slice/files/' + t4mpStreamId(name, cell.name), '.runtime/host/RVYE52/DATA/files/' + name + '/' + cell.name);
+}
+for (const [route, file] of Object.entries({ '/api/native-kino':'native-database-status.json','/api/native-mp':'native-mp-status.json','/api/native-t4':'native-t4-status.json','/api/native-t4mp':'native-t4mp-status.json','/api/playable-slices':'playable-slices.json','/api/slice':'kino-slice.json' })) {
   const manifest = JSON.parse(await readFile(join(root, 'build', file)));
   if (route.startsWith('/api/native')) for (const [path, expected] of Array.isArray(manifest.sources) ? manifest.sources.map(s => [s.file,s.sha256]) : Object.entries(manifest.sources ?? {})) { const hash = createHash('sha256').update(await readFile(join(root,path))).digest('hex'); if (hash !== expected) throw Error('Stale native verification: ' + path); }
   add(route, 'build/' + file);
@@ -26,7 +36,7 @@ for (const f of await readdir(join(root, 'build/kino-prop-bundles'))) if (/^[a-z
 for (const f of await readdir(join(root, 'build/kino-director-actors')).catch(() => [])) if (/^[a-z0-9_-]+\.(json|bin)$/.test(f)) add('/build/kino-director-actors/' + f, 'build/kino-director-actors/' + f);
 const catalog = JSON.parse(await readFile(join(root, '.runtime/customization/catalog.json')));
 add('/api/customization/catalog', '.runtime/customization/catalog.json');
-const visit = (value, context = '') => { if (!value || typeof value !== 'object') return; for (const [k,v] of Object.entries(value)) { if (typeof v === 'string' && v.startsWith('/api/customization/files/')) { const suffix = /dataRoute/.test(k) ? '.bin' : k === 'route' && ['weapons','players','motion'].includes(context) ? '.json' : '.png'; add(v, '.runtime/customization/' + v.split('/').at(-1) + suffix); } else if (Array.isArray(v)) v.forEach(x => visit(x,k)); else if (typeof v === 'object') visit(v,k); } };
+const visit = (value, context = '') => { if (!value || typeof value !== 'object') return; for (const [k,v] of Object.entries(value)) { if (typeof v === 'string' && v.startsWith('/api/customization/files/')) { const suffix = /dataRoute/.test(k) ? '.bin' : k === 'route' && ['weapons','players','motion','handMotion'].includes(context) ? '.json' : '.png'; add(v, '.runtime/customization/' + v.split('/').at(-1) + suffix); } else if (Array.isArray(v)) v.forEach(x => visit(x,k)); else if (typeof v === 'object') visit(v,k); } };
 visit(catalog);
 const available = [];
 for (const id of ['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference']) {

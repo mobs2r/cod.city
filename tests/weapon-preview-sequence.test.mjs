@@ -44,7 +44,7 @@ test('every merged decoded firearm accepts the shared finishes and completes exa
     const s=new WeaponPreviewSequence(new WeaponViewmodel(pack,data));
     for(let i=0;i<10000&&!s.done;i++)s.update(.25);
     assert.equal(s.done,true,w.id);
-    if(w.id!=='claymore_zm'){assert.equal(s.shots,pack.variant.clipSize,w.id);assert.equal(s.reloads,1,w.id);}
+    if(pack.variant.clipSize>0&&s.actions.fire&&(s.actions.reload_empty||s.actions.reload)){assert.equal(s.shots,pack.variant.clipSize,w.id);assert.equal(s.reloads,1,w.id);}
     else{assert.equal(s.shots,0);assert.equal(s.reloads,0);}
   }
 });

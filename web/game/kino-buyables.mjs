@@ -7,6 +7,13 @@
 //    is below WeaponStartAmmo, then GiveStartAmmo.
 export const UPGRADED_AMMO_COST = 4500;
 const OFFHAND = new Set(['frag_grenade_zm', 'claymore_zm']);
+// Decoding a model does not implement its projectile or wonder-weapon
+// combat. Keep these newly exported previews out of rolls until their
+// distinct authoritative mechanics are wired, rather than firing bullets.
+export function zombieWeaponEquippable(stats, id) {
+  if (/^(thundergun|crossbow_explosive)(_|$)/.test(id)) return false;
+  return !!stats[id] && (id === 'frag_grenade_zm' || id === 'zombie_cymbal_monkey' || stats[id].viewmodelRig === true);
+}
 
 export async function loadKinoMap(fetcher = fetch) {
   const response = await fetcher('/build/kino-map.json', { cache: 'no-store' });
@@ -29,6 +36,9 @@ export function createOffhand(stats) {
     awardRound(round, { survivor = true } = {}) {
       if (!survivor || !Number.isSafeInteger(round) || round <= awardedRound) return 0;
       awardedRound = round;
+      // _zombiemode_claymore::give_claymores_after_rounds resets the
+      // purchased equipment to two; it is not an ever-growing stockpile.
+      if (counts.has('claymore_zm')) counts.set('claymore_zm', 2);
       const name = 'frag_grenade_zm', before = this.count(name);
       const maximum = stats[name]?.maxRounds ?? stats[name]?.maxAmmo ?? 4;
       const next = Math.min(maximum, before + 2);
@@ -46,6 +56,28 @@ export function createOffhand(stats) {
 
 export function createWallBuys(map, { displayName = name => name, equippable = () => true } = {}) {
   return map.wallBuys.map(buy => {
+    if (buy.kind === 'claymore') return {
+      kind: 'wall-buy', weapon: buy.weapon, origin: buy.origin, radius: 72, minFacing: .35, label: `${displayName(buy.weapon)} wall buy`,
+      hint({ offhand }) { return offhand.has(buy.weapon) ? 'Claymores owned · 4 to place · two each round' : `Press E to buy Claymores [Cost: ${buy.cost}]`; },
+      use({ offhand, economy }) {
+        if (offhand.has(buy.weapon)) return { bought: false, reason: 'already_owned' };
+        if (!equippable(buy.weapon)) return { bought: false, reason: 'unavailable' };
+        if (!economy.spend(buy.cost)) return { bought: false, reason: 'no_money' };
+        offhand.giveStart(buy.weapon);
+        return { bought: true, kind: 'weapon', cost: buy.cost };
+      },
+    };
+    if (buy.kind === 'melee') return {
+      kind: 'wall-buy', weapon: buy.weapon, origin: buy.origin, radius: 72, minFacing: .35, label: `${displayName(buy.weapon)} wall buy`,
+      hint({ inventory }) { return inventory.meleeWeapon === buy.weapon ? `${displayName(buy.weapon)} equipped` : `Press E to buy ${displayName(buy.weapon)} [Cost: ${buy.cost}]`; },
+      use({ inventory, economy }) {
+        if (inventory.meleeWeapon === buy.weapon) return { bought: false, reason: 'already_owned' };
+        if (!equippable(buy.weapon)) return { bought: false, reason: 'unavailable' };
+        if (!economy.spend(buy.cost)) return { bought: false, reason: 'no_money' };
+        inventory.setMeleeWeapon(buy.weapon);
+        return { bought: true, kind: 'melee', cost: buy.cost };
+      },
+    };
     const info = map.weapons[buy.weapon], upgrade = info?.upgrade ?? null, name = displayName(buy.weapon);
     const offhand = OFFHAND.has(buy.weapon);
     const owned = ({ inventory, offhand: hands }) => offhand ? hands.has(buy.weapon) : inventory.has(buy.weapon) || (upgrade && inventory.has(upgrade));

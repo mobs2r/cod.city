@@ -1,5 +1,41 @@
 import { relocateNativeGXStream } from '../web/runtime/native-world.mjs';
 import { readWiiAnimationHeader, wiiPakNameHash } from '../web/runtime/wii-animation.mjs';
+import { readNativeCharacterModel, flattenCharacterModel } from '../web/runtime/native-xmodel.mjs';
+
+// The original stream callback populates VAT registers and CPU skin blocks.
+// Use the already verified character skin-program decoder for flexible gun
+// straps/cables as well as zone-resident knife/grenade geometry.
+export function decodeRegisteredSkinnedWeapon(db, descriptor, boneNameLookup) {
+  const model = readNativeCharacterModel(db.memory, descriptor.address, { boneName: id => boneNameLookup.get(id) });
+  const flat = flattenCharacterModel(model), surfaces = [];
+  for (const [i, s] of model.surfaces.entries()) {
+    const groups = new Map();
+    for (let t = 0; t < s.corners.length / 3; t++) {
+      const skin = s.kind === 'skinned' || !!s.cornerInfluences;
+      const boneIndex = skin ? null : s.triBone?.[t] ?? s.partBones[0];
+      const key = skin ? 'weighted' : boneIndex;
+      if (!groups.has(key)) groups.set(key, { ...(skin ? { skinIndex: [], skinWeight: [], partBones: s.partBones } : { boneIndex }), sourceSurfaceIndex: s.index, triangleCount: 0, positions: [], normals: [], uvs: [], normalsSource: 'original-GX-normal-channel' });
+      const out = groups.get(key); out.triangleCount++;
+      for (let c = t * 3; c < t * 3 + 3; c++) {
+        out.positions.push(...flat.surfaces[i].positions.subarray(c * 3, c * 3 + 3));
+        out.normals.push(...flat.surfaces[i].normals.subarray(c * 3, c * 3 + 3));
+        out.uvs.push(...flat.surfaces[i].uvs.subarray(c * 2, c * 2 + 2));
+        if (!skin) continue;
+        const list = s.kind === 'skinned' ? s.influences[s.corners[c][0]] : s.cornerInfluences[c];
+        const merged = new Map();
+        for (const w of list) {
+          if (!Number.isInteger(w.bone) || w.bone < 0 || w.bone >= model.numBones || !Number.isFinite(w.weight) || w.weight < 0) throw Error('Invalid original weapon skin influence.');
+          merged.set(w.bone, (merged.get(w.bone) ?? 0) + w.weight);
+        }
+        const weights = [...merged].filter(([, weight]) => weight > 0), sum = weights.reduce((n, [, w]) => n + w, 0);
+        if (!weights.length || weights.length > 4 || Math.abs(sum - 1) > .01) throw Error('Unsupported original weapon skin influence count or sum.');
+        for (let k = 0; k < 4; k++) { out.skinIndex.push(weights[k]?.[0] ?? 0); out.skinWeight.push((weights[k]?.[1] ?? 0) / sum); }
+      }
+    }
+    surfaces.push(...groups.values());
+  }
+  return { surfaces, binding: 'native-name-hash-size-surface-order-and-all-triangle-counts', layout: 'original-native-GX-rigid-and-weighted', originalSurfaceCount: descriptor.surfaces };
+}
 
 function reader(memory){
   const bytes=(a,n)=>{if(!Number.isInteger(a)||!a||!Number.isInteger(n)||n<0)throw Error('Invalid original weapon memory span.');return memory.view(a,n);};

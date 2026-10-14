@@ -12,6 +12,19 @@ function relayNet(ids) {
 const game = log => ({ interactables: [], ai: () => null, economy: () => ({ add: (p, r) => log.push(['points', p, r]) }), box: () => null, barriers: () => null, inventory: () => ({ state: {} }), perks: () => null, ctx: () => ({}),
   onPowerup: name => log.push(['powerup', name]), onGrenadeResult: r => log.push(['grenade', r.hits, r.kills]), roundStart() {}, gameOver() {}, restart() {} });
 
+test('co-op pickup attribution survives the relay without crediting every teammate', () => {
+  const { net } = relayNet(['h', 'c1', 'c2']);
+  const credited = [], seen = [];
+  const host = createKinoCoop({ net: net('h'), game: game([]) });
+  const peers = ['c1', 'c2'].map(id => createKinoCoop({ net: net(id), game: { ...game([]), onPowerup(name, collector) {
+    seen.push([id, name]); if (collector === id) credited.push(id);
+  } } }));
+  host.powerup('full_ammo', 'c2');
+  assert.deepEqual(credited, ['c2']);
+  assert.equal(seen.length, 2);
+  host.dispose(); peers.forEach(peer => peer.dispose());
+});
+
 test('co-op powerups: the host replays every grab on clients and pays nuke / carpenter to everyone', () => {
   const { net } = relayNet(['h', 'c1', 'c2']), hl = [], c1 = [], c2 = [];
   const host = createKinoCoop({ net: net('h'), game: game(hl) }), a = createKinoCoop({ net: net('c1'), game: game(c1) }), b = createKinoCoop({ net: net('c2'), game: game(c2) });
