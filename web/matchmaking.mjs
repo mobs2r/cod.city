@@ -12,14 +12,16 @@ export const IDLE = Object.freeze({ phase: 'idle', playlist: null, players: [], 
 
 export function createMatchmaking({ transport = autoTransport() } = {}) {
   let state = IDLE;
-  const listeners = new Set(), relays = new Set();
+  const listeners = new Set(), relays = new Set(), dedicated = new Set();
   const emit = next => { state = Object.freeze({ ...IDLE, ...next }); listeners.forEach(fn => fn(state)); };
-  transport.connect(emit, message => relays.forEach(fn => fn(message)));
+  transport.connect(emit, message => relays.forEach(fn => fn(message)), message => dedicated.forEach(fn => fn(message)));
   return {
     get state() { return state; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // In-match relay (MATCHMAKING.md): the game sends and receives its own messages here.
     onRelay(fn) { relays.add(fn); return () => relays.delete(fn); },
+    onDedicated(fn) { dedicated.add(fn); return () => dedicated.delete(fn); },
+    dedicated: message => transport.send(message),
     search: request => transport.send({ type: 'search', ...request }),
     cancel: () => transport.send({ type: 'cancel' }),
     leave: () => transport.send({ type: 'leave' }),
@@ -61,6 +63,9 @@ export function stubTransport({ maps = STUB_MAPS, setTimer = globalThis.setInter
     send(message) {
       if (message.type === 'search') {
         stop();
+        if (message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? '') || message.dedicated === true) {
+          current = null; emit({ ...IDLE, unavailable: true, note: 'Dedicated verification is unavailable. This request cannot use a local test lobby.' }); return;
+        }
         const { playlist, profile = {} } = message;
         const max = playlist?.id === 'director' ? 5 : 10;
         current = { phase: 'searching', playlist: playlist ? { id: playlist.id, teams: playlist.teams !== false } : null, teams: playlist?.teams !== false, min: Math.min(6, max), max, elapsed: 0, countdown: null,
@@ -81,7 +86,7 @@ export function stubTransport({ maps = STUB_MAPS, setTimer = globalThis.setInter
 // Game server lobby (MATCHMAKING.md): JSON over a WebSocket at /api/matchmaking.
 // `hold` is local only: it parks the lobby with a note when this build can't launch.
 export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onUnavailable = null } = {}) {
-  let emit = () => {}, relay = () => {}, socket = null, last = IDLE, opened = false;
+  let emit = () => {}, relay = () => {}, dedicated = () => {}, socket = null, last = IDLE, opened = false;
   const queue = [];
   function open() {
     socket = new WebSocketImpl(url);
@@ -90,15 +95,17 @@ export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onU
       let message; try { message = JSON.parse(event.data); } catch { return; }
       if (message?.type === 'state') { const { type, ...state } = message; last = state; emit(state); }
       else if (message?.type === 'relay') relay(message);
+      else if (['dedicated_ready', 'dedicated_start', 'dedicated_snapshot', 'dedicated_end', 'dedicated_status', 'dedicated_disconnected'].includes(message?.type)) dedicated(message);
     });
     socket.addEventListener('close', () => {
+      dedicated({ type: 'dedicated_disconnected' });
       if (!opened && onUnavailable) { socket = null; onUnavailable(queue.splice(0)); return; }
       if (last.phase !== 'idle') { last = { ...last, phase: 'lobby', countdown: null, note: 'Lost connection to the lobby server.' }; emit(last); }
       socket = null; opened = false;
     });
   }
   return {
-    connect(fn, onRelay = () => {}) { emit = fn; relay = onRelay; },
+    connect(fn, onRelay = () => {}, onDedicated = () => {}) { emit = fn; relay = onRelay; dedicated = onDedicated; },
     send(message) {
       if (message.type === 'hold') { last = { ...last, phase: 'lobby', countdown: null, note: message.note ?? '' }; emit(last); return; }
       if (!socket) open();
@@ -114,18 +121,18 @@ export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onU
 const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]', '::1'];
 export function autoTransport({ location: loc = globalThis.location, WebSocketImpl = globalThis.WebSocket } = {}) {
   if (!loc || typeof WebSocketImpl !== 'function') return stubTransport();
-  let emit = () => {}, relay = () => {}, active;
+  let emit = () => {}, relay = () => {}, dedicated = () => {}, active;
   const fallback = pending => {
     const local = LOOPBACK.includes(loc.hostname);
     active = local ? stubTransport() : socketTransport({ url, WebSocketImpl, onUnavailable: () => emit({ phase: 'idle', unavailable: true, note: 'The matchmaking server isn\u2019t answering. Try again later.' }) });
-    active.connect(emit, relay);
+    active.connect(emit, relay, dedicated);
     if (local) pending.forEach(message => active.send(message));
     else if (pending.some(message => message.type === 'search')) emit({ phase: 'idle', unavailable: true, note: 'The matchmaking server isn\u2019t answering. Try again later.' });
   };
   const url = (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + '/api/matchmaking';
   active = socketTransport({ url, WebSocketImpl, onUnavailable: fallback });
   return {
-    connect(fn, onRelay = () => {}) { emit = fn; relay = onRelay; active.connect(fn, onRelay); },
+    connect(fn, onRelay = () => {}, onDedicated = () => {}) { emit = fn; relay = onRelay; dedicated = onDedicated; active.connect(fn, onRelay, onDedicated); },
     send: message => active.send(message),
     close: () => active.close(),
   };

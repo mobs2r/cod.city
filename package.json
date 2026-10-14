@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test \"tests/**/*.test.mjs\"",
-    "test:dedicated": "node --test tests/dedicated-match.test.mjs tests/dedicated-standings.test.mjs tests/dedicated-geometry.test.mjs tests/dedicated-host.test.mjs",
-    "check:dedicated": "node tools/check-dedicated-engine.mjs"
+    "test:dedicated": "node --test tests/dedicated-*.test.mjs",
+    "check:dedicated": "node tools/check-dedicated-engine.mjs",
+    "check:dedicated-browser": "node tools/check-dedicated-browser.mjs"
   }
 }

@@ -8,7 +8,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Dedicated transport boundary, for an authenticated lobby supplied by the
 // server. A browser cannot start a match, pick its identity, choose teams or
 // submit results. Call pump() from the dedicated process's timer, not from an
-// incoming message. The current web relay does NOT use this host yet.
+// incoming message. The dedicated worker uses it independently of legacy relays.
 export function createDedicatedHost({ loadArena, standings, now = () => performance.now(), allowDevelopment = false }) {
   let match = null, mounted = null, clock = null, loading = false, closed = false, closing = null, started = false;
   let deadline = 0, lastSnapshot = -1;

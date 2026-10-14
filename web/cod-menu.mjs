@@ -16,6 +16,14 @@ const option = (key, label, desc, id, entries, current) => '<label class="cod-it
   entries.map(entry => '<option value="' + escapeHTML(entry.id) + '"' + (String(entry.id) === String(current) ? ' selected' : '') + '>' + escapeHTML(entry.name) + '</option>').join('') + '</select>' + button('A') + '</label>';
 const back = (label = 'Back', desc = 'Return to the previous menu.') => item('back', label, desc, ' id="back-button"');
 
+export function verifiedBoards(data, zombies) {
+  if (!data || data.loading) return '<div class="cod-records" role="status">Loading verified standings…</div>';
+  if (data.error) return '<div class="cod-records" role="status">' + escapeHTML(data.error) + '</div>';
+  const groups = zombies ? (data.zombies ?? []).map((rows, i) => [i === 0 ? 'Solo' : (i + 1) + ' players', rows]) : [['Team Deathmatch', data.tdm ?? []], ['Free-for-All', data.ffa ?? []]];
+  const header = zombies ? ['Place', 'Squad', 'Completed rounds', 'Time'] : ['Place', 'Player', 'Rating', 'Wins'];
+  return '<div class="cod-records" tabindex="0" role="region" aria-label="Dedicated standings">' + groups.map(([title, rows]) => '<section><h2>' + escapeHTML(title) + '</h2>' + (rows.length ? '<table><thead><tr>' + header.map(c => '<th scope="col">' + c + '</th>').join('') + '</tr></thead><tbody>' + rows.map((row, i) => '<tr>' + (zombies ? [i + 1, row.players.map(p => p.name).join(' · '), row.completedRounds, clockText(row.ticks / 60)] : [i + 1, row.name, row.rating, row.wins]).map(c => '<td>' + escapeHTML(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '<p>No verified results yet.</p>') + '</section>').join('') + '</div>';
+}
+
 function screenMarkup(view) {
   const { mode, screen, mm, playlist } = view;
   const classRows = view.loadout ? view.classesLocked ? item('class-locked', 'Create a class · Level 4', 'Unlocks at level 4. Rookie loadout equipped.', ' disabled') : option('class', 'Class', '', 'lobby-class', view.classes, view.selectedClass) +
@@ -79,8 +87,10 @@ function overlayMarkup(view) {
   const { profile, overlay, social = {} } = view;
   if (overlay === 'ranked') {
     return { header: 'RANKED', rows: back('Close'), info: ['Unranked', 'Ranked matchmaking is not available in this testing build.'],
+      extra: verifiedBoards(view.competitive, false),
       blurb: 'Competitive ratings and global Zombies leaderboards require server-verified results. Device saves, assisted runs and client-reported scores cannot qualify.' };
   }
+  if (overlay === 'leaderboards') return { header: 'VERIFIED ZOMBIES', rows: back('Close'), info: ['Kino der Toten · Dedicated-server records', 'Separate boards for solo, duos, trios and four players.'], extra: verifiedBoards(view.competitive, true), blurb: 'Completed rounds first; fastest completion breaks ties. Unverified and assisted runs never enter these boards.' };
   if (overlay === 'records') {
     const records = zombieRecordRows(profile.zombieRecords), groups = new Map();
     for (const row of records) {
@@ -90,7 +100,7 @@ function overlayMarkup(view) {
     }
     const tables = [...groups].map(([title, rows]) => '<section><h2>' + escapeHTML(title) + '</h2><table><thead><tr><th scope="col">Place</th><th scope="col">Player</th><th scope="col">Rounds completed</th><th scope="col">Kills</th></tr></thead><tbody>' +
       rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>' + escapeHTML(r.name) + '</td><td>' + r.rounds + '</td><td>' + r.kills + '</td></tr>').join('') + '</tbody></table></section>').join('');
-    return { header: 'ZOMBIES RECORDS', rows: back('Close'), info: ['Personal records · This device', 'Highest completed round first. Assisted runs excluded.'],
+    return { header: 'ZOMBIES RECORDS', rows: item('leaderboards', 'Verified Leaderboards', 'Results recorded by the dedicated server, separate from this device.', ' data-go-overlay="leaderboards"') + back('Close'), info: ['Personal records · This device', 'Highest completed round first. Assisted runs excluded.'],
       extra: '<div class="cod-records" tabindex="0" role="region" aria-label="Personal Zombies records">' + (tables || '<p>Finish an unassisted round to set your first record.</p>') + '</div>',
       blurb: 'Global winners will require verified results; these are your local runs, not a public leaderboard.' };
   }

@@ -33,6 +33,15 @@ test('original costs; only solo Quick Revive works before power', () => {
   assert.equal(ctx.economy.points, 20000);
 });
 
+test('downing during a bottle cancels the pending perk grant', () => {
+  const { perks, use, ctx, tick } = setup();
+  use('specialty_quickrevive');
+  assert.equal(perks.playerDowned(ctx).selfRevive, false);
+  tick(5);
+  assert.deepEqual(perks.owned, []);
+  assert.equal(perks.player.lives, 0);
+});
+
 test('drinking keeps the gun: drop, 2.8 s bottle, raise, then Juggernog sets max health 160', () => {
   const { perks, power, use, ctx, tick } = setup();
   power.interactable.use(); tick(.6);

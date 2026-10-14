@@ -38,6 +38,13 @@ test('shared weapon cadence and traces own damage, deaths, ammo and respawns', a
   assert.equal(m.takeEvents().filter(e => e.type === 'respawn').length, 1);
 });
 
+test('coalesced press-release packets fire once, without losing clicks or multiplying shots', async () => {
+  const m = await make();
+  for (let seq = 0; seq < 4; seq++) m.input('p1', { seq, fire: seq % 2 === 0 });
+  m.step(); assert.equal(m.snapshot().players[0].weapon.shots, 1);
+  run(m, 20); assert.equal(m.snapshot().players[0].weapon.shots, 1);
+});
+
 test('world collision blocks shots and teammates cannot be damaged', async () => {
   const m = await make(fixture({ wall: true })); m.input('p1', { seq: 0, fire: true }); run(m, 15);
   assert.equal(m.snapshot().players[1].health, 100);

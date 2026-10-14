@@ -39,6 +39,18 @@ test('holding use rebuilds one board per second for 10 points under the per-roun
   assert.equal(economy.points, 40); assert.equal(b.state.rebuildReward, 60);
 });
 
+test('co-op repair reward limits belong to each survivor, not the window', () => {
+  const b = createBarriers({ windows: [WINDOW], trace: floor, random: () => .3 });
+  const a = { player: { id: 'a', position: [-673, -968, 106] }, holdingUse: true, economy: createKinoEconomy({ start: 0 }) };
+  const other = { ...a, player: { ...a.player, id: 'b' }, economy: createKinoEconomy({ start: 0 }) };
+  for (const context of [a, other, a]) {
+    b.tear(0, 6); run(b, {}, 3); run(b, context, 8);
+  }
+  assert.equal(a.economy.points, 40); assert.equal(other.economy.points, 40);
+  b.resetRound(); b.tear(0, 1); run(b, {}, 3); run(b, a, 2);
+  assert.equal(a.economy.points, 50, 'new round restores each reward allowance');
+});
+
 test('a player standing on the real floor (feet below groundpos + 4) can rebuild', () => {
   // Playtest: windows were never repairable. trigger_pos = groundpos + 4 = 84
   // while the foyer floor (and the player's feet) sit at 80.125.

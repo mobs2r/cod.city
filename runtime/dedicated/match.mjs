@@ -6,6 +6,7 @@ import { dedicatedInput, idleInput, commandFor } from './input.mjs';
 
 export const DEDICATED_HZ = 60;
 const DT = 1 / DEDICATED_HZ, INPUT_TIMEOUT = 15, RESPAWN_TICKS = 180;
+const EDGE_BUTTONS = ['fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'jump', 'dive'];
 const receipts = new WeakMap();
 const clone = value => structuredClone(value);
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
@@ -39,7 +40,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   const events = [];
   const emit = (type, data) => { events.push({ tick, type, ...data }); if (events.length > 256) events.shift(); };
   const living = () => [...roster.values()].filter(p => p.health > 0);
-  const stateOf = p => ({ id: p.id, ...p.movement.getState(), health: p.health, maxHealth: 100, downed: p.health <= 0 });
+  const stateOf = p => ({ id: p.id, ...p.movement.getState(), health: p.health, maxHealth: p.maxHealth ?? 100, downed: p.health <= 0, targetable: !p.out });
   function abort(why) { if (phase === 'active') { phase = 'aborted'; reason = why; emit('aborted', { reason: why }); } }
   function damagePlayer(targetId, amount, attackerId = null, kind = 'bullet') {
     const p = roster.get(targetId), attacker = roster.get(attackerId);
@@ -51,9 +52,8 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     p.deaths++; p.respawnAt = tick + RESPAWN_TICKS;
     if (!zombies && rules.kill(attackerId, p.id, kind)) { if (attacker && attacker !== p) attacker.kills++; }
     emit('death', { target: p.id, attacker: attackerId });
-    // Current dedicated Zombies slice has no self-revive/perk interactions.
-    // Do not certify it until those map systems are mounted server-side.
-    if (zombies && !living().length) finish('defeated');
+    if (zombies) ai?.playerDowned?.(p);
+    if (zombies && !living().length && ![...roster.values()].some(p => p.reviveAt)) finish('defeated');
     return true;
   }
   function finish(why) {
@@ -81,11 +81,11 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   }
   for (const [index, player] of players.entries()) {
     const p = { ...player, name: String(player.name ?? 'Player').slice(0, 40), health: 100, hurtAt: -9999, kills: 0, deaths: 0, headshots: 0,
-      seq: -1, accepted: 0, receivedAt: -9999, input: idleInput(), previous: idleInput(), movement: arena.createMovement(player, index, false) };
-    equip(p); roster.set(p.id, p);
+      seq: -1, accepted: 0, receivedAt: -9999, input: idleInput(), previous: idleInput(), edges: new Set(), movement: null };
+    equip(p); p.movement = arena.createMovement(p, index, false); roster.set(p.id, p);
   }
   if (zombies) ai = await arena.createZombies({
-    players: () => [...roster.values()].map(stateOf), damagePlayer: (target, amount) => damagePlayer(target, amount),
+    players: () => [...roster.values()].map(stateOf), combatants: () => [...roster.values()], damagePlayer: (target, amount) => damagePlayer(target, amount),
     emit(type, data) {
       if (phase !== 'active') return;
       if (type === 'round_end') {
@@ -102,6 +102,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     input(playerId, value) {
       const p = roster.get(playerId), input = dedicatedInput(value);
       if (phase !== 'active' || !p || !input || input.seq <= p.seq || input.seq > p.seq + 128 || p.accepted >= 4) return false;
+      for (const key of EDGE_BUTTONS) if (input[key] && !p.input[key]) p.edges.add(key);
       p.seq = input.seq; p.accepted++; p.receivedAt = tick; p.input = input; return true;
     },
     disconnect(playerId) { if (roster.has(playerId)) abort('player_disconnected'); },
@@ -116,18 +117,32 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
         for (const p of roster.values()) {
           p.accepted = 0;
           if (p.health <= 0) {
-            if (zombies || tick < p.respawnAt) continue;
-            if (!rules.respawn(p.id)) continue;
-            p.movement = arena.createMovement(p, players.findIndex(v => v.id === p.id), true);
-            p.health = 100; p.input = idleInput(p.seq); p.previous = idleInput(); equip(p); emit('respawn', { player: p.id });
+            if (zombies) { if (!ai?.canAct?.(p)) continue; }
+            else {
+              if (tick < p.respawnAt) continue;
+              if (!rules.respawn(p.id)) continue;
+              p.movement = arena.createMovement(p, players.findIndex(v => v.id === p.id), true);
+              p.health = 100; p.input = idleInput(p.seq); p.previous = idleInput(); p.edges.clear(); equip(p); emit('respawn', { player: p.id });
+            }
           }
           const current = tick - p.receivedAt > INPUT_TIMEOUT ? idleInput(p.seq, p.input.yaw, p.input.pitch) : p.input;
-          const command = commandFor(current, p.previous); p.previous = current;
+          let command = commandFor(current, p.previous); p.previous = current;
+          // Preserve a press/release coalesced between ticks, but consume each
+          // action only once. Network bursts never advance the weapon clock.
+          if (tick - p.receivedAt <= INPUT_TIMEOUT) for (const key of p.edges) {
+            command[key] = true;
+            if (key === 'jump') command.jumpRequested = true;
+            else if (key === 'dive') command.diveRequested = true;
+            else command.pressed[key] = true;
+          }
+          p.edges.clear();
+          if (zombies) command = ai?.filterCommand?.(p, command, DT) ?? command;
+          p.command = command;
           p.movement.step(command, DT); commands.set(p.id, command);
-          if (tick - p.hurtAt > 300) p.health = Math.min(100, p.health + 25 * DT);
+          if (p.health > 0 && tick - p.hurtAt > (zombies ? 150 : 300)) p.health = zombies ? (p.maxHealth ?? 100) : Math.min(100, p.health + 25 * DT);
         }
         for (const p of roster.values()) {
-          if (p.health <= 0 || !commands.has(p.id) || phase !== 'active') continue;
+          if ((p.health <= 0 && !ai?.canAct?.(p)) || !commands.has(p.id) || phase !== 'active') continue;
           p.inventory.step(commands.get(p.id), DT, p.movement.getState());
           for (const hit of p.inventory.takeHits()) {
             if (!hit.actor || phase !== 'active') continue;
@@ -142,13 +157,14 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
         }
         if (phase === 'active') {
           ai?.step(DT); rules?.tick(DT);
+          if (zombies && !living().length && ![...roster.values()].some(p => p.reviveAt)) finish('defeated');
           if (rules?.phase === 'ended') finish('completed');
         }
       } catch (error) { abort('simulation_error'); throw error; }
     },
     snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, remaining: rules?.remaining ?? null,
       scores: rules ? [...rules.scores] : null, completedRounds, zombies: ai?.snapshot() ?? null,
-      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state })) }; },
+      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, ...(ai?.playerSnapshot?.(p.id) ?? {}) })) }; },
     takeEvents() { return events.splice(0); },
     receipt() { return receipt; },
     dispose() { abort('disposed'); ai?.dispose(); },

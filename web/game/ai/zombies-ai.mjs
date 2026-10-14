@@ -117,7 +117,8 @@ export async function createAI(world, options = {}) {
     return false;
   };
   const zones = createZoneManager(sources, { ignoreSpawner: s => ignoreSpawner(s) });
-  const rules = createRoundState({ zombieVars: sources.zombieVars, players: 1, random });
+  const playerCount = Number.isInteger(options.players) && options.players >= 1 && options.players <= 4 ? options.players : 1;
+  const rules = createRoundState({ zombieVars: sources.zombieVars, players: playerCount, random });
   const vars = sources.zombieVars;
   const emit = (event, payload) => { try { world.emit?.(event, payload); } catch (error) { console.error(error); } };
   const isQuadOnly = from => /^zombie_wall_crawl/.test(nodes[from].animscript ?? '');
@@ -570,10 +571,10 @@ export async function createAI(world, options = {}) {
   }
   function hitPlayer(z) {
     // player_damage_override: ignoreAttacker for level.ignore_enemy_timer (0.4 s).
-    if (time - z.lastHit < IGNORE_ATTACKER_TIME || !world.player?.damage) return;
+    const p = player(z);
+    if (!p || time - z.lastHit < IGNORE_ATTACKER_TIME || (p.remote ? !world.damageRemotePlayer : !world.player?.damage)) return;
     z.lastHit = time;
     hitLog.push({ t: Math.round(time * 100) / 100, id: z.id, kind: z.kind, state: z.state, poi: z.poiId ?? null, attract: !!attractionFor(z) }); if (hitLog.length > 12) hitLog.shift();
-    const p = player(z);
     if (p?.remote) { try { world.damageRemotePlayer?.(p.id, z.kind === 'dog' ? DOG.meleeDamage : z.kind === 'quad' ? QUAD.meleeDamage : ZOMBIE_MELEE_DAMAGE, { attacker: z.kind + ':' + z.id, mod: 'MOD_MELEE', point: [z.pos[0], z.pos[1], z.pos[2] + 48] }); } catch (error) { console.error(error); } return p; }
     const r = world.player.damage(z.kind === 'dog' ? DOG.meleeDamage : z.kind === 'quad' ? QUAD.meleeDamage : ZOMBIE_MELEE_DAMAGE, { attacker: z.kind + ':' + z.id, mod: 'MOD_MELEE', point: [z.pos[0], z.pos[1], z.pos[2] + 48] });
     // The game reports the down through onPlayerDowned (inside damage()); only
@@ -592,13 +593,13 @@ export async function createAI(world, options = {}) {
   // ---- damage / death --------------------------------------------------
   let forceInstaKill = false, forceScalar = 1;
   const startPoints = Number.isFinite(world.economy?.points) ? world.economy.points : 500;
-  const powerups = createPowerups({ include: sources.powerups, vars, random, startScore: startPoints });
-  let scoreTotal = startPoints; // players[i].score_total (points earned)
+  const powerups = createPowerups({ include: sources.powerups, vars, random, startScore: startPoints, players: playerCount });
+  let scoreTotal = startPoints * playerCount; // sum of players[i].score_total (points earned)
   const instaKillOn = () => forceInstaKill || powerups.instaKill, scalar = () => forceScalar * powerups.pointScalar;
   // Points go to whoever earned them: the local economy, or (co-op host) the remote shooter via world.awardPoints.
   const award = (points, reason, playerId = null) => {
-    if (playerId && playerId !== 'local') { emit('zombie_points', { player: playerId, points, reason }); try { world.awardPoints?.(playerId, points, reason); } catch (error) { console.error(error); } return; }
-    scoreTotal += points; try { world.economy?.add(points, reason); } catch (error) { console.error(error); }
+    if (playerId && playerId !== 'local') { scoreTotal += points; emit('zombie_points', { player: playerId, points, reason }); try { world.awardPoints?.(playerId, points, reason); } catch (error) { console.error(error); } return; }
+    scoreTotal += points * playerCount; try { world.economy?.add(points, reason); } catch (error) { console.error(error); }
   };
   function kill(z, info = {}) {
     if (z.state === 'dead') return;

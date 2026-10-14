@@ -8,6 +8,9 @@ import { channelArtwork, channelPreview } from './channel-art.mjs';
 import { trustedIllicitSignIn } from './illicit-access.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
+import { createDedicatedAdapter } from './game/dedicated-adapter.mjs';
+import { createDedicatedClient } from './game/dedicated-client.mjs';
+import { loadCompetitiveBoards } from './competitive.mjs';
 import { createMpAdapter } from './game/mp-adapter.mjs';
 import { createCampaignAdapter } from './game/campaign-adapter.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
@@ -192,6 +195,7 @@ function matchConfig(mode) {
 const ADAPTERS = { zombies: createKinoAdapter, multiplayer: createMpAdapter, survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
 const adapterProbes = {};
 function adapterFor(mode, fresh = false) {
+  if (matchNet()?.dedicated) return createDedicatedAdapter();
   if (!ADAPTERS[mode]) return null;
   if (fresh) return ADAPTERS[mode]();
   return adapterProbes[mode] ??= ADAPTERS[mode]();
@@ -275,7 +279,7 @@ function menuActions(modeId) {
       const solo = id === 'director' || !!COOP_PLAYLISTS[id];
       if (!solo) { state.playlist = id; persistSetup(); }
       const playlist = solo ? { id, teams: false } : { id, teams: PLAYLISTS.find(entry => entry.id === id)?.teams !== false };
-      state.launchError = ''; matchmaking.search({ playlist, profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); go('searching');
+      state.launchError = ''; matchmaking.search({ playlist, dedicated: devPreview() && new URLSearchParams(location.search).get('dedicated') === '1', profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); go('searching');
     },
     cancel: () => { matchmaking.cancel(); go(modeId === 'multiplayer' ? 'find' : 'main'); },
     leave: () => { matchmaking.leave(); go('main'); },
@@ -289,6 +293,10 @@ function toggleOverlay(name) {
   clickSound();
   state.menuOverlay = state.menuOverlay === name || (name === 'social' && state.menuOverlay === 'clan') ? null : name;
   if (state.menuOverlay !== 'clan') state.socialNote = '';
+  if (['ranked', 'leaderboards'].includes(state.menuOverlay)) {
+    state.competitive = { loading: true };
+    loadCompetitiveBoards().then(data => { state.competitive = data; if (['ranked', 'leaderboards'].includes(state.menuOverlay)) renderModeView(); });
+  }
   renderModeView(); focusCodMenu($('#mode-view'));
 }
 // Friends and clan rosters need cod.city accounts on the server; until then an invite is a link to share.
@@ -352,6 +360,7 @@ function renderModeView() {
   renderCodMenu($('#mode-view'), {
     mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
     map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name })),
+    competitive: state.competitive,
     bots: { ...state.bots, options: BOT_LOBBY_OPTIONS },
     playlist: { id: playlist.id, name: playlist.name, description: playlist.description }, playlists: PLAYLISTS.filter(entry => !['find', 'local'].includes(state.menuScreen) || MATCHMAKING_PLAYLISTS.includes(entry.id)).map(entry => ({ id: entry.id, name: entry.name, description: entry.description })),
     classes: state.profile.classes.map((entry, index) => ({ id: index, name: entry.name })), selectedClass: state.profile.selectedClass,
@@ -383,6 +392,21 @@ function menuBack() {
 // The lobby follows matchmaking: found players move it from searching to lobby, and a
 // finished countdown starts the match when this build can run multiplayer.
 const matchmaking = createMatchmaking();
+matchmaking.onDedicated(message => {
+  if (message.type === 'dedicated_status') {
+    state.launchError = message.note; if (!state.session) { state.menuScreen = 'notice'; renderModeView(); } return;
+  }
+  if (message.type !== 'dedicated_ready' || state.launching || state.session || state.netMatch) return;
+  const client = createDedicatedClient({ initial: message, send: matchmaking.dedicated, subscribe: matchmaking.onDedicated });
+  const s = client.snapshot, mode = s.mode === 'zombies' ? 'zombies' : 'multiplayer';
+  const map = mapChoices(mode).find(entry => entry.mapId === s.mapId || entry.id === s.mapId);
+  if (!map) { client.dispose(); matchmaking.leave(); state.launchError = 'Dedicated map is not mounted in this browser.'; return; }
+  state.maps[mode] = map.id; if (mode === 'multiplayer') state.playlist = s.mode;
+  setMatchNet({ matchId: client.id, you: client.you, players: s.players, map: { id: s.mapId }, playlist: s.mode, dedicated: client, relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+  state.netMatch = client.id;
+  if (!availability(mode).available) { state.launchError = 'Dedicated presentation is not available in this build.'; client.dispose(); endNetMatch(); return; }
+  launchMode(mode);
+});
 matchmaking.subscribe(mm => {
   if (state.netMatch && matchNet()?.playlist === 'director') {
     if (mm.phase === 'idle') { document.querySelector('.city-match')?.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action: 'leave' } })); return; }
@@ -414,9 +438,10 @@ function startNetMatch(mm, mode = 'multiplayer') {
 }
 function endNetMatch() {
   if (!state.netMatch) return;
+  const wasDedicated = !!matchNet()?.dedicated; matchNet()?.dedicated?.dispose();
   state.netMatch = null; setMatchNet(null);
   if (state.playlist === 'director') state.playlist = 'tdm';
-  if (matchmaking.state.phase !== 'idle') matchmaking.leave();
+  if (wasDedicated || matchmaking.state.phase !== 'idle') matchmaking.leave();
 }
 async function launchMode(mode) {
   if (!modeOpen(mode)) { openProfile(); return; }

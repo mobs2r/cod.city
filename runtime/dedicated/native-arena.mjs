@@ -9,13 +9,12 @@ import { createNativeCollisionCore, MP_COLLISION_ADDRESSES } from '../../web/run
 import { createNativeMovement } from '../../web/runtime/native-movement.mjs';
 import { validateNativeKinoManifest } from '../../web/runtime/native-kino-session.mjs';
 import { validateNativeMpManifest } from '../../web/runtime/native-mp-session.mjs';
-import { parseEntityString, originalZombiesSpawns, readNativeMapEntsHeader } from '../../web/runtime/native-map-ents.mjs';
+import { parseEntityString, originalZombiesSpawns, readNativeMapEntsHeader, readNativeStringTable, zombieStartingPoints } from '../../web/runtime/native-map-ents.mjs';
 import { originalMultiplayerSpawns } from '../../web/runtime/native-mp-ents.mjs';
 import { createKinoPmove } from '../../web/game/kino-pmove.mjs';
 import { createEntityCollision } from '../../web/game/kino-entity-collision.mjs';
-import { createAI } from '../../web/game/ai/zombies-ai.mjs';
+import { createDedicatedZombiesSystems } from './zombies-systems.mjs';
 import { createMotionLibrary } from '../../web/game/ai/zombie-motion.mjs';
-import { createBarriers } from '../../web/game/kino-barriers.mjs';
 import { hitPlayerHulls } from './player-hulls.mjs';
 import { readDedicatedBrushBounds, brushAxis } from './brush-bounds.mjs';
 
@@ -108,11 +107,11 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
     }
     const arena = {
       // Deliberate fail-closed gate: these are real server simulations, but
-      // pickups/purchases/revives, animated player hitboxes and network client
-      // integration are not complete. No switch turns partial coverage ranked.
+      // animated player hitboxes, network smoothing and full competitive
+      // acceptance are not complete. No switch turns partial coverage ranked.
       competitiveReady: false,
       coverage: { nativeCollision: true, nativeMovement: true, weaponTiming: true, zombiesAI: zombies,
-        interactions: false, animatedPlayerHitboxes: false, browserTransport: false },
+        interactions: zombies, animatedPlayerHitboxes: false, browserTransport: true },
       trace(request) { alive(); return clip.trace(request); },
       hitPlayers: hitPlayerHulls,
       createMovement(player, index, respawn) {
@@ -120,23 +119,15 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
         const choices = zombies ? spawns : !respawn && mode === 'tdm' ? spawns.start[player.team ?? index % 2] : spawns.respawn;
         if (!choices?.length) throw new Error('Dedicated spawn points are absent.');
         const spawn = choices[index % choices.length];
-        return createKinoPmove({ trace: r => arena.trace(r), accelerate: r => movement.accelerate(r), clipVelocity: (v, n) => movement.clipVelocity(v, n), spawn });
+        return createKinoPmove({ trace: r => arena.trace(r), accelerate: r => movement.accelerate(r), clipVelocity: (v, n) => movement.clipVelocity(v, n), spawn,
+          weaponSpeedScale: ads => { const s = player.inventory?.current?.stats; return ads && s?.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s?.moveSpeedScale > 0 ? s.moveSpeedScale : 1; } });
       },
       async createZombies(host) {
         if (!zombies) throw new Error('No Zombies rules on this map.');
-        const barriers = createBarriers({ windows: map.windows, random: host.random });
-        const ai = await createAI({ paths: aiData.paths, map, aiData, random: host.random,
-          trace: r => arena.trace(r), barriers, power: { on: false }, zoneFlags: () => new Set(),
-          // All survivors are server-owned targets, not a privileged host player.
-          player: { state: () => null }, players: host.players, damageRemotePlayer: host.damagePlayer,
-          emit: host.emit,
-        });
-        return { hitTest: r => ai.hitTest(r), damageActor: (id, info) => ai.damageActor(id, info), snapshot: () => ai.snapshot(), dispose: () => ai.dispose(),
-          step(dt) {
-            barriers.step(dt, {});
-            for (const w of barriers.windows) for (const c of w.chunks) clip.set('brush:' + c.model, { origin: c.pose.origin, angles: c.pose.angles, solid: c.state === 'repaired' });
-            ai.step(dt);
-          } };
+        const table = database.findAsset(38, 'mp/zombiemode.csv');
+        if (!table) throw Error('Original Zombies starting-points table is absent.');
+        const startingPoints = zombieStartingPoints(readNativeStringTable(database.memory, table.address), host.combatants().length, 1);
+        return createDedicatedZombiesSystems({ map, stats: weapons.weapons, aiData, clip, host, traceWorld: r => collision.trace(r), brushModels, startingPoints });
       },
       dispose() { if (disposed) return; disposed = true; database.dispose(); movement.dispose(); },
     };

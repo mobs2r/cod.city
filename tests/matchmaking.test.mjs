@@ -116,6 +116,8 @@ test('server gates retail routes to the loopback developer and serves the matchm
   });
   const target = new URL(origin);
   const get = (path, headers) => new Promise((resolve, reject) => request({ host: target.hostname, port: target.port, path, headers }, r => { r.resume(); r.on('end', () => resolve(r.statusCode)); }).on('error', reject).end());
+  assert.equal(await get('/?dedicated=1', { Host: target.host }), 200, 'root query strings still serve the application shell');
+  assert.equal(await get('/%2e%2e/server.mjs?dedicated=1', { Host: target.host }), 403, 'query handling cannot bypass private path checks');
   for (const path of ['/api/native-kino', '/api/slice/files/main-dol', '/api/customization/catalog', '/api/channel-art/kino', '/build/kino-actors.json', '/build/screenshots/x.jpg', '/build/kino-motion.bin', '/build/shared-armory.json', '/build/t5-zone-layout.json', '/build/t4-rel-address-map.json', '/build/t4mp-rel-address-map.json', '/build/host-weapon-structs.json']) assert.equal(await get(path, { Host: 'cod.example' }), 403, path);
   assert.notEqual(await get('/build/kino-actors.json', { Host: target.host }), 403);
   const upgrade = headers => new Promise((resolve, reject) => {
