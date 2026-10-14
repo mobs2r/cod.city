@@ -1,9 +1,10 @@
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+import { playerStatRows } from './player-stats.mjs';
 const stat = value => Number.isFinite(Number(value)) ? Math.max(0,Math.floor(Number(value))) : 0;
 
 export function menuTickerContent(version,profile={}) {
-  const name=escapeHTML(profile.name);
-  return `<span>cod.city v${escapeHTML(version)}</span><span>${name} Kills: ${stat(profile.kills)}</span><span>${name} Wins: ${stat(profile.wins)}</span><span>Rank ${Math.max(1,stat(profile.level))}</span>`;
+  const rows = playerStatRows(profile);
+  return `<span>cod.city v${escapeHTML(version)}</span><span>${escapeHTML(profile.name)} · Device Stats</span><span>Rank ${Math.max(1,stat(profile.level))}</span>` + rows.map(([label,value]) => `<span>${escapeHTML(label)}: ${escapeHTML(value)}</span>`).join('');
 }
 
 export function menuTickerTrackMarkup(version,profile,copies=1) {
@@ -24,4 +25,6 @@ export function updateMenuTicker(track,version,profile) {
   track.innerHTML=menuTickerTrackMarkup(version,profile);
   const cycleWidth=track.scrollWidth/2;
   if(cycleWidth>0&&width>cycleWidth)track.innerHTML=menuTickerTrackMarkup(version,profile,Math.ceil(width/cycleWidth));
+  // Keep readable speed as the number of stats grows (rather than a fixed 26s lap).
+  track.style?.setProperty('--ticker-duration', Math.max(26, track.scrollWidth / 2 / 42) + 's');
 }

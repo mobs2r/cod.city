@@ -693,9 +693,9 @@ export async function createAI(world, options = {}) {
   // ---- powerups (grab effects + original models) ----------------------
   const nukeQueue = [], powerupViews = new Map();
   let powerupModelsFailed = false;
-  function grabPowerup(p) {
+  function grabPowerup(p, collector) {
     removePowerupVisual(p);
-    emit('powerup', { name: p.name }); emit('notice', { text: POWERUP_NOTICE[p.name] ?? p.name });
+    emit('powerup', { name: p.name, collector }); emit('notice', { text: POWERUP_NOTICE[p.name] ?? p.name });
     if (p.name === 'nuke') {
       // nuke_powerup: closest first, 0.1-0.7 s apart, no kill points, then +400.
       const list = [...actors.values()].filter(z => z.state !== 'dead').sort((a, b) => d3(a.pos, p.origin) - d3(b.pos, p.origin));
@@ -715,8 +715,8 @@ export async function createAI(world, options = {}) {
     if (tick % 30 === 0) powerups.trackScore(scoreTotal); // watch_for_drop: every 0.5 s
     // Any player standing on a drop grabs it (co-op: every target, not only the shared reference).
     const first = player(); let grabbed = powerups.step(dt, first?.position);
-    if (grabbed) grabPowerup(grabbed);
-    for (const t of targets) if (t !== first && !t.downed && (grabbed = powerups.step(0, t.position))) grabPowerup(grabbed);
+    if (grabbed) grabPowerup(grabbed, first?.id);
+    for (const t of targets) if (t !== first && !t.downed && (grabbed = powerups.step(0, t.position))) grabPowerup(grabbed, t.id);
     while (nukeQueue.length && nukeQueue[0].at <= time) { const { z } = nukeQueue.shift(); if (actors.has(z.id)) kill(z); }
     if (nukeQueue.bonusAt && time >= nukeQueue.bonusAt && !nukeQueue.length) { nukeQueue.bonusAt = 0; award(roundUpScore(400) * scalar(), 'nuke_powerup'); }
     for (const p of powerups.active) { const v = powerupViews.get(p.id); if (v) { v.visible = p.visible; v.rotation.z = p.yaw * Math.PI / 180; } }

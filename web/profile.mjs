@@ -1,6 +1,7 @@
 import { SOURCES } from './model.mjs';
 import { normalizeNameStyle } from './game/match-presentation.mjs';
 import { CUSTOMIZATION_LEVEL } from './player-unlocks.mjs';
+import { normalizePlayerStats, normalizeZombieRecords } from './player-stats.mjs';
 
 export const PROFILE_KEY = 'cod.city.profile.v1';
 export const CLASS_COUNT = 5;
@@ -31,7 +32,8 @@ export function normalizeProfile(value) {
   });
   return { schema: 1, name: safeText(value?.name, 'Player', 20), nameStyle:normalizeNameStyle(value?.nameStyle??value),
     clan: typeof value?.clan === 'string' ? value.clan.replace(/[^a-z0-9]/gi, '').slice(0, 4) : '', xp: count(value?.xp),
-    stats: { matches: count(value?.stats?.matches), kills: count(value?.stats?.kills), deaths: count(value?.stats?.deaths), wins: count(value?.stats?.wins) },
+    stats: normalizePlayerStats(value?.stats),
+    zombieRecords: normalizeZombieRecords(value?.zombieRecords),
     settledMatches: Array.isArray(value?.settledMatches) ? [...new Set(value.settledMatches.filter(id => typeof id === 'string' && /^[a-z0-9-]{8,80}$/i.test(id)))].slice(-128) : [],
     selectedClass: Number.isInteger(value?.selectedClass) && value.selectedClass >= 0 && value.selectedClass < CLASS_COUNT ? value.selectedClass : 0,
     classes, discs: SOURCES.filter(source => value?.discs?.some(disc => disc.source === source.discId && disc.status === 'recognized-header')).map(source => ({ source: source.discId, status: 'recognized-header' })) };

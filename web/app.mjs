@@ -312,7 +312,7 @@ function menuEmblem() {
 }
 function menuProfile() {
   const rank = currentRank(), { kills, deaths, wins, matches } = state.profile.stats;
-  return { name: state.profile.name, clan: state.profile.clan, level: rank.level, xp: rank.xp, next: rank.next, kills, deaths, wins, matches, emblem: menuEmblem() };
+  return { name: state.profile.name, clan: state.profile.clan, level: rank.level, xp: rank.xp, next: rank.next, kills, deaths, wins, matches, stats: state.profile.stats, zombieRecords: state.profile.zombieRecords, emblem: menuEmblem() };
 }
 function renderDirectorView() {
   $('#mode-dialog').classList.remove('channel-preview-dialog'); $('#mode-dialog').classList.add('cod-menu-dialog');

@@ -5,6 +5,19 @@ import { request } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { createMatchmaking, PLAYLISTS, validateDirectorMessage } from '../runtime/matchmaking.mjs';
 
+test('ranked requests cannot fall through to casual matchmaking or test bots', () => {
+  const mm = createMatchmaking({ testFill: () => true, readyMaps: () => [{ id: 'mp_nuked' }] });
+  const sent = [], connection = { closed: false, send: value => sent.push(value) };
+  mm.connect(connection, { local: true });
+  for (const fields of [{ ranked: true, playlist: { id: 'tdm' } }, { playlist: { id: 'tdm', ranked: true } }, { playlist: { id: 'ranked_tdm' } }]) {
+    mm.message(connection, { type: 'search', ...fields });
+    assert.equal(sent.at(-1).phase, 'idle');
+    assert.match(sent.at(-1).note, /dedicated-server verification/);
+  }
+  assert.equal(mm.stats.lobbies, 0);
+  assert.equal(mm.verifiedResult({}, 'anything', { ranked: true }), null);
+});
+
 const conn = () => { const sent = []; return { sent, closed: false, send(m) { sent.push(m); }, last() { return sent[sent.length - 1]; } }; };
 const profile = name => ({ name, clan: 'CC', level: 4 });
 

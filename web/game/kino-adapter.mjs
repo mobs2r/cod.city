@@ -27,6 +27,7 @@ import { createKinoPower, createPackAPunch } from './kino-pap.mjs';
 import { createBarriers } from './kino-barriers.mjs';
 import { createDoors } from './kino-doors.mjs';
 import { createPerks, PERKS } from './kino-perks.mjs';
+import { purchaseStat } from '../player-stats.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { anglesToAxis } from './kino-renderer.mjs';
 import { AI_HOOK_VERSION, loadAIModule, validateAIInstance } from './ai-hooks.mjs';
@@ -211,6 +212,7 @@ export function createKinoAdapter() {
   // Original purchase sounds: cha-ching, deny, perk bottle + sting, box music, power lever.
   const PERK_STINGS = { specialty_armorvest: SND.jingleJuggernog, specialty_fastreload: SND.jingleSpeed, specialty_rof: SND.jingleDoubleTap, specialty_quickrevive: SND.jingleRevive };
   function playPurchase(item, result) {
+    const activity = purchaseStat(result); if (activity) recorder?.activity(activity);
     if (!audio || !result) return;
     if (!result.bought) { if (result.reason === 'no_money' || result.reason === 'owned') audio.play(item.kind === 'perk' ? SND.perkDeny : SND.deny, { minInterval: .3 }); return; }
     if (result.kind === 'perk') { audio.play(SND.purchase); audio.play(SND.perkBottleOpen); audio.play(PERK_STINGS[result.perk], { position: item.origin }); }
@@ -399,6 +401,7 @@ export function createKinoAdapter() {
   let effects = null, shock = createShellshock({});
   const vec3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
   function onAIEvent(event, data = {}) {
+    if (event === 'powerup' && (data.collector === 'local' || coop && data.collector === coop.localId)) recorder?.activity('powerupsCollected');
     if (event === 'round_end') recorder?.round(data.round);
     const view = hudEvents.handle(event, data);
     if (event === 'quad_explode' && vec3(data.origin)) effects?.gas(data.origin, Number.isFinite(data.gasRadius) ? data.gasRadius : 150, Number.isFinite(data.gasTime) ? data.gasTime : 5);
@@ -416,7 +419,7 @@ export function createKinoAdapter() {
     if (event === 'game_over' && !gameOver) showGameOver(data.round ?? round);
     if (event === 'trap_kill') traps?.noteKill();
     if (event === 'powerup' && view.banner?.icon) bannerIcon(view.banner.icon);
-    if (event === 'powerup' && coop?.isHost) coop.powerup(data.name);
+    if (event === 'powerup' && coop?.isHost) coop.powerup(data.name, data.collector === 'local' ? coop.localId : data.collector);
   }
   // game_over (fires once; the AI freezes its actors, spawns and timers): stop
   // the simulation, release the pointer and show Restart / Back to menu. The
@@ -493,7 +496,7 @@ export function createKinoAdapter() {
     interactables,
     // netLink: a match-net.mjs link; local split-screen play passes one per player.
     async initialize(config, slice, { canvas, preview = false, test = {}, onResult = () => null, netLink = matchNet() } = {}) {
-      const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,netLink); return createMatchRecorder({ mode: 'zombies', map: 'Kino der Toten', assisted: test.unlimitedPoints === true }); };
+      const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,netLink); return createMatchRecorder({ mode: 'zombies', map: 'Kino der Toten', partySize: netLink?.players?.length ?? 1, assisted: test.unlimitedPoints === true }); };
       recorder = newRecorder(); finishResult = onResult;
       if (config.mode !== 'zombies' || config.mapId !== 'zombie_theater') throw new Error('This adapter only runs Kino der Toten.');
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
@@ -611,7 +614,7 @@ export function createKinoAdapter() {
           receiveGrenade: (request, owner) => { const { name, ...flight } = request; throwables.throw(name, { ...flight, owner }); },
           onGrenadeResult: ({ hits, kills }) => { for (let i = 0; i < kills; i++) recorder?.kill(); if (hits) feedback?.hit(kills > 0, 'torso_upper'); },
           // A powerup the host's player or AI grabbed: this player's banner and share of it.
-          onPowerup: name => { onAIEvent('powerup', { name }); if (name === 'full_ammo') { inventory.maxAmmo(); offhand.maxAmmo(); } if (name === 'fire_sale') box?.fireSale(30); },
+          onPowerup: (name, collector) => { onAIEvent('powerup', { name, collector }); if (name === 'full_ammo') { inventory.maxAmmo(); offhand.maxAmmo(); } if (name === 'fire_sale') box?.fireSale(30); },
           onDown: () => { inventory.lastStand(); fire('player_downed', { selfRevive: false, coop: true }); if (ai) { try { ai.onPlayerDowned(); } catch (error) { console.error(error); } } else fire('player_down_coop', { player: 'local' }); },
           onRevived: by => { inventory.endLastStand(); playerHealth.downed = false; perks.player.health = perks.player.maxHealth; fire('player_revived', { by }); },
           onBleedOut: () => fire('player_bled_out', {}),

@@ -212,6 +212,12 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     message(conn, message) {
       const client = clients.get(conn); if (!client) return;
       if (message.type === 'search') {
+        // This process relays client simulations; it is not a dedicated match authority.
+        // Never silently downgrade a ranked request into a casual/test-filled lobby.
+        if (message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? '')) {
+          client.note = 'Ranked requires dedicated-server verification and is unavailable in this build.';
+          push(client); return;
+        }
         const p = PLAYLISTS[message.playlist?.id]; if (!p || client.phase !== 'idle') return;
         client.playlist = { id: p.id, teams: p.teams };
         client.profile = validProfile(client.account ? { ...message.profile, name: client.account.name } : message.profile);
@@ -245,6 +251,8 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     // this server issued. The browser may describe its score, but duration and
     // the match identity come from the server and all counters are bounded.
     verifiedResult(account, matchId, result = {}) {
+      // Membership/duration checks qualify an economy report, not competitive proof.
+      if (result.ranked === true || result.competitive === true) return null;
       if (!account?.verified || !/^[0-9a-f-]{36}$/i.test(account.linkId || '') || !/^[0-9a-f-]{36}$/i.test(matchId || '')) return null;
       const lobby = [...lobbies.values()].find(entry => entry.matchId === matchId);
       if (!lobby || !lobby.startedAt || lobby.test || !lobby.members.some(member => member.account?.linkId === account.linkId)) return null;
