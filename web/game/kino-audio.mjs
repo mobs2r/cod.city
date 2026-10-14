@@ -14,8 +14,8 @@ export function createKinoAudio({ session, AudioContextImpl = globalThis.AudioCo
   function load(alias) {
     if (!available.has(alias)) return Promise.resolve([]);
     if (!buffers.has(alias)) buffers.set(alias, session.loadSound(alias).then(list => disposed ? [] : list.map(d => {
-      const b = ctx.createBuffer(1, d.pcm.length, d.rate), ch = b.getChannelData(0);
-      for (let i = 0; i < d.pcm.length; i++) ch[i] = d.pcm[i] / 32768;
+      const channels = d.channels ?? [d.pcm], b = ctx.createBuffer(channels.length, d.pcm.length, d.rate);
+      channels.forEach((pcm, c) => { const ch = b.getChannelData(c); for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768; });
       return b;
     }), error => { console.warn(`Sound ${alias} unavailable:`, error.message); return []; }));
     return buffers.get(alias);
