@@ -75,7 +75,7 @@ export function createDedicatedAdapter() {
       trap.handles.forEach((p, i) => prop(trap.name + ':h' + i, 'zombie_zapper_handle', p.origin, p.angles.map((n, j) => n + (j === 0 ? trap.handlePitch : 0))));
       trap.lights.forEach((p, i) => prop(trap.name + ':l' + i, 'zombie_zapper_cagelight_' + trap.light, p.origin, p.angles));
     }
-    for (const p of z.throwables) prop('thrown:' + p.id, p.name === 'zombie_cymbal_monkey' ? 'weapon_zombie_monkey_bomb' : 'weapon_m67_grenade', p.origin, p.angles);
+    for (const p of z.throwables) prop('thrown:' + p.id, p.name === 'zombie_cymbal_monkey' ? 'weapon_zombie_monkey_bomb' : p.name === 'claymore_zm' ? 'weapon_claymore_no_legs_zm' : 'weapon_m67_grenade', p.origin, p.angles);
     // Transient thrown instances must not accumulate over a long run.
     const live = new Set(z.throwables.map(p => 'thrown:' + p.id + ':'));
     for (const [id, instance] of props) if (id.startsWith('thrown:') && ![...live].some(prefix => id.startsWith(prefix))) { instance?.remove(); props.delete(id); }

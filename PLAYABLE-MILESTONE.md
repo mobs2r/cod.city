@@ -100,11 +100,31 @@ perks, wall weapons, box, damage, death/restart, dive-to-prone, audio, lightmaps
 or measured FPS. `gameplayReady` stays false. Details: `BROWSER-RUNTIME.md`.
 
 Kino systems progress (same preview, still `gameplayReady: false`): original
-weapon stats and two slots (milestone 1), the 12 wall buys and ammo refills
+weapon stats and two slots (milestone 1), the 13 wall buys and ammo refills
 (milestone 2), and the Mystery Box, power switch and Pack-a-Punch from the
 original scripts and models (milestone 3), and rebuildable window boards with every brush model placed at its entity (milestone 4), and solid buyable doors at their original costs (milestone 5), and the four Kino perks with their Wii effects (milestone 6). Still missing for a checkpoint:
 zombies/AI, rounds, damage, death/restart,
 audio, static world props and measured FPS.
+
+## October 14 weapon coverage pass
+
+All ten original Wii Kino firearm wall buys and their upgraded rigs now decode,
+including M14's weighted strap. The original Bowie trigger upgrades melee damage
+without consuming a gun slot. Claymores are a one-time purchase, replenish to two
+each new survivor round, and place with 4 / pad D-pad down / Wii 1 + down. Their
+proximity blast, ownership and ammo are handled by the dedicated server as well
+as the local preview. The Commando and its upgrade now have native weighted rigs.
+
+Thunder Gun and explosive Crossbow geometry/animation are available as previews
+but explicitly excluded from Zombies rolls until their distinct combat is wired.
+Bowie still uses the generic melee presentation; its native mesh is unresolved.
+Selected glove colors/styles are retained, but third-person-to-first-person glove
+retargeting still has visible deformation and is not visual-parity complete.
+
+Validation: native database verification, original wall-buy/upgrade coverage,
+server purchase/equipment tests, and browser Zombies/two-player multiplayer smoke
+checks. Private assets must be rebuilt with the updated armory, hand-motion,
+Kino map and weapon builders before packaging; no retail assets belong in Git.
 
 ## Asset source plan: bring your own disc
 

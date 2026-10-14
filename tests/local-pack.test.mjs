@@ -6,6 +6,8 @@ const entry = (route, i = 0) => ({ route, path: `data/${i}.json`, bytes: 3, type
 const valid = () => ({ schema: 1, product: 'cod.city', files: ['/api/native-kino', '/api/native-mp', '/api/playable-slices', '/api/customization/catalog'].map(entry) });
 
 test('local packs cannot supply identity, economy or matchmaking responses', () => {
+  assert.equal(packRoute('/api/native-t4mp'), true);
+  assert.equal(packRoute('/api/native-t4mp/admin'), false);
   for (const path of ['/api/access/status', '/api/auth/login', '/api/private/balance/2iLL', '/api/progression', '/api/matchmaking', '/web/app.mjs', '/build/../server.mjs', '/api/slice/files/a/../b']) assert.equal(packRoute(path), false, path);
   for (const path of ['/api/slice/files/kino-pak', '/api/customization/files/weapon_1', '/build/mp-viewmodel-motion.bin', '/api/channel-art/kino', '/build/kino-prop-bundles/index.json', '/build/kino-prop-bundles/chest-0.png']) assert.equal(packRoute(path), true, path);
   assert.equal(packRoute('/build/kino-prop-bundles/../access.json'), false);

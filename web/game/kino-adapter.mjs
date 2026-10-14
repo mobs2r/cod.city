@@ -19,7 +19,7 @@ import { createHudEventState } from './kino-hud-events.mjs';
 import { createKinoEffects, createShellshock, loadKinoShocks } from './kino-effects.mjs';
 import { createMapTriggers } from './map-triggers.mjs';
 import { createKinoEconomy } from './kino-economy.mjs';
-import { loadKinoMap, createOffhand, createWallBuys } from './kino-buyables.mjs';
+import { loadKinoMap, createOffhand, createWallBuys, zombieWeaponEquippable } from './kino-buyables.mjs';
 import { createKinoRenderer } from './kino-renderer.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
 import { createMysteryBox } from './kino-box.mjs';
@@ -123,8 +123,8 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · G grenade · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
-      <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · G grenade · T monkey bomb · 4 Claymore · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
+      <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1 + D-pad down Claymore · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
 }
@@ -340,7 +340,7 @@ export function createKinoAdapter() {
     const load = name => session.loadProp(name).then(p => p, error => { console.error(error); return null; });
     const fixedNames = ['zombie_treasure_box', 'zombie_treasure_box_lid', 'zombie_coast_bearpile', 'zombie_teddybear', 'zombie_vending_packapunch', 'zombie_vending_packapunch_on', 'zombie_power_lever_handle',
       ...['jugg', 'sleight', 'revive', 'doubletap'].flatMap(p => [`zombie_vending_${p}`, `zombie_vending_${p}_on`]),
-      'zombie_zapper_handle', 'zombie_zapper_cagelight_red', 'zombie_zapper_cagelight_green', 'weapon_zombie_monkey_bomb', 'weapon_m67_grenade'];
+      'zombie_zapper_handle', 'zombie_zapper_cagelight_red', 'zombie_zapper_cagelight_green', 'weapon_zombie_monkey_bomb', 'weapon_m67_grenade', 'weapon_claymore_no_legs_zm'];
     const loaded = new Map((await Promise.all(fixedNames.map(async n => [n, await load(n)]))).filter(([, p]) => p));
     const make = name => loaded.has(name) ? renderer.addProp(loaded.get(name)) : null;
     const chests = new Map(box.view().chests.map(c => [c.name, { lid: make('zombie_treasure_box_lid'), box: make('zombie_treasure_box'), rubble: c.rubble.map(() => make('zombie_coast_bearpile')) }]));
@@ -392,7 +392,7 @@ export function createKinoAdapter() {
         // Thrown offhands in flight / at rest.
         for (const inst of thrown.values()) inst.group.visible = false;
         for (const p of throwables?.live ?? []) {
-          const model = p.name === 'zombie_cymbal_monkey' ? 'weapon_zombie_monkey_bomb' : 'weapon_m67_grenade';
+          const model = p.name === 'zombie_cymbal_monkey' ? 'weapon_zombie_monkey_bomb' : p.name === 'claymore_zm' ? 'weapon_claymore_no_legs_zm' : 'weapon_m67_grenade';
           if (!thrown.has(p.id) && loaded.has(model)) thrown.set(p.id, renderer.addProp(loaded.get(model)));
           thrown.get(p.id)?.setPose(p.origin, p.angles, true);
         }
@@ -560,13 +560,13 @@ export function createKinoAdapter() {
       // The match's gameplay systems from the original scripts + MapEnts. A
       // co-op restart rebuilds them in place (resetMatch), so everything starts
       // over without reloading the map.
-      const equippable = id => id === 'zombie_cymbal_monkey' || stats[id]?.viewmodelRig === true;
+      const equippable = id => zombieWeaponEquippable(stats, id);
       const buildSystems = () => {
       interactables.length = 0;
       offhand = createOffhand(stats);
       weaponMovement.reset();
       offhand.equipFrags();
-      interactables.push(...createWallBuys(kinoMap, { displayName, equippable: id => id === 'frag_grenade_zm' || stats[id]?.viewmodelRig === true }));
+      interactables.push(...createWallBuys(kinoMap, { displayName, equippable: id => id === 'frag_grenade_zm' || id === 'bowie_knife_zm' && !!stats[id] || stats[id]?.viewmodelRig === true }));
       // Unlimited points is a loopback test toggle only (preview = server-attested dev unlock).
       economy = createKinoEconomy({ start: startingPoints, unlimited: preview === true && test.unlimitedPoints === true });
       inventory = createInventory({ stats, trace: request => shotTrace(request), onShot: shot => { lastShot = shot; debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; audio?.play(s?.fireSoundPlayer ?? s?.fireSound); } });
@@ -587,7 +587,8 @@ export function createKinoAdapter() {
       interactables.push(...traps.interactables);
       teleporter = createTeleporter({ map: kinoMap, power });
       interactables.push(...teleporter.interactables);
-      throwables = createThrowables({ stats, trace: request => clip.trace(request),
+      throwables = createThrowables({ stats, trace: request => clip.trace(request), targets: () => ai?.state?.actors ?? [],
+        onTrigger: e => audio?.play('claymore_activated_SP', { position: e.origin }),
         onBounce: e => audio?.play(SND.grenadeBounce, { position: e.origin, minInterval: .08 }),
         onLand: e => { if (e.name === 'zombie_cymbal_monkey') fire('cymbal_monkey_land', { id: e.id, origin: e.origin }); },
         onExplode: e => { effects?.explosion?.(e.origin); audio?.play(SND.grenadeExplode, { position: e.origin }); if (e.name === 'zombie_cymbal_monkey') fire('cymbal_monkey_explode', { id: e.id, origin: e.origin }); },
@@ -749,7 +750,7 @@ export function createKinoAdapter() {
       if (cross) { cross.style.left = ptr ? `calc(50% + ${ptr.x * 50}%)` : ''; cross.style.top = ptr ? `calc(50% + ${ptr.y * 50}%)` : ''; }
       const coopHint = coop?.hint(pmove.getState().position) ?? '';
       const w = inventory.state, cur = inventory.current, hint = coopHint || (performance.now() < noticeUntil ? notice : focus ? focus.hint(ctx()) : barriers?.hint(pmove.getState()) ?? '');
-      const extras = [['frag_grenade_zm', 'G · FRAG'], ['zombie_cymbal_monkey', 'T · MONKEY']].filter(([n]) => offhand.has(n)).map(([n, l]) => `${l}  ${offhand.count(n)}`).join('   ');
+      const extras = [['frag_grenade_zm', 'G · FRAG'], ['zombie_cymbal_monkey', 'T · MONKEY'], ['claymore_zm', '4 · CLAYMORE']].filter(([n]) => offhand.has(n)).map(([n, l]) => `${l}  ${offhand.count(n)}`).join('   ');
       const owned = perks?.owned ?? [];
       const key = [w.weapon, shownWeapon, w.clip, w.stock, economy.points, hint, extras, owned].join(':');
       if (hud && key !== lastHudKey) {

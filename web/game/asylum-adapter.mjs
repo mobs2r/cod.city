@@ -25,7 +25,7 @@ import { createKinoEffects } from './kino-effects.mjs';
 import { createKinoEconomy } from './kino-economy.mjs';
 import { createBarriers } from './kino-barriers.mjs';
 import { createMysteryBox } from './kino-box.mjs';
-import { loadKinoMap, createOffhand } from './kino-buyables.mjs';
+import { loadKinoMap, createOffhand, zombieWeaponEquippable } from './kino-buyables.mjs';
 import { chestPieceOffsets, placeChest, loadPropBundles } from './mp-box.mjs';
 import { loadDirectorActors } from './director-actors.mjs';
 import { createAsylumDoors } from './asylum-doors.mjs';
@@ -201,7 +201,7 @@ export function createAsylumAdapter() {
       interactables.push(...doors.interactables);
       const kinoMap = await loadKinoMap(), template = kinoMap.chests.find(c => c.name.includes('start_chest')) ?? kinoMap.chests[0], offsets = chestPieceOffsets(template);
       const chests = data.sources.box.map((b, i) => ({ ...placeChest(b.start ? 'start_chest' : `asylum_chest${i}`, b.origin, b.angles?.[1] ?? 0, offsets, template.cost ?? 950), startExclude: !b.start }));
-      const equippable = n => n === 'frag_grenade_zm' || stats[n]?.viewmodelRig === true;
+      const equippable = n => zombieWeaponEquippable(stats, n);
       box = createMysteryBox({ map: { weapons: kinoMap.weapons, chests, box: { ...kinoMap.box, randomStart: false } }, equippable, displayName: n => weaponDisplayName({ id: n }) ?? n });
       interactables.push(...box.interactables);
       props = await placeProps();

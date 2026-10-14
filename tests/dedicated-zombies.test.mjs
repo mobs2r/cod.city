@@ -38,6 +38,27 @@ test('server round grants are per-player, capped, replay-safe; max ammo refills 
   f.tick(1); assert.ok(f.events.some(e => e.name === 'offhand_throw'));
 });
 
+test('server accepts every original firearm wall buy plus Bowie and owned Claymore placement', async () => {
+  for (const buy of map.wallBuys.filter(b => !['frag_grenade_zm', 'claymore_zm', 'bowie_knife_zm'].includes(b.weapon))) {
+    const f = await setup(1, 10000), p = f.players[0]; f.use(p, buy.origin);
+    assert.equal(p.inventory.has(buy.weapon), true, buy.weapon);
+    assert.equal(f.systems.playerSnapshot(p.id).points, 10000 - buy.cost, buy.weapon);
+    f.systems.dispose();
+  }
+  const f = await setup(2, 10000), p = f.players[0];
+  f.use(p, map.wallBuys.find(b => b.weapon === 'bowie_knife_zm').origin);
+  assert.equal(p.inventory.meleeWeapon, 'bowie_knife_zm');
+  f.use(p, map.wallBuys.find(b => b.weapon === 'claymore_zm').origin);
+  assert.equal(f.systems.playerSnapshot(p.id).offhand.claymore_zm, 2);
+  f.tick(.02, [{ placeEquipment: true, pressed: { placeEquipment: true } }]); f.tick(3);
+  assert.equal(f.systems.playerSnapshot(p.id).offhand.claymore_zm, 1);
+  assert.equal(f.systems.playerSnapshot('p1').offhand.claymore_zm, undefined);
+  assert.ok(f.events.some(e => e.name === 'offhand_throw' && e.data.weapon === 'claymore_zm' && e.data.player === p.id));
+  f.world.emit('round_start', { round: 2 });
+  assert.equal(f.systems.playerSnapshot(p.id).offhand.claymore_zm, 2);
+  f.systems.dispose();
+});
+
 test('server purchases require proximity, facing and points; opened doors update zone flags', async () => {
   const f = await setup(2, 500), buy = map.wallBuys.find(b => stats[b.weapon]?.viewmodelRig && b.cost > 500);
   f.players[0].command = { yaw: 0, pitch: 0, pressed: { use: true } }; f.systems.step(1 / 60);

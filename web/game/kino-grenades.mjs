@@ -4,7 +4,7 @@ import { viewForward } from './kino-weapon.mjs';
 // Ammo is consumed at pin pull; gun input stays blocked until recovery ends.
 export function createGrenadeActions({ stats, offhand, onPrepare = () => {}, onThrow = () => {} }) {
   let active = null, serial = 0;
-  const names = { throwLethal: 'frag_grenade_zm', throwTactical: 'zombie_cymbal_monkey' };
+  const names = { throwLethal: 'frag_grenade_zm', throwTactical: 'zombie_cymbal_monkey', placeEquipment: 'claymore_zm' };
   return {
     get state() { return active ? { ...active } : { phase: 'idle', serial }; },
     get busy() { return !!active; },

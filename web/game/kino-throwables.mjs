@@ -12,9 +12,10 @@ export const THROWABLES = Object.freeze({
   // borrowed presentation values (PLAYABLE-MILESTONE.md).
   frag_grenade_zm: Object.freeze({ slot: 'lethal', fuseFrom: 'throw', fuse: 3.5, bounce: .3, friction: .6 }),
   zombie_cymbal_monkey: Object.freeze({ slot: 'tactical', fuseFrom: 'land', fuse: 8, bounce: .2, friction: .5 }),
+  claymore_zm: Object.freeze({ slot: 'equipment', fuseFrom: 'proximity', fuse: Infinity, bounce: .05, friction: .5 }),
 });
 
-export function createThrowables({ stats, trace, onBounce = () => {}, onLand = () => {}, onExplode = () => {}, radiusDamage = () => {}, random = Math.random }) {
+export function createThrowables({ stats, trace, targets = () => [], onBounce = () => {}, onLand = () => {}, onTrigger = () => {}, onExplode = () => {}, radiusDamage = () => {}, random = Math.random }) {
   let nextId = 1;
   const live = new Map();
   function throwOffhand(name, { origin, forward, velocity = [0, 0, 0], cooked = 0, inHand = false, owner = null }) {
@@ -22,7 +23,7 @@ export function createThrowables({ stats, trace, onBounce = () => {}, onLand = (
     if (!def || !s) throw new Error(`${name} is not a throwable offhand.`);
     if (![origin, forward, velocity].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))) throw new Error('Throw needs a finite origin, forward and velocity.');
     if (!Number.isFinite(cooked) || cooked < 0) throw new Error('Invalid grenade cooking time.');
-    const speed = s.projectileSpeed || 800, id = nextId++;
+    const speed = name === 'claymore_zm' ? Math.min(s.projectileSpeed || 80, 80) : s.projectileSpeed || 800, id = nextId++;
     // Retail launch speed/upward component, plus the thrower's motion.
     const v = inHand ? [0, 0, 0] : [forward[0] * speed + velocity[0], forward[1] * speed + velocity[1], forward[2] * speed + velocity[2] + (s.projectileSpeedUp ?? 0)];
     const fuse = s.fuseTime > 0 ? s.fuseTime / 1000 : def.fuse;
@@ -38,6 +39,19 @@ export function createThrowables({ stats, trace, onBounce = () => {}, onLand = (
   function step(dt) {
     for (const p of [...live.values()]) {
       p.t += dt;
+      if (p.def.fuseFrom === 'proximity' && p.resting) {
+        if (p.triggerAt !== undefined) { if (p.t - p.triggerAt + 1e-8 >= .4) explode(p); continue; }
+        for (const target of targets()) {
+          if (target.state === 'dead' || target.id === p.owner) continue;
+          const position = target.pos ?? target.position;
+          if (!position || Math.hypot(position[0] - p.origin[0], position[1] - p.origin[1]) > 96 || Math.abs(position[2] - p.origin[2]) > 96) continue;
+          const end = position.map((v, i) => v + (i === 2 ? 24 : 0));
+          const sight = trace({ start: p.origin.map((v, i) => v + (i === 2 ? 4 : 0)), end, mask: 1 });
+          if (sight.startSolid || sight.fraction < .99) continue;
+          p.triggerAt = p.t; onTrigger({ id: p.id, name: p.name, origin: p.origin.slice() }); break;
+        }
+        continue;
+      }
       if (p.def.fuseFrom === 'throw' && p.t + p.cooked + 1e-8 >= p.fuse) { explode(p); continue; }
       if (!p.resting) {
         p.velocity[2] -= GRAVITY * dt;
@@ -54,6 +68,7 @@ export function createThrowables({ stats, trace, onBounce = () => {}, onLand = (
         if (!p.resting) p.angles[0] = (p.angles[0] + p.spin * dt) % 360; else p.angles[0] = 0;
         if (p.resting && p.landedAt === null) { p.landedAt = p.t; onLand({ id: p.id, name: p.name, origin: p.origin.slice() }); }
       }
+      if (p.def.fuseFrom === 'proximity') { if (!p.resting && p.t > 30) live.delete(p.id); continue; }
       const fuseStart = p.def.fuseFrom === 'land' ? p.landedAt : 0;
       if (fuseStart !== null && p.t - fuseStart + p.cooked + 1e-8 >= p.fuse) explode(p);
       else if (p.t > 30) explode(p); // never orbit forever (fell out of the map)

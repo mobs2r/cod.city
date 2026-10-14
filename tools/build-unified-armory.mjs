@@ -13,7 +13,8 @@ import { createNativeDatabase } from '../web/runtime/native-database.mjs';
 import { createNativeAnimationBinder } from '../web/runtime/native-animation.mjs';
 import { decodeGXTexture, gxLevelBytes } from '../web/runtime/gx-texture.mjs';
 import { encodePNG } from './channel-art.mjs';
-import { readRegisteredWeaponSkeleton, readRegisteredWeaponAnimation, decodeRegisteredRigidWeaponStream, decodeCI8PaletteTexture } from './wii-native-weapon-model.mjs';
+import { packInlineAnimation } from './pack-inline-animation.mjs';
+import { readRegisteredWeaponSkeleton, readRegisteredWeaponAnimation, decodeRegisteredRigidWeaponStream, decodeRegisteredSkinnedWeapon, decodeCI8PaletteTexture } from './wii-native-weapon-model.mjs';
 
 const root = new URL('../', import.meta.url), folder = new URL('.runtime/customization/', root);
 const host = new URL('.runtime/host/SC7E52/DATA/', root), hash = b => createHash('sha256').update(b).digest('hex');
@@ -56,12 +57,15 @@ export function validateArmoryMotion(pack, data) {
 export function mergeArmoryCatalog(catalog, weapons, pending, sources) {
   if (catalog?.schema !== 1 || !Array.isArray(catalog.weapons) || !Array.isArray(catalog.images)) throw Error('Build the original customization catalogue first.');
   const preserved = catalog.weapons.filter(w => !w.armoryExport), ids = new Set(preserved.map(w=>w.id));
-  for (const w of weapons) {
-    if (ids.has(w.id)) continue; ids.add(w.id); preserved.push(w);
+  for (let w of weapons) {
+    if (ids.has(w.id)) continue;
+    const previous = catalog.weapons.find(p => p.id === w.id);
+    if (previous?.handMotion && previous.motion?.sha256 === w.motion?.sha256) w = { ...w, handMotion: previous.handMotion };
+    ids.add(w.id); preserved.push(w);
   }
   return { ...catalog, weapons:preserved, armory:{ schema:1, identity:'one-unified-catalogue', scope:'existing-Black-Ops-Wii-Kino-dependencies',
     exported:weapons.length, pending, sources, gameplayReady:false,
-    limitations:['Rigid weapon geometry only; original weighted hands are not attached.', 'Universal camo projection is a browser preview bridge; authentic source artwork does not establish native cross-game material/shader parity.', 'Other game weapon formats and campaign-only assets are not exported by this builder.'] } };
+    limitations:['Hand motion is exported separately and requires the selected player glove mesh.', 'Universal camo projection is a browser preview bridge; authentic source artwork does not establish native cross-game material/shader parity.', 'Other game weapon formats and campaign-only assets are not exported by this builder.'] } };
 }
 
 function memoryReader(memory) {
@@ -138,6 +142,16 @@ export async function buildUnifiedArmory({ motion=true }={}) {
     for(const[name,local]of models){const asset=db.findAsset(5,name);if(!asset)continue;const header=nativeReader.view(asset.address,252);
       if(header.getUint8(4)!==local.skeleton.boneNames.length)continue;const ids=nativeReader.view(header.getUint32(8),local.skeleton.boneNames.length*2);
       local.skeleton.boneNames.forEach((name,i)=>{const id=ids.getUint16(i*2);if(boneNameLookup.has(id)&&boneNameLookup.get(id)!==name)throw Error('Original global bone string ID disagrees across models.');boneNameLookup.set(id,name);});}
+    for (const [name, { animation }] of animationHeaders) {
+      const asset = db.findAsset(4, name); if (!asset) continue;
+      const header = nativeReader.view(asset.address, 108), pointer = header.getUint32(68);
+      if (!pointer) continue;
+      animation.boneNames.forEach((name, i) => {
+        const id = nativeReader.view(pointer + i * 2, 2).getUint16(0);
+        if (boneNameLookup.has(id) && boneNameLookup.get(id) !== name) throw Error('Original animation bone alias mismatch.');
+        boneNameLookup.set(id, name); scriptStringNames.set(id, name);
+      });
+    }
     const texturesByName=new Map(), geometryCache=new Map(), motionCache=new Map(), seen=new Set();
     for(const weapon of weapons) {
       if(seen.has(weapon.name)||existing.has(weapon.name))continue;seen.add(weapon.name);
@@ -151,16 +165,22 @@ export async function buildUnifiedArmory({ motion=true }={}) {
         if(model.numBones!==descriptor.bones||model.numSurfs!==descriptor.surfaces||model.numRootBones!==descriptor.roots)throw Error('Serialized skeleton differs from registered original model.');
         let exported=geometryCache.get(model.name);
         if(!exported) {
-          const streamInfo=db.resolvePackedFile(model.name+'.xgm');
-          if(!streamInfo)throw Error('Original streamed model PAK entry is absent.');
-          if(!paks.has(streamInfo.file))paks.set(streamInfo.file,await readFile(new URL('files/'+streamInfo.file,host)));
-          const pak=paks.get(streamInfo.file),payload=pak.subarray(streamInfo.offset,streamInfo.offset+streamInfo.size),decoded=decodeRegisteredRigidWeaponStream(payload,model),bindings=await materialBindings(db,descriptor,texturesByName);
+          const streamInfo=model.streamBytes ? db.resolvePackedFile(model.name+'.xgm') : null;
+          if(model.streamBytes&&!streamInfo)throw Error('Original streamed model PAK entry is absent.');
+          if(streamInfo&&!paks.has(streamInfo.file))paks.set(streamInfo.file,await readFile(new URL('files/'+streamInfo.file,host)));
+          const pak=streamInfo?paks.get(streamInfo.file):null,payload=streamInfo?pak.subarray(streamInfo.offset,streamInfo.offset+streamInfo.size):null;
+          let decoded;
+          if (!payload || model.surfaces.some(s => s.weighted)) {
+            if (payload) db.bindModelStream(descriptor.address, payload);
+            decoded = decodeRegisteredSkinnedWeapon(db, descriptor, boneNameLookup);
+          } else decoded=decodeRegisteredRigidWeaponStream(payload,model);
+          const bindings=await materialBindings(db,descriptor,texturesByName);
           const splitMaterials=decoded.surfaces.map(s=>bindings.materials[s.sourceSurfaceIndex]),splitSkinBindings=decoded.surfaces.flatMap((s,surfaceIndex)=>bindings.skinBindings.filter(b=>b.surfaceIndex===s.sourceSurfaceIndex).map(b=>({...b,surfaceIndex,sourceSurfaceIndex:s.sourceSurfaceIndex})));
           const id='armory-model-'+hash(model.name).slice(0,24),bundle={schema:1,name:model.name,bindPose:model.bindPose,parents:model.parents,numRootBones:model.numRootBones,boneNames:model.resolvedBoneNames,geometryLayout:decoded.layout,originalSurfaceCount:decoded.originalSurfaceCount,materials:splitMaterials,
-            surfaces:decoded.surfaces.map((s,i)=>({boneIndex:s.boneIndex,triangleCount:s.triangleCount,sourceSurfaceIndex:s.sourceSurfaceIndex,normalsSource:s.normalsSource,textureIndex:splitMaterials[i].textureIndex,positions:[...s.positions],normals:[...s.normals],uvs:[...s.uvs]}))};
+            surfaces:decoded.surfaces.map((s,i)=>({boneIndex:s.boneIndex,...(s.skinIndex?{skinIndex:s.skinIndex,skinWeight:s.skinWeight,partBones:s.partBones}:{}),triangleCount:s.triangleCount,sourceSurfaceIndex:s.sourceSurfaceIndex,normalsSource:s.normalsSource,textureIndex:splitMaterials[i].textureIndex,positions:[...s.positions],normals:[...s.normals],uvs:[...s.uvs]}))};
           const json=JSON.stringify(bundle);await writeFile(new URL(id+'.json',folder),json);
-          exported={route:route(id),sha256:hash(json),textures:bindings.textures,skinBindings:splitSkinBindings,skinPending:bindings.skinPending,bones:model.numBones,triangles:decoded.surfaces.reduce((n,s)=>n+s.triangleCount,0),pakSha256:hash(pak),binding:decoded.binding,
-            originalLinks:{model:model.name,fastfile:source,pak:{file:streamInfo.file,bytes:streamInfo.size,payloadSha256:hash(payload)},materials:bindings.materials.map(m=>m.name)}};
+          exported={route:route(id),sha256:hash(json),textures:bindings.textures,skinBindings:splitSkinBindings,skinPending:bindings.skinPending,bones:model.numBones,triangles:decoded.surfaces.reduce((n,s)=>n+s.triangleCount,0),pakSha256:pak?hash(pak):null,binding:decoded.binding,
+            originalLinks:{model:model.name,fastfile:source,pak:streamInfo?{file:streamInfo.file,bytes:streamInfo.size,payloadSha256:hash(payload)}:null,materials:bindings.materials.map(m=>m.name)}};
           geometryCache.set(model.name,exported);
         }
         const entry={id:weapon.name,name:weapon.name,modelName:model.name,source:'SC7E52',...exported,textureRoute:exported.textures[0].route,textureSha256:exported.textures[0].sha256,
@@ -177,7 +197,19 @@ export async function buildUnifiedArmory({ motion=true }={}) {
               for(const name of new Set(links.map(a=>a.name))) {
                 let header=animationHeaders.get(name);if(!header){try{header={animation:readRegisteredWeaponAnimation(db,name,scriptStringNames)};}catch(error){omitted.push({name,reason:error.message});continue;}}
                 try {
-                  const {payload}=resolveWiiAnimationStream(animationPak,animationEntries,header.animation), offset=floats.length;
+                  let payload;
+                  if (header.animation.streamBytes) ({ payload } = resolveWiiAnimationStream(animationPak,animationEntries,header.animation));
+                  else {
+                    const asset = db.findAsset(4, name);
+                    if (!asset) throw Error('Original inline animation is unregistered.');
+                    let h = Uint8Array.from(db.memory.view(asset.address, 108)), a = header.animation;
+                    const delta = nativeReader.word(asset.address + 104);
+                    if ((a.flagsWord & 4) && delta && !nativeReader.word(delta) && !nativeReader.word(delta + 4)) {
+                      new DataView(h.buffer).setUint32(20, a.flagsWord & ~4); a = { ...a, flagsWord: a.flagsWord & ~4 };
+                    }
+                    ({ payload } = packInlineAnimation(db.memory, asset.address, h, a));
+                  }
+                  const offset=floats.length;
                   binder.bind(header.animation,payload);
                   const clipFloats=[];
                   for(let frame=0;frame<=header.animation.numFrames;frame++) {

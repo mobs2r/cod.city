@@ -1,6 +1,6 @@
 // Input-only client for a dedicated simulation. This deliberately has no
 // damage(), awardPoints(), finish() or result-submission API.
-const BUTTONS = ['sprint', 'ads', 'fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical'];
+const BUTTONS = ['sprint', 'ads', 'fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment'];
 const clone = value => structuredClone(value);
 const clamp = (v, max) => Math.max(-max, Math.min(max, Number.isFinite(v) ? v : 0));
 export function dedicatedCommand(command, seq) {

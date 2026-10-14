@@ -18,7 +18,7 @@ try {
   const table = findWeaponFieldTable(db.memory);
   let catalog = { weapons: [] };
   try { catalog = JSON.parse(await readFile(new URL('.runtime/customization/catalog.json', root), 'utf8')); } catch {}
-  const rigs = new Map(catalog.weapons.map(w => [w.id, !!w.motion]));
+  const rigs = new Map(catalog.weapons.map(w => [w.id, !!w.motion && (w.id === 'm1911_zm' || w.animationReady === true)]));
   const weapons = {};
   for (const { name, index } of manifest.nativeArmory) {
     const w = db.describeWeapon(name);

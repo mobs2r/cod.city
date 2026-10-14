@@ -1,5 +1,5 @@
-// Retail GX model surfaces use rigid per-surface bones. This is ONLY that
-// format; it must not be reused for the still-undecoded weighted hands/body.
+// Rigid GX surfaces and original CPU-skinned gun straps/cables share the
+// same authored skeleton. Weighted surfaces retain all decoded influences.
 export function createWeaponRig(THREE, bundle, material, surfaceMaterials = null, {hiddenBoneIndices=[]}={}) {
   if(!Array.isArray(hiddenBoneIndices)||hiddenBoneIndices.length>32||hiddenBoneIndices.some(i=>!Number.isInteger(i)||i<0||i>=bundle.bindPose.length))throw Error('Invalid original weapon hide tags.');
   const hiddenBones=new Set(hiddenBoneIndices),meshes=[];
@@ -28,12 +28,13 @@ export function createWeaponRig(THREE, bundle, material, surfaceMaterials = null
     g.setAttribute('position', new THREE.Float32BufferAttribute(s.positions, 3));
     if (s.normals.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(s.normals, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(s.uvs, 2));
-    const indices = new Uint16Array(count * 4), weights = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) { indices[i * 4] = s.boneIndex; weights[i * 4] = 1; }
+    const indices = s.skinIndex ? new Uint16Array(s.skinIndex) : new Uint16Array(count * 4), weights = s.skinWeight ? new Float32Array(s.skinWeight) : new Float32Array(count * 4);
+    if (!s.skinIndex) for (let i = 0; i < count; i++) { indices[i * 4] = s.boneIndex; weights[i * 4] = 1; }
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
     const selected = surfaceMaterials?.[surfaceIndex] ?? (Array.isArray(material) ? material[s.textureIndex ?? 0] : material);
     if (!selected) throw Error('Original surface material missing.');
-    const mesh = new THREE.SkinnedMesh(g, selected); root.add(mesh); mesh.bind(skeleton, root.matrixWorld); mesh.frustumCulled = false;mesh.visible=!hiddenBones.has(s.boneIndex);meshes.push(mesh);
+    const boundBones = s.skinIndex ? [...new Set(s.skinIndex.filter((_, i) => s.skinWeight[i] > 0))] : [s.boneIndex];
+    const mesh = new THREE.SkinnedMesh(g, selected); root.add(mesh); mesh.bind(skeleton, root.matrixWorld); mesh.frustumCulled = false;mesh.visible=!boundBones.every(b => hiddenBones.has(b));meshes.push(mesh);
   }
   return { root, bones, meshes, applyPose, dispose() { geometries.forEach(g => g.dispose()); skeleton.dispose(); } };
 }

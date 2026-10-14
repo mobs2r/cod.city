@@ -15,9 +15,9 @@
     "build/native-t4mp-profile.json": "aba639df5cbe3f4663212bb179cb1c83da6765ac1d351b6a8adb0ca48b14748a",
     "build/database-t4mp-subset-growth.json": "2985abe9aaac7212f673d2d3b8d67519b3459ef71c326695e58e474698d09e5f",
     "build/t4mp-rel-address-map.json": "1b2feb420d74cc0659b3bf9ae212c16349c1cf72e841544fb1987d8f62e0aafa",
-    "tools/probe-t4mp-zones.mjs": "ce2369c3b661db586c369ac5a958459bd4c8e243ef4dbdf0b30bfc3ca18593e6",
+    "tools/probe-t4mp-zones.mjs": "c8d17abc62b5d84b0efc22e23d50017945be8733fcadae0f58d0a0218d2fd3f6",
     "tools/build-t4mp-database.mjs": "82eeeda45ea1939cd087179e779dc97f3ca7ea95774393a84bc7ad164b78f517",
-    "tools/verify-native-t4mp.mjs": "76c733624b0df3571689d146fe2a335cb497636f11facbf11638e773466ce8a8",
+    "tools/verify-native-t4mp.mjs": "c23062597b0e6a712d49659dee04c0fc593198bb1faf33e257d888d86b63ff10",
     "runtime/recomp/subset_chassis.c": "044687d225eff8bba00cbb77f2a2264a54383243ca7f8e6b489cb7466dc18ead"
   },
   "executable": {
@@ -209,6 +209,15 @@
           ],
           "startSolid": false
         },
+        "point": {
+          "fraction": 1,
+          "normal": [
+            0,
+            0,
+            0
+          ],
+          "startSolid": false
+        },
         "model": {
           "fraction": 1,
           "startSolid": false
@@ -232,6 +241,11 @@
         "images": 109,
         "brushModels": 76,
         "undecodedImages": 0,
+        "streamCells": 42,
+        "pendingStreamIds": [
+          1281
+        ],
+        "pendingStreams": 1,
         "streams": [
           {
             "name": "as_bake_01_0022.sgm",
@@ -529,7 +543,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-10-09T21:21:33.272Z",
+      "verifiedAt": "2026-10-14T22:14:23.838Z",
       "gameplayReady": false
     }
   },

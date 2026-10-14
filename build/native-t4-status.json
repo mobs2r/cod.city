@@ -4,12 +4,12 @@
   "disc": "RVYE52",
   "rel": "cod5_revf_rel.rel",
   "sources": {
-    "web/runtime/native-database-core.mjs": "5791a5e118e9a5175406e121ab7edae06893f3d1b211bf47ca6431dd29d88997",
+    "web/runtime/native-database-core.mjs": "1205a01c505808583db8490e5fbf15b6e92ba7a5440bdd0f290e571070ff2fe8",
     "web/runtime/native-xmodel.mjs": "f5d969e400aaadd329e37b7388cf174045676e11db8fe1646ac8e84b87e3597a",
     "web/runtime/native-world.mjs": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe",
     "web/runtime/native-t4-actors.mjs": "8552952fa81771b917a23599b2e465c9b8fd791270b433ce577f41a2c47ed189",
     "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
-    "web/runtime/native-map-ents.mjs": "7c2546ba4073712ae3eac2643271bd95dfe529a1cbf4d9769d75c7655d329abb",
+    "web/runtime/native-map-ents.mjs": "fc851a503a889f1c02b5d8d16f6d0bdb3a8ea4e877429d8f501f4eb12967627e",
     "web/runtime/native-world-t4.mjs": "615d8dd05657c5fba705a2cdf0542018da7bc3048b08b208ec44854d2e194834",
     "web/runtime/gx-texture.mjs": "a223913f62853f02eeb8a14d117c6499a8d1c7929ea266d8a3bfad7a6e52c34e",
     ".runtime/database-t4-subset-wasm/database-t4-subset.wasm": "7ce7a44437948d59db18e3b2a3bb922a30fd204cf63498ba6c921e88bf5c8a3c",
@@ -1774,7 +1774,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-10-09T16:03:50.449Z",
+      "verifiedAt": "2026-10-14T22:07:51.698Z",
       "gameplayReady": false
     }
   },

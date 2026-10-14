@@ -38,7 +38,7 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
   function onEvent(e, d, from) {
     if (e === 'damage' && d.target === localId) game.damageLocal(Number(d.amount) || 0, { mod: typeof d.mod === 'string' ? d.mod : 'MOD_MELEE', attacker: typeof d.attacker === 'string' ? d.attacker : 'zombie' });
     else if (e === 'revive' && d.target === localId) lastStand.revived(from);
-    else if (e === 'grenade' && ['frag_grenade_zm', 'zombie_cymbal_monkey'].includes(d.name)) {
+    else if (e === 'grenade' && ['frag_grenade_zm', 'zombie_cymbal_monkey', 'claymore_zm'].includes(d.name)) {
       const vector = v => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n) && Math.abs(n) < 100000);
       if ([d.origin, d.forward, d.velocity].every(vector) && Math.abs(Math.hypot(...d.forward) - 1) < .01 && Number.isFinite(d.cooked) && d.cooked >= 0 && d.cooked <= 8) game.receiveGrenade?.(d, from);
     }
