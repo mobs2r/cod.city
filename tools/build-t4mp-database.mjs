@@ -23,6 +23,14 @@ export const T4MP_SPEC = Object.freeze({
   output: 'database-t4mp-subset-wasm', trace: 'database-t4mp-execution-trace.json', growth: 'database-t4mp-subset-growth.json',
   r2: T4_SPEC.r2, r13: T4_SPEC.r13, verifier: 'tools/verify-native-t4mp.mjs',
 });
+// The MP REL's Sys_IsDatabaseThread (0x80970E00) compares the current thread with thread
+// table slot 2 (+8), not the campaign's slot 4 (+16): without it common_mp's DB_FindXAssetHeader
+// (0x808C91B4) waits forever for a missing asset (sound 'weap_pickup') instead of using the default.
+export const T4MP_DB_THREAD_OFFSET = 8;
+// mp_asylum's zone needs ~280 KB more of the second MEM2 zone arena than the 0x90800000 split
+// leaves ('Need 279252 more bytes of 'mp_asylum' physical ram'); a 7 MB first arena loads the
+// whole MP chain (a 9 MB first arena breaks it the other way).
+export const T4MP_ZONE_ARENA_SPLIT = 0x90700000;
 const COLLISION_KEYS = ['initializeHunk', 'loadMap', 'boxTrace', 'transformedBoxTrace', 'allocateDvars', 'dvarPool', 'registerBool', 'map'];
 
 export async function writeT4mpAddressMap() {
@@ -52,7 +60,7 @@ export async function writeT4mpAddressMap() {
 export async function writeT4mpProfile(map) {
   const campaign = JSON.parse(await readFile(new URL('build/native-t4-profile.json', root), 'utf8'));
   // main.dol addresses are shared (same disc); only REL addresses are translated.
-  const base = profileFromAddressMap('t4-multiplayer', map, campaign, { zoneRecord: campaign.zoneRecord, memory: { ...campaign.memory, zoneDispatchLimit: 268435456 }, dol: campaign.dol });
+  const base = profileFromAddressMap('t4-multiplayer', map, campaign, { zoneRecord: campaign.zoneRecord, memory: { ...campaign.memory, zoneDispatchLimit: 268435456, dbThreadOffset: T4MP_DB_THREAD_OFFSET, zoneArenaSplit: T4MP_ZONE_ARENA_SPLIT }, dol: campaign.dol });
   const mapped = n => !n ? null : !isRel(n) ? n : Number(map.code[hex(n)] ?? map.data[hex(n)] ?? 0) || null;
   const profile = { ...base, collision: Object.fromEntries(COLLISION_KEYS.map(k => [k, mapped(T4_COLLISION_ADDRESSES[k])])) };
   await writeFile(new URL('build/native-t4mp-profile.json', root), JSON.stringify(profile, null, 2) + '\n');

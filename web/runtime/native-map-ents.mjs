@@ -22,9 +22,10 @@ export function readNativeMapEntsHeader(memory, address) {
 // and the text is the loose DVD file files/<level>/<level>.mapEnts of exactly
 // numEntityChars bytes (mak: 388304).
 export const T4_MAP_ENTS = Object.freeze({ clipMapType: 12, field: 180, looseFile: level => `${level}/${level}.mapEnts` });
-export function findT4MapEnts(database, level) {
+// multiplayer: WaW MP maps live under maps/mp/ (cod5mp REL).
+export function findT4MapEnts(database, level, { multiplayer = false } = {}) {
   if (!/^[a-z0-9_]+$/.test(level)) throw new Error('Invalid WaW level name.');
-  const name = `maps/${level}.d3dbsp`, clip = database.findAsset(T4_MAP_ENTS.clipMapType, name);
+  const name = `maps/${multiplayer ? 'mp/' : ''}${level}.d3dbsp`, clip = database.findAsset(T4_MAP_ENTS.clipMapType, name);
   if (!clip) throw new Error(`WaW clip map ${name} is not registered.`);
   const address = view(database.memory, clip.address + T4_MAP_ENTS.field, 4).getUint32(0), header = readNativeMapEntsHeader(database.memory, address);
   if (header.name !== name || !header.numEntityChars || header.numEntityChars > 4 * 1024 * 1024) throw new Error(`WaW MapEnts for ${level} is not where the clip map points.`);
