@@ -5,7 +5,8 @@
 // driven by a matchmaking state (see matchmaking.mjs). Works with mouse, keyboard, gamepad
 // and a Wiimote pointer (A clicks, B backs out).
 import { cityWordmark } from './brand.mjs';
-import { menuTickerTrackMarkup } from './menu-ticker.mjs';
+import { menuTickerTrackMarkup, updateMenuTicker } from './menu-ticker.mjs';
+import { playerStatRows, zombieRecordRows } from './player-stats.mjs';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const clockText = seconds => { const s = Math.max(0, Math.floor(seconds || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -14,6 +15,14 @@ const item = (key, label, desc, attrs = '') => '<button class="cod-item" data-ke
 const option = (key, label, desc, id, entries, current) => '<label class="cod-item cod-option" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"><span>' + escapeHTML(label) + ':</span><select id="' + id + '">' +
   entries.map(entry => '<option value="' + escapeHTML(entry.id) + '"' + (String(entry.id) === String(current) ? ' selected' : '') + '>' + escapeHTML(entry.name) + '</option>').join('') + '</select>' + button('A') + '</label>';
 const back = (label = 'Back', desc = 'Return to the previous menu.') => item('back', label, desc, ' id="back-button"');
+
+export function verifiedBoards(data, zombies) {
+  if (!data || data.loading) return '<div class="cod-records" role="status">Loading verified standings…</div>';
+  if (data.error) return '<div class="cod-records" role="status">' + escapeHTML(data.error) + '</div>';
+  const groups = zombies ? (data.zombies ?? []).map((rows, i) => [i === 0 ? 'Solo' : (i + 1) + ' players', rows]) : [['Team Deathmatch', data.tdm ?? []], ['Free-for-All', data.ffa ?? []]];
+  const header = zombies ? ['Place', 'Squad', 'Completed rounds', 'Time'] : ['Place', 'Player', 'Rating', 'Wins'];
+  return '<div class="cod-records" tabindex="0" role="region" aria-label="Dedicated standings">' + groups.map(([title, rows]) => '<section><h2>' + escapeHTML(title) + '</h2>' + (rows.length ? '<table><thead><tr>' + header.map(c => '<th scope="col">' + c + '</th>').join('') + '</tr></thead><tbody>' + rows.map((row, i) => '<tr>' + (zombies ? [i + 1, row.players.map(p => p.name).join(' · '), row.completedRounds, clockText(row.ticks / 60)] : [i + 1, row.name, row.rating, row.wins]).map(c => '<td>' + escapeHTML(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '<p>No verified results yet.</p>') + '</section>').join('') + '</div>';
+}
 
 function screenMarkup(view) {
   const { mode, screen, mm, playlist } = view;
@@ -47,7 +56,8 @@ function screenMarkup(view) {
     // Zombies and Survival can also be played online with friends (co-op playlists, MATCHMAKING.md).
     const coop = !mp && view.coop ? item('coop', 'Play co-op', view.coop.description, ' data-find="' + escapeHTML(view.coop.id) + '"') : '';
     const local = !mp && view.localPlay ? item('local', 'Local play', 'Split-screen co-op for 2–4 players on this PC.', ' data-go="local"') : '';
-    const rows = play + coop + local + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
+    const records = mode.id === 'zombies' ? item('records', 'Zombies Records', 'Personal best completed rounds, grouped by map and player count.', ' data-go-overlay="records"') : '';
+    const rows = play + coop + local + records + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
     return { header: mp ? 'PRIVATE MATCH' : mode.title, rows, info: [(mp ? playlist.name : mode.id === 'coop' ? 'Campaign' : 'Solo') + ': ' + view.map.name], extra: test };
   }
   if (screen === 'find') {
@@ -64,6 +74,7 @@ function screenMarkup(view) {
       info: [timer, mm.map ? 'Map: ' + escapeHTML(mm.map.name) : '', mm.test ? 'Test lobby: bots fill the slots' : ''], raw: true };
   }
   const rows = item('find', 'Find match', 'Pick a game mode and quickly join a match online.', ' data-go="find"') +
+    item('ranked', 'Ranked · Locked', 'Competitive matches require server-verified results.', ' data-go-overlay="ranked"') +
     item('private', 'Private match', 'Set up your own match: game type, map and class.', ' data-go="private"') +
     (view.localPlay ? item('local', 'Local play', 'Split-screen versus for 2–4 players on this PC.', ' data-go="local"') : '') +
     (view.loadout ? item('create-class', view.classesLocked ? 'Create a class · Level 4' : 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"' + (view.classesLocked ? ' disabled' : '')) : '') +
@@ -74,11 +85,29 @@ function screenMarkup(view) {
 // Stats (+) and Social (−) open over whatever screen is showing; matchmaking keeps running.
 function overlayMarkup(view) {
   const { profile, overlay, social = {} } = view;
+  if (overlay === 'ranked') {
+    return { header: 'RANKED', rows: back('Close'), info: ['Unranked', 'Ranked matchmaking is not available in this testing build.'],
+      extra: verifiedBoards(view.competitive, false),
+      blurb: 'Competitive ratings and global Zombies leaderboards require server-verified results. Device saves, assisted runs and client-reported scores cannot qualify.' };
+  }
+  if (overlay === 'leaderboards') return { header: 'VERIFIED ZOMBIES', rows: back('Close'), info: ['Kino der Toten · Dedicated-server records', 'Separate boards for solo, duos, trios and four players.'], extra: verifiedBoards(view.competitive, true), blurb: 'Completed rounds first; fastest completion breaks ties. Unverified and assisted runs never enter these boards.' };
+  if (overlay === 'records') {
+    const records = zombieRecordRows(profile.zombieRecords), groups = new Map();
+    for (const row of records) {
+      const key = row.map + ' · ' + (row.partySize === 1 ? 'Solo' : row.partySize + ' players');
+      if (!groups.has(key)) groups.set(key, []);
+      if (groups.get(key).length < 5) groups.get(key).push(row);
+    }
+    const tables = [...groups].map(([title, rows]) => '<section><h2>' + escapeHTML(title) + '</h2><table><thead><tr><th scope="col">Place</th><th scope="col">Player</th><th scope="col">Rounds completed</th><th scope="col">Kills</th></tr></thead><tbody>' +
+      rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>' + escapeHTML(r.name) + '</td><td>' + r.rounds + '</td><td>' + r.kills + '</td></tr>').join('') + '</tbody></table></section>').join('');
+    return { header: 'ZOMBIES RECORDS', rows: item('leaderboards', 'Verified Leaderboards', 'Results recorded by the dedicated server, separate from this device.', ' data-go-overlay="leaderboards"') + back('Close'), info: ['Personal records · This device', 'Highest completed round first. Assisted runs excluded.'],
+      extra: '<div class="cod-records" tabindex="0" role="region" aria-label="Personal Zombies records">' + (tables || '<p>Finish an unassisted round to set your first record.</p>') + '</div>',
+      blurb: 'Global winners will require verified results; these are your local runs, not a public leaderboard.' };
+  }
   if (overlay === 'stats') {
-    const ratio = profile.deaths ? (profile.kills / profile.deaths).toFixed(2) : String(profile.kills);
-    const cells = [['Rank', profile.level], ['XP', profile.xp + (profile.next ? ' / ' + profile.next : '')], ['Matches', profile.matches], ['Wins', profile.wins], ['Kills', profile.kills], ['Deaths', profile.deaths], ['K/D', ratio]];
-    return { header: 'STATS', rows: back('Close', 'Close your stats.'), info: [],
-      extra: '<dl class="cod-stats">' + cells.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + escapeHTML(value) + '</dd></div>').join('') + '</dl>' };
+    const cells = [['Shared Rank', profile.level], ['XP', profile.xp + (profile.next ? ' / ' + profile.next : '')], ...playerStatRows(profile)];
+    return { header: 'STATS', rows: item('inventory', 'Inventory & Prestige', 'Owned Omerta cosmetics. Prestige at rank 40.', ' data-inventory') + item('records', 'Zombies Records', 'Your best runs on this device.', ' data-go-overlay="records"') + back('Close', 'Close your stats.'), info: ['Device stats · Detailed tracking starts with this update.'],
+      extra: '<dl class="cod-stats" tabindex="0" aria-label="Player statistics">' + cells.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + escapeHTML(value) + '</dd></div>').join('') + '</dl>' };
   }
   if (overlay === 'clan') {
     const field = '<label class="cod-item cod-option cod-field" data-key="clan-tag" data-desc="Up to 4 letters or numbers. It shows before your name in lobbies."><span>Clan tag:</span><input id="clan-tag" maxlength="4" autocomplete="off" spellcheck="false" value="' + escapeHTML(profile.clan) + '"></label>';
@@ -136,6 +165,7 @@ export function renderCodMenu(root, view, actions) {
   const { mm } = view;
   const sig = JSON.stringify({ ...view, mm: { ...mm, elapsed: 0, countdown: mm.countdown === null ? null : 0 } });
   if (signatures.get(root) === sig) {
+    updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, view.profile);
     root.querySelectorAll('[data-timer]').forEach(node => { node.textContent = clockText(mm[node.dataset.timer]); });
     return;
   }
@@ -158,6 +188,11 @@ export function renderCodMenu(root, view, actions) {
     '<button type="button" data-menu-stats data-pad-plus aria-pressed="' + (view.overlay === 'stats') + '">' + button('+') + 'Stats</button>' +
     '<button type="button" data-menu-social data-pad-minus aria-pressed="' + (view.overlay === 'social' || view.overlay === 'clan') + '">' + button('−') + 'Social</button></nav></footer></div>';
   const on = (selector, event, fn) => root.querySelectorAll(selector).forEach(node => node.addEventListener(event, fn));
+  updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile);
+  // The first render often happens before showModal(), when layout width is zero.
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => {
+    if (root.isConnected) updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile);
+  });
   on('#play-button', 'click', actions.play);
   on('#back-button,[data-menu-back]', 'click', actions.back);
   on('#playlist-select', 'change', event => actions.playlist(event.target.value));
@@ -165,6 +200,7 @@ export function renderCodMenu(root, view, actions) {
   on('#lobby-class', 'change', event => actions.cls(Number(event.target.value)));
   on('#edit-loadout', 'click', actions.editClass);
   on('[data-barracks]', 'click', actions.barracks);
+  on('[data-inventory]', 'click', () => actions.inventory?.());
   on('#test-unlimited-points', 'change', event => actions.testToggle(event.target.checked));
   on('[data-go]', 'click', event => actions.go(event.currentTarget.dataset.go));
   on('[data-find]', 'click', event => actions.find(event.currentTarget.dataset.find));

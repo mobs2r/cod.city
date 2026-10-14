@@ -5,6 +5,19 @@ import { request } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { createMatchmaking, PLAYLISTS, validateDirectorMessage } from '../runtime/matchmaking.mjs';
 
+test('ranked requests cannot fall through to casual matchmaking or test bots', () => {
+  const mm = createMatchmaking({ testFill: () => true, readyMaps: () => [{ id: 'mp_nuked' }] });
+  const sent = [], connection = { closed: false, send: value => sent.push(value) };
+  mm.connect(connection, { local: true });
+  for (const fields of [{ ranked: true, playlist: { id: 'tdm' } }, { playlist: { id: 'tdm', ranked: true } }, { playlist: { id: 'ranked_tdm' } }]) {
+    mm.message(connection, { type: 'search', ...fields });
+    assert.equal(sent.at(-1).phase, 'idle');
+    assert.match(sent.at(-1).note, /dedicated-server verification/);
+  }
+  assert.equal(mm.stats.lobbies, 0);
+  assert.equal(mm.verifiedResult({}, 'anything', { ranked: true }), null);
+});
+
 const conn = () => { const sent = []; return { sent, closed: false, send(m) { sent.push(m); }, last() { return sent[sent.length - 1]; } }; };
 const profile = name => ({ name, clan: 'CC', level: 4 });
 
@@ -103,6 +116,8 @@ test('server gates retail routes to the loopback developer and serves the matchm
   });
   const target = new URL(origin);
   const get = (path, headers) => new Promise((resolve, reject) => request({ host: target.hostname, port: target.port, path, headers }, r => { r.resume(); r.on('end', () => resolve(r.statusCode)); }).on('error', reject).end());
+  assert.equal(await get('/?dedicated=1', { Host: target.host }), 200, 'root query strings still serve the application shell');
+  assert.equal(await get('/%2e%2e/server.mjs?dedicated=1', { Host: target.host }), 403, 'query handling cannot bypass private path checks');
   for (const path of ['/api/native-kino', '/api/slice/files/main-dol', '/api/customization/catalog', '/api/channel-art/kino', '/build/kino-actors.json', '/build/screenshots/x.jpg', '/build/kino-motion.bin', '/build/shared-armory.json', '/build/t5-zone-layout.json', '/build/t4-rel-address-map.json', '/build/t4mp-rel-address-map.json', '/build/host-weapon-structs.json']) assert.equal(await get(path, { Host: 'cod.example' }), 403, path);
   assert.notEqual(await get('/build/kino-actors.json', { Host: target.host }), 403);
   const upgrade = headers => new Promise((resolve, reject) => {

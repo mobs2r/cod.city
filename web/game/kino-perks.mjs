@@ -93,6 +93,7 @@ export function createPerks({ map, stats, power, solo = true }) {
     // in solo a held Quick Revive life is spent on the self revive.
     playerDowned(ctx) {
       const selfRevive = solo && player.lives > 0;
+      drinking = null;
       owned.clear(); player.maxHealth = 100; player.health = Math.min(player.health, 100); if (selfRevive) player.lives = 0;
       ctx?.inventory.setPerkScales({ reload: 1, rate: 1 });
       return { selfRevive };

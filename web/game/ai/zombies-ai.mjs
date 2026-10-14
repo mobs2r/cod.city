@@ -117,7 +117,8 @@ export async function createAI(world, options = {}) {
     return false;
   };
   const zones = createZoneManager(sources, { ignoreSpawner: s => ignoreSpawner(s) });
-  const rules = createRoundState({ zombieVars: sources.zombieVars, players: 1, random });
+  const playerCount = Number.isInteger(options.players) && options.players >= 1 && options.players <= 4 ? options.players : 1;
+  const rules = createRoundState({ zombieVars: sources.zombieVars, players: playerCount, random });
   const vars = sources.zombieVars;
   const emit = (event, payload) => { try { world.emit?.(event, payload); } catch (error) { console.error(error); } };
   const isQuadOnly = from => /^zombie_wall_crawl/.test(nodes[from].animscript ?? '');
@@ -570,10 +571,10 @@ export async function createAI(world, options = {}) {
   }
   function hitPlayer(z) {
     // player_damage_override: ignoreAttacker for level.ignore_enemy_timer (0.4 s).
-    if (time - z.lastHit < IGNORE_ATTACKER_TIME || !world.player?.damage) return;
+    const p = player(z);
+    if (!p || time - z.lastHit < IGNORE_ATTACKER_TIME || (p.remote ? !world.damageRemotePlayer : !world.player?.damage)) return;
     z.lastHit = time;
     hitLog.push({ t: Math.round(time * 100) / 100, id: z.id, kind: z.kind, state: z.state, poi: z.poiId ?? null, attract: !!attractionFor(z) }); if (hitLog.length > 12) hitLog.shift();
-    const p = player(z);
     if (p?.remote) { try { world.damageRemotePlayer?.(p.id, z.kind === 'dog' ? DOG.meleeDamage : z.kind === 'quad' ? QUAD.meleeDamage : ZOMBIE_MELEE_DAMAGE, { attacker: z.kind + ':' + z.id, mod: 'MOD_MELEE', point: [z.pos[0], z.pos[1], z.pos[2] + 48] }); } catch (error) { console.error(error); } return p; }
     const r = world.player.damage(z.kind === 'dog' ? DOG.meleeDamage : z.kind === 'quad' ? QUAD.meleeDamage : ZOMBIE_MELEE_DAMAGE, { attacker: z.kind + ':' + z.id, mod: 'MOD_MELEE', point: [z.pos[0], z.pos[1], z.pos[2] + 48] });
     // The game reports the down through onPlayerDowned (inside damage()); only
@@ -592,13 +593,13 @@ export async function createAI(world, options = {}) {
   // ---- damage / death --------------------------------------------------
   let forceInstaKill = false, forceScalar = 1;
   const startPoints = Number.isFinite(world.economy?.points) ? world.economy.points : 500;
-  const powerups = createPowerups({ include: sources.powerups, vars, random, startScore: startPoints });
-  let scoreTotal = startPoints; // players[i].score_total (points earned)
+  const powerups = createPowerups({ include: sources.powerups, vars, random, startScore: startPoints, players: playerCount });
+  let scoreTotal = startPoints * playerCount; // sum of players[i].score_total (points earned)
   const instaKillOn = () => forceInstaKill || powerups.instaKill, scalar = () => forceScalar * powerups.pointScalar;
   // Points go to whoever earned them: the local economy, or (co-op host) the remote shooter via world.awardPoints.
   const award = (points, reason, playerId = null) => {
-    if (playerId && playerId !== 'local') { emit('zombie_points', { player: playerId, points, reason }); try { world.awardPoints?.(playerId, points, reason); } catch (error) { console.error(error); } return; }
-    scoreTotal += points; try { world.economy?.add(points, reason); } catch (error) { console.error(error); }
+    if (playerId && playerId !== 'local') { scoreTotal += points; emit('zombie_points', { player: playerId, points, reason }); try { world.awardPoints?.(playerId, points, reason); } catch (error) { console.error(error); } return; }
+    scoreTotal += points * playerCount; try { world.economy?.add(points, reason); } catch (error) { console.error(error); }
   };
   function kill(z, info = {}) {
     if (z.state === 'dead') return;
@@ -693,9 +694,9 @@ export async function createAI(world, options = {}) {
   // ---- powerups (grab effects + original models) ----------------------
   const nukeQueue = [], powerupViews = new Map();
   let powerupModelsFailed = false;
-  function grabPowerup(p) {
+  function grabPowerup(p, collector) {
     removePowerupVisual(p);
-    emit('powerup', { name: p.name }); emit('notice', { text: POWERUP_NOTICE[p.name] ?? p.name });
+    emit('powerup', { name: p.name, collector }); emit('notice', { text: POWERUP_NOTICE[p.name] ?? p.name });
     if (p.name === 'nuke') {
       // nuke_powerup: closest first, 0.1-0.7 s apart, no kill points, then +400.
       const list = [...actors.values()].filter(z => z.state !== 'dead').sort((a, b) => d3(a.pos, p.origin) - d3(b.pos, p.origin));
@@ -715,8 +716,8 @@ export async function createAI(world, options = {}) {
     if (tick % 30 === 0) powerups.trackScore(scoreTotal); // watch_for_drop: every 0.5 s
     // Any player standing on a drop grabs it (co-op: every target, not only the shared reference).
     const first = player(); let grabbed = powerups.step(dt, first?.position);
-    if (grabbed) grabPowerup(grabbed);
-    for (const t of targets) if (t !== first && !t.downed && (grabbed = powerups.step(0, t.position))) grabPowerup(grabbed);
+    if (grabbed) grabPowerup(grabbed, first?.id);
+    for (const t of targets) if (t !== first && !t.downed && (grabbed = powerups.step(0, t.position))) grabPowerup(grabbed, t.id);
     while (nukeQueue.length && nukeQueue[0].at <= time) { const { z } = nukeQueue.shift(); if (actors.has(z.id)) kill(z); }
     if (nukeQueue.bonusAt && time >= nukeQueue.bonusAt && !nukeQueue.length) { nukeQueue.bonusAt = 0; award(roundUpScore(400) * scalar(), 'nuke_powerup'); }
     for (const p of powerups.active) { const v = powerupViews.get(p.id); if (v) { v.visible = p.visible; v.rotation.z = p.yaw * Math.PI / 180; } }
@@ -907,15 +908,17 @@ export async function createAI(world, options = {}) {
     if (ended) { if (!Number.isFinite(dt) || dt <= 0 || dt > .25) dt = 1 / 60; for (const z of actors.values()) z.anim.advance(dt); return; }
     if (!Number.isFinite(dt) || dt <= 0 || dt > .25) dt = 1 / 60; // fixed 60 Hz tick
     tick++; time += dt; traceBudget = TRACE_BUDGET;
+    updatePlayer(time);
     if (time - zoneAt >= 1 || zoneAt < 0) {
       // manage_zones runs once a second.
       zoneAt = time; refreshFlags();
-      const p = world.player?.state?.(); spawnList = zones.update(p ? [p.position] : []);
+      // Dedicated servers have no privileged local player. Co-op survivors in
+      // another room must also activate that room's spawners, not just the host.
+      spawnList = zones.update(targets.filter(t => !t.downed).map(t => t.position));
       if (powerOnAt === null && world.power?.on) powerOnAt = time;
       // quad_lobby_roof_break / quad_dining_roof_break (dining_first_floor read as the dining zone).
       if (curtainsDone()) { if (zones.zones.get('foyer_zone')?.occupied) lobbyOccupied = true; if (zones.zones.get('dining_zone')?.occupied) diningOccupied = true; }
     }
-    updatePlayer(time);
     // Co-op: the game ends when every player is down at once.
     if (options.manageGameOver !== false && targets.length > 1 && targets.every(t => t.downed)) { endGame(); return; }
     if (downedHold > 0) { downedHold -= dt; if (downedHold <= 0) { poi = null; emit('player_revived', {}); } }

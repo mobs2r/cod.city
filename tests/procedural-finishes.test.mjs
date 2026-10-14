@@ -5,7 +5,7 @@ import { resolveWeaponCosmetic } from '../web/weapon-cosmetics.mjs';
 import { mergeLockerCustomization } from '../web/customization.mjs';
 
 test('every Omerta original finish is deterministic and visibly non-uniform', () => {
-  assert.equal(PROCEDURAL_FINISHES.length, 22);
+  assert.equal(PROCEDURAL_FINISHES.length, 24);
   for (const finish of PROCEDURAL_FINISHES) {
     const first = proceduralFinishPixels(finish, 16), second = proceduralFinishPixels(finish, 16);
     assert.deepEqual(first, second, finish.id);

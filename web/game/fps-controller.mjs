@@ -83,6 +83,13 @@ export class FPSController {
         for (const action of ['fire', 'reload', 'use', 'melee', 'jump', 'switchWeapon', 'throwLethal', 'throwTactical']) packet[action] ||= pressed[action];
         const result = this.movement.step(packet, this.fixedStep);
         if (result?.then) throw new Error('FPS movement must run synchronously beside the native runtime.');
+        // Preserve the authored orientation when Claude's cinematic hands
+        // control back to the shared gameplay controller.
+        if (result?.viewAngles) {
+          const [yaw, pitch] = result.viewAngles;
+          if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) throw Error('Invalid camera handoff.');
+          this.yaw = angle(yaw); this.pitch = clamp(pitch, -this.pitchLimit, this.pitchLimit);
+        }
         this.state = movementState(result ?? this.movement.getState());
         if (this.state.dive !== 'none') this.desiredStance = 'prone';
         if (this.state.fireAccepted || this.state.reloadAccepted) actions.push({ fireAccepted: !!this.state.fireAccepted, reloadAccepted: !!this.state.reloadAccepted });

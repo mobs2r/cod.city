@@ -5,7 +5,14 @@ import {menuTickerContent,menuTickerTrackMarkup,updateMenuTicker} from '../web/m
 test('home and multiplayer share escaped profile stats and a seamless duplicated cycle',()=>{
   const profile={name:'<player>',kills:23,wins:7,level:4};
   const content=menuTickerContent('0.1.0',profile),markup=menuTickerTrackMarkup('0.1.0',profile);
-  assert.equal(content,'<span>cod.city v0.1.0</span><span>&lt;player&gt; Kills: 23</span><span>&lt;player&gt; Wins: 7</span><span>Rank 4</span>');
+  assert.match(content, /cod.city v0.1.0/);
+  assert.match(content, /&lt;player&gt; · Device Stats/);
+  assert.match(content, /Kills: 23/);
+  assert.match(content, /Wins: 7/);
+  assert.match(content, /Rank 4/);
+  assert.match(content, /Zombie Kills: 0/);
+  assert.match(content, /Sodas Drank: 0/);
+  assert.match(content, /Multiplayer Rank: Unranked/);
   assert.equal(markup,content+`<span aria-hidden="true" class="cod-ticker-copy">${content}</span>`);
   assert.equal((menuTickerTrackMarkup('0.1.0',profile,3).match(/Rank 4/g)||[]).length,6);
   assert.doesNotMatch(menuTickerContent('<script>',{name:'<img>',kills:'bad',wins:-3,level:Infinity}),/<script>|<img>|NaN|Infinity/);

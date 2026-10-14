@@ -7,6 +7,7 @@ import { hasGameAccess } from './web/access-policy.mjs';
 import { localDevelopmentStatus } from './runtime/local-development.mjs';
 import { acceptWebSocket } from './runtime/websocket.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
+import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
@@ -112,7 +113,8 @@ const sliceFiles = new Map([
 ]);
 
 function safePath(urlPath) {
-  const requested = urlPath === "/" ? "/web/index.html" : urlPath;
+  const pathname = urlPath.split('?')[0];
+  const requested = pathname === "/" ? "/web/index.html" : pathname;
   let decoded;
   try { decoded = decodeURIComponent(requested.split("?")[0]); } catch { return null; }
   const candidate = resolve(root, `.${normalize(decoded)}`);
@@ -199,6 +201,11 @@ function readyMultiplayerMaps(playlist = null) {
   try { const data = JSON.parse(readFileSync(join(root, 'build', 'multiplayer-maps.json'), 'utf8')); return ((playlist?.coop === 'survival' ? data.survival : data.maps) ?? []).filter(m => m.ready === true && typeof m.id === 'string' && typeof m.name === 'string'); } catch { return []; }
 }
 const matchmaking = createMatchmaking({ readyMaps: readyMultiplayerMaps, testFill: client => client.local, chatEmotes: account => omerta.emotes(account) });
+const dedicated = createDedicatedService({ root, chatEmotes: account => omerta.emotes(account),
+  directory: process.env.CODCITY_STANDINGS_DIRECTORY || null,
+  // Incomplete coverage can only be exercised on an explicitly opted-in
+  // loopback server. A deployed instance cannot waive competitive acceptance.
+  development: ['127.0.0.1', 'localhost', '::1'].includes(host) && process.env.CODCITY_DEDICATED_TEST === '1' });
 setInterval(() => matchmaking.tick(), 1000).unref();
 
 function json(response, status, value) {
@@ -228,6 +235,13 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (requestUrl.pathname === '/api/competitive' && request.method === 'GET') { json(response, 200, dedicated.status); return; }
+  if (requestUrl.pathname === '/api/leaderboards' && request.method === 'GET') {
+    const q = requestUrl.searchParams;
+    try { json(response, 200, { authority: 'dedicated', rows: await dedicated.standings({ mode: q.get('mode') ?? 'tdm', mapId: q.get('map') ?? 'zombie_theater', partySize: Number(q.get('partySize') ?? 1), limit: Number(q.get('limit') ?? 50) }) }); }
+    catch (error) { json(response, /Invalid/.test(error.message) ? 400 : 503, { authority: 'dedicated', error: error.message }); }
+    return;
+  }
   if (requestUrl.pathname === "/api/instance" && request.method === "GET") {
     json(response, 200, publicConfig(config));
     return;
@@ -260,6 +274,20 @@ const server = createServer(async (request, response) => {
     if (!account) { json(response, 401, { emotes: [], error: 'Link Steam through Omerta Chat to use your backpack emotes.' }); return; }
     try { json(response, 200, { emotes: await omerta.emotes(account) }); }
     catch (error) { json(response, error?.statusCode || 502, { emotes: [], error: 'Steam backpack is temporarily unavailable.' }); }
+    return;
+  }
+
+  if (['/api/account/prestige', '/api/account/equip'].includes(requestUrl.pathname) && request.method === 'POST') {
+    // Cookie-authenticated inventory mutations must originate on this site.
+    let sameOrigin = false;
+    try { const origin = new URL(request.headers.origin); sameOrigin = ['http:', 'https:'].includes(origin.protocol) && origin.host === request.headers.host; } catch {}
+    if (!sameOrigin || !/^application\/json(?:;|$)/i.test(request.headers['content-type'] ?? '')) { json(response, 403, { error: 'Open your inventory on cod.city to make changes.' }); return; }
+    const account = omerta.fromRequest(request);
+    if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
+    try {
+      const input = await readJson(request);
+      json(response, 200, requestUrl.pathname.endsWith('/prestige') ? await omerta.prestige(account, input.expected_prestige) : { locker: await omerta.equip(account, input) });
+    } catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'Omerta inventory unavailable.' }); }
     return;
   }
 
@@ -320,10 +348,11 @@ const server = createServer(async (request, response) => {
       const player = (catalog.players??[]).find(p=>p.route===requestUrl.pathname);
       const surfaceAtlas = [...catalog.weapons,...(catalog.players??[])].flatMap(w=>w.textures??[]).find(t=>t.route===requestUrl.pathname);
       const paintMask = catalog.weapons.flatMap(w=>w.skinBindings??[]).find(b=>b.maskRoute===requestUrl.pathname);
-      const motion = catalog.weapons.find(w=>w.motion?.route === requestUrl.pathname), motionData = catalog.weapons.find(w=>w.motion?.dataRoute === requestUrl.pathname);
+      const motions = catalog.weapons.flatMap(w => [w.motion, w.handMotion].filter(Boolean));
+      const motion = motions.find(m=>m.route === requestUrl.pathname), motionData = motions.find(m=>m.dataRoute === requestUrl.pathname);
       if (!image && !weapon && !player && !atlas && !surfaceAtlas && !paintMask && !motion && !motionData) { json(response,404,{error:'Unknown customization asset'}); return; }
       const body = await readFile(join(root,'.runtime','customization',id+(weapon || player || motion ? '.json' : motionData ? '.bin' : '.png')));
-      if (createHash('sha256').update(body).digest('hex') !== (image?.sha256 ?? weapon?.sha256 ?? player?.sha256 ?? atlas?.textureSha256 ?? surfaceAtlas?.sha256 ?? paintMask?.maskSha256 ?? motion?.motion.sha256 ?? motionData?.motion.dataSha256)) throw Error('Stale customization asset');
+      if (createHash('sha256').update(body).digest('hex') !== (image?.sha256 ?? weapon?.sha256 ?? player?.sha256 ?? atlas?.textureSha256 ?? surfaceAtlas?.sha256 ?? paintMask?.maskSha256 ?? motion?.sha256 ?? motionData?.dataSha256)) throw Error('Stale customization asset');
       response.writeHead(200,{'Content-Type':weapon || player || motion ? 'application/json' : motionData ? 'application/octet-stream' : 'image/png','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'});response.end(body);
     } catch { json(response,404,{error:'Local customization assets unavailable; rebuild the local asset bundle'}); }
     return;
@@ -510,13 +539,27 @@ server.on('upgrade', (request, socket) => {
   if (url.pathname !== '/api/matchmaking' || !sameOriginUpgrade(request)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
   const local = localDevelopmentStatus(request, { bindHost: host }).unlocked;
   const account = omerta.fromRequest(request);
-  const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 240, onMessage: (message, c) => matchmaking.message(c, message), onClose: c => matchmaking.disconnect(c) });
+  const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 240,
+    onMessage: (message, c) => { if (!dedicated.message(c, message, account)) matchmaking.message(c, message); },
+    onClose: c => { dedicated.disconnect(c); matchmaking.disconnect(c); } });
   if (!conn) return;
   // Online play needs a verified Illicit identity; until the trusted session
   // exchange exists, non-loopback clients are told to sign in and closed.
   if (!local && !account) { conn.send({ type: 'state', phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: 'Launch from Omerta Chat to play online.', test: false, signInRequired: true }); conn.close(4401); return; }
   matchmaking.connect(conn, { local, account });
 });
+
+let stopping = false;
+async function shutdown() {
+  if (stopping) return; stopping = true;
+  server.close();
+  // Give the dedicated journal time to flush and release its single-writer
+  // lock before a deployment restart. Forced termination still fails closed.
+  try { await dedicated.close(); process.exit(0); }
+  catch { console.error('Dedicated shutdown failed; inspect the private standings volume before restarting.'); process.exit(1); }
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
 
 server.listen(port, host, () => {
   const displayHost = host === "0.0.0.0" ? "localhost" : host;
