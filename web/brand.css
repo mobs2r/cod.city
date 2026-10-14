@@ -26,8 +26,5 @@
 .corporation-footer{position:relative;z-index:2;--illicit-footer-bg:#16291f;--if-soft:#a9bea9;--if-dim:#c8d8c5;--if-line:#ffffff12;padding-block:10px}
 .corporation-footer a{cursor:none}
 .corporation-footer .illicit-lockup{gap:28px}
-.corporation-footer .xbox-labs-link{display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-height:44px}
-.corporation-footer .xbox-labs-link img{display:block;width:88px;height:auto}
-.corporation-footer .xbox-labs-link small{color:var(--if-soft);font-size:10px;line-height:1.3;white-space:nowrap}
 @media(pointer:coarse),(max-width:760px){.corporation-footer a{cursor:auto}.illicit-footer .illicit-links a{min-height:32px;display:inline-flex;align-items:center}}
 @media(max-width:760px){.illicit-footer{gap:6px 24px;padding-block:8px}.illicit-footer .illicit-mark{font-size:14px}.illicit-footer .illicit-links{gap:0 16px}}
