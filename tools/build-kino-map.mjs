@@ -13,6 +13,7 @@ const scripts = new URL('.runtime/kino-dependencies/scripts/', root), hash = b =
 const manifest = JSON.parse(await readFile(new URL('build/native-database-status.json', root), 'utf8'));
 const weaponsGsc = await readFile(new URL('common_level_temp_zombie.ff/maps/_zombiemode_weapons.gsc', scripts), 'utf8');
 const theaterGsc = await readFile(new URL('zombie_theater_temp.ff/maps/zombie_theater.gsc', scripts), 'utf8');
+const bowieGsc = await readFile(new URL('common_level_temp_zombie.ff/maps/_zombiemode_bowie.gsc', scripts), 'utf8');
 const vec = s => s.trim().split(/\s+/).map(Number);
 const roundUpToTen = n => Math.ceil(n / 10) * 10; // _zombiemode_utility round_up_to_ten
 
@@ -65,6 +66,16 @@ const wallBuys = entities.filter(e => e.classname === 'trigger_use' && e.zombie_
   return { weapon, origin: vec(e.origin), brushModel: e.model, kind: e.targetname === 'claymore_purchase' ? 'claymore' : 'weapon', cost: info.cost, ammoCost: weapon === 'frag_grenade_zm' || weapon === 'claymore_zm' ? info.cost : info.ammoCost,
     wallModel: model ? { origin: vec(model.origin), angles: model.angles ? vec(model.angles) : [0, 0, 0] } : null };
 });
+
+// Bowie has a separate retail script/trigger, not zombie_weapon_upgrade.
+// It changes ps.meleeWeapon and never occupies either firearm slot.
+const bowieCost = Number(theaterGsc.match(/level\.bowie_cost\s*=\s*(\d+)/)?.[1] ?? bowieGsc.match(/else\s*\{\s*cost\s*=\s*(\d+)/)?.[1]);
+if (!Number.isSafeInteger(bowieCost) || bowieCost < 1) throw Error('Original Bowie cost is unresolved.');
+for (const e of entities.filter(e => e.classname === 'trigger_use' && e.targetname === 'bowie_upgrade')) {
+  const model = byTarget.get(e.target);
+  wallBuys.push({ weapon: 'bowie_knife_zm', kind: 'melee', cost: bowieCost, ammoCost: 0, origin: vec(e.origin), brushModel: e.model,
+    wallModel: model ? { origin: vec(model.origin), angles: model.angles ? vec(model.angles) : [0, 0, 0] } : null });
+}
 
 // Mystery Box chests (treasure_chest_init / get_chest_pieces): trigger ->
 // lid -> origin -> box by target links; rubble by script_noteworthy within
@@ -149,6 +160,7 @@ const brushEntities = entities.filter(e => e.classname === 'script_brushmodel' &
 const report = { schemaVersion: 1, status: 'original-kino-buyables', sources: {
   weaponsGsc: { path: 'common_level_temp_zombie.ff/maps/_zombiemode_weapons.gsc', sha256: hash(weaponsGsc) },
   theaterGsc: { path: 'zombie_theater_temp.ff/maps/zombie_theater.gsc', sha256: hash(theaterGsc) },
+  bowieGsc: { path: 'common_level_temp_zombie.ff/maps/_zombiemode_bowie.gsc', sha256: hash(bowieGsc) },
   mapEnts: s.sha256, stringTable: 'mp/zombiemode.csv' },
   rules: { weaponLimit: 2, upgradedAmmoCost: 4500, ammoRefill: 'GiveStartAmmo when stock < WeaponStartAmmo', grenadeAmmoCost: 'cost' },
   weapons, wallBuys, chests, packAPunch, power, perks, windows, doors, brushEntities, traps, teleporter,

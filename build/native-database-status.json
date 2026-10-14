@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-09T16:14:20.001Z",
+  "generatedAt": "2026-10-14T21:54:19.092Z",
   "status": "native-kino-database-model-and-collision-verified",
   "environment": "Node WebAssembly; browser execution and game FPS not verified by this report",
   "gameplayReady": false,
@@ -115,7 +115,7 @@
     },
     {
       "file": "tools/probe-kino-props.mjs",
-      "sha256": "e23e04edf3dba619d4fbabe436bc25c8e21f6ad61fe47dbf1fa39f68efc806e2"
+      "sha256": "5f9595a847a32e4d60f0d5ca9a016cd60c147e7fe9064aa11dd47ddd08527516"
     },
     {
       "file": "tools/probe-kino-highmip.mjs",
@@ -1465,6 +1465,32 @@
         ],
         "materials": [
           "m/mtl_weapon_m67_grenade"
+        ]
+      },
+      {
+        "name": "weapon_claymore_no_legs_zm",
+        "stream": {
+          "file": "common_zombie.pak",
+          "key": 542123370,
+          "offset": 270336,
+          "size": 3584,
+          "sha256": "a71fd68ded46a541b0637e0239c0f78e8c650e11107b599eafa6b7cd828241dc",
+          "route": "/api/slice/files/common-zombie-pak"
+        },
+        "surfaces": 1,
+        "triangles": 128,
+        "mins": [
+          -5.150071144104004,
+          -5.521766185760498,
+          -0.7236700057983398
+        ],
+        "maxs": [
+          2.002609968185425,
+          5.521766185760498,
+          1.986232042312622
+        ],
+        "materials": [
+          "m/mtl_weapon_claymore"
         ]
       },
       {
@@ -5930,6 +5956,28 @@
           }
         ]
       },
+      "evt_belch": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "evt\\zombie_global\\perksacola\\bottle\\belch\\belchmn_00.wds",
+            "samples": 10240,
+            "rate": 24000
+          }
+        ]
+      },
+      "evt_bottle_break": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "evt\\zombie_global\\perksacola\\bottle\\break\\breakmn_00.wds",
+            "samples": 10320,
+            "rate": 24000
+          }
+        ]
+      },
       "evt_nuked": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -6152,6 +6200,39 @@
             "type": "loaded",
             "path": "wpn\\pistol\\m1911\\reload\\fly_colt45_slide_forward.wds",
             "samples": 5680,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_crossbow_draw": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\crossbow\\reload\\fly_crossbow_draw.wds",
+            "samples": 12800,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_crossbow_latch": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\crossbow\\reload\\fly_crossbow_latch.wds",
+            "samples": 4800,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_crossbow_place_bolt": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\crossbow\\reload\\fly_crossbow_lay_bolt.wds",
+            "samples": 5280,
             "rate": 32000
           }
         ]
@@ -6500,6 +6581,50 @@
           }
         ]
       },
+      "fly_m14_bolt_back": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m14\\reload\\fly_m14_bolt_back.wds",
+            "samples": 4832,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_m14_bolt_release": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m14\\reload\\fly_m14_bolt_release.wds",
+            "samples": 3599,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_m14_mag_in": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\ak47\\reload\\fly_ak47_mag_in.wds",
+            "samples": 6720,
+            "rate": 32000
+          }
+        ]
+      },
+      "fly_m14_mag_out": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_mag_out.wds",
+            "samples": 8640,
+            "rate": 32000
+          }
+        ]
+      },
       "fly_mk_pull": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -6596,6 +6721,28 @@
             "path": "wpn\\shotgun\\foley\\load\\load_00.wds",
             "samples": 9280,
             "rate": 32000
+          }
+        ]
+      },
+      "fly_thundergun_cell_lock": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\energy\\thundergun\\reload\\plr\\fly_thundergun_cell_slide_lock.wds",
+            "samples": 8771,
+            "rate": 24000
+          }
+        ]
+      },
+      "fly_thundergun_cell_replace": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\energy\\thundergun\\reload\\plr\\fly_thundergun_cell_replace.wds",
+            "samples": 11859,
+            "rate": 24000
           }
         ]
       },
@@ -7034,6 +7181,28 @@
           }
         ]
       },
+      "wpn_commando_button": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_button.wds",
+            "samples": 3840,
+            "rate": 32000
+          }
+        ]
+      },
+      "wpn_commando_charge": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_charge.wds",
+            "samples": 6593,
+            "rate": 32000
+          }
+        ]
+      },
       "wpn_commando_dryfire_plr": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -7098,6 +7267,28 @@
             "path": "wpn\\pap\\pap_shot_wii.wds",
             "samples": 24000,
             "rate": 24000
+          }
+        ]
+      },
+      "wpn_commando_mag_in": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_mag_in.wds",
+            "samples": 6816,
+            "rate": 32000
+          }
+        ]
+      },
+      "wpn_commando_mag_out": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\assault\\m16\\reload\\fly_m16_mag_out.wds",
+            "samples": 8640,
+            "rate": 32000
           }
         ]
       },
@@ -9047,6 +9238,28 @@
           }
         ]
       },
+      "zmb_monkey_anim_cymb": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\monkey\\monk_cymb_m.wds",
+            "samples": 16000,
+            "rate": 32000
+          }
+        ]
+      },
+      "zmb_monkey_anim_key": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "wpn\\monkey\\monkey_ratchet.wds",
+            "samples": 11520,
+            "rate": 24000
+          }
+        ]
+      },
       "zmb_monkey_throw": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -9994,6 +10207,155 @@
             "samples": 147200,
             "rate": 32000,
             "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "zmb_vox_monkey_raise": {
+        "bank": "zmb_theater.english",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_00.wds",
+            "file": "voice.pak",
+            "key": 3852433581,
+            "offset": 499957760,
+            "size": 15232,
+            "sha256": "7b99d61ce4fafc627b3e0404e52ac1d3c94beb9e96d6a443735ffcdf0d71f017",
+            "samples": 26324,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_01.wds",
+            "file": "voice.pak",
+            "key": 697030574,
+            "offset": 83163136,
+            "size": 23744,
+            "sha256": "d81d779a5d6a7d0b2040597190e10e559473231309bcb244ce42e6316493aba4",
+            "samples": 41250,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_02.wds",
+            "file": "voice.pak",
+            "key": 1836594863,
+            "offset": 222105600,
+            "size": 25984,
+            "sha256": "5eab6fd624090e71402f538e3eb4e349a3e59dba3b39d9759f77957199b1825e",
+            "samples": 45166,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_03.wds",
+            "file": "voice.pak",
+            "key": 2976159152,
+            "offset": 374212608,
+            "size": 29632,
+            "sha256": "bd0e4cc4d35f6fc508bf6711cb809f0db58b353a0b1dc2e681ec9473dac73984",
+            "samples": 51522,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_04.wds",
+            "file": "voice.pak",
+            "key": 4115723441,
+            "offset": 532162560,
+            "size": 34112,
+            "sha256": "aedfc6f88ddf04eaf7cc98c58d114201b234857742fe4cf908a76438ef3c7c05",
+            "samples": 59374,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_05.wds",
+            "file": "voice.pak",
+            "key": 960320434,
+            "offset": 113008640,
+            "size": 33120,
+            "sha256": "d613e833e6dfb7d2b2f969586d383afba60f42245d36a1b0ef4dda31affc953e",
+            "samples": 57665,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_06.wds",
+            "file": "voice.pak",
+            "key": 2099884723,
+            "offset": 254146560,
+            "size": 28672,
+            "sha256": "0fe600e5b2ebff29edee5481d90f67a050a1acb8889a2d3db67cfeed103401e8",
+            "samples": 49886,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_07.wds",
+            "file": "voice.pak",
+            "key": 3239449012,
+            "offset": 423292928,
+            "size": 28640,
+            "sha256": "a9c1f24836c1a0921d65f99e35d65b331267f897e14ff2b20818286b50bfb618",
+            "samples": 49785,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_08.wds",
+            "file": "voice.pak",
+            "key": 84046005,
+            "offset": 9850880,
+            "size": 30752,
+            "sha256": "eac020d041860ebc213be2aac9ebe227a3a8767e375414a1f124146100f5a305",
+            "samples": 53494,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_09.wds",
+            "file": "voice.pak",
+            "key": 1223610294,
+            "offset": 146214912,
+            "size": 32064,
+            "sha256": "e2f52d6f7780670202143aa1646936f12ade9a4d40fca91518eaa20460ba5139",
+            "samples": 55831,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_10.wds",
+            "file": "voice.pak",
+            "key": 4224440812,
+            "offset": 545052672,
+            "size": 41888,
+            "sha256": "2886e6dca7620f18a4bea0a0c67defbab510a0a47a1decf31a19e51f295d791d",
+            "samples": 72971,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\monkey\\raise_vox\\raise_vox_11.wds",
+            "file": "voice.pak",
+            "key": 1069037805,
+            "offset": 127062016,
+            "size": 24928,
+            "sha256": "e9a546f612d5964c5a8aecd6a9ceb4f0930e55e06431f334f8b065f014612de0",
+            "samples": 43336,
+            "rate": 32000,
+            "route": "/api/slice/files/voice-pak"
           }
         ]
       }

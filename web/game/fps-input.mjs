@@ -7,10 +7,10 @@ import { boundingBoxTurn, pointerAimOffset, createPointerFilter, WII_POINTER_DEF
 // up the tactical (cymbal monkey), Plus/Home pause.
 export const WII_LAYOUT = Object.freeze({ fire: 'b', use: 'a', reload: 'minus', pause: ['plus', 'home'], switchWeapon: ['left', 'right'], throwLethal: 'down', throwTactical: 'up' });
 export const WII_SHAKE_THRESHOLD = 220; // accelerometer jolt per report (raw units), borrowed tuning
-export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), throwLethal: 'KeyG', throwTactical: 'KeyT' });
+export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), throwLethal: 'KeyG', throwTactical: 'KeyT', placeEquipment: 'Digit4' });
 // CoD pad layout: X reloads and uses (held), Y switches weapons, RB lethal / LB tactical grenade.
-export const STANDARD_PAD = Object.freeze({ moveX: 0, moveY: 1, lookX: 2, lookY: 3, jump: 0, crouch: 1, reload: 2, use: 2, switchWeapon: 3, throwTactical: 4, throwLethal: 5, ads: 6, fire: 7, pause: 9, sprint: 10, melee: 11 });
-const ACTIONS = Object.freeze(['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical']);
+export const STANDARD_PAD = Object.freeze({ moveX: 0, moveY: 1, lookX: 2, lookY: 3, jump: 0, crouch: 1, reload: 2, use: 2, switchWeapon: 3, throwTactical: 4, throwLethal: 5, ads: 6, fire: 7, pause: 9, sprint: 10, melee: 11, placeEquipment: 13 });
+const ACTIONS = Object.freeze(['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment']);
 const axisValue = value => Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
 
 export function stickVector(x = 0, y = 0, deadzone = .18) {
@@ -69,7 +69,7 @@ export class FPSInput {
     this.wiimote = null; this.pointerMode = false; this.rawPointer = null; this.wiiSettings = { ...WII_POINTER_DEFAULTS };
     this.pointerFilter = createPointerFilter(this.wiiSettings); this.aimGeometry = null; this.cHeld = 0; this.shakeCooldown = 0;
   }
-  resetWii() { this.wiiSprint = false; this.wiiOne = false; this.wiiTwo = false; this.cHeld = 0; this.shakeCooldown = 0; this.pointerFilter.reset(); }
+  resetWii() { this.wiiSprint = false; this.wiiOne = false; this.wiiTwo = false; this.wiiEquipmentChord = false; this.cHeld = 0; this.shakeCooldown = 0; this.pointerFilter.reset(); }
   setWiimote(driver) { if (driver !== this.wiimote) this.resetWii(); this.wiimote = driver; }
   setPointerMode(enabled) { this.pointerMode = !!enabled; this.rawPointer = null; this.pointerFilter.reset(); }
   setWiiSettings(settings) { Object.assign(this.wiiSettings, settings); this.pointerFilter = createPointerFilter(this.wiiSettings); }
@@ -80,10 +80,14 @@ export class FPSInput {
     let pointer = this.pointerMode ? this.rawPointer : null, move = null;
     if (wii?.connected && (!Number.isFinite(wii.at) || performance.now() - wii.at < 250)) {
       const b = wii.buttons ?? {};
-      if (b.one && !this.wiiOne) this.wiiSprint = !this.wiiSprint;
+      if (b.one && !this.wiiOne && !b.down) this.wiiSprint = !this.wiiSprint;
       if (b.two && !this.wiiTwo) this.wiimote?.calibrate?.();
       this.wiiOne = !!b.one; this.wiiTwo = !!b.two;
       for (const [action, names] of Object.entries(WII_LAYOUT)) if ([names].flat().some(n => b[n])) out[action] = true;
+      if (!b.down) this.wiiEquipmentChord = false;
+      if (b.one && b.down) { out.placeEquipment = true; this.wiiEquipmentChord = true; this.wiiSprint = false; }
+      // Releasing 1 first must not turn the same press into a frag throw.
+      if (this.wiiEquipmentChord) out.throwLethal = false;
       if (wii.nunchuk) {
         out.ads = wii.nunchuk.z;
         const [x, y] = wii.nunchuk.stick, len = Math.hypot(x, y);

@@ -47,6 +47,7 @@ export function dedicatedHudView(snapshot, player, { status = 'playing', result 
     ammoHint: ammoCue(w), lowAmmo: w.clip <= Math.max(1, Math.floor(number(w.clipSize) * .25)),
     frags: player.offhand ? String(number(player.offhand.frag_grenade_zm)) : null,
     tactical: player.offhand ? String(number(player.offhand.zombie_cymbal_monkey)) : null,
+    equipment: player.offhand?.claymore_zm === undefined ? null : String(number(player.offhand.claymore_zm)),
     stance: player.mantling ? 'MANTLING' : player.dive && player.dive !== 'none' ? 'DIVING' : player.sprint ? 'SPRINTING' : player.stance === 'prone' ? 'PRONE' : player.stance === 'crouch' ? 'CROUCHED' : '',
     hint: over ? '' : status === 'interrupted' ? 'Connection interrupted · waiting for server' : player.reviveProgress > 0 ? 'BEING REVIVED · hold on' : dead ? z ? 'DOWNED · hold on for a revive' : 'ELIMINATED · awaiting respawn' : player.hint ?? '',
     revive: clamp(number(player.reviveProgress) / Math.max(.1, number(player.reviveDuration) || 5), 0, 1),
@@ -67,7 +68,7 @@ export function createDedicatedHud(hud, { now = () => performance.now() } = {}) 
     <section class="dedicated-ammo" aria-label="Weapon and ammunition"><small data-weapon></small><div><strong data-clip></strong><span class="dedicated-reserve">/ <b data-stock></b></span></div><small data-offhand></small></section>
     <div class="dedicated-hint" hidden><span data-hint></span><div class="dedicated-revive" hidden><i></i></div></div>
     <section class="dedicated-result" role="status" hidden><small>AFTER ACTION REPORT</small><h2 data-result-title></h2><p data-result-summary></p><small data-verification></small><span>Esc to release controls · Back to return to the menu</span></section>
-    <div class="dedicated-capture" data-capture><small>READY WHEN YOU ARE</small><b>Click to play</b><span>WASD move · Shift sprint · Right mouse aim<br>R reload · E use · G grenade · Space jump / mantle<br>Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span><div><button data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode>Pointer aim</label></div><span data-wii-status></span></div>`;
+    <div class="dedicated-capture" data-capture><small>READY WHEN YOU ARE</small><b>Click to play</b><span>WASD move · Shift sprint · Right mouse aim<br>R reload · E use · G grenade · T monkey · 4 Claymore<br>Space jump / mantle · Sprint + Ctrl dive<br>Y all chat · U team chat · Esc pause</span><div><button data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode>Pointer aim</label></div><span data-wii-status></span></div>`;
   const nodes = new Map([...hud.querySelectorAll('[data-mode],[data-clock],[data-score],[data-connection],[data-banner-kicker],[data-banner],[data-points-label],[data-points],[data-health],[data-stance],[data-weapon],[data-clip],[data-stock],[data-offhand],[data-hint],[data-result-title],[data-result-summary],[data-verification]')].map(el => [el.attributes[0].name.slice(5), el]));
   const set = (key, value) => { const el = nodes.get(key); if (el.textContent !== value) el.textContent = value; };
   const reticle = hud.querySelector('.dedicated-reticle'), damage = hud.querySelector('.dedicated-damage'), banner = hud.querySelector('.dedicated-announcement');
@@ -87,7 +88,7 @@ export function createDedicatedHud(hud, { now = () => performance.now() } = {}) 
       const v = dedicatedHudView(snapshot, player, options), pointer = frame.camera.pointer;
       for (const key of ['mode', 'clock', 'score', 'connection', 'points', 'health', 'stance', 'weapon', 'clip', 'stock', 'hint']) set(key, v[key]);
       set('points-label', v.pointsLabel);
-      set('offhand', v.frags === null ? '' : `${v.frags} FRAGS · ${v.tactical} MONKEYS`);
+      set('offhand', v.frags === null ? '' : `${v.frags} FRAGS · ${v.tactical} MONKEYS${v.equipment === null ? '' : ` · ${v.equipment} CLAYMORES [4]`}`);
       set('result-title', v.title); set('result-summary', v.summary); set('verification', v.verification);
       if (priorHealth !== null && player.health < priorHealth) hurtAt = now(); priorHealth = player.health;
       const hurt = Math.max(0, 1 - (now() - hurtAt) / 600), critical = (1 - v.healthRatio) * .35;

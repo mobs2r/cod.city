@@ -2,6 +2,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FPSInput, readFPSGamepad, stickVector, STANDARD_PAD } from '../web/game/fps-input.mjs';
 
+test('equipment has independent keyboard, pad and Wii edges without accidental frag throws', () => {
+  const input = new FPSInput(); input.active = true; input.keys.add('Digit4');
+  assert.equal(input.sample(.016).pressed.placeEquipment, true);
+  assert.equal(input.sample(.016).pressed.placeEquipment, false);
+  input.keys.clear(); input.sample(.016);
+  const pad = { mapping: 'standard', axes: [], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 13 })) };
+  assert.equal(input.sample(.016, pad).pressed.placeEquipment, true);
+  input.sample(.016);
+  const state = { connected: true, buttons: { one: true, down: true }, nunchuk: { stick: [0, 1] } };
+  input.setWiimote({ state });
+  const placed = input.sample(.016);
+  assert.equal(placed.pressed.placeEquipment, true); assert.equal(placed.throwLethal, false); assert.equal(placed.sprint, false);
+  state.buttons.one = false;
+  assert.equal(input.sample(.016).throwLethal, false);
+  state.buttons.down = false; input.sample(.016); state.buttons.down = true;
+  assert.equal(input.sample(.016).pressed.throwLethal, true);
+});
+
 test('relative mouse look is not frame-rate dependent or clamped into a Wii stick', () => {
   const input = new FPSInput(); input.active = true;
   input.mouse = [1000, -100]; const a = input.sample(1 / 30);

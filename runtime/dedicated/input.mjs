@@ -1,6 +1,6 @@
 // Wire format for dedicated matches. Identity comes from the authenticated
 // connection, never this packet. No positions, hits, damage, clocks or scores.
-const buttons = ['sprint', 'ads', 'fire', 'reload', 'melee', 'jump', 'dive', 'switchWeapon', 'use', 'throwLethal', 'throwTactical'];
+const buttons = ['sprint', 'ads', 'fire', 'reload', 'melee', 'jump', 'dive', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment'];
 const keys = new Set(['seq', 'moveX', 'moveY', 'yaw', 'pitch', 'aimYaw', 'aimPitch', 'stance', ...buttons]);
 export function dedicatedInput(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(k => !keys.has(k))) return null;
@@ -25,6 +25,6 @@ export const idleInput = (seq = -1, yaw = 0, pitch = 0) => ({ seq, yaw, pitch, m
 // Server derives button edges once per simulation tick. Packet flooding cannot
 // create extra semi-auto shots or repeated jump/melee actions within a tick.
 export function commandFor(current, previous) {
-  const pressed = Object.fromEntries(['fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical'].map(key => [key, !!current[key] && !previous[key]]));
+  const pressed = Object.fromEntries(['fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment'].map(key => [key, !!current[key] && !previous[key]]));
   return { ...current, pressed, jumpRequested: !!current.jump && !previous.jump, diveRequested: !!current.dive && !previous.dive };
 }

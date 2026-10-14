@@ -111,8 +111,11 @@ test('Ray Gun and MP40 exports preserve original multi-rigid grouping and native
     }
   }
   for(const id of['thundergun_zm','m14_zm','commando_zm']){
-    assert.equal(catalog.weapons.some(w=>w.id===id),false,'No synthetic weighted gun substitute.');
-    assert.ok(catalog.armory.pending.some(p=>p.id===id&&/weighted GX skinning/.test(p.reason)));
+    const entry=catalog.weapons.find(w=>w.id===id); assert.ok(entry,'Original weighted gun is exported.');
+    const bundle=JSON.parse(await readFile(fileFor(entry.route,'.json')));
+    assert.equal(bundle.geometryLayout,'original-native-GX-rigid-and-weighted');
+    assert.ok(bundle.surfaces.some(s=>s.skinWeight?.some(w=>w>0&&w<1)),'Flexible surfaces keep their actual multiple bone weights.');
+    assert.ok(!catalog.armory.pending.some(p=>p.id===id&&p.scope==='weapon-geometry'));
   }
 });
 

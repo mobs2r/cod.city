@@ -1,6 +1,6 @@
 import { createAI } from '../../web/game/ai/zombies-ai.mjs';
 import { createKinoEconomy } from '../../web/game/kino-economy.mjs';
-import { createOffhand, createWallBuys } from '../../web/game/kino-buyables.mjs';
+import { createOffhand, createWallBuys, zombieWeaponEquippable } from '../../web/game/kino-buyables.mjs';
 import { createKinoPower, createPackAPunch } from '../../web/game/kino-pap.mjs';
 import { createMysteryBox } from '../../web/game/kino-box.mjs';
 import { createPerks } from '../../web/game/kino-perks.mjs';
@@ -19,7 +19,7 @@ export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, 
   const power = createKinoPower(map), doors = createDoors({ doors: map.doors ?? [], power });
   const traps = createTraps({ map, power, brushModels }), teleporter = createTeleporter({ map, power, random });
   let passengers = [];
-  const equippable = id => !!stats[id] && (id === 'frag_grenade_zm' || id === 'zombie_cymbal_monkey' || stats[id].viewmodelRig === true);
+  const equippable = id => zombieWeaponEquippable(stats, id);
   const box = createMysteryBox({ map, random, equippable }), pap = createPackAPunch({ map, stats, power, equippable });
   box.setPackAPunchWeapon(() => pap.currentWeapon);
   let time = 0, round = 0, ai, boxOwner = null, papOwner = null, repairOwner = null;
@@ -36,10 +36,10 @@ export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, 
   };
   power.onPower(() => { for (const e of map.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false }); emit('power_on', {}); });
   doors.onOpen(g => { emit('door_open', { target: g.target }); for (const flag of doors.flags) fire('zone_flag', { flag }); });
-  const common = [...createWallBuys(map, { equippable }), ...doors.interactables, ...box.interactables, ...traps.interactables, ...teleporter.interactables, power.interactable, pap.interactable];
+  const common = [...createWallBuys(map, { equippable: id => id === 'bowie_knife_zm' && !!stats[id] || equippable(id) }), ...doors.interactables, ...box.interactables, ...traps.interactables, ...teleporter.interactables, power.interactable, pap.interactable];
   const awardAll = amount => { for (const c of contexts.values()) c.economy.add(amount); };
   const visible = (a, b) => { const t = clip.trace({ start: a, end: b, mask: 1 }); return !t.startSolid && t.fraction >= .98; };
-  const throwables = createThrowables({ stats, trace: r => clip.trace(r), random,
+  const throwables = createThrowables({ stats, trace: r => clip.trace(r), targets: () => ai?.state.actors ?? [], random,
     onLand: e => { if (e.name === 'zombie_cymbal_monkey') fire('cymbal_monkey_land', { id: e.id, origin: e.origin }); },
     onExplode: e => { emit('explosion', e); if (e.name === 'zombie_cymbal_monkey') fire('cymbal_monkey_explode', { id: e.id, origin: e.origin }); },
     radiusDamage(blast) {

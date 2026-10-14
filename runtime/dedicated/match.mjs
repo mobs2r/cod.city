@@ -6,7 +6,7 @@ import { dedicatedInput, idleInput, commandFor } from './input.mjs';
 
 export const DEDICATED_HZ = 60;
 const DT = 1 / DEDICATED_HZ, INPUT_TIMEOUT = 15, RESPAWN_TICKS = 180;
-const EDGE_BUTTONS = ['fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'jump', 'dive'];
+const EDGE_BUTTONS = ['fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment', 'jump', 'dive'];
 const receipts = new WeakMap();
 const clone = value => structuredClone(value);
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);

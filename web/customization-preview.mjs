@@ -37,7 +37,15 @@ export async function loadCustomizationCatalog(fetchImpl=fetch){
 export function validateWeaponBundle(bundle){
   if(bundle.schema!==1||!Array.isArray(bundle.bindPose)||!bundle.bindPose.length||bundle.bindPose.length>160||!Array.isArray(bundle.surfaces)||!bundle.surfaces.length||bundle.surfaces.length>128||!Number.isInteger(bundle.numRootBones)||bundle.numRootBones<1||bundle.numRootBones>bundle.bindPose.length||bundle.parents?.length!==bundle.bindPose.length-bundle.numRootBones)throw Error('Invalid weapon rig');
   if(bundle.bindPose.some(p=>p.length!==8||p.some(n=>!Number.isFinite(n)||Math.abs(n)>1e8))||bundle.parents.some((d,i)=>!Number.isInteger(d)||d<1||d>i+bundle.numRootBones))throw Error('Invalid weapon bones');
-  for(const s of bundle.surfaces)if(!Number.isInteger(s.boneIndex)||s.boneIndex<0||s.boneIndex>=bundle.bindPose.length||s.textureIndex!==undefined&&(!Number.isInteger(s.textureIndex)||s.textureIndex<0||s.textureIndex>=(bundle.materials?.length??128))||!Number.isInteger(s.triangleCount)||s.triangleCount<1||s.triangleCount>100000||![s.positions,s.normals,s.uvs].every(Array.isArray)||s.positions.length!==s.triangleCount*9||s.normals.length!==0&&s.normals.length!==s.positions.length||s.uvs.length!==s.triangleCount*6||[...s.positions,...s.normals,...s.uvs].some(n=>!Number.isFinite(n)||Math.abs(n)>1e8))throw Error('Invalid weapon surface');return bundle;
+  for(const s of bundle.surfaces) {
+    if(s.textureIndex!==undefined&&(!Number.isInteger(s.textureIndex)||s.textureIndex<0||s.textureIndex>=(bundle.materials?.length??128))||!Number.isInteger(s.triangleCount)||s.triangleCount<1||s.triangleCount>100000||![s.positions,s.normals,s.uvs].every(Array.isArray)||s.positions.length!==s.triangleCount*9||s.normals.length!==0&&s.normals.length!==s.positions.length||s.uvs.length!==s.triangleCount*6||[...s.positions,...s.normals,...s.uvs].some(n=>!Number.isFinite(n)||Math.abs(n)>1e8))throw Error('Invalid weapon surface');
+    if (s.skinIndex !== undefined || s.skinWeight !== undefined) {
+      const count = s.triangleCount * 12;
+      if (!Array.isArray(s.skinIndex) || !Array.isArray(s.skinWeight) || s.skinIndex.length !== count || s.skinWeight.length !== count || s.skinIndex.some(i => !Number.isInteger(i) || i < 0 || i >= bundle.bindPose.length) || s.skinWeight.some(w => !Number.isFinite(w) || w < 0 || w > 1)) throw Error('Invalid weapon skin weights');
+      for (let i = 0; i < count; i += 4) if (Math.abs(s.skinWeight.slice(i, i + 4).reduce((a, b) => a + b, 0) - 1) > .001) throw Error('Invalid weapon skin weight sum');
+    } else if (!Number.isInteger(s.boneIndex) || s.boneIndex < 0 || s.boneIndex >= bundle.bindPose.length) throw Error('Invalid weapon surface bone');
+  }
+  return bundle;
 }
 // Cosmetic bridge, not the retail shader: prefer original semantic-14 masks;
 // use the full diffuse surface when a donor has no usable mask. Keep atlas detail.
