@@ -40,12 +40,15 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   if (!Array.isArray(pack.bind) || pack.bind.length !== pack.boneNames.length || pack.bind.some(b => b.length !== 7 || b.some(n => !Number.isFinite(n)))) throw Error('Invalid hand bind pose');
   const source = handSource(catalog, appearance);
   if (!source.outfit) throw Error('Selected soldier arms unavailable');
-  const target = { bones: pack.boneNames, bind: pack.bind }, sampler = createMotionSampler(pack, motion.data);
+  const sampler = createMotionSampler(pack, motion.data);
   const idle = sampler.sample(new WeaponViewmodel(pack, motion.data).name('idle'), 0).slice();
+  // Rebind in the authored grip, not the very different retail T-pose. Using
+  // the T-pose here double-deforms weighted elbow/wrist vertices at rest.
+  const target = { bones: pack.boneNames, bind: pack.boneNames.map((_, i) => [...idle.slice(i * 8, i * 8 + 7)]) };
   const root = new THREE.Group(), resources = [], bitmaps = [], meshes = [];
   const matrix = b => new THREE.Matrix4().compose(new THREE.Vector3(...b.slice(4, 7)), new THREE.Quaternion(...b.slice(0, 4)).normalize(), new THREE.Vector3(1, 1, 1));
-  const bones = pack.boneNames.map((name, i) => { const b = new THREE.Bone(); b.name = name; b.matrixAutoUpdate = false; b.matrix.copy(matrix(pack.bind[i])); root.add(b); return b; });
-  const skeleton = new THREE.Skeleton(bones, pack.bind.map(b => matrix(b).invert()));
+  const bones = pack.boneNames.map((name, i) => { const b = new THREE.Bone(); b.name = name; b.matrixAutoUpdate = false; b.matrix.copy(matrix(target.bind[i])); root.add(b); return b; });
+  const skeleton = new THREE.Skeleton(bones, target.bind.map(b => matrix(b).invert()));
   const dispose = () => { root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
   try {
     const playerMotion = await loadMpPlayerMotion();
