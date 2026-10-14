@@ -5,7 +5,7 @@ import { mountMenuGamepad } from './menu-gamepad.mjs';
 import { PRODUCT, CODCITY_VERSION } from './product.mjs';
 import { icon } from './icons.mjs';
 import { channelArtwork, channelPreview } from './channel-art.mjs';
-import { trustedIllicitSignIn } from './illicit-access.mjs';
+import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './illicit-access.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
 import { createDedicatedAdapter } from './game/dedicated-adapter.mjs';
@@ -13,6 +13,8 @@ import { createDedicatedClient } from './game/dedicated-client.mjs';
 import { loadCompetitiveBoards } from './competitive.mjs';
 import { createMpAdapter } from './game/mp-adapter.mjs';
 import { createCampaignAdapter } from './game/campaign-adapter.mjs';
+import { createAsylumAdapter } from './game/asylum-adapter.mjs';
+import { ZOMBIES_MAPS, zombiesAdapterFor } from './game/zombies-maps.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
 import { mountCustomizationMenu } from './customization-menu.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
@@ -64,7 +66,7 @@ const pointer = $('#wii-pointer');
 const sources = new Map(SOURCES.map(source => [source.discId, source]));
 const initialMaps = {
   multiplayer: MP_MAPS.map(map => ({ id: map.disc + ':' + map.map, mapId: map.map, source: map.disc, name: map.title })),
-  zombies: [{ id: 'SC7E52:zombie_theater', mapId: 'zombie_theater', source: 'SC7E52', name: 'Kino der Toten' }],
+  zombies: ZOMBIES_MAPS.map(map => ({ ...map })),
   survival: [{ id: 'SM8E52:mp_underground', mapId: 'mp_underground', source: 'SM8E52', name: 'Underground (coming soon)' }],
   coop: SOURCES.map(source => ({ id: source.discId + ':campaign', mapId: 'campaign', source: source.discId, name: source.title })),
 };
@@ -192,14 +194,15 @@ function matchConfig(mode) {
   return createMatchConfig({ mode, mapId: map.mapId, source: map.source, playlist: state.playlist, profile: state.profile, appearance: readCustomization(storage), account: state.account, progress: state.accountProgress, players: state.netMatch ? matchNet()?.players.length ?? 1 : 1, bots: state.bots });
 }
 // Each launch gets a fresh adapter; a probe instance only answers capability
-// questions. Only Kino has an adapter, and it is a labelled Stage 1.1 preview.
-const ADAPTERS = { zombies: createKinoAdapter, multiplayer: createMpAdapter, survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
+// questions. Zombies picks its adapter by map (Kino der Toten or Asylum).
+const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: createKinoAdapter, asylum: createAsylumAdapter }), multiplayer: createMpAdapter, survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
 const adapterProbes = {};
 function adapterFor(mode, fresh = false) {
   if (matchNet()?.dedicated) return createDedicatedAdapter();
   if (!ADAPTERS[mode]) return null;
-  if (fresh) return ADAPTERS[mode]();
-  return adapterProbes[mode] ??= ADAPTERS[mode]();
+  const map = mode === 'zombies' ? selectedMap(mode) : null, key = mode + ':' + (map?.id ?? '');
+  if (fresh) return ADAPTERS[mode](map);
+  return adapterProbes[key] ??= ADAPTERS[mode](map);
 }
 const gamesOpen = () => gameChannelsOpen(state.access, location.hostname);
 // Offline modes open without signing in once that title's own disc is loaded from the SD card menu.
@@ -422,6 +425,7 @@ matchmaking.subscribe(mm => {
     {
       if (state.modePage === 'reserved') state.playlist = 'director';
       const mode = COOP_PLAYLISTS[mm.playlist?.id]?.mode ?? 'multiplayer', name = MODES.find(entry => entry.id === mode)?.title ?? mode;
+      applyLobbyMap(mm, mode); // check the map the lobby picked, not the last local choice
       if (availability(mode).available) { startNetMatch(mm, mode); launchMode(mode); }
       else matchmaking.hold(name + ' can’t start yet: this build can’t run it online.');
     }
@@ -430,9 +434,12 @@ matchmaking.subscribe(mm => {
 });
 // A server match hands the game its relay link (MATCHMAKING.md, web/game/match-net.mjs) and
 // plays the map the lobby picked; the bot stub has no matchId and starts a local match.
-function startNetMatch(mm, mode = 'multiplayer') {
+function applyLobbyMap(mm, mode) {
   const map = mm.map && mapChoices(mode).find(entry => entry.mapId === mm.map.id || entry.id === mm.map.id);
   if (map) state.maps[mode] = map.id;
+}
+function startNetMatch(mm, mode = 'multiplayer') {
+  applyLobbyMap(mm, mode);
   const you = mm.players.find(player => player.you)?.id;
   if (!mm.matchId || !you) return;
   setMatchNet({ matchId: mm.matchId, you, map: mm.map, playlist: mm.playlist?.id ?? null,
@@ -565,7 +572,7 @@ async function openProfile(trigger = $('#profile-button'), destination = 'profil
       const url = trustedIllicitSignIn(state.access, provider);
       button.disabled = !url;
       button.title = url ? provider === 'xbox' ? 'Xbox / Microsoft sign-in · retro styling only' : 'Sign in through Illicit' : 'Provider unavailable or not configured';
-      button.onclick = url ? () => window.open(url, '_blank', 'noopener,noreferrer') : null;
+      button.onclick = !url ? null : returnsToCodcity(url) ? () => location.assign(url) : () => window.open(url, '_blank', 'noopener,noreferrer');
     }
   };
   setSignIns();
@@ -752,7 +759,12 @@ async function loadCatalog() {
 }
 async function connectOmertaAccount() {
   const params = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.hash);
-  const ticket = params.get('omerta_ticket');
+  const ticket = params.get('omerta_ticket'), signInError = params.get('omerta_error');
+  if (signInError) {
+    params.delete('omerta_error');
+    history.replaceState(null, '', location.pathname + location.search + (params.size ? '#' + params.toString() : ''));
+    state.launchError = signInErrorMessage(signInError);
+  }
   if (ticket) {
     params.delete('omerta_ticket');
     history.replaceState(null, '', location.pathname + location.search + (params.size ? '#' + params.toString() : ''));

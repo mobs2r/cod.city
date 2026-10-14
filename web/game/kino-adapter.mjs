@@ -548,7 +548,9 @@ export function createKinoAdapter() {
       effects = createKinoEffects({ THREE, scene: renderer.scene }); shock = createShellshock(await loadKinoShocks());
       // Original Wii sounds (verified banks); warm the starting weapon and the common cues.
       audio = createKinoAudio({ session });
-      audio?.warm([...Object.values(stats[START_WEAPON]?.sounds ?? {}), SND.purchase, SND.deny, SND.zombieAmbient, SND.zombieAttack, SND.zombieDeath, SND.boardRepair, SND.boardBreak]);
+      audio?.warm([...Object.values(stats[START_WEAPON]?.sounds ?? {}), SND.purchase, SND.deny, SND.zombieAmbient, SND.zombieAttack, SND.zombieDeath, SND.boardRepair, SND.boardBreak,
+        // Round stings are long stereo streams: decode them before the first round so they are never dropped as stale.
+        SND.roundStart, SND.roundOver, SND.dogRoundStart, SND.gameOver]);
       // script_brushmodel entities (boards, doors, debris, screens) at their
       // MapEnts placement; the world renderer no longer draws them at 0,0,0.
       for (const e of kinoMap.brushEntities ?? []) {

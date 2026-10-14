@@ -22,7 +22,7 @@ for (const entry of await readdir(new URL('.runtime/customization/', root), { wi
 }
 const [dol, rel, fst] = await Promise.all(['sys/main.dol', 'files/wii_t5zombie_revf_rel.rel', 'sys/fst.bin'].map(p => readFile(new URL(p, host))));
 const db = createNativeDatabase(await factory(), dol, rel, { zoneLifecycle: true });
-const sounds = {}, missing = [];
+const sounds = {}, missing = [], skipped = [];
 let bankNames = [...KINO_SOUND_BANKS];
 try {
   db.installFileTable(fst);
@@ -42,14 +42,14 @@ try {
       for (const [file, pak] of Object.entries(paks)) {
         const e = pak.entries.get(key); if (!e) continue;
         const payload = pak.bytes.subarray(e.offset, e.offset + e.size);
-        try { const d = decodeSoundEntry(payload); variants.push({ type: 'streamed', path: v.path, file, key, offset: e.offset, size: e.size, sha256: hash(payload), samples: d.pcm.length, rate: d.rate }); } catch { /* multichannel: skipped */ }
+        try { const d = decodeSoundEntry(payload); variants.push({ type: 'streamed', path: v.path, file, key, offset: e.offset, size: e.size, sha256: hash(payload), samples: d.pcm.length, rate: d.rate, channels: d.channels.length, ...(d.layout ? { layout: d.layout } : {}) }); } catch (error) { skipped.push({ alias, path: v.path, reason: error.message }); }
         break;
       }
     }
     if (variants.length) sounds[alias] = { bank: a.bank, variants }; else missing.push(alias);
   }
 } finally { db.dispose?.(); }
-const report = { status: 'original-kino-sounds-verified', banks: bankNames, sounds, missing, gameplayReady: false };
+const report = { status: 'original-kino-sounds-verified', banks: bankNames, sounds, missing, skipped, gameplayReady: false };
 await writeFile(new URL('.runtime/database-subset-wasm/sounds-probe.json', root), JSON.stringify(report, null, 2) + '\n');
 const v = Object.values(sounds).flatMap(s => s.variants);
-console.log(`Kino sounds: ${Object.keys(sounds).length} aliases, ${v.filter(x => x.type === 'streamed').length} streamed + ${v.filter(x => x.type === 'loaded').length} loaded variants; missing ${missing.length}: ${missing.slice(0, 12).join(', ')}`);
+console.log(`Kino sounds: ${Object.keys(sounds).length} aliases, ${v.filter(x => x.type === 'streamed').length} streamed + ${v.filter(x => x.type === 'loaded').length} loaded variants; missing ${missing.length}: ${missing.slice(0, 12).join(', ')}; undecoded ${skipped.length}: ${[...new Set(skipped.map(s => s.reason))].join(', ')}`);

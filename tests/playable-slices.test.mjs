@@ -34,6 +34,11 @@ test("constructor provenance cannot mark a mode playable", async (context) => {
     assert.equal(s.id, 'campaign-mak'); assert.equal(s.discId, 'RVYE52'); assert.equal(s.mapId, 'campaign'); assert.equal(s.nativeManifest, '/api/native-t4');
     assert.ok(Object.values(s.readiness).every(v => v === false), `${s.id} claims nothing`);
   }
+  // The Asylum zombies preview (verified native-t4mp map) carries no constructor trace and claims nothing.
+  for (const s of manifest.slices.filter(s => s.mode === 'zombies' && !s.trace)) {
+    assert.equal(s.id, 'zombies-zm_asylum'); assert.equal(s.discId, 'RVYE52'); assert.equal(s.mapId, 'zm_asylum'); assert.equal(s.level, 'mp_asylum'); assert.equal(s.nativeManifest, '/api/native-t4mp');
+    assert.ok(Object.values(s.readiness).every(v => v === false), `${s.id} claims nothing`);
+  }
   // Extra multiplayer maps (verified through /api/native-mp, no constructor trace) claim nothing either.
   for (const s of manifest.slices.filter(s => s.mode === 'multiplayer' && !s.trace)) {
     assert.match(s.id, /^multiplayer-mp_[a-z]+$/); assert.equal(s.discId, 'SC7E52'); assert.equal(s.nativeManifest, '/api/native-mp');

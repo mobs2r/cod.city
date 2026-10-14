@@ -11,6 +11,9 @@ import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
+import { t4mpZoneId, t4mpStreamId } from './web/runtime/native-t4mp-routes.mjs';
+// WaW multiplayer maps served through the T4 MP routes (only verified ones reach a session).
+const WAW_MP_MAPS = ['mp_asylum'];
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, relative, isAbsolute } from "node:path";
@@ -110,6 +113,18 @@ const sliceFiles = new Map([
   ["waw-mak-mapents", { path: join(root, ".runtime", "host", "RVYE52", "DATA", "files", "mak", "mak.mapEnts") }],
   // Makin's loose world stream cells (files/mak/*.sgm), one route each.
   ...(() => { try { return readdirSync(join(root, ".runtime", "host", "RVYE52", "DATA", "files", "mak")).filter(f => f.endsWith(".sgm")).map(f => [t4StreamRouteId("mak", f), { path: join(root, ".runtime", "host", "RVYE52", "DATA", "files", "mak", f) }]); } catch { return []; } })(),
+  // World at War multiplayer (cod5mp REL) native DB subset (build/native-t4mp-status.json):
+  // its executables, the MP zone chain and each WaW MP map's zone, MapEnts and loose .sgm
+  // cells (route ids as tools/verify-native-t4mp.mjs writes them).
+  ["database-t4mp-subset-wasm", { path: join(root, ".runtime", "database-t4mp-subset-wasm", "database-t4mp-subset.wasm"), type: "application/wasm" }],
+  ["database-t4mp-subset-module", { path: join(root, ".runtime", "database-t4mp-subset-wasm", "database-t4mp-subset.mjs"), type: "text/javascript; charset=utf-8" }],
+  ["waw-mp-rel", { path: join(root, ".runtime", "host", "RVYE52", "DATA", "files", "cod5mp_revf_rel.rel") }],
+  ...["code_post_gfx_mp", "ui_mp", "common_mp", "common_level_temp_mp", ...WAW_MP_MAPS].map(name => [t4mpZoneId(name), { path: join(root, ".runtime", "host", "RVYE52", "DATA", "files", `${name}.ff`) }]),
+  ...WAW_MP_MAPS.flatMap(map => {
+    const folder = join(root, ".runtime", "host", "RVYE52", "DATA", "files", map);
+    let cells = []; try { cells = readdirSync(folder).filter(f => f.endsWith(".sgm")); } catch {}
+    return [[`waw-mp-${map.replace(/_/g, "-")}-mapents`, { path: join(folder, `${map}.mapEnts`) }], ...cells.map(f => [t4mpStreamId(map, f), { path: join(folder, f) }])];
+  }),
 ]);
 
 function safePath(urlPath) {
@@ -179,7 +194,7 @@ async function sendSliceFile(request, response, id) {
 // outputs computed from the discs) is served only to the loopback developer.
 // Hosted builds follow bring-your-own-disc: each player's disc is decoded in
 // their browser and nothing retail-derived is served to non-loopback clients.
-const RETAIL_API = [/^\/api\/slice(\/|$)/, /^\/api\/native-kino$/, /^\/api\/native-mp$/, /^\/api\/native-t4$/, /^\/api\/customization(\/|$)/, /^\/api\/channel-art(\/|$)/];
+const RETAIL_API = [/^\/api\/slice(\/|$)/, /^\/api\/native-kino$/, /^\/api\/native-mp$/, /^\/api\/native-t4$/, /^\/api\/native-t4mp$/, /^\/api\/customization(\/|$)/, /^\/api\/channel-art(\/|$)/];
 const RETAIL_BUILD = /^\/build\/(kino-|ai-|native-|mp-|t4-|t4mp-|t5-|host-|shared-armory|database-|multiplayer-|screenshots\/|channel-art|[^/]+\.bin$)/;
 function retailRoute(pathname) { return RETAIL_API.some(r => r.test(pathname)) || RETAIL_BUILD.test(pathname); }
 function retailAllowed(request) { return localDevelopmentStatus(request, { bindHost: host }).unlocked; }
@@ -415,6 +430,21 @@ const server = createServer(async (request, response) => {
       json(response, 200, manifest);
     }
     catch (error) { json(response, error?.code === 'ENOENT' ? 404 : 500, { error: 'Native World at War manifest unavailable' }); }
+    return;
+  }
+
+  // World at War multiplayer native DB manifest (build/native-t4mp-status.json), refused
+  // when any hashed source drifted since tools/verify-native-t4mp.mjs ran.
+  if (requestUrl.pathname === "/api/native-t4mp" && request.method === "GET") {
+    try {
+      const manifest = JSON.parse(await readFile(join(root, 'build', 'native-t4mp-status.json'), 'utf8'));
+      for (const [file, sha256] of Object.entries(manifest.sources ?? {})) {
+        const bytes = await readFile(join(root, file));
+        if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error('Native World at War multiplayer verification is stale. Run node tools/verify-native-t4mp.mjs.');
+      }
+      json(response, 200, manifest);
+    }
+    catch (error) { json(response, error?.code === 'ENOENT' ? 404 : 500, { error: 'Native World at War multiplayer manifest unavailable' }); }
     return;
   }
 

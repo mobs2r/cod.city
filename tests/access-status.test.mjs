@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { accessStatus, createIllicitStatusLoader, ILLICIT_API_ORIGIN } from '../runtime/access-status.mjs';
-import { trustedIllicitSignIn } from '../web/illicit-access.mjs';
+import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from '../web/illicit-access.mjs';
 
 test('cloud account status never fabricates legacy rights or provider verification', () => {
   const status = accessStatus();
@@ -36,4 +36,18 @@ test('failed or malformed Illicit configuration never enables sign-in or content
     assert.equal(state.identity.status, 'unavailable'); assert.equal(trustedIllicitSignIn(state, 'steam'), null);
     assert.equal(state.accountVerified, false); assert.equal(state.automaticHostedAssets, false);
   }
+});
+
+test('Steam uses Illicit\'s Cod.City sign-in when offered, so it returns here instead of omerta.chat', async () => {
+  const config = codcity => ({ ok: true, json: async () => ({ providers: { steam: { enabled: true }, xbox: { enabled: true } }, codcity }) });
+  const offered = await createIllicitStatusLoader({ fetchImpl: async () => config({ signIn: true, signInUrl: ILLICIT_API_ORIGIN + '/auth/codcity' }) })();
+  const steam = trustedIllicitSignIn(offered, 'steam');
+  assert.equal(steam, ILLICIT_API_ORIGIN + '/auth/codcity'); assert.equal(returnsToCodcity(steam), true);
+  assert.equal(trustedIllicitSignIn(offered, 'xbox'), ILLICIT_API_ORIGIN + '/auth/xbox'); assert.equal(returnsToCodcity(trustedIllicitSignIn(offered, 'xbox')), false);
+  for (const codcity of [undefined, { signIn: false, signInUrl: ILLICIT_API_ORIGIN + '/auth/codcity' }, { signIn: true, signInUrl: 'https://evil.test/auth/codcity' }]) {
+    const state = await createIllicitStatusLoader({ fetchImpl: async () => config(codcity) })();
+    assert.equal(trustedIllicitSignIn(state, 'steam'), ILLICIT_API_ORIGIN + '/auth/steam');
+  }
+  offered.providers.xbox.signInUrl = ILLICIT_API_ORIGIN + '/auth/codcity'; assert.equal(trustedIllicitSignIn(offered, 'xbox'), null);
+  assert.match(signInErrorMessage('rate_limited'), /minute/); assert.equal(signInErrorMessage('<script>'), 'Steam sign-in failed: try again.');
 });

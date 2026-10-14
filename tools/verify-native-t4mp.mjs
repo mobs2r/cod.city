@@ -2,6 +2,8 @@ import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { probeT4mpZones, T4MP_ZONE_CHAIN } from './probe-t4mp-zones.mjs';
 import { readNativeWorldT4 } from '../web/runtime/native-world-t4.mjs';
+import { t4mpZoneId, t4mpStreamId } from '../web/runtime/native-t4mp-routes.mjs';
+export { t4mpZoneId, t4mpStreamId };
 
 // Verification record for the World at War multiplayer (T4 MP) native DB
 // subset only: build/native-t4mp-status.json. Hashes the subset WASM, loader
@@ -19,8 +21,6 @@ const maps = [...new Set(['mp_asylum', ...Object.keys(previous.maps ?? {}), ...p
 const sources = {};
 for (const path of HASHED) sources[path] = sha(await readFile(new URL(path, root)).catch(() => Buffer.alloc(0)));
 async function descriptor(id, url) { const bytes = await readFile(url); return { id, route: `/api/slice/files/${id}`, bytes: bytes.length, sha256: sha(bytes) }; }
-export const t4mpZoneId = name => `waw-mp-${name.replace(/_/g, '-')}`;
-export const t4mpStreamId = (map, file) => `waw-mp-${map.replace(/_/g, '-')}-${file.replace(/\.sgm$/i, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
 const results = {};
 for (const map of maps) {
   const report = await probeT4mpZones(map);
@@ -33,14 +33,14 @@ for (const map of maps) {
       if (asset) {
         const w = readNativeWorldT4(report.db.memory, asset.address, { streamCells: cells, tolerant: true });
         world = { name: w.name, surfaceCount: w.surfaceCount, complete: w.complete, triangles: w.surfaces.reduce((n, s) => n + s.triangleCount, 0), materials: w.materials.length, images: w.images.length, brushModels: w.brushModels.length,
-          undecodedImages: w.materials.flatMap(m => m.textures).filter(t => t.imageError).length, streams };
+          undecodedImages: w.materials.flatMap(m => m.textures).filter(t => t.imageError).length, streamCells: w.streamCells, pendingStreamIds: w.pendingStreamIds.slice(0, 32), pendingStreams: w.pendingStreamIds.length, streams };
       }
     }
   } finally { report.db.dispose(); }
   const chain = T4MP_ZONE_CHAIN(map), zones = [];
   for (const [i, z] of report.loaded.entries()) zones.push({ ...await descriptor(t4mpZoneId(chain[i]), new URL(`files/${chain[i]}.ff`, host)), file: `${chain[i]}.ff`, zone: z.zone, assets: z.assets, dvdReads: z.dvdReads });
   const c = report.collision;
-  const collision = c ? { name: c.name, checksum: c.checksum, subModels: c.subModels, entities: c.entities, spawn: c.spawn, spawnClass: c.spawnClass, hull: { fraction: c.hull.fraction, normal: c.hull.normal, startSolid: c.hull.startSolid }, model: c.model && { fraction: c.model.fraction, startSolid: c.model.startSolid }, addresses: 'profile.collision' } : null;
+  const collision = c ? { name: c.name, checksum: c.checksum, subModels: c.subModels, entities: c.entities, spawn: c.spawn, spawnClass: c.spawnClass, hull: { fraction: c.hull.fraction, normal: c.hull.normal, startSolid: c.hull.startSolid }, point: c.point && { fraction: c.point.fraction, normal: c.point.normal, startSolid: c.point.startSolid }, model: c.model && { fraction: c.model.fraction, startSolid: c.model.startSolid }, addresses: 'profile.collision' } : null;
   const mapEnts = report.status === 'zones-loaded' ? { ...await descriptor(`waw-mp-${map.replace(/_/g, '-')}-mapents`, new URL(`files/${map}/${map}.mapEnts`, host)), name: `maps/mp/${map}.d3dbsp`, entities: c?.entities ?? null } : null;
   results[map] = { status: report.status, zones, collision, mapEnts, world, ...(report.status === 'zones-loaded' ? {} : { stoppedIn: report.zone, message: report.message, pc: report.pc, missing: report.missing, nativeError: report.nativeError ?? null }), verifiedAt: new Date().toISOString(), gameplayReady: false };
   console.log(`${map}: ${report.status}${report.zone ? ' in ' + report.zone : ''} (${report.loaded.length} zone(s) loaded)${report.message ? ' - ' + report.message : ''}`);
