@@ -38,12 +38,15 @@ export function createIllicitStatusLoader({ fetchImpl = fetch, now = Date.now, o
         const config = await response.json();
         if (!config.providers || typeof config.providers !== 'object') throw new Error('Invalid provider configuration.');
         status.identity.status = 'available';
+        // Illicit's /auth/codcity runs Steam sign-in and returns here with a launch
+        // ticket. Plain /auth/steam ends on the Omerta frontend instead.
+        const codcitySignIn = config.codcity?.signIn === true && config.codcity.signInUrl === origin + '/auth/codcity';
         for (const provider of ['steam', 'xbox', 'psn']) {
           const enabled = config.providers[provider]?.enabled === true;
           Object.assign(status.providers[provider], {
             signInAvailable: enabled,
             identityMethod: provider === 'steam' ? 'steam-openid' : provider === 'xbox' ? 'microsoft-account' : 'playstation-network',
-            signInUrl: enabled ? origin + '/auth/' + provider : null,
+            signInUrl: !enabled ? null : provider === 'steam' && codcitySignIn ? origin + '/auth/codcity' : origin + '/auth/' + provider,
           });
         }
       } catch {
