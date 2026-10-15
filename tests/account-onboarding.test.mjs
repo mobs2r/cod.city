@@ -33,6 +33,14 @@ test('claim requires the browser nonce and keeps upstream secrets server-side', 
   assert.equal(api.pendingFromRequest({ headers: { cookie: 'codcity_onboarding=' + session } }), session);
 });
 
+test('apex and www share only explicitly configured temporary cookies; clearing uses the same scope', () => {
+  const api = createOmertaIntegration({ origin: 'https://api.test', apiKey: secret, authCookieDomain: 'cod.city' });
+  assert.match(api.beginSignIn('steam').cookie, /; Domain=cod.city$/);
+  for (const cookie of [...api.pendingCookies(session), ...api.clearPendingCookies()]) assert.match(cookie, /; Domain=cod.city$/);
+  assert.doesNotMatch(api.setCookie({ linkId, name: 'Player' }), /Domain=/);
+  for (const domain of ['https://cod.city', 'cod.city; Secure', 'cod.city/path']) assert.throws(() => createOmertaIntegration({ origin: 'https://api.test', apiKey: secret, authCookieDomain: domain }), /bare domain/);
+});
+
 test('onboarding challenge cannot create a game session until 2FA and ticket exchange succeed', async () => {
   let factor = true, count = 0;
   const api = createOmertaIntegration({ origin: 'https://api.test', apiKey: secret, fetchImpl: async (url, options) => {

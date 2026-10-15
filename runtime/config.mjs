@@ -61,6 +61,7 @@ export function loadConfig(env = process.env, args = []) {
     // Dedicated shared key for the Omerta <-> Cod.City launch, locker and
     // match service. It also seals Cod.City's opaque local session cookie.
     codcityApiSecret: env.CODCITY_API_SECRET || null,
+    authCookieDomain: env.CODCITY_AUTH_COOKIE_DOMAIN || '',
     illicitSiteUrl: originOf(env.ILLICIT_SITE_URL || DEFAULTS.ILLICIT_SITE_URL, 'ILLICIT_SITE_URL'),
     omertaUrl: originOf(env.OMERTA_URL || DEFAULTS.OMERTA_URL, 'OMERTA_URL'),
     instanceName: (env.INSTANCE_NAME || 'cod.city').replace(/[<>&"']/g, '').slice(0, 40) || 'cod.city',

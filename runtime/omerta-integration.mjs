@@ -8,7 +8,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const TICKET = /^[A-Za-z0-9_-]{32,128}$/;
 const PENDING_COOKIE = 'codcity_onboarding';
 const NONCE_COOKIE = 'codcity_auth_nonce';
-const temporaryCookie = (name, value, age = 900) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 
 const b64 = value => Buffer.from(value).toString('base64url');
 const unb64 = value => Buffer.from(value, 'base64url').toString('utf8');
@@ -76,7 +75,12 @@ function normalizeLocker(value) {
   };
 }
 
-export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '', fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+  const domain = String(authCookieDomain).trim().toLowerCase().replace(/^\./, '');
+  if (domain && !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) throw Error('CODCITY_AUTH_COOKIE_DOMAIN must be a bare domain.');
+  // Only temporary login cookies cross hostnames. Existing game sessions stay
+  // host-only, so their established sign-out behavior is unchanged.
+  const temporaryCookie = (name, value, age = 900) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}${domain ? '; Domain=' + domain : ''}`;
   const configured = typeof apiKey === 'string' && apiKey.length >= 24 && typeof fetchImpl === 'function';
   const key = configured ? createHmac('sha256', apiKey).update('cod.city/session/v1').digest() : null;
 
