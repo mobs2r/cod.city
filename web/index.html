@@ -16,7 +16,6 @@
     <link rel="stylesheet" href="/web/local-play.css" />
     <link rel="stylesheet" href="/web/brand.css" />
     <link rel="stylesheet" href="/web/home-footer.css" />
-    <link rel="stylesheet" href="/web/local-files.css" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -59,7 +58,7 @@
       <footer class="home-footer">
         <div class="cod-ticker home-ticker" aria-label="Player stats ticker"><div id="home-ticker-track" class="cod-ticker-track"></div></div>
         <svg class="system-curve" viewBox="0 0 1440 150" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="bar-fill" x2="0" y2="1"><stop stop-color="#334c3c"/><stop offset="1" stop-color="#16291f"/></linearGradient></defs><path d="M0 4H195C295 4 330 64 470 64H970C1110 64 1145 4 1245 4H1440V150H0Z" fill="url(#bar-fill)"/><path d="M0 4H195C295 4 330 64 470 64H970C1110 64 1145 4 1245 4H1440" fill="none" stroke="#8acbb2" stroke-width="3"/></svg>
-        <div class="system-left"><button id="profile-button" class="home-orb" aria-label="iLL profile and sign-in"><span>iLL</span></button><button id="sd-button" class="sd-button" aria-label="SD card: load your discs"></button></div>
+        <div class="system-left"><button id="profile-button" class="home-orb" aria-label="iLL profile and sign-in"><span>iLL</span></button></div>
         <div class="footer-status"><time id="calendar-date"></time><time id="clock" role="timer" aria-label="Current time"></time></div>
         <button id="settings-button" class="home-orb" aria-label="Settings"></button>
       </footer>
@@ -74,15 +73,6 @@
     <dialog id="mode-dialog" class="city-dialog lobby-dialog" aria-label="Game menu"><section id="mode-view"></section></dialog>
     <dialog id="profile-dialog" class="city-dialog" aria-label="iLL profile"><section id="profile-view"></section></dialog>
     <dialog id="customize-dialog" class="city-dialog" aria-label="Customize player"><section id="customize-view"></section></dialog>
-    <dialog id="disc-dialog" class="city-dialog compact-dialog local-files" aria-label="Local files">
-      <header class="city-dialog-head"><div><small>SD CARD</small><h1>Local files</h1></div><button data-close="disc-dialog" aria-label="Close local discs">×</button></header>
-      <div class="city-dialog-body">
-        <p class="subtle">Choose your compiled game folder. Files stay on this device.</p>
-        <label class="disc-picker game-folder-picker">Open game folder<input id="local-pack-folder" aria-label="Open game folder" type="file" webkitdirectory multiple></label>
-        <p id="disc-feedback" role="status" aria-live="polite"></p><div id="disc-list" hidden></div>
-        <details><summary>Disc imports</summary><div class="disc-pickers"><label class="disc-picker">Disc folder<input id="disc-folder" aria-label="Disc folder" type="file" webkitdirectory multiple></label><label class="disc-picker disc-picker-alt">Disc image<input id="disc-image" aria-label="Disc image" type="file" accept=".rvz,.iso,.wbfs" multiple></label></div><p class="fine-print">Raw disc images are library imports only. To play, open a compiled game folder.</p></details>
-      </div>
-    </dialog>
     <dialog id="settings-dialog" class="city-dialog compact-dialog" aria-label="User settings">
       <header class="city-dialog-head"><div><small>iLL · ACCOUNT</small><h1>User settings</h1></div><button data-close="settings-dialog" aria-label="Close settings">×</button></header>
       <div class="city-dialog-body">

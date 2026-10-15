@@ -92,11 +92,3 @@
   .cod-foot{position:fixed;bottom:0;padding:8px 4vw 12px;gap:8px;background:linear-gradient(transparent,#050b07 30%)}.cod-ticker{width:100%;font-size:11px}}
 @media(pointer:coarse){.cod-prompts .cod-btn-b{display:none}}
 @media(prefers-reduced-motion:reduce){.city-dialog.cod-menu-dialog,.cod-dots::after,.cod-ticker-track{animation:none}}
-/* SD card: a small count of ready discs, and the picker's two choices side by side. */
-.sd-button{position:relative}
-.sd-button.has-discs{color:#d7f6db}
-.sd-button.has-discs::after{content:attr(data-discs);position:absolute;right:-6px;bottom:4px;display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#5aae9f;color:#06110b;font:700 11px/1 system-ui,sans-serif;box-shadow:0 0 0 2px #0b1610}
-.disc-pickers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.disc-picker-alt{border-style:dotted!important;opacity:.85}
-.disc-row.is-ready b{color:#d7f6db}
-@media(max-width:460px){.disc-pickers{grid-template-columns:1fr}}
