@@ -9,6 +9,7 @@ import { acceptWebSocket } from './runtime/websocket.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
+import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
 import { t4mpZoneId, t4mpStreamId } from './web/runtime/native-t4mp-routes.mjs';
@@ -30,6 +31,7 @@ const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl }
 // Illicit session and match service are connected. Never trust browser totals.
 const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
 const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret });
+const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey });
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
 // Railway and other container hosts route traffic to the process through the
 // injected PORT and require a non-loopback bind (runtime/config.mjs). Local
@@ -340,6 +342,16 @@ const server = createServer(async (request, response) => {
     }
     json(response, 200, { ...status, localDevelopment: localDevelopmentStatus(request, { bindHost: host }) });
     return;
+  }
+  if (requestUrl.pathname === '/api/playable-pack/status' && request.method === 'GET') {
+    json(response, 200, { configured: bunnyAssets.configured, release: bunnyAssets.release, enforcement: 'verified-entitlement-required' }); return;
+  }
+  if (requestUrl.pathname === '/api/playable-pack/manifest' && request.method === 'GET') {
+    if (!bunnyAssets.configured) { json(response, 503, { error: 'Playable-pack delivery is not configured.' }); return; }
+    const status = await illicitStatus(), account = omerta.fromRequest(request);
+    if (account) { status.accountVerified = true; status.identity = { ...status.identity, status: 'verified', sessionShared: true }; }
+    if (!hasGameAccess(status)) { json(response, 403, { error: 'Verified title entitlements are required before protected playable-pack delivery.' }); return; }
+    response.writeHead(302, { Location: bunnyAssets.manifest(), 'Cache-Control': 'no-store' }); response.end(); return;
   }
   if (requestUrl.pathname === '/api/match/ticket') {
     if (request.method !== 'POST') { json(response, 405, { error: 'Method not allowed' }); return; }

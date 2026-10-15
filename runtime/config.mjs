@@ -45,6 +45,9 @@ export function loadConfig(env = process.env, args = []) {
     hosted,
     matchServerUrl: env.CODCITY_MATCH_URL ? originOf(env.CODCITY_MATCH_URL, 'CODCITY_MATCH_URL') : null,
     matchService: env.CODCITY_MATCH_SERVICE === '1',
+    assetCdnOrigin: env.CODCITY_ASSET_CDN_ORIGIN ? originOf(env.CODCITY_ASSET_CDN_ORIGIN, 'CODCITY_ASSET_CDN_ORIGIN') : null,
+    assetRelease: String(env.CODCITY_ASSET_RELEASE || '').replace(/^\/+|\/+$/g, ''),
+    bunnyTokenAuthKey: env.BUNNY_TOKEN_AUTH_KEY || null,
     voiceIceServers: voiceIceServers(env.CODCITY_VOICE_ICE_SERVERS),
     // Hostnames allowed to open the matchmaking WebSocket when hosted.
     publicHosts: list(env.PUBLIC_HOSTS ?? env.RAILWAY_PUBLIC_DOMAIN),
