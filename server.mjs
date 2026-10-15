@@ -205,7 +205,7 @@ function sameOriginUpgrade(request) {
   const hostHeader = request.headers.host, origin = request.headers.origin;
   if (typeof hostHeader !== 'string' || typeof origin !== 'string') return false;
   let parsed; try { parsed = new URL(origin); } catch { return false; }
-  if (parsed.host !== hostHeader || !['http:', 'https:'].includes(parsed.protocol)) return false;
+  if (!['http:', 'https:'].includes(parsed.protocol) || (!config.matchService && parsed.host !== hostHeader)) return false;
   if (['127.0.0.1', 'localhost', '::1'].includes(host)) return ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
   return config.publicHosts.includes(parsed.hostname) || (config.onionUrl !== null && parsed.origin === config.onionUrl);
 }
@@ -246,7 +246,7 @@ const server = createServer(async (request, response) => {
   for (const [name, value] of Object.entries(transport.headers)) response.setHeader(name, value);
 
   if (requestUrl.pathname === "/api/health" && request.method === "GET") {
-    json(response, 200, { ok: true, service: "cod.city", stage: "browser-shell" });
+    json(response, 200, { ok: true, service: config.matchService ? 'cod.city-match' : 'cod.city', stage: config.matchService ? 'match-worker' : 'browser-shell' });
     return;
   }
 
@@ -340,6 +340,13 @@ const server = createServer(async (request, response) => {
     }
     json(response, 200, { ...status, localDevelopment: localDevelopmentStatus(request, { bindHost: host }) });
     return;
+  }
+  if (requestUrl.pathname === '/api/match/ticket') {
+    if (request.method !== 'POST') { json(response, 405, { error: 'Method not allowed' }); return; }
+    if (!config.matchServerUrl || config.matchService) { json(response, 404, { error: 'Separate matchmaking is not configured.' }); return; }
+    const account = omerta.fromRequest(request);
+    if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
+    json(response, 200, { ticket: omerta.matchTicket(account), expiresIn: 60 }); return;
   }
 
   if (requestUrl.pathname === '/api/matches/complete' && request.method === 'POST') {
@@ -567,12 +574,16 @@ const server = createServer(async (request, response) => {
 server.on('upgrade', (request, socket) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
   if (url.pathname !== '/api/matchmaking' || !sameOriginUpgrade(request)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
-  const local = localDevelopmentStatus(request, { bindHost: host }).unlocked;
-  const account = omerta.fromRequest(request);
+  const local = !config.matchService && localDevelopmentStatus(request, { bindHost: host }).unlocked;
+  let account = config.matchService ? null : omerta.fromRequest(request), authTimer = null;
   const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 240,
-    onMessage: (message, c) => { if (!dedicated.message(c, message, account)) matchmaking.message(c, message); },
-    onClose: c => { dedicated.disconnect(c); matchmaking.disconnect(c); } });
+    onMessage: (message, c) => {
+      if (config.matchService && !account) { if (message.type !== 'authenticate' || !(account = omerta.openMatchTicket(message.ticket))) { c.close(4401); return; } clearTimeout(authTimer); authTimer = null; matchmaking.connect(c, { local: false, account }); return; }
+      if (!dedicated.message(c, message, account)) matchmaking.message(c, message);
+    },
+    onClose: c => { clearTimeout(authTimer); dedicated.disconnect(c); matchmaking.disconnect(c); } });
   if (!conn) return;
+  if (config.matchService) { authTimer = setTimeout(() => conn.close(4401), 5000); return; }
   // Online play needs a verified Illicit identity; until the trusted session
   // exchange exists, non-loopback clients are told to sign in and closed.
   if (!local && !account) { conn.send({ type: 'state', phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: 'Launch from Omerta Chat to play online.', test: false, signInRequired: true }); conn.close(4401); return; }
@@ -594,7 +605,7 @@ process.once('SIGINT', shutdown);
 server.listen(port, host, () => {
   const displayHost = host === "0.0.0.0" ? "localhost" : host;
   console.log(`cod.city server: http://${displayHost}:${server.address().port}/`);
-  if (omerta.configured) {
+  if (omerta.configured && !config.matchService) {
     const beat = () => omerta.heartbeat({ state: 'online', players_online: matchmaking.stats.clients, version: '0.7.0' }).catch(error => console.warn('Omerta heartbeat failed:', error.message));
     beat(); setInterval(beat, 60000).unref();
   }
