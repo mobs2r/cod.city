@@ -269,6 +269,50 @@ const server = createServer(async (request, response) => {
     json(response, 200, { iceServers: config.voiceIceServers }); return;
   }
 
+  if (['/api/account/signin', '/api/account/onboarding', '/api/account/onboarding/claim', '/api/account/connections'].includes(requestUrl.pathname)) {
+    const path = requestUrl.pathname;
+    const account = omerta.fromRequest(request);
+    const pending = omerta.pendingFromRequest(request);
+    if (request.method !== 'GET') {
+      let sameOrigin = false;
+      try { const origin = new URL(request.headers.origin); sameOrigin = ['http:', 'https:'].includes(origin.protocol) && origin.host === request.headers.host; } catch {}
+      if (!sameOrigin || !/^application\/json(?:;|$)/i.test(request.headers['content-type'] ?? '')) { json(response, 403, { error: 'Continue on Cod.City to make account changes.' }); return; }
+    }
+    try {
+      if (path === '/api/account/signin' && request.method === 'POST') {
+        const input = await readJson(request), status = await illicitStatus();
+        if (!status.providers?.[input.provider]?.signInAvailable) { json(response, 503, { error: 'This provider is unavailable.' }); return; }
+        const started = omerta.beginSignIn(input.provider);
+        response.setHeader('Set-Cookie', [started.cookie, ...omerta.clearPendingCookies().slice(0, 1)]);
+        json(response, 200, { url: started.url }); return;
+      }
+      if (path === '/api/account/connections') {
+        if (!account) { json(response, 401, { error: 'Sign in first.' }); return; }
+        if (request.method === 'GET') { json(response, 200, await omerta.connections(account)); return; }
+        if (request.method === 'POST') { json(response, 200, await omerta.linkConnection(account, (await readJson(request)).provider)); return; }
+      }
+      if (path === '/api/account/onboarding/claim' && request.method === 'POST') {
+        const claimed = await omerta.claimOnboarding((await readJson(request)).ticket, request);
+        response.setHeader('Set-Cookie', omerta.pendingCookies(claimed.session));
+        // Only the non-secret profile is returned; the proof stays HttpOnly.
+        json(response, 200, { profile: claimed.profile }); return;
+      }
+      if (path === '/api/account/onboarding') {
+        if (request.method === 'DELETE') { response.setHeader('Set-Cookie', omerta.clearPendingCookies()); json(response, 200, { success: true }); return; }
+        if (!pending) { json(response, 401, { error: 'Start sign-in on Cod.City.' }); return; }
+        if (request.method === 'GET') { json(response, 200, { profile: await omerta.onboardingStatus(pending) }); return; }
+        if (request.method === 'POST') {
+          const result = await omerta.completeOnboarding(pending, await readJson(request));
+          if (result.requiresTwoFactor) { json(response, 200, result); return; }
+          response.setHeader('Set-Cookie', [omerta.setCookie(result.account), ...omerta.clearPendingCookies()]);
+          json(response, 200, { signedIn: true }); return;
+        }
+      }
+      json(response, 405, { error: 'Method not allowed.' });
+    } catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'Could not complete sign-in. Try again.' }); }
+    return;
+  }
+
   if (requestUrl.pathname === '/api/account/redeem' && request.method === 'POST') {
     try {
       const input = await readJson(request), linked = await omerta.redeem(input.ticket);

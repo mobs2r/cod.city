@@ -1,0 +1,13 @@
+.illicit-setup form,.illicit-setup [data-credentials]{display:grid;gap:20px}
+.illicit-setup [hidden]{display:none!important}
+.illicit-setup [data-identity]{margin:0 0 24px;color:var(--city-mint,#a7eac5);overflow-wrap:anywhere}
+.illicit-setup [data-status]{min-height:1.5em;margin:0;overflow-wrap:anywhere}
+.illicit-setup input{width:100%;min-height:44px;box-sizing:border-box}
+.illicit-setup{cursor:auto}
+.illicit-setup button{cursor:pointer}
+.illicit-setup input{cursor:text}
+.illicit-setup .city-button{min-height:44px}
+#account-connections{border-top:1px solid var(--city-line,#47564b);margin-top:28px;padding-top:20px}
+#account-connections h2{font-size:18px;margin:0 0 12px}
+.account-connection{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0}
+.account-connection .city-button{min-width:110px;min-height:40px}

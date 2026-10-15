@@ -16,6 +16,7 @@ import { createCampaignAdapter } from './game/campaign-adapter.mjs';
 import { createAsylumAdapter } from './game/asylum-adapter.mjs';
 import { ZOMBIES_MAPS, zombiesAdapterFor } from './game/zombies-maps.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
+import { accountRequest, resumeIllicitAccount, mountAccountConnections } from './illicit-account.mjs';
 import { mountCustomizationMenu } from './customization-menu.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
@@ -573,7 +574,11 @@ async function openProfile(trigger = $('#profile-button'), destination = 'profil
       const url = trustedIllicitSignIn(state.access, provider);
       button.disabled = !url;
       button.title = url ? provider === 'xbox' ? 'Xbox / Microsoft sign-in · retro styling only' : 'Sign in through Illicit' : 'Provider unavailable or not configured';
-      button.onclick = !url ? null : returnsToCodcity(url) ? () => location.assign(url) : () => window.open(url, '_blank', 'noopener,noreferrer');
+      button.onclick = !url ? null : returnsToCodcity(url) ? async () => {
+        button.disabled = true;
+        try { const result = await accountRequest('signin', { provider }); location.assign(result.url); }
+        catch (error) { $('#signin-feedback').textContent = error.message; button.disabled = false; }
+      } : () => window.open(url, '_blank', 'noopener,noreferrer');
     }
   };
   setSignIns();
@@ -638,6 +643,7 @@ function openUserSettings(trigger) {
   $('#settings-clan').value = state.profile.clan;
   $('#settings-feedback').textContent = '';
   showDialog('settings-dialog', trigger);
+  void mountAccountConnections($('#account-connections'));
   $('#settings-username').focus({ preventScroll: true });
 }
 $('#account-settings-form').addEventListener('submit', event => {
@@ -710,6 +716,8 @@ async function loadCatalog() {
   if ($('#mode-dialog').open) renderModeView();
 }
 async function connectOmertaAccount() {
+  try { await resumeIllicitAccount(); }
+  catch (error) { state.launchError = error.message; }
   const params = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.hash);
   const ticket = params.get('omerta_ticket'), signInError = params.get('omerta_error');
   if (signInError) {

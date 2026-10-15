@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 
 const COOKIE = 'codcity_session';
@@ -6,6 +6,9 @@ const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const MATCH_TICKET_SECONDS = 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TICKET = /^[A-Za-z0-9_-]{32,128}$/;
+const PENDING_COOKIE = 'codcity_onboarding';
+const NONCE_COOKIE = 'codcity_auth_nonce';
+const temporaryCookie = (name, value, age = 900) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 
 const b64 = value => Buffer.from(value).toString('base64url');
 const unb64 = value => Buffer.from(value, 'base64url').toString('utf8');
@@ -169,7 +172,51 @@ export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis
   const setCookie = account => `${COOKIE}=${seal(account)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
   const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
-  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket };
+  function beginSignIn(provider) {
+    if (!configured) throw Object.assign(Error('Account sign-in is unavailable.'), { statusCode: 503 });
+    if (!['steam', 'xbox'].includes(provider)) throw Object.assign(Error('This provider is not available yet.'), { statusCode: 400 });
+    const nonce = randomBytes(32).toString('base64url');
+    const url = new URL('/auth/codcity', origin);
+    url.searchParams.set('provider', provider); url.searchParams.set('clientState', nonce);
+    return { url: url.href, cookie: temporaryCookie(NONCE_COOKIE, nonce) };
+  }
+  const pendingFromRequest = req => {
+    const token = cookies(req?.headers?.cookie)[PENDING_COOKIE];
+    return TICKET.test(token || '') ? token : null;
+  };
+  const pendingCookies = token => [temporaryCookie(PENDING_COOKIE, token), temporaryCookie(NONCE_COOKIE, '', 0)];
+  const clearPendingCookies = () => [temporaryCookie(PENDING_COOKIE, '', 0), temporaryCookie(NONCE_COOKIE, '', 0)];
+  const onboardingStatus = token => request('/api/integrations/codcity/onboarding/status', { method: 'POST', body: { token } });
+  async function claimOnboarding(ticket, req) {
+    const clientState = cookies(req?.headers?.cookie)[NONCE_COOKIE];
+    if (!TICKET.test(String(ticket || '')) || !TICKET.test(clientState || '')) throw Object.assign(Error('Start sign-in again on Cod.City.'), { statusCode: 401 });
+    const result = await request('/api/integrations/codcity/onboarding/claim', { method: 'POST', body: { token: ticket, clientState } });
+    if (!TICKET.test(result?.session || '') || !['register', 'setup', 'two_factor', 'continue'].includes(result?.profile?.step)) throw Object.assign(Error('Invalid sign-in response.'), { statusCode: 502 });
+    return result;
+  }
+  async function completeOnboarding(token, input) {
+    const result = await request('/api/integrations/codcity/onboarding/complete', { method: 'POST', body: {
+      token, mode: input.mode, email: input.email, password: input.password, code: input.code,
+    } });
+    if (result?.requiresTwoFactor === true) return { requiresTwoFactor: true };
+    let ticket;
+    try { ticket = new URLSearchParams(new URL(result.url).hash.slice(1)).get('omerta_ticket'); } catch {}
+    return redeem(ticket);
+  }
+  async function connections(account) {
+    return request(`/api/integrations/codcity/connections/${encodeURIComponent(account.linkId)}`);
+  }
+  async function linkConnection(account, provider) {
+    if (!['steam', 'xbox', 'psn'].includes(provider)) throw Object.assign(Error('Unknown provider.'), { statusCode: 400 });
+    const result = await request('/api/integrations/codcity/connections', { method: 'POST', body: { link_id: account.linkId, provider } });
+    let url;
+    try { url = new URL(result.url); } catch {}
+    if (!url || url.origin !== new URL(origin).origin || url.pathname !== `/auth/${provider}` || url.username || url.password) throw Object.assign(Error('Invalid account-link response.'), { statusCode: 502 });
+    return { url: url.href };
+  }
+
+  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+    beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection };
 }
 
 export { COOKIE as CODCITY_SESSION_COOKIE, SESSION_SECONDS as CODCITY_SESSION_SECONDS, normalizeLocker };
