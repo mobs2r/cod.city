@@ -19,7 +19,8 @@ test('cod.city keeps iLL sign-in, no cloud button and a free customization chann
   assert.doesNotMatch(html, /home-header|runtime-pill|Mode Select|content-button/);
   assert.match(html, /id="profile-button"/); assert.doesNotMatch(html, /id="cloud-button"|id="cloud-dialog"/);
   assert.match(html, /id="customize-dialog"/);
-  assert.match(html, /<span>iLL<\/span>/); assert.match(html, /<span>iLL<\/span><\/button><button id="sd-button"/);
+  assert.match(html, /<span>iLL<\/span><\/button><\/div>/);
+  assert.doesNotMatch(html, /id="sd-button"|id="disc-dialog"/);
   assert.match(html, /id="calendar-date"/); assert.match(html, /crt-lines/);
   assert.match(html, /id="enter-city" class="portal-dot" aria-label="Enter cod.city"/);
   assert.match(html, /id="boot-signal"/);

@@ -20,7 +20,6 @@ import { mountCustomizationMenu } from './customization-menu.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode } from './profile.mjs';
-import { discSource, DISC_TITLES, offlineModes, modeNames, describeLoad, localFileEntries } from './disc-library.mjs';
 import { clockMarkup, clockValues } from './clock.mjs';
 import { updateMenuTicker } from './menu-ticker.mjs';
 import { PLAYLISTS, createMatchConfig } from './game/session.mjs';
@@ -32,7 +31,6 @@ import { renderCodMenu, focusCodMenu } from './cod-menu.mjs';
 import { createMatchmaking } from './matchmaking.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
-import { loadLocalPack, localPackLoaded, localPackMode } from './runtime/local-pack.mjs';
 import { settleMatch } from './game/match-results.mjs';
 import { playerUnlocks } from './player-unlocks.mjs';
 import { mountLockerMenu } from './locker-menu.mjs';
@@ -43,9 +41,9 @@ const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&
 let storage;
 try { storage = localStorage; } catch { storage = null; }
 const state = {
-  entered: false, selected: 0, playlist: 'tdm', maps: {}, scope: null, slices: [], adapter: null, discStatus: [],
+  entered: false, selected: 0, playlist: 'tdm', maps: {}, scope: null, slices: [], adapter: null,
   profile: readProfile(storage), profileTab: 'overview', editingClass: 0,
-  loading: true, launching: false, session: null, discBusy: false,
+  loading: true, launching: false, session: null,
   channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '',
   account: null, accountProgress: null, localJoin: null, bots: normalizeBotSettings(),
 };
@@ -205,10 +203,6 @@ function adapterFor(mode, fresh = false) {
   return adapterProbes[key] ??= ADAPTERS[mode](map);
 }
 const gamesOpen = () => gameChannelsOpen(state.access, location.hostname);
-// Offline modes open without signing in once that title's own disc is loaded from the SD card menu.
-// Online Multiplayer and matchmaking still need an iLL sign-in.
-// A disc the player loaded opens the offline channels it has every file for (discStatus).
-function discOpen(mode) { return offlineModes(state.discStatus).includes(mode); }
 function unlocks() { return playerUnlocks({ account: state.account, progress: state.accountProgress, localLevel: rankForXP(state.profile.xp).level }); }
 function currentRank() {
   if (!state.account?.verified) return rankForXP(state.profile.xp);
@@ -217,9 +211,9 @@ function currentRank() {
   const into = Math.max(0, Number(p?.xp_into_level) || 0), needed = Math.max(1, Number(p?.xp_for_next) || 1000);
   return { level: unlocks().level, xp, next: xp - into + needed, progress: Math.min(1, into / needed) };
 }
-function modeOpen(id) { if (id === 'customize') return unlocks().customization; return channelOpen(id, state.access, location.hostname) || discOpen(id) || localPackMode(id); }
+function modeOpen(id) { if (id === 'customize') return unlocks().customization; return channelOpen(id, state.access, location.hostname); }
 const devPreview = () => localDevelopmentUnlocked(state.access, location.hostname);
-const previewFor = mode => devPreview() || (!state.netMatch && localPackMode(mode));
+const previewFor = () => devPreview();
 const devAccount = (status = state.access) => localDevelopmentAccount(status, location.hostname);
 const accountUIOpen = (status = state.access) => accountUiAccessible(status, location.hostname);
 function seedLocalDevProfile(status) {
@@ -630,52 +624,6 @@ function renderProfile() {
     if ($('#mode-dialog').open) renderModeView();
   });
 }
-function renderDiscs() {
-  const entries = localFileEntries(state.discStatus, localPackLoaded());
-  $('#disc-list').hidden = !entries.length;
-  $('#disc-list').innerHTML = entries.map(entry => {
-    return '<div class="disc-row' + (entry.ready ? ' is-ready' : '') + '"><span>' + escapeHTML(entry.title) + '</span><b>' + escapeHTML(entry.status) + '</b></div>';
-  }).join('');
-}
-// The SD card shows how many discs are ready; its label names them for screen readers.
-async function refreshDiscs() {
-  try { state.discStatus = await discSource.discStatus(); } catch { state.discStatus = []; }
-  const ready = state.discStatus.filter(disc => disc.modes.length);
-  const button = $('#sd-button');
-  button.dataset.discs = ready.length + Number(localPackLoaded()) || '';
-  button.classList.toggle('has-discs', ready.length > 0 || localPackLoaded());
-  button.setAttribute('aria-label', localPackLoaded() ? 'SD card: local asset pack loaded' : ready.length ? 'SD card: ' + ready.map(disc => disc.title).join(', ') + ' loaded' : 'SD card: load your discs');
-  if ($('#disc-dialog').open) renderDiscs();
-  channels.render(HOME_CHANNELS);
-}
-$('#local-pack-folder').addEventListener('change', async event => {
-  if (state.discBusy || !event.target.files.length) return;
-  state.discBusy = true;
-  const inputs = $('#disc-dialog').querySelectorAll('input[type=file]');
-  inputs.forEach(node => { node.disabled = true; });
-  $('#disc-feedback').textContent = 'Opening local asset pack…';
-  try {
-    await loadLocalPack(event.target.files);
-    emblemImages = null;
-    await loadCatalog();
-    await refreshDiscs();
-    $('#disc-feedback').textContent = 'Game folder ready. Reopen it after refreshing.';
-  } catch (error) { $('#disc-feedback').textContent = error.message; }
-  finally { state.discBusy = false; inputs.forEach(node => { node.disabled = false; }); event.target.value = ''; }
-});
-for (const input of ['#disc-folder', '#disc-image']) $(input).addEventListener('change', async event => {
-  if (state.discBusy) return;
-  const files = [...event.target.files]; if (!files.length) return;
-  state.discBusy = true; $('#disc-dialog').querySelectorAll('input[type=file]').forEach(node => { node.disabled = true; });
-  $('#disc-feedback').textContent = 'Reading your disc…';
-  try {
-    const results = await discSource.loadDiscFiles(files, { onProgress: ({ done, total }) => { $('#disc-feedback').textContent = 'Saving disc files on this device… ' + done + '/' + total; } });
-    await refreshDiscs();
-    $('#disc-feedback').textContent = results.length ? results.map(describeLoad).join(' ') : 'No Wii disc found. Pick the extracted disc folder (the one with sys and files inside).';
-  } catch (error) {
-    $('#disc-feedback').textContent = 'Couldn’t read those files: ' + error.message;
-  } finally { state.discBusy = false; $('#disc-dialog').querySelectorAll('input[type=file]').forEach(node => { node.disabled = false; }); event.target.value = ''; }
-});
 // CRT styling and menu sounds are part of the product, not saved preferences.
 function openUserSettings(trigger) {
   if (!accountUIOpen(state.access)) { openProfile(trigger, 'settings'); return; }
@@ -699,9 +647,6 @@ $('#account-settings-form').addEventListener('submit', event => {
 });
 $('#settings-button').innerHTML = icon('settings');
 $('#profile-button').onclick = () => openProfile();
-$('#sd-button').innerHTML = icon('sd');
-$('#sd-button').onclick = () => { renderDiscs(); showDialog('disc-dialog', $('#sd-button')); };
-refreshDiscs();
 $('#settings-button').onclick = () => openProfile($('#settings-button'), 'settings');
 document.querySelectorAll('[data-close]').forEach(button => { button.onclick = () => document.getElementById(button.dataset.close).close(); });
 
