@@ -14,7 +14,8 @@ export function createMatchmaking({ transport = autoTransport() } = {}) {
   let state = IDLE;
   const listeners = new Set(), relays = new Set(), dedicated = new Set();
   const emit = next => { state = Object.freeze({ ...IDLE, ...next }); listeners.forEach(fn => fn(state)); };
-  transport.connect(emit, message => relays.forEach(fn => fn(message)), message => dedicated.forEach(fn => fn(message)));
+  const connect = current => current.connect(emit, message => relays.forEach(fn => fn(message)), message => dedicated.forEach(fn => fn(message)));
+  connect(transport);
   return {
     get state() { return state; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -27,6 +28,7 @@ export function createMatchmaking({ transport = autoTransport() } = {}) {
     leave: () => transport.send({ type: 'leave' }),
     hold: note => transport.send({ type: 'hold', note }),
     relay: (kind, data) => transport.send({ type: 'relay', kind, data }),
+    setTransport(next) { if (!next || next === transport) return; transport.close(); transport = next; connect(transport); emit(IDLE); },
     dispose: () => transport.close(),
   };
 }
@@ -85,12 +87,12 @@ export function stubTransport({ maps = STUB_MAPS, setTimer = globalThis.setInter
 
 // Game server lobby (MATCHMAKING.md): JSON over a WebSocket at /api/matchmaking.
 // `hold` is local only: it parks the lobby with a note when this build can't launch.
-export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onUnavailable = null } = {}) {
+export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onUnavailable = null, authenticate = null } = {}) {
   let emit = () => {}, relay = () => {}, dedicated = () => {}, socket = null, last = IDLE, opened = false;
   const queue = [];
   function open() {
     socket = new WebSocketImpl(url);
-    socket.addEventListener('open', () => { opened = true; queue.splice(0).forEach(message => socket.send(JSON.stringify(message))); });
+    socket.addEventListener('open', async () => { try { if (authenticate) { const ticket = await authenticate(); if (!ticket || socket.readyState !== 1) throw Error('Match authentication is unavailable.'); socket.send(JSON.stringify({ type: 'authenticate', ticket })); } opened = true; queue.splice(0).forEach(message => socket.send(JSON.stringify(message))); } catch { socket.close(); } });
     socket.addEventListener('message', event => {
       let message; try { message = JSON.parse(event.data); } catch { return; }
       if (message?.type === 'state') { const { type, ...state } = message; last = state; emit(state); }
@@ -119,18 +121,19 @@ export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onU
 // loopback dev build falls back to the labelled bot stub; anywhere else the menu says
 // matchmaking is offline.
 const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]', '::1'];
-export function autoTransport({ location: loc = globalThis.location, WebSocketImpl = globalThis.WebSocket } = {}) {
+export function autoTransport({ location: loc = globalThis.location, WebSocketImpl = globalThis.WebSocket, matchServerUrl = null, ticket = null } = {}) {
   if (!loc || typeof WebSocketImpl !== 'function') return stubTransport();
   let emit = () => {}, relay = () => {}, dedicated = () => {}, active;
   const fallback = pending => {
     const local = LOOPBACK.includes(loc.hostname);
-    active = local ? stubTransport() : socketTransport({ url, WebSocketImpl, onUnavailable: () => emit({ phase: 'idle', unavailable: true, note: 'The matchmaking server isn\u2019t answering. Try again later.' }) });
+    active = local ? stubTransport() : socketTransport({ url, WebSocketImpl, authenticate: ticket, onUnavailable: () => emit({ phase: 'idle', unavailable: true, note: 'The matchmaking server isn\u2019t answering. Try again later.' }) });
     active.connect(emit, relay, dedicated);
     if (local) pending.forEach(message => active.send(message));
     else if (pending.some(message => message.type === 'search')) emit({ phase: 'idle', unavailable: true, note: 'The matchmaking server isn\u2019t answering. Try again later.' });
   };
-  const url = (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + '/api/matchmaking';
-  active = socketTransport({ url, WebSocketImpl, onUnavailable: fallback });
+  const remote = typeof matchServerUrl === 'string' && /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(matchServerUrl);
+  const url = remote ? matchServerUrl.replace(/^https:/i, 'wss:') + '/api/matchmaking' : (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + '/api/matchmaking';
+  active = socketTransport({ url, WebSocketImpl, authenticate: remote ? ticket : null, onUnavailable: fallback });
   return {
     connect(fn, onRelay = () => {}, onDedicated = () => {}) { emit = fn; relay = onRelay; dedicated = onDedicated; active.connect(fn, onRelay, onDedicated); },
     send: message => active.send(message),

@@ -28,7 +28,7 @@ import { launchAvailability, launchMatch } from './game/match-runtime.mjs';
 import { launchLocalMatch } from './game/local-match.mjs';
 import { mountLocalJoin } from './local-join.mjs';
 import { renderCodMenu, focusCodMenu } from './cod-menu.mjs';
-import { createMatchmaking } from './matchmaking.mjs';
+import { autoTransport, createMatchmaking } from './matchmaking.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { settleMatch } from './game/match-results.mjs';
@@ -392,6 +392,13 @@ function menuBack() {
 // The lobby follows matchmaking: found players move it from searching to lobby, and a
 // finished countdown starts the match when this build can run multiplayer.
 const matchmaking = createMatchmaking();
+fetch('/api/instance', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(instance => {
+  if (!instance?.matchServerUrl) return;
+  matchmaking.setTransport(autoTransport({ matchServerUrl: instance.matchServerUrl, ticket: async () => {
+    const response = await fetch('/api/match/ticket', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) throw Error('Match authentication is unavailable.'); const value = await response.json(); return typeof value?.ticket === 'string' ? value.ticket : null;
+  } }));
+}).catch(() => {});
 matchmaking.onDedicated(message => {
   if (message.type === 'dedicated_status') {
     state.launchError = message.note; if (!state.session) { state.menuScreen = 'notice'; renderModeView(); } return;

@@ -43,6 +43,8 @@ export function loadConfig(env = process.env, args = []) {
     // Container hosts (Railway) inject PORT and need a non-loopback bind.
     host: env.HOST || (hosted ? '0.0.0.0' : '127.0.0.1'),
     hosted,
+    matchServerUrl: env.CODCITY_MATCH_URL ? originOf(env.CODCITY_MATCH_URL, 'CODCITY_MATCH_URL') : null,
+    matchService: env.CODCITY_MATCH_SERVICE === '1',
     voiceIceServers: voiceIceServers(env.CODCITY_VOICE_ICE_SERVERS),
     // Hostnames allowed to open the matchmaking WebSocket when hosted.
     publicHosts: list(env.PUBLIC_HOSTS ?? env.RAILWAY_PUBLIC_DOMAIN),
@@ -76,5 +78,5 @@ export function assertDeployable(config) {
 
 // Values the browser may see. No keys.
 export function publicConfig(config) {
-  return { instanceName: config.instanceName, illicitApiUrl: config.illicitApiUrl, illicitSiteUrl: config.illicitSiteUrl, omertaUrl: config.omertaUrl };
+  return { instanceName: config.instanceName, illicitApiUrl: config.illicitApiUrl, illicitSiteUrl: config.illicitSiteUrl, omertaUrl: config.omertaUrl, matchServerUrl: config.matchServerUrl };
 }

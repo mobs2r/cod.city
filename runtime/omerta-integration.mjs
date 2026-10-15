@@ -3,6 +3,7 @@ import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
+const MATCH_TICKET_SECONDS = 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TICKET = /^[A-Za-z0-9_-]{32,128}$/;
 
@@ -77,6 +78,7 @@ export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis
   const key = configured ? createHmac('sha256', apiKey).update('cod.city/session/v1').digest() : null;
 
   const sign = payload => createHmac('sha256', key).update(payload).digest('base64url');
+  const signMatchTicket = payload => createHmac('sha256', key).update('cod.city/match-ticket/v1\0' + payload).digest('base64url');
   function seal(account) {
     if (!configured || !UUID.test(account?.linkId || '')) throw Error('Cod.City account integration is not configured.');
     const issued = Math.floor(now() / 1000);
@@ -92,6 +94,17 @@ export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis
       if (value.v !== 1 || !UUID.test(value.linkId || '') || !Number.isSafeInteger(value.iat) || !Number.isSafeInteger(value.exp) || value.iat > current + 60 || value.exp <= current || value.exp - value.iat > SESSION_SECONDS) return null;
       return { verified: true, linkId: value.linkId, name: safeText(value.name, 80) || 'Omerta player', avatar: safeAvatar(value.avatar) };
     } catch { return null; }
+  }
+  function matchTicket(account) {
+    if (!configured || !UUID.test(account?.linkId || '')) throw Error('Cod.City account integration is not configured.');
+    const issued = Math.floor(now() / 1000), payload = b64(JSON.stringify({ v: 1, purpose: 'match', linkId: account.linkId, name: safeText(account.name, 80) || 'Omerta player', avatar: safeAvatar(account.avatar), iat: issued, exp: issued + MATCH_TICKET_SECONDS }));
+    return `${payload}.${signMatchTicket(payload)}`;
+  }
+  function openMatchTicket(token) {
+    if (!configured || typeof token !== 'string') return null;
+    const [payload, signature, extra] = token.split('.');
+    if (!payload || !signature || extra || !secureEqual(signature, signMatchTicket(payload))) return null;
+    try { const value = JSON.parse(unb64(payload)), current = Math.floor(now() / 1000); return value.v === 1 && value.purpose === 'match' && UUID.test(value.linkId || '') && Number.isSafeInteger(value.iat) && Number.isSafeInteger(value.exp) && value.iat <= current + 60 && value.exp > current && value.exp - value.iat <= MATCH_TICKET_SECONDS ? { verified: true, linkId: value.linkId, name: safeText(value.name, 80) || 'Omerta player', avatar: safeAvatar(value.avatar) } : null; } catch { return null; }
   }
 
   async function request(path, { method = 'GET', body } = {}) {
@@ -156,7 +169,7 @@ export function createOmertaIntegration({ origin, apiKey, fetchImpl = globalThis
   const setCookie = account => `${COOKIE}=${seal(account)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
   const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
-  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, heartbeat, fromRequest, setCookie, clearCookie, seal, open };
+  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket };
 }
 
 export { COOKIE as CODCITY_SESSION_COOKIE, SESSION_SECONDS as CODCITY_SESSION_SECONDS, normalizeLocker };
