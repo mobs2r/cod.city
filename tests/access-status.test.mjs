@@ -49,5 +49,16 @@ test('Steam uses Illicit\'s Cod.City sign-in when offered, so it returns here in
     assert.equal(trustedIllicitSignIn(state, 'steam'), ILLICIT_API_ORIGIN + '/auth/steam');
   }
   offered.providers.xbox.signInUrl = ILLICIT_API_ORIGIN + '/auth/codcity'; assert.equal(trustedIllicitSignIn(offered, 'xbox'), null);
-  assert.match(signInErrorMessage('rate_limited'), /minute/); assert.equal(signInErrorMessage('<script>'), 'Steam sign-in failed: try again.');
+  assert.match(signInErrorMessage('rate_limited'), /minute/); assert.equal(signInErrorMessage('<script>'), 'Sign-in failed: try again.');
+});
+
+test('Xbox uses the Cod.City return bridge when offered and rejects other provider/query values', async () => {
+  const origin = ILLICIT_API_ORIGIN;
+  const status = await createIllicitStatusLoader({ fetchImpl: async () => ({ ok: true, json: async () => ({ providers: { xbox: { enabled: true } }, codcity: { xboxSignIn: true, xboxSignInUrl: origin + '/auth/codcity?provider=xbox' } }) }) })();
+  assert.equal(trustedIllicitSignIn(status, 'xbox'), origin + '/auth/codcity?provider=xbox');
+  assert.equal(returnsToCodcity(trustedIllicitSignIn(status, 'xbox')), true);
+  for (const url of [origin + '/auth/codcity?provider=steam', origin + '/auth/codcity?provider=xbox&returnTo=https://evil.test']) {
+    status.providers.xbox.signInUrl = url;
+    assert.equal(trustedIllicitSignIn(status, 'xbox'), null);
+  }
 });

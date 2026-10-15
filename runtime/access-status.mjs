@@ -41,12 +41,13 @@ export function createIllicitStatusLoader({ fetchImpl = fetch, now = Date.now, o
         // Illicit's /auth/codcity runs Steam sign-in and returns here with a launch
         // ticket. Plain /auth/steam ends on the Omerta frontend instead.
         const codcitySignIn = config.codcity?.signIn === true && config.codcity.signInUrl === origin + '/auth/codcity';
+        const xboxSignIn = config.codcity?.xboxSignIn === true && config.codcity.xboxSignInUrl === origin + '/auth/codcity?provider=xbox';
         for (const provider of ['steam', 'xbox', 'psn']) {
           const enabled = config.providers[provider]?.enabled === true;
           Object.assign(status.providers[provider], {
             signInAvailable: enabled,
             identityMethod: provider === 'steam' ? 'steam-openid' : provider === 'xbox' ? 'microsoft-account' : 'playstation-network',
-            signInUrl: !enabled ? null : provider === 'steam' && codcitySignIn ? origin + '/auth/codcity' : origin + '/auth/' + provider,
+            signInUrl: !enabled ? null : provider === 'steam' && codcitySignIn ? origin + '/auth/codcity' : provider === 'xbox' && xboxSignIn ? origin + '/auth/codcity?provider=xbox' : origin + '/auth/' + provider,
           });
         }
       } catch {
