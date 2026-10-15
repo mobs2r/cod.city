@@ -11,3 +11,7 @@
 #account-connections h2{font-size:18px;margin:0 0 12px}
 .account-connection{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0}
 .account-connection .city-button{min-width:110px;min-height:40px}
+.license-connection{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+.license-connection .license-disconnect{min-width:40px;width:40px}
+.license-connection [hidden]{display:none!important}
+.license-note{font-size:13px;line-height:1.5;color:var(--city-muted,#a2afa3);overflow-wrap:anywhere}

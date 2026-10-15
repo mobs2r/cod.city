@@ -9,6 +9,12 @@ export async function accountRequest(path, body, method = 'POST') {
 
 export async function resumeIllicitAccount() {
   const params = new URLSearchParams(location.hash.slice(1));
+  const licenseResult = params.get('xbox_license');
+  if (['connected', 'failed'].includes(licenseResult)) {
+    params.delete('xbox_license');
+    history.replaceState(null, '', location.pathname + location.search + (params.size ? '#' + params : ''));
+    if (licenseResult === 'failed') throw Error('Xbox license access could not be connected. Your Microsoft sign-in is unchanged.');
+  }
   const ticket = params.get('illicit_signup');
   if (ticket) {
     params.delete('illicit_signup');
@@ -101,5 +107,49 @@ export async function mountAccountConnections(root) {
       };
       row.append(label, button); root.append(row);
     }
+    await mountXboxLicenses(root);
   } catch (error) { feedback.textContent = error.message; }
+}
+
+export async function mountXboxLicenses(root) {
+  const row = document.createElement('div'); row.className = 'account-connection license-connection';
+  const label = document.createElement('span'); label.textContent = 'Xbox game licenses';
+  const button = document.createElement('button'); button.className = 'city-button'; button.type = 'button';
+  const disconnect = document.createElement('button'); disconnect.className = 'city-button license-disconnect'; disconnect.type = 'button';
+  disconnect.textContent = '×'; disconnect.setAttribute('aria-label', 'Disconnect Xbox license access'); disconnect.hidden = true;
+  const message = document.createElement('p'); message.className = 'license-note'; message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite');
+  row.append(label, button, disconnect); root.append(row, message);
+  let current;
+  const descriptions = {
+    'configuration-required': 'Xbox license verification is not configured.',
+    'consent-required': 'Connect an Xbox account to check game licenses.',
+    'authorization-required': 'Microsoft has not authorized this license check. This does not mean you lack a license.',
+    'rate-limited': 'Microsoft is busy. Try again shortly.',
+    'service-unavailable': 'License verification is temporarily unavailable.'
+  };
+  async function refresh() {
+    button.disabled = true; button.textContent = 'Checking…'; disconnect.disabled = true;
+    try {
+      current = await accountRequest('licenses', undefined, 'GET');
+      button.textContent = current.configured ? current.status === 'consent-required' ? 'Connect' : 'Check' : 'Unavailable';
+      button.disabled = !current.configured;
+      disconnect.hidden = !current.configured || current.status === 'consent-required';
+      const titles = Object.values(current.titles || {}), count = titles.filter(title => title.status === 'verified').length;
+      message.textContent = current.status === 'checked' ? `${count} / ${titles.length} required game licenses verified.`
+        : descriptions[current.status] || descriptions['service-unavailable'];
+    } catch { button.textContent = 'Retry'; button.disabled = false; message.textContent = descriptions['service-unavailable']; }
+    finally { disconnect.disabled = false; }
+  }
+  button.onclick = async () => {
+    if (current?.status !== 'consent-required') return refresh();
+    button.disabled = true;
+    try { const result = await accountRequest('licenses', {}); location.assign(result.url); }
+    catch (error) { message.textContent = error.message; button.disabled = false; }
+  };
+  disconnect.onclick = async () => {
+    button.disabled = disconnect.disabled = true;
+    try { await accountRequest('licenses', undefined, 'DELETE'); await refresh(); }
+    catch (error) { message.textContent = error.message; button.disabled = disconnect.disabled = false; }
+  };
+  await refresh();
 }

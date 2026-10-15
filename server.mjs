@@ -9,6 +9,7 @@ import { acceptWebSocket } from './runtime/websocket.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
+import { applyXboxLicenses } from './runtime/license-status.mjs';
 import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
@@ -31,6 +32,16 @@ const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl }
 // Illicit session and match service are connected. Never trust browser totals.
 const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
 const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, authCookieDomain: config.authCookieDomain });
+async function authenticatedAccess(request) {
+  const status = await illicitStatus(), account = omerta.fromRequest(request);
+  if (!account) return status;
+  status.accountVerified = true;
+  status.identity = { ...status.identity, status: 'verified', sessionShared: true, account: { name: account.name, avatar: account.avatar } };
+  let licenses;
+  try { licenses = await omerta.licenses(account); }
+  catch { licenses = { provider: 'xbox', status: 'service-unavailable', configured: false }; }
+  return applyXboxLicenses(status, account, licenses);
+}
 const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey });
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
 // Railway and other container hosts route traffic to the process through the
@@ -269,7 +280,7 @@ const server = createServer(async (request, response) => {
     json(response, 200, { iceServers: config.voiceIceServers }); return;
   }
 
-  if (['/api/account/signin', '/api/account/onboarding', '/api/account/onboarding/claim', '/api/account/connections'].includes(requestUrl.pathname)) {
+  if (['/api/account/signin', '/api/account/onboarding', '/api/account/onboarding/claim', '/api/account/connections', '/api/account/licenses'].includes(requestUrl.pathname)) {
     const path = requestUrl.pathname;
     const account = omerta.fromRequest(request);
     const pending = omerta.pendingFromRequest(request);
@@ -290,6 +301,12 @@ const server = createServer(async (request, response) => {
         if (!account) { json(response, 401, { error: 'Sign in first.' }); return; }
         if (request.method === 'GET') { json(response, 200, await omerta.connections(account)); return; }
         if (request.method === 'POST') { json(response, 200, await omerta.linkConnection(account, (await readJson(request)).provider)); return; }
+      }
+      if (path === '/api/account/licenses') {
+        if (!account) { json(response, 401, { error: 'Sign in first.' }); return; }
+        if (request.method === 'GET') { json(response, 200, await omerta.licenses(account)); return; }
+        if (request.method === 'POST') { json(response, 200, await omerta.connectXboxLicenses(account)); return; }
+        if (request.method === 'DELETE') { json(response, 200, await omerta.disconnectXboxLicenses(account)); return; }
       }
       if (path === '/api/account/onboarding/claim' && request.method === 'POST') {
         const claimed = await omerta.claimOnboarding((await readJson(request)).ticket, request);
@@ -379,11 +396,7 @@ const server = createServer(async (request, response) => {
 
   if (requestUrl.pathname === '/api/access/status') {
     if (request.method !== 'GET') { json(response, 405, { error: 'Method not allowed' }); return; }
-    const status = await illicitStatus(), account = omerta.fromRequest(request);
-    if (account) {
-      status.accountVerified = true;
-      status.identity = { ...status.identity, status: 'verified', sessionShared: true, account: { name: account.name, avatar: account.avatar } };
-    }
+    const status = await authenticatedAccess(request);
     json(response, 200, { ...status, localDevelopment: localDevelopmentStatus(request, { bindHost: host }) });
     return;
   }
@@ -392,9 +405,11 @@ const server = createServer(async (request, response) => {
   }
   if (requestUrl.pathname === '/api/playable-pack/manifest' && request.method === 'GET') {
     if (!bunnyAssets.configured) { json(response, 503, { error: 'Playable-pack delivery is not configured.' }); return; }
-    const status = await illicitStatus(), account = omerta.fromRequest(request);
-    if (account) { status.accountVerified = true; status.identity = { ...status.identity, status: 'verified', sessionShared: true }; }
-    if (!hasGameAccess(status)) { json(response, 403, { error: 'Verified title entitlements are required before protected playable-pack delivery.' }); return; }
+    const status = await authenticatedAccess(request);
+    // A product entitlement is not distribution permission for hosted assets.
+    if (!hasGameAccess(status) || status.assetDeliveryPermission !== 'established' || status.automaticHostedAssets !== true) {
+      json(response, 403, { error: 'Verified title entitlements and asset delivery permission are required before protected playable-pack delivery.' }); return;
+    }
     response.writeHead(302, { Location: bunnyAssets.manifest(), 'Cache-Control': 'no-store' }); response.end(); return;
   }
   if (requestUrl.pathname === '/api/match/ticket') {
@@ -581,9 +596,8 @@ const server = createServer(async (request, response) => {
         json(response, 400, { error: "Unknown mode" });
         return;
       }
-      // Never accept a browser-supplied ownership flag. The current local
-      // service has no authenticated entitlement verifier and therefore denies.
-      if (!hasGameAccess(await illicitStatus())) {
+      // Never accept a browser-supplied ownership flag.
+      if (!hasGameAccess(await authenticatedAccess(request))) {
         json(response, 403, { error: 'Verified title entitlements required', requiredTitles: ['cod3', 'cod4', 'waw', 'black-ops', 'mw3'] });
         return;
       }

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { emoteLibrary } from '../web/game/chat-protocol.mjs';
+import { normalizeXboxLicenses } from './license-status.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -114,10 +115,10 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     try { const value = JSON.parse(unb64(payload)), current = Math.floor(now() / 1000); return value.v === 1 && value.purpose === 'match' && UUID.test(value.linkId || '') && Number.isSafeInteger(value.iat) && Number.isSafeInteger(value.exp) && value.iat <= current + 60 && value.exp > current && value.exp - value.iat <= MATCH_TICKET_SECONDS ? { verified: true, linkId: value.linkId, name: safeText(value.name, 80) || 'Omerta player', avatar: safeAvatar(value.avatar) } : null; } catch { return null; }
   }
 
-  async function request(path, { method = 'GET', body } = {}) {
+  async function request(path, { method = 'GET', body, timeout = 7000 } = {}) {
     if (!configured) throw Object.assign(new Error('Cod.City account integration is not configured.'), { statusCode: 503 });
     const response = await fetchImpl(origin + path, {
-      method, redirect: 'manual', signal: AbortSignal.timeout(7000),
+      method, redirect: 'manual', signal: AbortSignal.timeout(timeout),
       headers: { Accept: 'application/json', 'X-CodCity-Key': apiKey, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -210,6 +211,25 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   async function connections(account) {
     return request(`/api/integrations/codcity/connections/${encodeURIComponent(account.linkId)}`);
   }
+  async function licenses(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
+    return normalizeXboxLicenses(await request(`/api/integrations/codcity/licenses/${account.linkId}`, { timeout: 35000 }), now());
+  }
+  async function connectXboxLicenses(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
+    const result = await request('/api/integrations/codcity/xbox-licenses/connect', { method: 'POST', body: { link_id: account.linkId } });
+    let url; try { url = new URL(result.url); } catch {}
+    if (!url || url.origin !== new URL(origin).origin || url.pathname !== '/auth/codcity/xbox-licenses'
+        || url.username || url.password || url.hash || url.searchParams.size !== 1 || !/^[A-Za-z0-9_-]{43}$/.test(url.searchParams.get('ticket') || '')) {
+      throw Object.assign(Error('Invalid Xbox consent response.'), { statusCode: 502 });
+    }
+    return { url: url.href };
+  }
+  async function disconnectXboxLicenses(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
+    await request(`/api/integrations/codcity/xbox-licenses/${account.linkId}`, { method: 'DELETE' });
+    return { disconnected: true };
+  }
   async function linkConnection(account, provider) {
     if (!['steam', 'xbox', 'psn'].includes(provider)) throw Object.assign(Error('Unknown provider.'), { statusCode: 400 });
     const result = await request('/api/integrations/codcity/connections', { method: 'POST', body: { link_id: account.linkId, provider } });
@@ -220,7 +240,8 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   }
 
   return { configured, redeem, locker, emotes, reportMatch, prestige, equip, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
-    beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection };
+    beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
+    licenses, connectXboxLicenses, disconnectXboxLicenses };
 }
 
 export { COOKIE as CODCITY_SESSION_COOKIE, SESSION_SECONDS as CODCITY_SESSION_SECONDS, normalizeLocker };

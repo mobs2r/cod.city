@@ -76,12 +76,20 @@ test('real HTTP routes enforce origin, hide proof tokens, preserve 2FA and set g
     if (req.url.endsWith('/onboarding/claim')) data = { session, profile: { provider: 'xbox', name: 'Gamer', step: 'register' } };
     if (req.url.endsWith('/onboarding/complete')) data = body.code ? { success: true, url: 'https://cod.city/#omerta_ticket=' + token } : { requiresTwoFactor: true };
     if (req.url.endsWith('/ticket/redeem')) data = { success: true, link_id: linkId, identity: { name: 'Gamer' } };
+    if (req.url.startsWith('/api/integrations/codcity/licenses/')) {
+      assert.equal(req.headers['x-codcity-key'], secret);
+      const checkedAt = Date.now(), expiresAt = checkedAt + 120000;
+      data = { schema: 1, configured: true, status: 'checked', provider: 'xbox', checkedAt, expiresAt,
+        titles: Object.fromEntries(['cod3', 'cod4', 'waw', 'black-ops', 'mw3'].map(title => [title, { status: 'verified', provider: 'xbox', expiresAt }])) };
+    }
+    if (req.url.endsWith('/xbox-licenses/connect')) data = { url: `http://127.0.0.1:${upstream.address().port}/auth/codcity/xbox-licenses?ticket=${'l'.repeat(43)}` };
     res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(data));
   }).listen(0, '127.0.0.1');
   await once(upstream, 'listening'); t.after(() => { upstream.closeAllConnections(); upstream.close(); });
   const child = spawn(process.execPath, ['server.mjs', '--port', '0'], { cwd: new URL('../', import.meta.url), env: {
     ...process.env, PORT: '', HOST: '127.0.0.1', ILLICIT_API_URL: `http://127.0.0.1:${upstream.address().port}`, CODCITY_API_SECRET: secret,
     CODCITY_MATCH_SERVICE: '', CODCITY_MATCH_URL: '',
+    CODCITY_ASSET_CDN_ORIGIN: 'https://assets.test', CODCITY_ASSET_RELEASE: 'test-release', BUNNY_TOKEN_AUTH_KEY: 'test-only-asset-key',
   }, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => child.kill());
   const origin = await new Promise((resolve, reject) => {
@@ -105,4 +113,15 @@ test('real HTTP routes enforce origin, hide proof tokens, preserve 2FA and set g
   const done = await send('onboarding', { mode: 'login', code: '123456' }, pendingCookie);
   assert.deepEqual(await done.json(), { signedIn: true }); assert.ok(done.headers.getSetCookie().some(c => /^codcity_session=.+HttpOnly/.test(c)));
   assert.equal(upstreamCalls.filter(c => c.path.endsWith('/ticket/redeem')).length, 1);
+  const gameCookie = done.headers.getSetCookie().find(c => c.startsWith('codcity_session=')).split(';')[0];
+  assert.equal((await fetch(origin + '/api/account/licenses')).status, 401);
+  assert.equal((await send('licenses', {}, gameCookie, 'https://evil.test')).status, 403);
+  const checked = await fetch(origin + '/api/account/licenses', { headers: { Cookie: gameCookie } });
+  assert.equal((await checked.json()).status, 'checked');
+  const status = await fetch(origin + '/api/access/status', { headers: { Cookie: gameCookie } });
+  assert.equal((await status.json()).access.status, 'verified');
+  const manifest = await fetch(origin + '/api/playable-pack/manifest', { redirect: 'manual', headers: { Cookie: gameCookie } });
+  assert.equal(manifest.status, 403, 'license verification alone never grants hosted asset distribution permission');
+  assert.equal(manifest.headers.get('location'), null);
+  assert.match((await (await send('licenses', {}, gameCookie)).json()).url, /\/auth\/codcity\/xbox-licenses\?ticket=/);
 });
