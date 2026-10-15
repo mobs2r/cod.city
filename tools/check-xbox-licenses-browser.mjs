@@ -26,7 +26,8 @@ try {
         { provider: 'steam', linked: true, available: true }, { provider: 'xbox', linked: true, available: true } ] } });
       if (req.method() === 'DELETE') { deletes++; status = 'consent-required'; return route.fulfill({ json: { disconnected: true } }); }
       return route.fulfill({ json: { schema: 1, provider: 'xbox', configured, status,
-        titles: status === 'checked' ? Object.fromEntries(['cod3', 'cod4', 'waw', 'black-ops', 'mw3'].map(title => [title, { status: 'verified' }])) : {} } });
+        titles: status === 'checked' ? Object.fromEntries(['cod3', 'cod4', 'waw', 'black-ops', 'mw3'].map(title => [title, { status: 'verified' }])) : {},
+        ...(status==='checked'?{catalog:{markets:['US','CA'],complete:false,entries:Array.from({length:65},(_,i)=>({productId:'9'+String(i).padStart(11,'0'),name:i===0?'Call of Duty — Very long map pack name for narrow screens <script>alert(1)</script>':`Call of Duty DLC ${i}`,kind:i===1?'Game':'Durable',platforms:['XboxOne','XboxSeriesX'],status:i===0?'verified':'unconfirmed',skus:[{skuId:'0001',status:i===0?'verified':'unconfirmed'}]}))}}:{}) } });
     });
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(() => !!window.mount); await page.evaluate(() => window.mount());
@@ -43,6 +44,23 @@ try {
     const button = await page.getByRole('button', { name: 'Disconnect Xbox license access' }).boundingBox();
     assert.ok(button.x + button.width <= bounds.x + bounds.width + 1);
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await page.locator('.license-catalog>summary').click();
+    assert.equal(await page.locator('.license-catalog-item').count(),40);
+    await page.getByRole('button',{name:'Show more',exact:true}).click();
+    assert.equal(await page.locator('.license-catalog-item').count(),65);
+    await page.getByLabel('Filter CoD licenses').selectOption('verified');
+    assert.equal(await page.locator('.license-catalog-item').count(),1);
+    await page.locator('.license-catalog-item>summary').click();
+    await page.locator('.license-catalog-item').getByText('0001 · Verified').waitFor();
+    assert.equal(await page.locator('.license-catalog script').count(),0);
+    await page.getByLabel('Filter CoD licenses').selectOption('all');
+    await page.getByRole('searchbox',{name:'Search CoD licenses'}).fill('DLC 23');
+    assert.equal(await page.locator('.license-catalog-item').count(),1);
+    await page.getByRole('searchbox',{name:'Search CoD licenses'}).fill('no matching product');
+    await page.getByText('No matching items.',{exact:true}).waitFor();
+    await page.getByRole('searchbox',{name:'Search CoD licenses'}).fill('');
+    const catalogBounds=await page.locator('.license-catalog').boundingBox();
+    assert.ok(catalogBounds.x>=0&&catalogBounds.x+catalogBounds.width<=width+1);
     const output = resolve(fileURLToPath(root), '.runtime', 'qa-xbox-licenses');
     await mkdir(output, { recursive: true }); await page.screenshot({ path: resolve(output, `licenses-${width}.png`) });
     await page.getByRole('button', { name: 'Disconnect Xbox license access' }).click();

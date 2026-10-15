@@ -304,7 +304,7 @@ const server = createServer(async (request, response) => {
       }
       if (path === '/api/account/licenses') {
         if (!account) { json(response, 401, { error: 'Sign in first.' }); return; }
-        if (request.method === 'GET') { json(response, 200, await omerta.licenses(account)); return; }
+        if (request.method === 'GET') { json(response, 200, await omerta.licenses(account, { includeCatalog: true })); return; }
         if (request.method === 'POST') { json(response, 200, await omerta.connectXboxLicenses(account)); return; }
         if (request.method === 'DELETE') { json(response, 200, await omerta.disconnectXboxLicenses(account)); return; }
       }

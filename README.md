@@ -45,9 +45,13 @@ production brand-asset approval. Steam retains the user's silver tile in an SVG
 mask; no matching transparent silver download was verified. The Windows logo
 represents the contemporary Xbox/Microsoft handoff, not a resurrected GFWL login.
 `/api/launch` denies client-supplied ownership flags and grants with HTTP 403.
-The current service has no authenticated title verifier: game channels remain
-locked, even after an external identity sign-in. This is a gate contract, not a
-completed Steam/Xbox/PSN entitlement implementation. Local native asset/debug
+Xbox licenses can now be checked server-side through the linked Omerta account;
+identity sign-in alone still grants nothing. Settings has a separate Xbox consent
+and a searchable Microsoft Store CoD catalog, including per-SKU DLC results.
+The catalog covers public US/CA console and Microsoft PC listings, not every
+delisted or regional SKU. Unknown publisher visibility stays unconfirmed, never
+"unowned". DLC/currency cannot replace any of the five required legacy games;
+Steam/PSN entitlement verification remains incomplete. Local native asset/debug
 routes are development tools, not a secured hosted-content service.
 The mirrored settings button and corporation links share the green system bar.
 The footer uses the official [Mayflash W010 peripheral link](https://www.mayflash.com/product/W010.html)
@@ -61,8 +65,8 @@ eligible product IDs ([Microsoft documentation](https://learn.microsoft.com/en-u
 Neither owning another edition nor an active Game Pass subscription establishes
 a blanket Wii-era legacy licence. Serving original assets needs a confirmed
 rights basis separate from an account check ([Activision terms](https://www.activision.com/legal/software-terms-of-use)).
-No cod.city shared-session integration or public asset delivery has been
-implemented. A hosted version must use the existing secure Illicit session
+Cod.City uses a signed server-side Illicit session bridge; public asset delivery
+still requires separate distribution permission. A hosted version must use secure Illicit session
 middleware, an approved return origin and a dedicated minimal account response;
 do not trust callback query IDs, expose raw session tokens, proxy arbitrary
 `/api/me` profile fields, or copy private cookies into local storage. Embedding

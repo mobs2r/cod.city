@@ -119,6 +119,45 @@ export async function mountXboxLicenses(root) {
   disconnect.textContent = '×'; disconnect.setAttribute('aria-label', 'Disconnect Xbox license access'); disconnect.hidden = true;
   const message = document.createElement('p'); message.className = 'license-note'; message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite');
   row.append(label, button, disconnect); root.append(row, message);
+  const catalogPanel = document.createElement('details'); catalogPanel.className = 'license-catalog'; catalogPanel.hidden = true;
+  const summary = document.createElement('summary'); summary.textContent = 'CoD games & add-ons';
+  const controls = document.createElement('div'); controls.className = 'license-catalog-controls';
+  const search = document.createElement('input'); search.type = 'search'; search.placeholder = 'Search games & DLC'; search.setAttribute('aria-label','Search CoD licenses');
+  const filter = document.createElement('select'); filter.setAttribute('aria-label','Filter CoD licenses');
+  for (const [value,text] of [['all','All'],['verified','Verified'],['Game','Games'],['Durable','DLC'],['currency','Currency']]) {
+    const option = document.createElement('option'); option.value=value; option.textContent=text; filter.append(option);
+  }
+  const note = document.createElement('p'); note.className='license-note';
+  const list = document.createElement('div'); list.className='license-catalog-list';
+  const more = document.createElement('button'); more.type='button'; more.className='city-button'; more.textContent='Show more';
+  controls.append(search,filter); catalogPanel.append(summary,controls,note,list,more); root.append(catalogPanel);
+  let shown = 40;
+  const stateLabel = state => ({verified:'Verified','unconfirmed':'Unconfirmed','not-found':'Not active',
+    'authorization-required':'Permission required','rate-limited':'Try later','service-unavailable':'Unavailable'})[state] || 'Unconfirmed';
+  function renderCatalog(reset=false) {
+    if(reset) shown=40;
+    const catalog=current?.catalog; catalogPanel.hidden=!catalog?.entries?.length;
+    if(catalogPanel.hidden)return;
+    const entries=catalog.entries.filter(p=>(`${p.name} ${p.productId}`.toLowerCase().includes(search.value.toLowerCase()))
+      && (filter.value==='all'||filter.value==='verified'&&p.status==='verified'||p.kind===filter.value
+        ||filter.value==='currency'&&['Consumable','UnmanagedConsumable'].includes(p.kind)))
+      .sort((a,b)=>Number(b.status==='verified')-Number(a.status==='verified')||a.name.localeCompare(b.name));
+    summary.textContent=`CoD games & add-ons · ${catalog.entries.filter(p=>p.status==='verified').length} verified`;
+    note.textContent=`${catalog.markets.join(' / ')} catalog · ${catalog.complete?'Checked':'Partial check'}. Unconfirmed does not mean unowned. Delisted and other regional items may be missing.`;
+    list.replaceChildren();
+    for(const entry of entries.slice(0,shown)) {
+      const item=document.createElement('details'); item.className='license-catalog-item';
+      const heading=document.createElement('summary'), name=document.createElement('span'), status=document.createElement('span');
+      name.textContent=entry.name; status.textContent=stateLabel(entry.status); status.className=entry.status==='verified'?'license-verified':'';
+      heading.append(name,status); item.append(heading);
+      const meta=document.createElement('p'); meta.textContent=`${entry.kind==='Durable'?'DLC':entry.kind==='Game'?'Game':'Currency'} · ${entry.productId} · ${entry.platforms.join(' / ')}`; item.append(meta);
+      for(const sku of entry.skus) {const line=document.createElement('p');line.textContent=`${sku.skuId} · ${stateLabel(sku.status)}`;item.append(line);}
+      list.append(item);
+    }
+    if(!entries.length){const empty=document.createElement('p');empty.textContent='No matching items.';list.append(empty);}
+    more.hidden=entries.length<=shown;
+  }
+  search.oninput=()=>renderCatalog(true); filter.onchange=()=>renderCatalog(true); more.onclick=()=>{shown+=40;renderCatalog();};
   let current;
   const descriptions = {
     'configuration-required': 'Xbox license verification is not configured.',
@@ -137,7 +176,11 @@ export async function mountXboxLicenses(root) {
       const titles = Object.values(current.titles || {}), count = titles.filter(title => title.status === 'verified').length;
       message.textContent = current.status === 'checked' ? `${count} / ${titles.length} required game licenses verified.`
         : descriptions[current.status] || descriptions['service-unavailable'];
-    } catch { button.textContent = 'Retry'; button.disabled = false; message.textContent = descriptions['service-unavailable']; }
+      if(!current.configured&&current.configurationIssue)message.textContent=({'certificate-invalid':'The Xbox certificate could not be opened. Check its configured password.',
+        'catalog-invalid':'The Xbox product catalog needs configuration.','credentials-missing':'Xbox license credentials are incomplete.'})[current.configurationIssue]||message.textContent;
+      if(current.status==='checked'&&titles.some(t=>t.status==='unconfirmed'))message.textContent+=' Other results are unconfirmed, not proof of missing ownership.';
+      renderCatalog();
+    } catch { current=null;catalogPanel.hidden=true; button.textContent = 'Retry'; button.disabled = false; message.textContent = descriptions['service-unavailable']; }
     finally { disconnect.disabled = false; }
   }
   button.onclick = async () => {

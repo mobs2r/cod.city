@@ -39,6 +39,8 @@ test('bridge requires a signed account and keeps entitlement requests and consen
       url.endsWith('/connect') ? { url: 'https://api.test/auth/codcity/xbox-licenses?ticket=' + 'a'.repeat(43) } : valid() }; } });
   await assert.rejects(api.licenses({ linkId }), { statusCode: 401 });
   assert.equal((await api.licenses(account)).status, 'checked');
+  await api.licenses(account,{includeCatalog:true});
+  assert.match(calls.at(-1).url,/\?catalog=1$/);
   assert.match((await api.connectXboxLicenses(account)).url, /^https:\/\/api.test\/auth\/codcity\/xbox-licenses/);
   assert.equal(calls[0].options.headers['X-CodCity-Key'], secret);
   for (const url of ['https://evil.test/auth/codcity/xbox-licenses?ticket=' + 'a'.repeat(43),
@@ -46,4 +48,19 @@ test('bridge requires a signed account and keeps entitlement requests and consen
     const bad = createOmertaIntegration({ origin: 'https://api.test', apiKey: secret, fetchImpl: async () => ({ ok: true, json: async () => ({ url }) }) });
     await assert.rejects(bad.connectXboxLicenses(account), { statusCode: 502 });
   }
+});
+
+test('catalog carries every bounded SKU without treating unknown visibility or DLC as a base-game grant',()=>{
+  const raw=valid();raw.titles.cod3={provider:'xbox',status:'unconfirmed',expiresAt:0};
+  raw.catalog={generatedAt:new Date(now).toISOString(),markets:['US','CA'],complete:true,visibilityConfirmed:true,entries:[
+    {productId:'9DLC00000000',name:'<b>DLC</b>',kind:'Durable',platforms:['XboxOne'],status:'verified',privateToken:'secret',skus:[
+      {skuId:'0001',status:'verified',expiresAt:now+120000},{skuId:'0002',status:'unconfirmed',expiresAt:0}]},
+    {productId:'bad',name:'invalid',kind:'Game',skus:[]} ]};
+  const result=normalizeXboxLicenses(raw,now);
+  assert.equal(result.titles.cod3.status,'unconfirmed');assert.equal(result.catalog.entries.length,1);
+  assert.equal(result.catalog.entries[0].skus.length,2);assert.equal(result.catalog.visibilityConfirmed,false);
+  assert.equal(result.catalog.complete,false);assert.doesNotMatch(JSON.stringify(result),/secret|privateToken|<b>/);
+  assert.equal(hasGameAccess(applyXboxLicenses(base(),account,raw,now),now),false);
+  assert.equal(applyXboxLicenses(base(),account,raw,now).licenses.xbox.catalog,undefined);
+  assert.deepEqual(normalizeXboxLicenses(result,now),result);
 });

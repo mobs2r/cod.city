@@ -15,3 +15,16 @@
 .license-connection .license-disconnect{min-width:40px;width:40px}
 .license-connection [hidden]{display:none!important}
 .license-note{font-size:13px;line-height:1.5;color:var(--city-muted,#a2afa3);overflow-wrap:anywhere}
+.license-catalog{border-top:1px solid var(--city-line,#47564b);margin-top:16px;padding-top:12px;font-size:13px}
+.license-catalog[hidden],.license-catalog [hidden]{display:none!important}
+.license-catalog>summary{cursor:pointer;padding:8px 0}
+.license-catalog-controls{display:flex;gap:8px;margin:12px 0}
+.license-catalog-controls input{min-width:0;width:100%;min-height:40px;background:#101c14;color:inherit;border:1px solid var(--city-line,#47564b);border-radius:4px;padding:8px;font:inherit}
+.license-catalog-controls select{min-width:90px;max-width:34%;background:#101c14;color:inherit;border:1px solid var(--city-line,#47564b);padding:6px;border-radius:4px}
+.license-catalog-list{max-height:360px;overflow:auto;overscroll-behavior:contain}
+.license-catalog-item{padding:10px 0;border-bottom:1px solid var(--city-line,#47564b)}
+.license-catalog-item summary{display:flex;justify-content:space-between;gap:12px;cursor:pointer;line-height:1.5}
+.license-catalog-item summary span:first-child{min-width:0;overflow-wrap:anywhere}
+.license-catalog-item summary span:last-child{flex-shrink:0;color:var(--city-muted,#a2afa3);font-size:11px}
+.license-catalog-item summary .license-verified{color:var(--city-mint,#a7eac5)}
+.license-catalog-item p{font-size:11px;color:var(--city-muted,#a2afa3);overflow-wrap:anywhere;margin:7px 0}

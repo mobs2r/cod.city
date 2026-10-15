@@ -211,9 +211,9 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   async function connections(account) {
     return request(`/api/integrations/codcity/connections/${encodeURIComponent(account.linkId)}`);
   }
-  async function licenses(account) {
+  async function licenses(account, { includeCatalog = false } = {}) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
-    return normalizeXboxLicenses(await request(`/api/integrations/codcity/licenses/${account.linkId}`, { timeout: 35000 }), now());
+    return normalizeXboxLicenses(await request(`/api/integrations/codcity/licenses/${account.linkId}${includeCatalog ? '?catalog=1' : ''}`, { timeout: includeCatalog ? 65000 : 35000 }), now());
   }
   async function connectXboxLicenses(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
