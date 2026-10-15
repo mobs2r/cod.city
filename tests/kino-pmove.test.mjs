@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createKinoPmove, projectVelocity, STANCE_HULL } from '../web/game/kino-pmove.mjs';
+import { createKinoPmove, projectVelocity, STANCE_HULL, PMOVE_RETAIL, PMOVE_ARCADE, PMOVE_DEFAULTS } from '../web/game/kino-pmove.mjs';
 import { accelerateCoD, clipVelocityCoD } from '../web/game/cod-mechanics.mjs';
 import { FPSController } from '../web/game/fps-controller.mjs';
 import { createInventory } from '../web/game/kino-weapon.mjs';
@@ -34,7 +34,9 @@ const FLOOR = { min: [-5000, -5000, -64], max: [5000, 5000, 0] };
 const accelerate = input => accelerateCoD(input);
 const yaw0 = { yaw: 0, forward: [1, 0, 0], right: [0, -1, 0] };
 const packet = (o = {}) => ({ moveX: 0, moveY: 0, pitch: 0, stance: 'stand', sprint: false, jumpRequested: false, pressed: {}, ...yaw0, ...o });
-const make = (boxes, origin = [0, 0, 40]) => createKinoPmove({ trace: boxWorld(boxes), accelerate, clipVelocity: clipVelocityCoD, spawn: { origin, angles: [0, 0, 0] } });
+// Retail parity checks run on PMOVE_RETAIL; arcade tests opt into the default.
+const make = (boxes, origin = [0, 0, 40], constants = PMOVE_RETAIL) => createKinoPmove({ trace: boxWorld(boxes), accelerate, clipVelocity: clipVelocityCoD, spawn: { origin, angles: [0, 0, 0] }, constants });
+const arcade = (boxes, origin) => make(boxes, origin, PMOVE_ARCADE);
 
 test('mantle lifts onto a reachable ledge, blocks weapons, and clears safely', () => {
   const pm = make([FLOOR, { min: [35, -100, 0], max: [200, 100, 48] }]);
@@ -60,7 +62,7 @@ test('mantle refuses tall walls, missing headroom and newly blocked trajectories
 test('ADS applies the PC 0.4 factor before the original weapon multiplier', () => {
   for (const [hip, ads] of [[1, 2], [1.1, 2.2], [.95, 1]]) {
     const run = command => {
-      const pm = createKinoPmove({ trace: boxWorld([FLOOR]), accelerate, clipVelocity: clipVelocityCoD, spawn: { origin: [0,0,40] }, weaponSpeedScale: aiming => aiming ? ads : hip });
+      const pm = createKinoPmove({ trace: boxWorld([FLOOR]), accelerate, clipVelocity: clipVelocityCoD, spawn: { origin: [0,0,40] }, constants: PMOVE_RETAIL, weaponSpeedScale: aiming => aiming ? ads : hip });
       let s; for (let i=0;i<120;i++) s=pm.step(packet({ moveY:1, ...command }),1/60);
       return Math.hypot(...s.velocity.slice(0,2));
     };
@@ -178,4 +180,98 @@ test('ProjectVelocity follows KisakBlack ramp projection', () => {
   const v = projectVelocity([0, 100, 0], n);
   assert.ok(Math.abs(Math.hypot(...v) - 100) < 1e-6 && v[2] > 0);
   assert.deepEqual(projectVelocity([5, 5, 5], [1, 0, 0]), [5, 5, 5]);
+});
+
+const hspeed = s => Math.hypot(s.velocity[0], s.velocity[1]);
+const sprintUp = (pm, ticks = 60) => { let s; for (let i = 0; i < ticks; i++) s = pm.step(packet({ moveY: 1, sprint: true }), 1 / 60); return s; };
+
+test('arcade tuning is the default and is faster than retail', () => {
+  assert.equal(PMOVE_DEFAULTS, PMOVE_ARCADE);
+  const walk = constants => { const pm = make([FLOOR], undefined, constants); let s; for (let i = 0; i < 90; i++) s = pm.step(packet({ moveY: 1 }), 1 / 60); return hspeed(s); };
+  assert.ok(Math.abs(walk(PMOVE_ARCADE) - PMOVE_ARCADE.speed) < 1 && walk(PMOVE_ARCADE) > walk(PMOVE_RETAIL));
+  const sprint = hspeed(sprintUp(arcade([FLOOR]), 90));
+  assert.ok(Math.abs(sprint - PMOVE_ARCADE.speed * PMOVE_ARCADE.sprintSpeedScale) < 2, `sprint ${sprint}`);
+  // Snappy: 80% of walk speed within 0.1 s (retail takes noticeably longer).
+  const quick = constants => { const pm = make([FLOOR], undefined, constants); let s; for (let i = 0; i < 6; i++) s = pm.step(packet({ moveY: 1 }), 1 / 60); return hspeed(s) / constants.speed; };
+  assert.ok(quick(PMOVE_ARCADE) > .8 && quick(PMOVE_ARCADE) > quick(PMOVE_RETAIL), `${quick(PMOVE_ARCADE)} vs ${quick(PMOVE_RETAIL)}`);
+});
+
+test('bunnyhopping keeps sprint speed with no landing penalty, and holding jump re-hops', () => {
+  const pm = arcade([FLOOR]); let s = sprintUp(pm); const start = hspeed(s);
+  let landings = 0, min = Infinity, wasGrounded = true;
+  for (let i = 0; i < 240; i++) {
+    s = pm.step(packet({ moveY: 1, sprint: true, jump: true, jumpRequested: i === 0 }), 1 / 60);
+    if (s.grounded && !wasGrounded) landings++; wasGrounded = s.grounded; min = Math.min(min, hspeed(s));
+  }
+  assert.ok(landings >= 3, `landings ${landings}`);
+  assert.ok(min > start * .9, `bhop lost speed: ${min} of ${start}`);
+  // Retail applies Jump_ActivateSlowdown on the landing tick.
+  const retail = make([FLOOR]); s = sprintUp(retail); let retailMin = Infinity;
+  for (let i = 0; i < 120; i++) { s = retail.step(packet({ moveY: 1, jumpRequested: i % 40 === 0 }), 1 / 60); if (s.grounded) retailMin = Math.min(retailMin, hspeed(s)); }
+  assert.ok(retailMin < 190 * .7, `retail ${retailMin}`);
+});
+
+test('a jump pressed just before landing is buffered', () => {
+  const pm = arcade([FLOOR]); let s = pm.step(packet({ jumpRequested: true }), 1 / 60);
+  while (s.velocity[2] > -200) s = pm.step(packet(), 1 / 60);
+  let hopped = false;
+  for (let i = 0; i < 40 && !hopped; i++) { s = pm.step(packet({ jumpRequested: i === 0 }), 1 / 60); if (i > 0 && s.velocity[2] > 100) hopped = true; }
+  assert.ok(hopped, 'early press must fire on landing');
+});
+
+test('air strafing turns and gains speed, capped at airSpeedCap', () => {
+  const pm = arcade([FLOOR]); let s = sprintUp(pm, 30); const start = hspeed(s);
+  let yaw = 0;
+  s = pm.step(packet({ moveY: 1, jumpRequested: true }), 1 / 60);
+  for (let i = 0; i < 30; i++) {
+    yaw += .03; s = pm.step(packet({ moveX: -1, yaw, forward: [Math.cos(yaw), Math.sin(yaw), 0], right: [Math.sin(yaw), -Math.cos(yaw), 0] }), 1 / 60);
+  }
+  assert.ok(hspeed(s) > start, `strafe ${hspeed(s)} from ${start}`);
+  assert.ok(Math.atan2(s.velocity[1], s.velocity[0]) > .3, 'velocity follows the view');
+  assert.ok(hspeed(s) <= PMOVE_ARCADE.airSpeedCap + .01);
+});
+
+test('arcade dive launches faster, slides on landing, and sprints out into another dive', () => {
+  const pm = arcade([FLOOR]); let s = sprintUp(pm); const sprint = hspeed(s);
+  s = pm.step(packet({ moveY: 1, stance: 'prone', diveRequested: true }), 1 / 60);
+  assert.equal(s.dive, 'start'); assert.ok(hspeed(s) > sprint + 50, `launch ${hspeed(s)}`);
+  while (s.dive !== 'recover') s = pm.step(packet({ moveY: 1, stance: 'prone' }), 1 / 60);
+  assert.ok(hspeed(s) > sprint * .9, `touchdown ${hspeed(s)}`);
+  let ticks = 0;
+  while (s.dive !== 'none' && ticks++ < 60) s = pm.step(packet({ moveY: 1, stance: 'prone', sprintHeld: true }), 1 / 60);
+  assert.equal(s.dive, 'none'); assert.equal(s.stance, 'stand'); assert.ok(ticks * 1000 / 60 < 150, `pop-up ${ticks} ticks`);
+  assert.ok(hspeed(s) > sprint * .8, `exit speed ${hspeed(s)}`);
+  s = pm.step(packet({ moveY: 1, sprint: true }), 1 / 60); assert.equal(s.sprint, true);
+  s = pm.step(packet({ moveY: 1, sprint: true, stance: 'prone', diveRequested: true }), 1 / 60);
+  assert.equal(s.dive, 'start', 'chained dive');
+});
+
+test('jumping out of a dive slide stands up and hops; without input the dive still ends prone', () => {
+  const pm = arcade([FLOOR]); let s = sprintUp(pm);
+  s = pm.step(packet({ moveY: 1, stance: 'prone', diveRequested: true }), 1 / 60);
+  while (s.dive !== 'recover') s = pm.step(packet({ moveY: 1, stance: 'prone' }), 1 / 60);
+  for (let i = 0; i < 6; i++) s = pm.step(packet({ moveY: 1, stance: 'prone', jumpRequested: i === 5 }), 1 / 60);
+  assert.equal(s.stance, 'stand'); assert.ok(s.velocity[2] > 100 && !s.grounded, 'hopped out');
+  const still = arcade([FLOOR]); s = sprintUp(still);
+  s = still.step(packet({ moveY: 1, stance: 'prone', diveRequested: true }), 1 / 60);
+  for (let i = 0; i < 120; i++) s = still.step(packet({ stance: 'prone' }), 1 / 60);
+  assert.equal(s.dive, 'none'); assert.equal(s.stance, 'prone');
+});
+
+test('FPS controller: sprint out of a dive stays standing and can chain the next dive', () => {
+  const pm = arcade([FLOOR]);
+  const controller = new FPSController({ movement: pm, fixedStep: 1 / 60 });
+  let frame; for (let i = 0; i < 40; i++) frame = controller.advance({ moveY: 1, sprint: true }, 1 / 60);
+  assert.ok(frame.camera.fov > controller.hipFov + 3, `sprint fov ${frame.camera.fov}`);
+  frame = controller.advance({ moveY: 1, sprint: true, crouch: true }, 1 / 60);
+  assert.equal(frame.state.dive, 'start');
+  let dives = 1, previous = frame.state.dive, crouch = false;
+  for (let i = 0; i < 240 && dives < 3; i++) {
+    crouch = previous === 'none' && frame.state.stance === 'stand' && frame.state.sprint && !crouch;
+    frame = controller.advance({ moveY: 1, sprint: true, crouch }, 1 / 60);
+    if (frame.state.dive === 'start' && previous !== 'start') dives++;
+    if (previous !== 'none' && frame.state.dive === 'none') assert.equal(frame.state.stance, 'stand', 'popped up standing');
+    previous = frame.state.dive;
+  }
+  assert.equal(dives, 3, 'three chained dives');
 });

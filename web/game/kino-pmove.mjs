@@ -18,18 +18,58 @@
 // collision-swept preview trajectory, not the full retail Dtp animation solver.
 // Dvar defaults: stopspeed=100 is confirmed by original Wii BG registration;
 // the others are KisakBlack registration defaults, not yet Wii-recovered.
+// PMOVE_RETAIL keeps those values; the default PMOVE_ARCADE profile retunes
+// them and enables the bunnyhop / air strafe / dive chaining extensions.
 
 import { findMantle, mantlePosition } from './mantle.mjs';
 
-export const PMOVE_DEFAULTS = Object.freeze({
+// Retail Black Ops tuning. Pass as `constants` for KisakBlack parity runs.
+export const PMOVE_RETAIL = Object.freeze({
   stopspeed: 100, friction: 5.5, gravity: 800, speed: 190, jumpHeight: 39, jumpStepSize: 18,
   accelerate: 9, airAccelerate: 1, duckedAccelerate: 12, proneAccelerate: 19,
   backSpeedScale: .7, strafeSpeedScale: .8, sprintSpeedScale: 1.5, sprintStrafeSpeedScale: .667,
   adsSpeedScale: .4, // PM_CmdScale_Walk applies this BEFORE adsMoveSpeedScale.
+  // Jump_ActivateSlowdown landing penalty and the 500 ms re-jump lockout.
+  jumpCooldownMs: 500, jumpSlowdown: true, jumpBufferMs: 0, autoBunnyhop: false,
+  // airWishCap > 0 switches PM_AirMove to Quake/Source air strafing:
+  // wishspeed is capped for the add-speed test but not for the accel rate.
+  airWishCap: 0, airSpeedCap: 0,
   // PC bg_dtp registration defaults; trajectory uses the standard jump arc.
   diveStartupMs: 250, diveSlideMs: 300, diveRecoverMs: 100, diveCooldownMs: 1500,
+  diveBoost: 0, diveUpSpeed: 0, diveMaxSpeed: 0, diveSteer: 0, diveSlideFriction: 0,
+  diveSprintOutMs: -1, // < 0: the dive always ends prone.
   mask: 0x2810011, // MASK_PLAYERSOLID: solid | glass | playerclip | 0x800000 | body
 });
+
+// cod.city arcade tuning (Dead Ops Arcade / Combat Masters feel): faster,
+// snappier ground control, no landing penalty, bunnyhopping with air
+// strafing, and dives that launch further and can be sprinted (or jumped)
+// out of straight into the next dive. Tweak these; everything reads them.
+export const PMOVE_ARCADE = Object.freeze({
+  ...PMOVE_RETAIL,
+  speed: 215,                 // walk, units/s (retail 190)
+  sprintSpeedScale: 1.55,     // sprint = 333 units/s (retail 285)
+  accelerate: 15,             // ground accel; reaches top speed in ~0.1 s
+  friction: 6,                // quick stops so high accel never feels floaty
+  duckedAccelerate: 15,
+  backSpeedScale: .85, strafeSpeedScale: .95, sprintStrafeSpeedScale: .85,
+  jumpCooldownMs: 0, jumpSlowdown: false,
+  jumpBufferMs: 150,          // a jump pressed just before landing still fires
+  autoBunnyhop: true,         // holding jump re-jumps on the landing tick
+  airAccelerate: 12, airWishCap: 30,
+  airSpeedCap: 480,           // strafe-gain ceiling; dives can still exceed it
+  diveStartupMs: 0,           // dive the instant sprint is held
+  diveCooldownMs: 120,
+  diveBoost: 70,              // added to horizontal speed at launch
+  diveUpSpeed: 230,           // lower, longer arc than a jump (jump = 250)
+  diveMaxSpeed: 460,
+  diveSteer: 1.6,             // rad/s the dive can turn toward the view
+  diveSlideMs: 260, diveRecoverMs: 60,
+  diveSlideFriction: 1.8,     // belly slide keeps momentum after touchdown
+  diveSprintOutMs: 80,        // sprint or jump this long after landing to pop up
+});
+
+export const PMOVE_DEFAULTS = PMOVE_ARCADE;
 export const STANCE_HULL = Object.freeze({ stand: { maxsZ: 70, view: 60, scale: 1 }, crouch: { maxsZ: 50, view: 40, scale: .65 }, prone: { maxsZ: 30, view: 11, scale: .15 } });
 const MINS = Object.freeze([-15, -15, 0]);
 const MIN_WALK_NORMAL = .7, OVERCLIP_PLANES = 8, BUMPS = 4;
@@ -58,7 +98,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   const c = { ...PMOVE_DEFAULTS, ...constants };
   const ps = { origin: spawn.origin.slice(), velocity: [0, 0, 0], stance: 'stand', groundEntity: false, jumping: false, pmTime: 0, jumpOriginZ: 0, jumpTime: -1e9, sprint: false, time: 0, traces: 0 };
   let pml = null, maxsZ = STANCE_HULL.stand.maxsZ;
-  let dive = 'none', diveAt = 0, landedAt = 0, lastDiveEnd = -Infinity, sprintMs = 0;
+  let dive = 'none', diveAt = 0, landedAt = 0, lastDiveEnd = -Infinity, sprintMs = 0, lastJumpPress = -Infinity;
   let mantle = null;
   const maxs = () => [15, 15, maxsZ];
   const playerTrace = (start, end, hullMaxs = maxs()) => {
@@ -87,6 +127,8 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   }
   function crashLand() {
     // Jump_ActivateSlowdown on landing; damage/landing events are omitted.
+    // Arcade: no landing penalty, so a jump on the landing tick keeps speed.
+    if (!c.jumpSlowdown) { jumpClear(); return; }
     if (ps.jumping && !ps.pmTime) ps.pmTime = 1800;
   }
   function groundTrace() {
@@ -104,7 +146,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     else { ps.groundEntity = false; pml.groundPlane = true; pml.walking = false; jumpClear(); }
   }
 
-  function friction() {
+  function friction(amount = c.friction) {
     const vec = ps.velocity.slice(); if (pml.walking) vec[2] = 0;
     const speed = length(vec);
     if (speed < 1) { ps.velocity = [0, 0, 0]; return; }
@@ -112,7 +154,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     if (pml.walking) {
       let control = Math.max(c.stopspeed, speed);
       if (ps.jumping) control *= jumpReduceFriction();
-      drop += control * c.friction * pml.frametime;
+      drop += control * amount * pml.frametime;
     }
     const scale = Math.max(0, speed - drop) / speed;
     ps.velocity = ps.velocity.map(n => n * scale);
@@ -146,8 +188,9 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     ps.velocity = accelerate({ velocity: ps.velocity, wishDirection: wishdir, wishSpeed: f32(wishspeed), acceleration: accel, dt: pml.frametime, minimumSpeed: c.stopspeed, flags: 0 });
   }
   function jumpCheck(cmd) {
-    if (!cmd.jump || ps.stance !== 'stand' || ps.time - ps.jumpTime < 500) return false;
-    const velocitySqrd = c.jumpHeight * 2 * c.gravity / (ps.jumping && ps.pmTime <= 1800 ? jumpLandFactor() : 1);
+    if (!cmd.jump || ps.stance !== 'stand' || ps.time - ps.jumpTime < c.jumpCooldownMs) return false;
+    const velocitySqrd = c.jumpHeight * 2 * c.gravity / (c.jumpSlowdown && ps.jumping && ps.pmTime <= 1800 ? jumpLandFactor() : 1);
+    lastJumpPress = -Infinity;
     pml.groundPlane = pml.walking = false; ps.groundEntity = false;
     ps.jumpTime = ps.time; ps.jumpOriginZ = ps.origin[2]; ps.velocity[2] = Math.sqrt(velocitySqrd);
     ps.jumping = true; ps.pmTime = 0;
@@ -159,12 +202,19 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     const scale = cmdScale(cmd), f = [pml.forward[0], pml.forward[1], 0], r = [pml.right[0], pml.right[1], 0];
     normalizeTo(f, f); normalizeTo(r, r);
     const wishdir = [0, 0, 0], wishspeed = normalizeTo([f[0] * cmd.forwardmove + r[0] * cmd.rightmove, f[1] * cmd.forwardmove + r[1] * cmd.rightmove, 0], wishdir) * scale;
-    nativeAccelerate(wishdir, wishspeed, c.airAccelerate);
+    if (c.airWishCap > 0) {
+      // Air strafing: the add-speed test uses the capped wishspeed, the rate
+      // uses the full one (PM_Accelerate's control = max(stopspeed, wish)).
+      const capped = Math.min(wishspeed, c.airWishCap), before = Math.hypot(ps.velocity[0], ps.velocity[1]);
+      if (capped > 0) nativeAccelerate(wishdir, capped, c.airAccelerate * wishspeed / Math.max(c.stopspeed, capped));
+      const after = Math.hypot(ps.velocity[0], ps.velocity[1]), limit = Math.max(c.airSpeedCap || Infinity, before);
+      if (after > limit) { ps.velocity[0] *= limit / after; ps.velocity[1] *= limit / after; }
+    } else nativeAccelerate(wishdir, wishspeed, c.airAccelerate);
     if (pml.groundPlane) ps.velocity = clip(ps.velocity, pml.groundTrace.normal);
     stepSlideMove(true);
   }
   function walkMove(cmd) {
-    if (ps.jumping) jumpApplySlowdown();
+    if (ps.jumping && c.jumpSlowdown) jumpApplySlowdown();
     if (ps.sprint) cmd.rightmove = Math.trunc(cmd.rightmove * c.sprintStrafeSpeedScale);
     if (jumpCheck(cmd)) { airMove(cmd); return; }
     friction();
@@ -298,6 +348,27 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   }
   const placed = placeSpawn();
 
+  function launchDive() {
+    dive = 'start'; diveAt = ps.time; checkStance('prone');
+    if (c.diveBoost > 0 || c.diveMaxSpeed > 0) {
+      // Arcade launch: carry the sprint speed plus a boost along the view.
+      const f = [pml.forward[0], pml.forward[1], 0]; normalizeTo(f, f);
+      const speed = Math.min(c.diveMaxSpeed || Infinity, Math.hypot(ps.velocity[0], ps.velocity[1]) + c.diveBoost);
+      ps.velocity[0] = f[0] * speed; ps.velocity[1] = f[1] * speed;
+    }
+    ps.velocity[2] = c.diveUpSpeed > 0 ? c.diveUpSpeed : Math.sqrt(2 * c.gravity * c.jumpHeight);
+    ps.groundEntity = false; pml.walking = pml.groundPlane = false; jumpClear(); ps.pmTime = 0;
+  }
+  function steerDive() {
+    // Mid-air the dive bends a little toward where the player looks.
+    const speed = Math.hypot(ps.velocity[0], ps.velocity[1]);
+    if (!(c.diveSteer > 0) || speed < 1) return;
+    const have = Math.atan2(ps.velocity[1], ps.velocity[0]), want = Math.atan2(pml.forward[1], pml.forward[0]);
+    const delta = Math.atan2(Math.sin(want - have), Math.cos(want - have)), limit = c.diveSteer * pml.frametime;
+    const turned = have + Math.max(-limit, Math.min(limit, delta));
+    ps.velocity[0] = Math.cos(turned) * speed; ps.velocity[1] = Math.sin(turned) * speed;
+  }
+
   return {
     spawn: { ...spawn, placedOrigin: placed },
     get traces() { return ps.traces; },
@@ -306,7 +377,11 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       ps.time += dt * 1000;
       if (ps.pmTime) { ps.pmTime = Math.max(0, ps.pmTime - dt * 1000); if (!ps.pmTime && ps.groundEntity) jumpClear(); }
       pml = { frametime: dt, forward: packet.forward ?? [Math.cos(packet.yaw), Math.sin(packet.yaw), 0], right: packet.right ?? [Math.sin(packet.yaw), -Math.cos(packet.yaw), 0], groundPlane: false, walking: false, groundTrace: null };
-      const cmd = { forwardmove: Math.round(Math.max(-1, Math.min(1, packet.moveY ?? 0)) * 127), rightmove: Math.round(Math.max(-1, Math.min(1, packet.moveX ?? 0)) * 127), jump: !!(packet.jumpRequested ?? packet.jump), ads: !!packet.ads };
+      const jumpPressed = !!(packet.jumpRequested ?? packet.jump);
+      if (jumpPressed) lastJumpPress = ps.time;
+      // Arcade: a buffered press or a held jump (packet.jump) also counts.
+      const jump = jumpPressed || ps.time - lastJumpPress <= c.jumpBufferMs || c.autoBunnyhop && !!packet.jump;
+      const cmd = { forwardmove: Math.round(Math.max(-1, Math.min(1, packet.moveY ?? 0)) * 127), rightmove: Math.round(Math.max(-1, Math.min(1, packet.moveX ?? 0)) * 127), jump, ads: !!packet.ads };
       groundTrace();
       if (!mantle && dive === 'none' && cmd.jump && cmd.forwardmove > 0 && ps.stance === 'stand' && !packet.diveRequested) {
         mantle = findMantle({ origin: ps.origin, forward: pml.forward, trace, mask: c.mask });
@@ -321,19 +396,21 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         groundTrace();
         return this.getState();
       }
-      if (dive === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) {
-        dive = 'start'; diveAt = ps.time; checkStance('prone');
-        ps.velocity[2] = Math.sqrt(2 * c.gravity * c.jumpHeight);
-        ps.groundEntity = false; pml.walking = pml.groundPlane = false; jumpClear(); ps.pmTime = 0;
-      }
+      if (dive === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) launchDive();
       checkStance(dive === 'none' ? packet.stance ?? ps.stance : 'prone');
+      // Arcade: sprint (or jump) out of the belly slide straight to standing,
+      // keeping the slide's momentum, so the next dive can chain right away.
+      if (dive === 'recover' && c.diveSprintOutMs >= 0 && ps.time - landedAt >= c.diveSprintOutMs && cmd.forwardmove > 0 && ((packet.sprintHeld ?? packet.sprint) || cmd.jump)) {
+        checkStance('stand');
+        if (ps.stance === 'stand') { dive = 'none'; lastDiveEnd = ps.time - c.diveCooldownMs; sprintMs = c.diveStartupMs; }
+      }
       ps.sprint = dive === 'none' && !cmd.ads && !!packet.sprint && pml.walking && cmd.forwardmove > 0 && ps.stance === 'stand';
       sprintMs = ps.sprint ? sprintMs + dt * 1000 : 0;
       if (dive === 'start' || dive === 'airborne') {
         if (ps.time - diveAt >= 60) dive = 'airborne';
-        slideMove(true);
+        steerDive(); slideMove(true);
       } else if (dive === 'recover') {
-        friction(); slideMove(!pml.walking);
+        friction(c.diveSlideFriction > 0 ? c.diveSlideFriction : c.friction); slideMove(!pml.walking);
         if (ps.time - landedAt >= c.diveSlideMs + c.diveRecoverMs) { dive = 'none'; lastDiveEnd = ps.time; }
       } else if (pml.walking) walkMove(cmd); else airMove(cmd);
       groundTrace();

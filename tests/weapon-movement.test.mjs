@@ -20,3 +20,13 @@ test('zero native sprint bob stays zero, ADS suppresses bob, sway follows native
   m.reset(); for (let i = 0; i < 12; i++) m.step({ ...packet, ads: true }, player, { adsTransInTime: 100 }, 1 / 120);
   const aimed = m.step({ ...packet, ads: true }, player, { adsTransInTime: 100 }, 1 / 120); assert.equal(aimed.adsBlend, 1); assert.deepEqual(aimed.angles, [0, 0, 0]);
 });
+test('dolphin dive raises the viewmodel slightly and settles back after', async () => {
+  const { DIVE_VIEWMODEL_RAISE } = await import('../web/game/weapon-movement.mjs');
+  const m = createWeaponMovement(), still = { ...player, velocity: [0, 0, 0] };
+  const rest = m.step(packet, still, {}, 1 / 120).offset[2];
+  let diving; for (let i = 0; i < 40; i++) diving = m.step(packet, { ...still, grounded: false, dive: 'airborne' }, {}, 1 / 120);
+  assert.ok(diving.offset[2] - rest > DIVE_VIEWMODEL_RAISE * .9 && diving.offset[2] - rest <= DIVE_VIEWMODEL_RAISE + 1e-9, `raise ${diving.offset[2] - rest}`);
+  assert.ok(diving.angles[1] < 0, 'muzzle tips up');
+  let after; for (let i = 0; i < 120; i++) after = m.step(packet, still, {}, 1 / 120);
+  assert.ok(Math.abs(after.offset[2] - rest) < .05);
+});
