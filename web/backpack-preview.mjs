@@ -13,10 +13,11 @@ async function draw() {
   try {
     const ids = new URLSearchParams(location.hash.slice(1));
     const selection = Object.fromEntries(['model','head','hood', 'gloves', 'cape', 'weapon', 'finish'].map(name => [name, /^[a-z0-9_-]{1,140}$/i.test(ids.get(name) || '') ? ids.get(name) : '']));
+    if(!selection.head&&selection.model&&selection.model!=='c_usa_cia_mp_body_camo')selection.head=selection.model;
     const { entry, gloves, weapon, finish } = resolveLoadoutPreview(catalog, selection);
     const hasCape = !!selection.cape && selection.cape !== 'none';
     let appearance={};const colors=ids.get('appearance');if(colors&&colors.length<=2048)try{appearance=normalizeCustomization(JSON.parse(colors));}catch{}
-    const nextRig = await mountPlayerPreview(canvas, entry, status, () => generation === n, {...appearance,hood:selection.hood!=='false'}, { head:[...catalog.players,...(catalog.heads??[])].find(h=>h.id===selection.head),gloves, weapon, finish, hideBackpack:hasCape, fetchImpl: assetFetch });
+    const nextRig = await mountPlayerPreview(canvas, entry, status, () => generation === n, {...appearance,hood:true}, { head:[...catalog.players,...(catalog.heads??[])].find(h=>h.id===selection.head),gloves, weapon, finish, hideBackpack:hasCape, fetchImpl: assetFetch });
     if (n !== generation) { nextRig.dispose(); return; } rig = nextRig;
     if (selection.cape && selection.cape !== 'none') {
       const THREE = await import('./vendor/three/three.module.js');

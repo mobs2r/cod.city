@@ -7,6 +7,7 @@ const catalog = { players: [hooded, tactical], weapons: [{ id: 'm1911_zm' }, { i
 test('empty loadout uses the hooded CIA and a real held stock weapon', () => {
   const result = resolveLoadoutPreview(catalog);
   assert.equal(result.entry, hooded); assert.equal(result.weapon.id, 'm1911_zm'); assert.equal(result.finish.id, 'standard');
+  assert.equal(resolveLoadoutPreview(catalog,{model:tactical.id}).entry,hooded,'legacy body selections cannot remove the shared hood');
 });
 test('all canonical aliases resolve and equipped finishes and glove donors survive', () => {
   for (const [id, actual] of [['g11','g11_lps_zm'], ['raygun','ray_gun_zm'], ['stakeout','ithaca_zm']]) {
@@ -42,7 +43,7 @@ test('cape hangs behind the character with fixed shoulders, not through the tors
 
 test('locker iframe carries bounded appearance fields but no account data',()=>{
  const state=lockerPreviewSelection({customization:{head:tactical.id,hood:false,tint:'#123456',accessoryColors:{pants:{tint:'#abcdef'}},accountSecret:'not-an-appearance',weaponSkins:{m1911:'standard'}}});
- const a=JSON.parse(state.appearance);assert.equal(a.tint,'#123456');assert.equal(a.accessoryColors.pants.tint,'#abcdef');assert.equal(state.hood,'false');assert.doesNotMatch(state.appearance,/accountSecret|not-an-appearance|weaponSkins/);
+ const a=JSON.parse(state.appearance);assert.equal(a.tint,'#123456');assert.equal(a.accessoryColors.pants.tint,'#abcdef');assert.equal(state.hood,'true');assert.doesNotMatch(state.appearance,/accountSecret|not-an-appearance|weaponSkins/);
 });
 
 test('cloth folds and motion remain subtle and the collar stays pinned', () => {

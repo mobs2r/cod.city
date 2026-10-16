@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as THREE from '../web/vendor/three/three.module.js';
 import {splitPlayerParts,firstPersonParts} from '../web/player-parts.mjs';
-import {retargetPlayerHead} from '../web/player-heads.mjs';
+import {retargetPlayerHead,fitHoodedHead} from '../web/player-heads.mjs';
+import {humanEyeCoordinates,configureHumanEyes} from '../web/player-eyes.mjs';
 import {normalizeCustomization} from '../web/customization.mjs';
 import {operatorAppearance,visualPerks,OPERATOR_BODY} from '../web/game/operator-state.mjs';
 import {coopStateMessage,readCoopState} from '../web/game/coop-session.mjs';
@@ -31,7 +32,7 @@ test('local body excludes head, hood, arms and chest without altering remote thi
 });
 test('separate pants/boots, head and hood settings survive normalization without title/account grants',()=>{
  const a=normalizeCustomization({model:'c_rus_spet_mp_body_standard',hood:false,accessoryColors:{pants:{tint:'#123456'},boots:{tint:'#abcdef'}}});
- assert.equal(a.head,'c_rus_spet_mp_body_standard');assert.equal(a.hood,false);assert.equal(a.accessoryColors.pants.tint,'#123456');assert.equal(a.accessoryColors.boots.tint,'#abcdef');
+ assert.equal(a.head,'c_rus_spet_mp_body_standard');assert.equal(a.hood,true);assert.equal(a.accessoryColors.pants.tint,'#123456');assert.equal(a.accessoryColors.boots.tint,'#abcdef');
  assert.equal(operatorAppearance({...a,cape:{style:'invalid'}}).model,OPERATOR_BODY);assert.equal(operatorAppearance({cape:{style:'invalid'}}).cape.style,'none');
 });
 test('co-op belt payload carries only known completed perks and bounded cosmetic state; no gameplay grants',()=>{
@@ -52,7 +53,31 @@ test('head-only preview projection exports verified model/images, not Director b
 test('zombie/hound eyes replace lore colors with self-lit mint, without touching human eyes',()=>{
  for(const name of ['m/mtl_c_ger_zombie_eyes','m/mtl_nazi_hellhound_eyes'])assert.equal(zombieEyeMaterial(name),true);
  assert.equal(zombieEyeMaterial('human_eyes'),false);const material=new THREE.MeshLambertMaterial(),shader={fragmentShader:'#include <map_fragment>'};configureZombieEyes(THREE,material);material.onBeforeCompile(shader);
- assert.equal(material.emissive.getHexString(),new THREE.Color(ZOMBIE_EYE_COLOR).getHexString());assert.ok(material.emissiveIntensity>1);assert.match(shader.fragmentShader,/vec3\(.56,1.0,.824\)/);material.dispose();
+ assert.equal(material.emissive.getHexString(),new THREE.Color(ZOMBIE_EYE_COLOR).getHexString());assert.ok(material.emissiveIntensity>1);assert.match(shader.fragmentShader,/cityZombieEyeColor/);
+ material.userData.setZombieEyeColor('#af65ff');assert.equal(material.emissive.getHexString(),'af65ff');assert.equal(shader.uniforms.cityZombieEyeColor.value.getHexString(),'af65ff');material.userData.setZombieEyeColor('bad');assert.equal(material.emissive.getHexString(),new THREE.Color(ZOMBIE_EYE_COLOR).getHexString());material.dispose();
+});
+
+test('hood and no helmet override legacy saves; eye colors are bounded and travel in cosmetic state',()=>{
+ const a=normalizeCustomization({hood:false,accessories:{helmet:true},zombieEyeColor:'#FA51AB'});assert.equal(a.hood,true);assert.equal(a.accessories.helmet,false);assert.equal(a.zombieEyeColor,'#fa51ab');assert.equal(normalizeCustomization({zombieEyeColor:'red;'}).zombieEyeColor,ZOMBIE_EYE_COLOR);
+ const state=coopStateMessage({pos:[0,0,0],appearance:a});assert.equal(readCoopState(state).appearance.zombieEyeColor,'#fa51ab');
+});
+
+test('fitting keeps donor proportions and immutable source while giving the hood clearance',()=>{
+ const part={...surface(0,60),part:'skin',positions:[-8,-8,58,8,8,76,0,0,66]},reference=[{...part,positions:[-5,-4,59,4,4,71,0,0,64]}],before=JSON.stringify(part),fitted=fitHoodedHead([part],reference)[0];
+ const scale=(fitted.positions[3]-fitted.positions[0])/16;assert.ok(scale<1);assert.ok(Math.abs((fitted.positions[4]-fitted.positions[1])/16-scale)<1e-8);assert.equal(JSON.stringify(part),before);
+ for(let k=0;k<3;k++){const a=fitted.positions.filter((_,i)=>i%3===k),b=reference[0].positions.filter((_,i)=>i%3===k);assert.ok(Math.min(...a)>Math.min(...b));assert.ok(Math.max(...a)<Math.max(...b));}
+});
+
+test('human eyes reuse original triangles, with iris/pupil/catchlight shader and no face tint',()=>{
+ const s=surface(0,66),uv=humanEyeCoordinates(s,{bones:['j_head']});assert.equal(uv.length,s.positions.length/3*2);assert.ok([...uv].every(Number.isFinite));
+ const m=configureHumanEyes(new THREE.MeshStandardMaterial()),shader={vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>'};m.onBeforeCompile(shader);assert.match(shader.vertexShader,/operatorEyeUv/);assert.match(shader.fragmentShader,/iris/);assert.match(shader.fragmentShader,/glint/);m.dispose();
+});
+
+test('native Spetsnaz face survives removal of both integrated beret islands',async context=>{
+ const native=process.env.CODCITY_NATIVE_ASSETS;if(!native)return context.skip('Prepared native player models required');
+ const bundle=JSON.parse(await readFile(native+'/player-c_rus_spet_mp_body_standard.json')),parts=splitPlayerParts(bundle),skin=parts.filter(p=>p.part==='skin');
+ assert.equal(parts.filter(p=>p.part==='helmet').reduce((n,p)=>n+p.positions.length/9,0),638);assert.ok(skin.some(p=>p.positions.length/9===538));
+ assert.equal(parts.filter(p=>p.part==='eyes').reduce((n,p)=>n+p.positions.length/9,0),10);
 });
 test('legacy locker finish aliases resolve on gun rigs; current procedural art has 256px mipmapped detail',()=>{
  const catalog={weapons:[{id:'galil_zm'}],finishes:[{id:'solid_camo_winter_yukon',available:true},{id:'digital-pattern',available:true}]};

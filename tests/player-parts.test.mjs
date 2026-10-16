@@ -21,7 +21,7 @@ test('accessory visibility and independent colors persist safely without account
   assert.deepEqual(a.accessoryColors.helmet, { hue: 360, saturation: 100, lightness: 0, tint: null });
   let saved; const storage = { setItem: (_, v) => saved = v, getItem: () => saved };
   saveCustomization(storage, a); assert.deepEqual(readCustomization(storage), a);
-  assert.equal(normalizeCustomization().accessories.helmet, true);
+  assert.equal(normalizeCustomization().accessories.helmet, false);
   assert.equal(normalizeCustomization().saturation, 0);
 });
 test('neutral color settings preserve source color; hue and brightness update shader uniforms', () => {

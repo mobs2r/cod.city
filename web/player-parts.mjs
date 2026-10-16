@@ -27,10 +27,14 @@ export function splitPlayerParts(bundle) {
       const island=islands.get(vertex/3),z=(surface.positions[vertex*3+2]+surface.positions[vertex*3+5]+surface.positions[vertex*3+8])/3;
       const bodyMaterial=GLOVE_MATERIAL.test(surface.material??'');
       const face=island.lo[2]>=55 && island.weight(FACIAL_BONE)>.35;
+      // The Spetsnaz beret's two islands share the face atlas and j_head;
+      // neither is on j_helmet. The underlying 500-triangle head stays intact.
+      const integratedHeadgear=surface.material==='s/mtl_mp_spetznaz_std'&&island.lo[2]>65&&island.triangles.length>100&&island.weight(/^j_head$/)>.98;
+      const eyes=island.weight(/^j_eyeball/)>.95||surface.material==='sc/mtl_mp_usa_cia_camo'&&island.triangles.length===5&&island.lo[2]>65&&island.hi[2]<68&&island.lo[0]>2;
       const hood=bodyMaterial && /camo/.test(surface.material) && !face && z>58 && island.hi[2]>65 && head+neck>.6;
       const gear=bodyMaterial && island.triangles.length<150 && island.lo[2]>20 && island.hi[2]<57 && island.weight(/^j_(mainroot|spine)/)>.9;
       const leg=island.weight(/^j_(ankle|ball|knee|hip|mainroot)/)>.5;
-      const part = equipment ? (head >= 2.97 ? 'helmet' : 'gear') : face ? 'skin' : hood ? 'hood' : bodyMaterial && hands>1.5 ? 'gloves' : skin>1.5 ? 'skin' : gear ? 'gear' : bodyMaterial&&(leg&&island.hi[2]<15||ankle>2&&z<12) ? 'boots' : bodyMaterial&&leg&&island.hi[2]<44&&island.lo[2]<15 ? 'pants' : 'uniform';
+      const part = integratedHeadgear?'helmet':eyes?'eyes':equipment ? (head >= 2.97 ? 'helmet' : 'gear') : face ? 'skin' : hood ? 'hood' : bodyMaterial && hands>1.5 ? 'gloves' : skin>1.5 ? 'skin' : gear ? 'gear' : bodyMaterial&&(leg&&island.hi[2]<15||ankle>2&&z<12) ? 'boots' : bodyMaterial&&leg&&island.hi[2]<44&&island.lo[2]<15 ? 'pants' : 'uniform';
       if (!groups.has(part)) groups.set(part, { ...surface, part, ...Object.fromEntries(Object.keys(STRIDES).map(key => [key, []])) });
       const out = groups.get(part);
       for (const [key, stride] of Object.entries(STRIDES)) out[key].push(...surface[key].slice(vertex * stride, (vertex + 3) * stride));
