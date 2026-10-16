@@ -15,9 +15,9 @@ export function validatePlayerBundle(b) {
   return b;
 }
 
-export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, worldScene = null } = {}) {
+export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, worldScene = null, fetchImpl = fetch } = {}) {
   const THREE = await import('./vendor/three/three.module.js');
-  const get = async (route, hash) => { const r = await fetch(route); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
+  const get = async (route, hash) => { const r = await fetchImpl(route); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
   const data = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
   let renderer, frame = 0, alive = true, skeleton, heldWeapon, root;
   const textures = [], bitmaps = [], geometries = [], materials = [], events = new AbortController();
@@ -61,7 +61,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     }
     const camera = new THREE.PerspectiveCamera(35, 1, .1, 1000); camera.up.set(0, 0, 1);
     let yaw = -.65, distance = 110, drag = null, start = performance.now(), motion = null, mapPose = null, focusGloves = false;
-    try { motion = await loadMpPlayerMotion(); mapPose = createPoseMapper(motion.boneNames, { names: data.bones, bind: data.bind }); } catch (error) { console.warn('Player idle animation unavailable:', error.message); }
+    try { motion = await loadMpPlayerMotion(fetchImpl); mapPose = createPoseMapper(motion.boneNames, { names: data.bones, bind: data.bind }); } catch (error) { console.warn('Player idle animation unavailable:', error.message); }
     const weaponBone = data.bones.indexOf('tag_weapon_right'), wristBone = data.bones.indexOf('j_wrist_ri');
     let weaponError = '';
     if (weapon && weaponBone >= 0 && motion?.clips.has('pb_stand_alert')) {

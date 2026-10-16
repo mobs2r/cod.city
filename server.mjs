@@ -11,6 +11,7 @@ import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
 import { applyXboxLicenses } from './runtime/license-status.mjs';
 import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
+import { createBackpackPreview } from './runtime/backpack-preview.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
 import { t4mpZoneId, t4mpStreamId } from './web/runtime/native-t4mp-routes.mjs';
@@ -43,6 +44,7 @@ async function authenticatedAccess(request) {
   return applyXboxLicenses(status, account, licenses);
 }
 const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey });
+const backpackPreview = createBackpackPreview({ gateway: bunnyAssets });
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
 // Railway and other container hosts route traffic to the process through the
 // injected PORT and require a non-loopback bind (runtime/config.mjs). Local
@@ -260,6 +262,17 @@ const server = createServer(async (request, response) => {
 
   if (requestUrl.pathname === "/api/health" && request.method === "GET") {
     json(response, 200, { ok: true, service: config.matchService ? 'cod.city-match' : 'cod.city', stage: config.matchService ? 'match-worker' : 'browser-shell' });
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/backpack-preview/catalog' || requestUrl.pathname === '/api/backpack-preview/file') {
+    response.setHeader('Access-Control-Allow-Origin', '*');
+    if (request.method !== 'GET') { json(response, 405, { error: 'Method not allowed' }); return; }
+    try {
+      if (requestUrl.pathname.endsWith('/catalog')) { json(response, 200, await backpackPreview.catalog()); return; }
+      const asset = await backpackPreview.file(requestUrl.searchParams.get('route'));
+      response.writeHead(200, { 'Content-Type': asset.type, 'Cache-Control': 'public, max-age=300', 'Cross-Origin-Resource-Policy': 'cross-origin', 'X-Content-Type-Options': 'nosniff', ETag: '"' + asset.hash + '"' }); response.end(asset.body);
+    } catch (error) { json(response, error.statusCode || 503, { error: 'Backpack preview unavailable' }); }
     return;
   }
 
