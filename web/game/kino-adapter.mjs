@@ -298,7 +298,10 @@ export function createKinoAdapter({pill=null}={}) {
     let hits = 0;
     const visible = point => { const t = clip.trace({ start: origin, end: point, mins: [0, 0, 0], maxs: [0, 0, 0], mask: MASK_SHOT }); return !t.startSolid && t.fraction >= .99; };
     const p = pmove.getState(), centre = p.position.map((n, i) => n + (i === 2 ? p.eyeHeight * .5 : 0));
-    const selfDamage = radiusDamageAt(Math.hypot(...centre.map((n, i) => n - origin[i])), { radius, inner, outer });
+    // The Ray Gun's WeaponDef has a separate playerDamage value (30), not
+    // the 1500-point AI splash. Do not turn a floor shot into an instant down.
+    const playerDamage=stats[weapon]?.weaponType===2&&stats[weapon]?.playerDamage>0?stats[weapon].playerDamage:null;
+    const selfDamage = radiusDamageAt(Math.hypot(...centre.map((n, i) => n - origin[i])), { radius, inner:playerDamage??inner, outer:playerDamage===null?outer:0 });
     if ((owner === null || owner === coop?.localId) && selfDamage && visible(centre)) damagePlayer(selfDamage, { mod, weapon });
     let kills = 0;
     for (const a of ai?.state?.actors ?? []) {
