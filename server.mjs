@@ -381,9 +381,9 @@ const server = createServer(async (request, response) => {
 
   if (requestUrl.pathname === '/api/account/emotes' && request.method === 'GET') {
     const account = omerta.fromRequest(request);
-    if (!account) { json(response, 401, { emotes: [], error: 'Link Steam through Omerta Chat to use your backpack emotes.' }); return; }
+    if (!account) { json(response, 401, { emotes: [], error: 'Sign in through Omerta Chat to use your emotes.' }); return; }
     try { json(response, 200, { emotes: await omerta.emotes(account) }); }
-    catch (error) { json(response, error?.statusCode || 502, { emotes: [], error: 'Steam backpack is temporarily unavailable.' }); }
+    catch (error) { json(response, error?.statusCode || 502, { emotes: [], error: 'Your emotes are temporarily unavailable.' }); }
     return;
   }
 

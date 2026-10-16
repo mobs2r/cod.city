@@ -144,16 +144,28 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return normalizeLocker(data);
   }
 
-  const emoteCache = new Map();
+  const emoteCache = new Map(), emoteLoads = new Map();
+  async function loadEmotes(linkId) {
+    if (emoteLoads.has(linkId)) return emoteLoads.get(linkId);
+    const load = request(`/api/integrations/codcity/emotes/${encodeURIComponent(linkId)}`).then(data => {
+      const value = emoteLibrary(data?.emotes, { apiOrigin: origin });
+      if (emoteCache.size >= 500) emoteCache.delete(emoteCache.keys().next().value);
+      emoteCache.set(linkId, { at: now(), value });
+      return value;
+    }).finally(() => emoteLoads.delete(linkId));
+    emoteLoads.set(linkId, load);
+    return load;
+  }
+  // Fresh for a minute. After that the last good library answers at once and
+  // Omerta is asked again in the background, so a slow or failed lookup never
+  // holds up a chat message or strips its emotes; only a library older than
+  // an hour waits on Omerta.
   async function emotes(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) return [];
     const cached = emoteCache.get(account.linkId);
     if (cached && now() - cached.at < 60000) return cached.value;
-    const data = await request(`/api/integrations/codcity/emotes/${encodeURIComponent(account.linkId)}`);
-    const value = emoteLibrary(data?.emotes, { apiOrigin: origin });
-    if (emoteCache.size >= 500) emoteCache.delete(emoteCache.keys().next().value);
-    emoteCache.set(account.linkId, { at: now(), value });
-    return value;
+    if (cached && now() - cached.at < 3600000) { loadEmotes(account.linkId).catch(() => {}); return cached.value; }
+    return loadEmotes(account.linkId);
   }
 
   async function reportMatch(account, match) {

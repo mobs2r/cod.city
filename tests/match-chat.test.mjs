@@ -66,3 +66,19 @@ test('Omerta emotes are resolved using verified link only, cached briefly and ex
   assert.deepEqual(await omerta.emotes(null), []); await omerta.emotes(account); await omerta.emotes(account); assert.equal(calls, 1);
   time = 61000; await omerta.emotes(account); assert.equal(calls, 2);
 });
+
+test('after a minute the last good library answers at once while Omerta is asked again in the background', async () => {
+  let time = 0, fail = false, calls = 0, release = null;
+  const fetchImpl = async () => { calls++; if (fail) throw Error('offline'); if (release) await new Promise(r => { release = r; }); return { ok: true, json: async () => ({ emotes: [{ name: 'owned', count: 1 }] }) }; };
+  const omerta = createOmertaIntegration({ origin: 'https://example.test', apiKey: 'x'.repeat(32), now: () => time, fetchImpl });
+  const account = { verified: true, linkId: '11111111-1111-4111-8111-111111111111' };
+  assert.equal((await omerta.emotes(account)).length, 1);
+  fail = true; time = 61000;
+  assert.equal((await omerta.emotes(account)).length, 1, 'the stale library answers while Omerta is down'); assert.equal(calls, 2);
+  await new Promise(r => setTimeout(r, 0)); fail = false; release = () => {};
+  const t0 = Date.now(); assert.equal((await omerta.emotes(account)).length, 1, 'a hanging Omerta does not hold the reply'); assert.ok(Date.now() - t0 < 100); assert.equal(calls, 3);
+  await omerta.emotes(account); assert.equal(calls, 3, 'one background refresh at a time'); release(); await new Promise(r => setTimeout(r, 0));
+  time = 61000 + 3600000; fail = true; await assert.rejects(omerta.emotes(account), /offline/, 'a library older than an hour waits for Omerta and reports its failure');
+  const cold = createOmertaIntegration({ origin: 'https://example.test', apiKey: 'x'.repeat(32), now: () => 0, fetchImpl: async () => { throw Error('offline'); } });
+  await assert.rejects(cold.emotes(account), /offline/, 'with no library at all the failure still surfaces');
+});

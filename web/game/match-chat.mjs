@@ -4,12 +4,12 @@ import {chatLibrary,emoteCompletion,insertEmote,localChatMessage} from './chat-e
 export function mountMatchChat({ parent, canvas, net, input, capture, freePointer = false }) {
   const doc = parent.ownerDocument, win = doc.defaultView, abort = new AbortController();
   const root = doc.createElement('section'); root.className = 'match-chat'; root.setAttribute('aria-label', 'Match chat');
-  root.innerHTML = '<div class="match-chat-feed" role="log" aria-live="polite"></div><form hidden><label><span>ALL</span><input aria-label="Chat message" maxlength="240" autocomplete="off" placeholder="Message…"></label><button type="button" data-emotes aria-label="Steam emotes">☺</button><button type="submit">Send</button></form><section class="match-emotes" hidden><input type="search" aria-label="Search Steam emotes" placeholder="Search your Steam backpack"><div></div><button type="button" data-more hidden>More emotes</button><small></small></section><small class="match-chat-keys">Y All · U Team</small>';
+  root.innerHTML = '<div class="match-chat-feed" role="log" aria-live="polite"></div><form hidden><label><span>ALL</span><input aria-label="Chat message" maxlength="240" autocomplete="off" placeholder="Message…"></label><button type="button" data-emotes aria-label="Emotes">☺</button><button type="submit">Send</button></form><section class="match-emotes" hidden><input type="search" aria-label="Search emotes" placeholder="Search your emotes"><div></div><button type="button" data-more hidden>More emotes</button><small></small></section><small class="match-chat-keys">Y All · U Team</small>';
   parent.append(root);
   const styles=doc.createElement('link');styles.rel='stylesheet';styles.href=new URL('./match-chat.css',import.meta.url).href;root.append(styles);
   const feed = root.querySelector('[role=log]'), form = root.querySelector('form'), field = form.querySelector('input'), label = form.querySelector('span');
   const picker = root.querySelector('.match-emotes'), search = picker.querySelector('input'), grid = picker.querySelector('div'), note = picker.querySelector('small'), more = picker.querySelector('[data-more]');
-  const suggestions=doc.createElement('div');suggestions.className='match-emote-suggestions';suggestions.id='match-emote-suggestions';suggestions.hidden=true;suggestions.setAttribute('role','listbox');suggestions.setAttribute('aria-label','Steam emote suggestions');root.append(suggestions);
+  const suggestions=doc.createElement('div');suggestions.className='match-emote-suggestions';suggestions.id='match-emote-suggestions';suggestions.hidden=true;suggestions.setAttribute('role','listbox');suggestions.setAttribute('aria-label','Emote suggestions');root.append(suggestions);
   field.setAttribute('role','combobox');field.setAttribute('aria-autocomplete','list');field.setAttribute('aria-controls',suggestions.id);field.setAttribute('aria-expanded','false');
   const status=doc.createElement('small');status.className='match-emote-status';status.setAttribute('role','status');status.hidden=true;root.append(status);
   let open = false, disposed = false, channel = 'all', library = [], loaded = false, offset = 0;
@@ -26,12 +26,12 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
   }
   async function loadLibrary(){
     if(loaded)return library;if(loading)return loading;
-    status.textContent=note.textContent='Loading Steam backpack…';status.hidden=!open;
+    status.textContent=note.textContent='Loading your emotes…';status.hidden=!open;
     loading=(async()=>{try{
       const res=await fetch('/api/account/emotes',{signal:abort.signal,cache:'no-store'}),data=await res.json();if(disposed)return [];
       library=res.ok?chatLibrary(data.emotes):[];loaded=res.ok;
-      status.textContent=note.textContent=res.ok?(library.length?'':'No Steam emotes in your synced backpack.'):(data.error||'Could not load your Steam backpack. Reopen chat to retry.');
-    }catch{if(!disposed){library=[];status.textContent=note.textContent='Could not load backpack. Reopen chat to retry.';}}
+      status.textContent=note.textContent=res.ok?(library.length?'':'No emotes yet. Link Steam, Twitch, Kick, Discord or Telegram on Omerta Chat.'):(data.error||'Could not load your emotes. Reopen chat to retry.');
+    }catch{if(!disposed){library=[];status.textContent=note.textContent='Could not load your emotes. Reopen chat to retry.';}}
     finally{loading=null;if(!disposed){status.hidden=!open||!status.textContent;complete();if(!picker.hidden)populate();}}
     return library;})();return loading;
   }
@@ -71,7 +71,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
       grid.append(button);
     }
     offset += 80; more.hidden = offset >= matches.length;
-    if (library.length) note.textContent = `${matches.length} Steam emotes`;
+    if (library.length) note.textContent = `${matches.length} emotes`;
   }
   root.addEventListener('pointerdown', e => e.stopPropagation());
   root.querySelector('[data-emotes]').onclick = async () => {
