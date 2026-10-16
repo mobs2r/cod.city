@@ -189,7 +189,11 @@ export function createAsylumAdapter({pill=null}={}) {
       if (typeof document !== 'undefined') loading = showLoadingScreen({ title: 'Asylum', mode: 'ZOMBiES · ' + ASYLUM_PREVIEW_STAGE.label });
       setLoading('Verifying original World at War files… (the original Wii database code runs in this tab and may pause briefly)', .02);
       THREE = await import('../vendor/three/three.module.js');
-      const [t4mp, mp] = await Promise.all(['/api/native-t4mp', '/api/native-mp'].map(async route => { const r = await fetch(route, { cache: 'no-store' }); if (!r.ok) throw new Error(`The verified manifest ${route} is unavailable.`); return r.json(); }));
+      const [t4mp, mp] = await Promise.all(['/api/native-t4mp', '/api/native-mp'].map(async route => {
+        const r=await fetch(route,{cache:'no-store'});
+        if(!r.ok){const data=await r.json().catch(()=>null);throw new Error(typeof data?.error==='string'?data.error.slice(0,240):`The verified manifest ${route} is unavailable.`);}
+        return r.json();
+      }));
       [stats, data] = await Promise.all([loadKinoWeaponStats(), loadAsylumData()]);
       session = await loadNativeT4Session(t4mp, ASYLUM_LEVEL, { kind: 'multiplayer', onProgress: p => setLoading(`Asylum: ${p.stage}${p.total ? ` ${p.completed + 1}/${p.total}` : ''}…`, p.stage === 'zone' ? .05 + .4 * p.completed / p.total : p.stage === 'world-stream' ? .5 + .25 * p.completed / p.total : null) });
       if (disposed) throw new Error('Match cancelled.');
