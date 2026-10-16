@@ -378,7 +378,7 @@ function renderModeView() {
   if (state.modePage === 'preview') {
     $('#mode-view').innerHTML = channelPreview(MODES[state.selected].id, state.channelArt);
     $('#channel-back').onclick = () => $('#mode-dialog').close();
-    $('#channel-start').onclick = () => { state.modePage = 'lobby'; state.menuScreen = 'main'; state.menuOverlay = null; clickSound(); renderModeView(); focusCodMenu($('#mode-view')); };
+    $('#channel-start').onclick = () => { state.modePage = 'lobby'; state.menuScreen = 'main'; state.menuOverlay = null; clickSound(); renderModeView(); focusCodMenu($('#mode-view')); if(MODES[state.selected].id==='zombies')void refreshPills(); };
     $('#mode-view').querySelectorAll('[data-channel-step]').forEach(button => {
       button.onclick = () => {
         const step = Number(button.dataset.channelStep);
@@ -501,7 +501,7 @@ async function launchMode(mode) {
   const root = document.createElement('section'); root.className = 'city-match';
   root.innerHTML = '<canvas tabindex="0" aria-label="Game view"></canvas><button class="city-button city-match-leave" aria-label="Leave match">Back to channels</button>';
   document.body.append(root); document.body.classList.add('match-loading');
-  const leave = () => { state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('in-match', 'match-loading'); endNetMatch(); };
+  const leave = () => { state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('in-match', 'match-loading'); endNetMatch(); if(mode==='zombies')void refreshPills(); };
   root.querySelector('button').onclick = leave;
   // Adapter end screens (Kino game over): Back to menu leaves; Restart starts a
   // fresh match of the same mode (new adapter, so everything resets).

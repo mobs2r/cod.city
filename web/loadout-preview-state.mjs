@@ -1,5 +1,6 @@
 import { resolveWeaponCosmetic } from './weapon-cosmetics.mjs';
 import { canonicalWeaponId } from './game/armory-catalog.mjs';
+import {normalizeCustomization} from './customization.mjs';
 
 export const DEFAULT_PREVIEW_MODEL = 'c_usa_cia_mp_body_camo';
 // Legacy locker IDs for the same original camo images, not new unlocks.
@@ -21,5 +22,7 @@ export function resolveLoadoutPreview(catalog, selection = {}) {
 export function lockerPreviewSelection(locker, selectedWeapon = 'm1911') {
   const a = locker.customization || {};
   const weapon = locker.weapons?.find(w => w.id === canonicalWeaponId({ id: selectedWeapon })) || locker.weapons?.find(w => w.skin) || locker.weapons?.[0];
-  return { model: a.model || DEFAULT_PREVIEW_MODEL, gloves: a.gloves || 'outfit', cape: a.cape?.style || 'none', weapon: weapon?.id || selectedWeapon, finish: weapon?.skin?.finish || a.weaponSkins?.[weapon?.id || selectedWeapon] || 'standard' };
+  const colorKeys=['tint','hue','saturation','lightness','accessoryColors'],normalized=normalizeCustomization(a),colored=a.tint||a.saturation||a.lightness&&a.lightness!==50||Object.values(a.accessoryColors??{}).some(c=>c.tint||c.saturation||c.lightness&&c.lightness!==50);
+  const colors=colored?{appearance:JSON.stringify(Object.fromEntries(colorKeys.map(k=>[k,normalized[k]])))}:{};
+  return { model: DEFAULT_PREVIEW_MODEL,head:a.head||(a.model&&a.model!==DEFAULT_PREVIEW_MODEL?a.model:'outfit'),hood:String(a.hood!==false), gloves: a.gloves || 'outfit', cape: a.cape?.style || 'none', weapon: weapon?.id || selectedWeapon, finish: weapon?.skin?.finish || a.weaponSkins?.[weapon?.id || selectedWeapon] || 'standard',...colors };
 }

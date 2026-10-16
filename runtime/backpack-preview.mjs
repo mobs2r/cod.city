@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import {PREVIEW_HEADS,projectPreviewHead} from './preview-heads.mjs';
 
 const FILE = /^data\/[a-f0-9]{24}\.(json|png|bin)$/;
 const ROUTE = /^\/api\/customization\/files\/[a-z0-9_-]{1,140}$/i;
@@ -61,13 +62,24 @@ export function createBackpackPreview({ gateway, fetchImpl = fetch, now = Date.n
           }
         } catch { onError('motion:unavailable'); }
       }
-      return { catalog: { schema: 1, source: 'cod.city-bunny-preview', release: gateway.release, players, weapons, finishes, images }, allowed };
+      const heads=[],generated=new Map(),headIndex=files.get('/build/kino-director-actors/index.json');
+      if(headIndex)try{
+        const index=JSON.parse((await get(headIndex.path,128*1024)).toString());
+        for(const id of PREVIEW_HEADS){
+          const entry=index.models?.[id];if(!entry)continue;
+          const verified=async part=>{const file=files.get(part.route);if(!file||!part.route.startsWith('/build/kino-director-actors/'))throw Error('Invalid head route');const b=await get(file.path,MODEL_LIMIT);if(b.length!==file.bytes||createHash('sha256').update(b).digest('hex')!==part.sha256)throw Error('Head verification failed');return b;};
+          const [meta,data]=await Promise.all([verified(entry.metadata),verified(entry.data)]),projection=projectPreviewHead(JSON.parse(meta.toString()),data);
+          heads.push(projection.entry);for(const [route,file]of projection.files){generated.set(route,file);allowed.set(route,{...file,bytes:file.body.length});}
+        }
+      }catch{onError('heads:unavailable');}
+      return { catalog: { schema: 1, source: 'cod.city-bunny-preview', release: gateway.release, players,heads, weapons, finishes, images }, allowed,generated };
     })().catch(error => { expires = now() + 15000; onError(stage + ':' + (/^(?:cdn_http_\d{3}|preview_size)$/.test(error.message) ? error.message : 'invalid_or_unavailable')); throw error; });
     return pending;
   }
   async function file(route) {
-    const { allowed } = await load(), entry = allowed.get(route);
+    const { allowed,generated } = await load(), entry = allowed.get(route);
     if (!entry) throw Object.assign(Error('Unknown preview asset'), { statusCode: 404 });
+    if(generated.has(route)){const value=generated.get(route);return {body:value.body,type:value.type,hash:value.sha256};}
     const existing = cache.get(entry.sha256); if (existing) return { body: existing, type: entry.type, hash: entry.sha256 };
     const body = await get(entry.path, Math.min(MODEL_LIMIT, entry.bytes));
     if (body.length !== entry.bytes || createHash('sha256').update(body).digest('hex') !== entry.sha256) throw Error('Preview asset verification failed');

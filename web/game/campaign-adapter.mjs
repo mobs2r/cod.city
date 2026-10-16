@@ -12,6 +12,7 @@
 import { loadNativeT4Session } from '../runtime/native-t4-session.mjs';
 import { verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
+import {mountLocalOperator} from './operator-bodies.mjs';
 import { createKinoPmove } from './kino-pmove.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
@@ -61,6 +62,7 @@ function hudMarkup() {
 }
 
 export function createCampaignAdapter() {
+  let operatorBody=null;
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, actorService, sw, ai = null, loading = null, loadingFraction = 0;
   let disposed = false, shown = null, shownWeapon = null, presenting = null, lastCamera = null, lastRender = null, lastHudKey = '', started = false, inputRef = null;
   let objectives, brushes, effects, indicator, root, endScreen, onResult, ended = false, interaction = {}, markerUntil = 0;
@@ -166,6 +168,7 @@ export function createCampaignAdapter() {
       const first = await rigs.load(CAMPAIGN_LOADOUT.primary);
       setLoading('Building original map renderer…', .94);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
+      operatorBody=mountLocalOperator({THREE,scene:renderer.scene,appearance:config.player.appearance});
       effects = createKinoEffects({THREE, scene: renderer.scene});
       brushes = createCampaignBrushes({ entities: entities.entities, brushModels: world.brushModels, clip, renderer, level: CAMPAIGN_LEVEL });
       pmove = createKinoPmove({ trace: r => clip.trace(r), accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
@@ -220,6 +223,7 @@ export function createCampaignAdapter() {
       if (ai) try { ai.render?.(dt); } catch (error) { console.error(error); }
       sw?.render(dt);
       effects?.update(ended ? 0 : dt);
+      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,out:ended||!!ai?.playerSequence});
       renderer.render({ ...frame.camera, viewmodelFov: 65 });
       endScreen?.poll({ wii: inputRef?.wiimote?.state, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') });
       if (hud && objectives) {
@@ -256,7 +260,7 @@ export function createCampaignAdapter() {
       endScreen?.dispose();
       try { ai?.dispose?.(); } catch (error) { console.error(error); }
       try { sw?.dispose(); } catch (error) { console.error(error); }
-      effects?.dispose();
+      effects?.dispose();operatorBody?.dispose();
       try { actorService?.dispose?.(); } catch (error) { console.error(error); }
       try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityCampaign; } } }
     },

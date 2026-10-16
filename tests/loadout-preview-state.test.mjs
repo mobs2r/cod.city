@@ -20,7 +20,7 @@ test('all canonical aliases resolve and equipped finishes and glove donors survi
 test('locker projection reflects only the selected weapon and remote equipped cosmetics', () => {
   const locker = { customization:{model:tactical.id,gloves:hooded.id,cape:{style:'crimson'},weaponSkins:{m1911:'camo_gold',mp5k:'city-fade'}},weapons:[{id:'m1911',skin:{finish:'camo_gold'}},{id:'mp5k',skin:{finish:'city-fade'}}] };
   const original = JSON.stringify(locker), state = lockerPreviewSelection(locker, 'mp5k_zm');
-  assert.deepEqual(state, {model:tactical.id,gloves:hooded.id,cape:'crimson',weapon:'mp5k',finish:'city-fade'});
+  assert.deepEqual(state, {model:hooded.id,head:tactical.id,hood:'true',gloves:hooded.id,cape:'crimson',weapon:'mp5k',finish:'city-fade'});
   assert.equal(JSON.stringify(locker), original);
   locker.weapons[1].skin = null; locker.customization.weaponSkins.mp5k = 'standard';
   assert.equal(lockerPreviewSelection(locker, 'mp5k').finish, 'standard');
@@ -38,6 +38,11 @@ test('cape hangs behind the character with fixed shoulders, not through the tors
   const point = [-10,4,40];
   assert.deepEqual(fitCapePoint(point,[{positions:[-15,4,40,2,4,40,-100,50,40]}]),[-15.8,4,40]);
   assert.deepEqual(point,[-10,4,40]);
+});
+
+test('locker iframe carries bounded appearance fields but no account data',()=>{
+ const state=lockerPreviewSelection({customization:{head:tactical.id,hood:false,tint:'#123456',accessoryColors:{pants:{tint:'#abcdef'}},accountSecret:'not-an-appearance',weaponSkins:{m1911:'standard'}}});
+ const a=JSON.parse(state.appearance);assert.equal(a.tint,'#123456');assert.equal(a.accessoryColors.pants.tint,'#abcdef');assert.equal(state.hood,'false');assert.doesNotMatch(state.appearance,/accountSecret|not-an-appearance|weaponSkins/);
 });
 
 test('cloth folds and motion remain subtle and the collar stays pinned', () => {

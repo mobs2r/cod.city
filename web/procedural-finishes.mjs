@@ -27,6 +27,10 @@ const rows = [
 
 export const PROCEDURAL_FINISHES = Object.freeze(rows.map(([id, name, palette, pattern]) => Object.freeze({ id, name, palette: Object.freeze(palette), pattern, available: true, procedural: true })));
 const byId = new Map(PROCEDURAL_FINISHES.map(finish => [finish.id, finish]));
+// Already-issued Omerta finishes: keep their existing palettes, not blank
+// previews or silent substitution with the stock texture.
+byId.set('whiteout',Object.freeze({id:'whiteout',name:'Whiteout',palette:['#bfc4c8','#e8eaec','#8a9096'],pattern:'pearl',available:true,procedural:true}));
+byId.set('red',Object.freeze({id:'red',name:'Red',palette:['#4a0c0c','#9c1c1c','#d44040'],pattern:'ghost',available:true,procedural:true}));
 export const proceduralFinish = id => byId.get(String(id || '')) || null;
 
 const rgb = value => {
@@ -45,17 +49,17 @@ export function proceduralFinishPixels(finish, size = 64) {
   const colors = finish.palette.map(rgb), data = new Uint8Array(size * size * 4);
   const seed = [...finish.id].reduce((sum, char) => (Math.imul(sum, 33) + char.codePointAt(0)) | 0, 5381);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = x / (size - 1), v = y / (size - 1), noise = hash(x, y, seed);
+    const u = x / (size - 1), v = y / (size - 1), noise = hash(x, y, seed),px=u*63,py=v*63;
     let color;
     switch (finish.pattern) {
       case 'wood': color = mix(colors[0], colors[1], .35 + .35 * Math.sin((u * 10 + noise) * Math.PI) + noise * .2); break;
       case 'chrome': color = mix(colors[0], colors[2], Math.min(1, .12 + Math.abs(Math.sin((u + v) * Math.PI * 3)) * .75)); break;
-      case 'grid': color = x % 12 < 2 || y % 12 < 2 ? colors[2] : mix(colors[0], colors[1], noise * .35); break;
-      case 'checker': color = colors[(Math.floor(x / 10) + Math.floor(y / 10)) % Math.min(3, colors.length)]; break;
+      case 'grid': color = px % 12 < 2 || py % 12 < 2 ? colors[2] : mix(colors[0], colors[1], noise * .35); break;
+      case 'checker': color = colors[(Math.floor(px / 10) + Math.floor(py / 10)) % Math.min(3, colors.length)]; break;
       case 'fade': color = u < .5 ? mix(colors[0], colors[1], u * 2) : mix(colors[1], colors[2], (u - .5) * 2); break;
       case 'doppler': color = mix(colors[Math.floor((u + v) * 3) % colors.length], colors[(Math.floor((u + v) * 3) + 1) % colors.length], .5 + .5 * Math.sin((u * 5 - v * 4) * Math.PI)); break;
       case 'static': color = noise > .82 ? colors[2] : noise > .62 ? colors[1] : colors[0]; break;
-      case 'redacted': color = y % 18 < 7 ? colors[1] : noise > .96 ? colors[2] : colors[0]; break;
+      case 'redacted': color = py % 18 < 7 ? colors[1] : noise > .96 ? colors[2] : colors[0]; break;
       case 'disco': color = mix(colors[Math.floor((u * 7 + v * 5)) % colors.length], colors[2], noise * .5); break;
       case 'ghost': color = mix(colors[0], colors[noise > .6 ? 2 : 1], Math.max(0, Math.sin((u * 4 + v * 3) * Math.PI)) * .8); break;
       case 'shell': color = mix(colors[0], colors[(Math.floor(Math.atan2(v - .5, u - .5) * 4 + 20)) % colors.length], .65); break;
@@ -69,9 +73,9 @@ export function proceduralFinishPixels(finish, size = 64) {
   return data;
 }
 
-export function createProceduralFinishTexture(THREE, finish, size = 64) {
+export function createProceduralFinishTexture(THREE, finish, size = 256) {
   const texture = new THREE.DataTexture(proceduralFinishPixels(finish, size), size, size, THREE.RGBAFormat);
   texture.colorSpace = THREE.SRGBColorSpace; texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.anisotropy = 4; texture.needsUpdate = true; return texture;
+  texture.anisotropy = 8;texture.generateMipmaps=true; texture.needsUpdate = true; return texture;
 }

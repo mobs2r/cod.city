@@ -2,6 +2,7 @@ import { matchNet } from './match-net.mjs';
 import { loadNativeKinoSession } from '../runtime/native-kino-session.mjs';
 import { loadNativeMpSession } from '../runtime/native-mp-session.mjs';
 import { createKinoRenderer } from './kino-renderer.mjs';
+import {createOperatorBodies} from './operator-bodies.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { createActorService, loadKinoActorData } from './kino-actors.mjs';
@@ -22,6 +23,7 @@ import { KINO_SOUND_EVENTS as SND, animationSoundAliases } from './kino-sound-ev
 // keyboard/controller/Wii layer, including pointer-relative aim and diving.
 export function createDedicatedAdapter() {
   let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii;
+  let operatorBodies=null;
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null;
   let hudView, weaponEvents, unsubscribe;
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
@@ -29,7 +31,7 @@ export function createDedicatedAdapter() {
   const checkOpen = () => { if (disposed) throw Error('Dedicated launch cancelled.'); };
   function releaseGraphics() {
     zombieView?.dispose(); for (const r of remotes.values()) r.handle?.remove();
-    actors?.dispose(); audio?.dispose(); rigs?.dispose(); renderer?.dispose(); session?.dispose();
+    operatorBodies?.dispose();actors?.dispose(); audio?.dispose(); rigs?.dispose(); renderer?.dispose(); session?.dispose();
   }
   function resetInput() { command = { yaw: command.yaw, pitch: command.pitch, moveX: 0, moveY: 0 }; client?.resetInput(); }
   function state() {
@@ -121,6 +123,7 @@ export function createDedicatedAdapter() {
       checkOpen();
       shown = first; shownName = name;
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
+      void createOperatorBodies({THREE,scene:renderer.scene,appearance:config.player.appearance}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator visual unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
       await placeNativeStaticModels({ renderer, session, world });
       checkOpen();
@@ -196,6 +199,9 @@ export function createDedicatedAdapter() {
       // Keep the controller's eased eye height for crouch, dive and mantle.
       const eye = frame.camera.position[2] - frame.state.position[2];
       const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: 65 };
+      const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false});
+      operatorBodies?.step(dt,visual(p),snapshot.players.filter(other=>other.id!==client.you).map(visual));
+      for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       renderer.render(camera); audio?.listen(camera.position, camera.forward);
       hudView.render(snapshot, p, frame, { status: client.status, result: client.result });
     },

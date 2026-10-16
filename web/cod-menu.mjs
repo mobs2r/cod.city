@@ -9,7 +9,7 @@ import { menuTickerTrackMarkup, updateMenuTicker } from './menu-ticker.mjs';
 import { playerStatRows, zombieRecordRows } from './player-stats.mjs';
 import { mapPickerMarkup, mapPreviewMarkup } from './map-previews.mjs';
 import { menuCaps } from './menu-case.mjs';
-import { pillsMarkup } from './game/zombie-pills.mjs';
+import { pillsMarkup, pillsPoppedText } from './game/zombie-pills.mjs';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const clockText = seconds => { const s = Math.max(0, Math.floor(seconds || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -65,7 +65,7 @@ function screenMarkup(view) {
     const records = mode.id === 'zombies' ? item('records', 'Zombies Records', 'Personal best completed rounds, grouped by map and player count.', ' data-go-overlay="records"') : '';
     const pills=mode.id==='zombies'?item('pills','PiLLS','Dr. Naughty’s Legally Distinct Pill Shop. Roll, equip, collect.',' data-go="pills"'):'';
     const rows = play + coop + local + records + pills + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
-    return { header: mp ? 'PRIVATE MATCH' : mode.title, rows, info: [(mp ? playlist.name : mode.id === 'coop' ? 'Campaign' : 'Solo') + ': ' + view.map.name], extra: test };
+    return { header: mp ? 'PRIVATE MATCH' : mode.title, rows, info: [(mp ? playlist.name : mode.id === 'coop' ? 'Campaign' : 'Solo') + ': ' + view.map.name, ...(mode.id==='zombies' ? ['PiLLS POPPED: '+pillsPoppedText(view.pills?.data?.pills_popped)] : [])], extra: test };
   }
   if (screen === 'find') {
     const rows = view.playlists.map(entry => item('pl-' + entry.id, entry.name, entry.description, ' data-find="' + escapeHTML(entry.id) + '"')).join('') + back();

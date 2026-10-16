@@ -1,10 +1,12 @@
 import { sha256Hex } from './runtime/slice-loader.mjs';
-import { loadMpPlayerMotion, createPoseMapper } from './game/mp-player-anim.mjs';
-import { splitPlayerParts, configurePlayerColor } from './player-parts.mjs';
+import { loadMpPlayerMotion, createPoseMapper,selectPlayerClip } from './game/mp-player-anim.mjs';
+import { splitPlayerParts, configurePlayerColor,firstPersonParts } from './player-parts.mjs';
 import { loadPlayerWeapon } from './player-weapon.mjs';
 import { normalizeCustomization } from './customization.mjs';
 import { retargetGloveParts } from './player-gloves.mjs';
+import {retargetPlayerHead} from './player-heads.mjs';
 import { withoutPlayerBackpack } from './player-backpack.mjs';
+import {configureZombieEyes,zombieEyeMaterial} from './game/zombie-eyes.mjs';
 
 export function validatePlayerBundle(b) {
   if (b?.schema !== 1 || !Array.isArray(b.bones) || !b.bones.length || b.bones.length > 160 || b.bind?.length !== b.bones.length || b.bind.some(p => p.length !== 7 || p.some(n => !Number.isFinite(n))) || !Array.isArray(b.surfaces) || !b.surfaces.length || b.surfaces.length > 128) throw Error('Invalid player skeleton');
@@ -16,7 +18,7 @@ export function validatePlayerBundle(b) {
   return b;
 }
 
-export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, hideBackpack = false, worldScene = null, fetchImpl = fetch } = {}) {
+export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, head = null, firstPerson = false, deferVisibility=false,hideBackpack = false, worldScene = null, fetchImpl = fetch } = {}) {
   const THREE = await import('./vendor/three/three.module.js');
   const get = async (route, hash) => { const r = await fetchImpl(route, { cache: 'no-store' }); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
   const data = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
@@ -25,12 +27,21 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
   const dispose = () => { alive = false; cancelAnimationFrame(frame); events.abort(); root?.removeFromParent(); heldWeapon?.dispose(); skeleton?.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); bitmaps.forEach(b => b.close()); renderer?.dispose(); };
   try {
     for (const t of entry.textures) { const bitmap = await createImageBitmap(new Blob([await get(t.route, t.sha256)], { type: 'image/png' })); bitmaps.push(bitmap); const texture = new THREE.Texture(bitmap); texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false; texture.needsUpdate = true; textures.push(texture); }
-    const scene = worldScene ?? new THREE.Scene(); root = new THREE.Group(); scene.add(root);
+    const scene = worldScene ?? new THREE.Scene(); root = new THREE.Group();root.visible=!deferVisibility; scene.add(root);
     const bind = data.bind.map(b => new THREE.Matrix4().compose(new THREE.Vector3(...b.slice(4)), new THREE.Quaternion(...b.slice(0, 4)).normalize(), new THREE.Vector3(1, 1, 1)));
     const bones = data.bones.map((name, i) => { const bone = new THREE.Bone(); bone.name = name; bone.matrixAutoUpdate = false; bone.matrix.copy(bind[i]); root.add(bone); return bone; });
     skeleton = new THREE.Skeleton(bones, bind.map(m => m.clone().invert()));
     const backpack = hideBackpack ? withoutPlayerBackpack(data) : { bundle:data, removedTriangles:0 };
-    const partMeshes = []; let parts = splitPlayerParts(backpack.bundle), gloveError = '', gloveStyle = entry.id;
+    const partMeshes = []; let parts = splitPlayerParts(backpack.bundle).filter(s=>s.part!=='gear'), gloveError = '', gloveStyle = entry.id;
+    const originalHasHood=parts.some(s=>s.part==='hood')&&parts.some(s=>s.part==='skin');
+    if(head&&head.id!==entry.id){
+      const donor=validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(head.route,head.sha256))));
+      const donorParts=retargetPlayerHead(THREE,splitPlayerParts(donor).filter(s=>s.part==='skin'),donor,data);
+      if(!donorParts.length)throw Error('This character has no separable head');
+      const textureIndices=new Map();
+      for(const s of donorParts)if(!textureIndices.has(s.textureIndex)){const t=head.textures[s.textureIndex],bitmap=await createImageBitmap(new Blob([await get(t.route,t.sha256)],{type:'image/png'}));bitmaps.push(bitmap);const texture=new THREE.Texture(bitmap);texture.colorSpace=THREE.SRGBColorSpace;texture.flipY=false;texture.needsUpdate=true;textureIndices.set(s.textureIndex,textures.length);textures.push(texture);}
+      parts=[...parts.filter(s=>s.part!=='skin'),...donorParts.map(s=>({...s,textureIndex:textureIndices.get(s.textureIndex)}))];
+    }
     if (gloves && gloves.id !== entry.id && parts.some(p => p.part === 'gloves')) {
       try {
         const donor = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(gloves.route, gloves.sha256))));
@@ -49,11 +60,14 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
         gloveError = 'Selected gloves unavailable · showing outfit gloves'; console.warn(gloveError, error.message);
       }
     }
+    const capeBody={...data,surfaces:parts.filter(s=>s.part!=='hood'||appearance?.hood!==false)};
+    if(firstPerson)parts=firstPersonParts(parts,data);
     for (const s of parts) {
       if (!textures[s.textureIndex]) throw Error('Missing player texture');
       const g = new THREE.BufferGeometry(); geometries.push(g);
       for (const [key, values, size, Type] of [['position', s.positions, 3, Float32Array], ['normal', s.normals, 3, Float32Array], ['uv', s.uvs, 2, Float32Array], ['skinIndex', s.skinIndex, 4, Uint16Array], ['skinWeight', s.skinWeight, 4, Float32Array]]) g.setAttribute(key, new THREE.BufferAttribute(new Type(values), size));
       const m = new THREE.MeshLambertMaterial({ map: textures[s.textureIndex], side: THREE.DoubleSide, alphaTest: .15 }); materials.push(m);
+      if(zombieEyeMaterial(s.material??''))configureZombieEyes(THREE,m);
       const mesh = new THREE.SkinnedMesh(g, m); mesh.bindMode = 'attached'; mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; root.add(mesh);
       partMeshes.push({ mesh, part: s.part, color: s.part === 'skin' ? null : configurePlayerColor(THREE, m) });
     }
@@ -73,7 +87,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     if (!isCurrent()) throw Error('Preview cancelled');
     const q = new THREE.Quaternion(), pos = new THREE.Vector3(), scale = new THREE.Vector3(1, 1, 1), weaponMatrix = new THREE.Matrix4(), gripOffset = new THREE.Vector3(3, 0, 2), wrist = new THREE.Vector3(), focusTarget = new THREE.Vector3(), leftWrist = new THREE.Vector3();
     const leftWristBone = data.bones.indexOf('j_wrist_le');
-    const setAppearance = value => { const a = normalizeCustomization(value); for (const p of partMeshes) { p.mesh.visible = a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a); } };
+    const setAppearance = value => { const a = normalizeCustomization(value); for (const p of partMeshes) { p.mesh.visible = p.part==='hood'?a.hood:a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a); } };
     const setFocus = area => { focusGloves = area === 'gloves'; };
     setAppearance(appearance);
     if (!worldScene) {
@@ -92,8 +106,9 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     }, { signal: events.signal });
     }
     let width = 0, height = 0;
-    function updatePose(now) {
-      if (motion?.clips.has('pb_stand_alert')) { const pose = mapPose(motion.sample('pb_stand_alert', (now - start) / 1000)); bones.forEach((b, i) => { const o = i * 8; q.fromArray(pose, o).normalize(); pos.fromArray(pose, o + 4); b.matrix.compose(pos, q, scale); b.matrixWorldNeedsUpdate = true; }); }
+    let activeClip='pb_stand_alert',animationTime=0;
+    function updatePose(now,clip='pb_stand_alert',loop=true) {
+      if (motion?.clips.has(clip)) { const pose = mapPose(motion.sample(clip, (now - start) / 1000,{loop})); bones.forEach((b, i) => { const o = i * 8; q.fromArray(pose, o).normalize(); pos.fromArray(pose, o + 4); b.matrix.compose(pos, q, scale); b.matrixWorldNeedsUpdate = true; }); }
       if (heldWeapon) {
         weaponMatrix.copy(bones[weaponBone].matrix);
         // Armory meshes are first-person geometry, not world-model geometry.
@@ -114,7 +129,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     }
     status.textContent = [gloveError, weaponError].filter(Boolean).join(' · '); status.hidden = !status.textContent; if (canvas) { canvas.dataset.previewPhase = 'player-idle'; canvas.dataset.heldWeapon = heldWeapon ? weapon.id : ''; canvas.dataset.gloveStyle = gloveStyle; }
     updatePose(start); if (!worldScene) render(start);
-    return { root, update: seconds => updatePose(start + seconds * 1000), dispose, setAppearance, setFocus, parts: [...new Set(parts.map(p => p.part))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon, backpackTrianglesRemoved:backpack.removedTriangles, capeBody:backpack.bundle,
+    return { root, update: seconds => updatePose(start + seconds * 1000), animate(state,dt){const pick=selectPlayerClip(state);if(pick.clip!==activeClip){activeClip=pick.clip;animationTime=0;}const speed=Math.hypot(state.vel?.[0]??0,state.vel?.[1]??0),nativeSpeed=motion?.clips.get(activeClip)?.speed,rate=nativeSpeed>1&&speed>20?Math.min(2,Math.max(.5,speed/nativeSpeed)):1;animationTime+=Math.max(0,Math.min(.1,dt))*rate;updatePose(start+animationTime*1000,motion?.clips.has(activeClip)?activeClip:'pb_stand_alert',pick.loop);},dispose, setAppearance, setFocus,hasHood:originalHasHood,parts: [...new Set(parts.map(p => p.part))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon, backpackTrianglesRemoved:backpack.removedTriangles, capeBody,
       attachmentMatrix(name, target) { const i = data.bones.indexOf(name); return i < 0 ? target.identity() : target.multiplyMatrices(bones[i].matrix, skeleton.boneInverses[i]); } };
   } catch (error) { dispose(); throw error; }
 }

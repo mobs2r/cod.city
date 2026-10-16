@@ -1,6 +1,7 @@
 import { mountPlayerPreview } from './player-preview.mjs';
 import { resolveLoadoutPreview } from './loadout-preview-state.mjs';
 import { mountLoadoutCape } from './loadout-cape.mjs';
+import {normalizeCustomization} from './customization.mjs';
 const canvas = document.querySelector('canvas'), status = document.querySelector('[role=status]');
 const assetFetch = (route, options) => fetch('/api/backpack-preview/file?route=' + encodeURIComponent(route), options);
 let rig, generation = 0, cape, capeFrame = 0;
@@ -11,10 +12,11 @@ async function draw() {
   if (!catalog) { status.textContent = '3D preview unavailable'; canvas.hidden = true; return; }
   try {
     const ids = new URLSearchParams(location.hash.slice(1));
-    const selection = Object.fromEntries(['model', 'gloves', 'cape', 'weapon', 'finish'].map(name => [name, /^[a-z0-9_-]{1,140}$/i.test(ids.get(name) || '') ? ids.get(name) : '']));
+    const selection = Object.fromEntries(['model','head','hood', 'gloves', 'cape', 'weapon', 'finish'].map(name => [name, /^[a-z0-9_-]{1,140}$/i.test(ids.get(name) || '') ? ids.get(name) : '']));
     const { entry, gloves, weapon, finish } = resolveLoadoutPreview(catalog, selection);
     const hasCape = !!selection.cape && selection.cape !== 'none';
-    const nextRig = await mountPlayerPreview(canvas, entry, status, () => generation === n, {}, { gloves, weapon, finish, hideBackpack:hasCape, fetchImpl: assetFetch });
+    let appearance={};const colors=ids.get('appearance');if(colors&&colors.length<=2048)try{appearance=normalizeCustomization(JSON.parse(colors));}catch{}
+    const nextRig = await mountPlayerPreview(canvas, entry, status, () => generation === n, {...appearance,hood:selection.hood!=='false'}, { head:[...catalog.players,...(catalog.heads??[])].find(h=>h.id===selection.head),gloves, weapon, finish, hideBackpack:hasCape, fetchImpl: assetFetch });
     if (n !== generation) { nextRig.dispose(); return; } rig = nextRig;
     if (selection.cape && selection.cape !== 'none') {
       const THREE = await import('./vendor/three/three.module.js');

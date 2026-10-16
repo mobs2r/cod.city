@@ -10,6 +10,7 @@
 // Remote players are drawn as original bodies (bodyFor) animated by the pb_*
 // clips. The relay is not authoritative (MATCHMAKING.md).
 import { selectPlayerClip } from './mp-player-anim.mjs';
+import {operatorAppearance,visualPerks} from './operator-state.mjs';
 import { directorSnapshotParts, createDirectorSnapshotAssembler } from './director-snapshot.mjs';
 
 export const COOP_STATE_HZ = 20, COOP_SNAPSHOT_HZ = 10;
@@ -19,12 +20,12 @@ const finite3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFini
 export function coopStateMessage(s) {
   return { pos: finite3(s.pos), vel: finite3(s.vel) ?? [0, 0, 0], yaw: Math.round((s.yaw ?? 0) * 10) / 10, pitch: Math.round((s.pitch ?? 0) * 10) / 10,
     stance: ['stand', 'crouch', 'prone'].includes(s.stance) ? s.stance : 'stand', weapon: String(s.weapon ?? '').slice(0, 32), ads: !!s.ads, firing: !!s.firing, sprint: !!s.sprint,
-    health: Math.max(0, Math.min(1000, Math.round(s.health ?? 0))), downed: !!s.downed, out: !!s.out, points: Math.max(0, Math.min(10000000, Math.round(s.points ?? 0))) };
+    health: Math.max(0, Math.min(1000, Math.round(s.health ?? 0))), downed: !!s.downed, out: !!s.out, points: Math.max(0, Math.min(10000000, Math.round(s.points ?? 0))),...(s.appearance?{appearance:operatorAppearance(s.appearance)}:{}),...(s.perks?{perks:visualPerks(s.perks)}:{}) };
 }
 export function readCoopState(d) {
   const pos = finite3(d?.pos); if (!pos) return null;
   return { pos, vel: finite3(d.vel) ?? [0, 0, 0], yaw: Number.isFinite(d.yaw) ? d.yaw : 0, pitch: Number.isFinite(d.pitch) ? d.pitch : 0, stance: ['stand', 'crouch', 'prone'].includes(d.stance) ? d.stance : 'stand',
-    weapon: typeof d.weapon === 'string' ? d.weapon : '', ads: !!d.ads, firing: !!d.firing, sprint: !!d.sprint, health: Number.isFinite(d.health) ? d.health : 100, downed: !!d.downed, out: !!d.out, points: Number.isFinite(d.points) ? d.points : 0 };
+    weapon: typeof d.weapon === 'string' ? d.weapon : '', ads: !!d.ads, firing: !!d.firing, sprint: !!d.sprint, health: Number.isFinite(d.health) ? d.health : 100, downed: !!d.downed, out: !!d.out, points: Number.isFinite(d.points) ? d.points : 0,...(d.appearance?{appearance:operatorAppearance(d.appearance)}:{}),...(d.perks?{perks:visualPerks(d.perks)}:{}) };
 }
 
 // Split a snapshot into relay parts: shared fields in each, actors divided.
@@ -55,7 +56,7 @@ export function createSnapshotAssembler() {
   };
 }
 
-export function createCoopSession({ net, actors = null, motion = null, bodyFor = () => null, onEvent = () => {}, onSnapshot = () => {}, onHit = () => {}, onPoints = () => {}, onHitResult = () => {}, random = Math.random, sendState = true, directorSnapshots = false }) {
+export function createCoopSession({ net, actors = null, motion = null, bodyFor = () => null, bodyVisible=()=>true,onEvent = () => {}, onSnapshot = () => {}, onHit = () => {}, onPoints = () => {}, onHitResult = () => {}, random = Math.random, sendState = true, directorSnapshots = false }) {
   const localId = net.you, isHost = net.players.find(p => p.id === localId)?.host !== false;
   const index = id => Math.max(0, net.players.findIndex(p => p.id === id));
   const remotes = new Map();
@@ -146,7 +147,7 @@ export function createCoopSession({ net, actors = null, motion = null, bodyFor =
       for (const r of remotes.values()) {
         const h = r.handle; if (!h || !r.state) continue;
         const s = r.state, p = h.origin, k = Math.min(1, dt * 12);
-        h.setVisible(!s.out);
+        h.setVisible(!s.out&&bodyVisible(r.id));
         h.setTransform(p.map((n, i) => n + (s.pos[i] - n) * k), s.yaw);
         // Downed (last stand): the prone pose with the pistol.
         const pick = selectPlayerClip(s.downed ? { ...s, stance: 'prone', vel: [0, 0, 0], sprint: false } : s), clip = motion.clips.get(pick.clip), speed = Math.hypot(s.vel[0], s.vel[1]);

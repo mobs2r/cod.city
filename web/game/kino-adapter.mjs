@@ -46,6 +46,7 @@ import { viewmodelFov } from './viewmodel-framing.mjs';
 import { createPillRun } from './zombie-pills.mjs';
 import { createPillDispenser } from './pill-dispenser.mjs';
 import { createPerkBottleView, PERK_BOTTLES, perkDrinkPacket } from './perk-bottle-view.mjs';
+import {createOperatorBodies} from './operator-bodies.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
 import { createTraps } from './kino-traps.mjs';
@@ -145,6 +146,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
   let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null, bottleView=null;
+  let operatorBodies=null;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
   // AI hooks: game events (ai-hooks.mjs) and the player's health.
   // Loopback test hook (fire()): see debug-fire.mjs.
@@ -579,6 +581,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       const first = await rigs.load(START_WEAPON);
       setLoading('Building original map renderer…', .95);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
+      void createOperatorBodies({THREE,scene:renderer.scene,appearance:config.player.appearance,onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
         await placeNativeStaticModels({ renderer, session, world });
       effects = createKinoEffects({ THREE, scene: renderer.scene }); shock = createShellshock(await loadKinoShocks());
@@ -630,7 +633,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       bottleView?.cancel();
       perks = createPerks({ map: kinoMap, stats, power, solo: !coopNet, bottleReady: id => bottleView.ready(id) });
       pillRun?.dispose();
-      pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.assist();audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!playerHealth.downed&&!coop?.lastStand.out});
+      pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.activity('pillsPopped');audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!playerHealth.downed&&!coop?.lastStand.out});
       // Every co-op peer places the same cabinet, not one at their own spawn.
       pillDispenser?.dispose();pillDispenser=createPillDispenser({THREE,scene:renderer.scene,spawn:entities.spawns[0],trace:r=>clip.trace(r),run:pillRun,collision:clip});
       if(pillDispenser)interactables.push(pillDispenser.interactable);
@@ -670,6 +673,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         setLoading('Joining co-op match…', .98);
         const [playerMotion, zombieMotions] = await Promise.all([loadMpPlayerMotion().catch(error => { console.error(error); return null; }), coopHost ? null : loadKinoCoopMotions().catch(error => { console.error(error); return null; })]);
         coop = createKinoCoop({ net: coopNet, actors: actorService, playerMotion, zombieMotions, game: {
+          appearance:config.player.appearance,visualBodyReady:id=>operatorBodies?.ready(id),
           interactables, ai: () => ai, box: () => box, barriers: () => barriers, economy: () => economy, inventory: () => inventory, perks: () => perks, ctx,
           damageLocal: (amount, info) => damagePlayer(amount, info),
           receiveGrenade: (request, owner) => { const { name, ...flight } = request; throwables.throw(name, { ...flight, owner }); },
@@ -781,6 +785,8 @@ export function createKinoAdapter({pillApi=null}={}) {
       trapFire?.setActive(traps?.view().some(t => t.type === 'fire' && t.phase === 'active'));
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       coop?.render(dt);
+      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out},coop?.visualPlayers()??[]);
+      for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance.setPose(p.pose.origin, p.pose.angles, true);
       effects?.update(dt);
@@ -855,6 +861,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { coop?.dispose(); } catch (error) { console.error(error); }
       try { audio?.dispose(); } catch (error) { console.error(error); }
+      operatorBodies?.dispose();
       bottleView?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
       try { effects?.dispose(); } catch (error) { console.error(error); }
       try { actorService?.dispose(); } catch (error) { console.error(error); }

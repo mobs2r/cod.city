@@ -6,6 +6,7 @@
 // rigs standing in until the *_mp viewmodels are decoded (rigStandIn).
 // No other players or bots yet: a labelled local preview, gameplayReady false.
 import { loadNativeMpSession } from '../runtime/native-mp-session.mjs';
+import {mountLocalOperator} from './operator-bodies.mjs';
 import { verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
 import { mpMap } from '../runtime/native-mp-maps.mjs';
@@ -130,6 +131,7 @@ export const SURVIVAL_PLAYER = Object.freeze({ maxHealth: 100, regenDelay: 2.5 }
 
 export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   const survival = mode === 'survival', STAGE = survival ? SURVIVAL_PREVIEW_STAGE : MP_PREVIEW_STAGE;
+  let operatorBody=null;
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, disposed = false, lastHudKey = '', lastRender = null, lastCamera = null;
   let shown = null, shownWeapon = null, started = false, presenting = null, config = null, spawns = null, loadout = null, rules = null;
   let loading = null, loadingFraction = 0, net = null, localId = 'local', netMatch = null, actorService = null, feed = [], lastPacket = null;
@@ -393,6 +395,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const first = await rigs.load(stats[loadout.primary].rig ?? stats[loadout.primary].rigStandIn);
       setLoading('Building original map renderer…', .96);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
+      operatorBody=mountLocalOperator({THREE,scene:renderer.scene,appearance:config.player.appearance});
       for (const e of brushEntities) if (e.model > 0 && e.model < world.brushModels.length) renderer.addBrushModel(e.model).setPose(e.origin, e.angles, true);
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
       await placeNativeStaticModels({ renderer, session, world });
@@ -619,6 +622,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       if (botMatch) try { botMatch.render(dt); botSw?.render(dt); } catch (error) { console.error(error); }
       directorNet?.render(dt);
+      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,out:!!directorUI||!!survEnd});
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
       renderer.render(survEnd?.camera({ ...frame.camera, viewmodelFov: 65 },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : { ...frame.camera, viewmodelFov: 65 }));
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock?.filter() ?? '';
@@ -669,7 +673,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (disposed) return; disposed = true; loading?.done(); loading = null;
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { offBotRelay?.(); botMatch?.dispose(); botSw?.dispose(); } catch (error) { console.error(error); }
-      directorUI?.dispose(); directorNet?.dispose(); sectorMenu?.dispose(); sectorWorld?.dispose(); paVoice?.dispose(); hud?.parentElement?.querySelector('.director-pa-listen')?.remove();
+      operatorBody?.dispose();directorUI?.dispose(); directorNet?.dispose(); sectorMenu?.dispose(); sectorWorld?.dispose(); paVoice?.dispose(); hud?.parentElement?.querySelector('.director-pa-listen')?.remove();
       offDirectorEvents?.(); zombieActors?.dispose();
       try { survCoop?.dispose(); survEnd?.dispose(); } catch (error) { console.error(error); }
       try { sw?.dispose(); box?.dispose(); effects?.dispose(); netMatch?.dispose(); actorService?.dispose(); } catch (error) { console.error(error); }

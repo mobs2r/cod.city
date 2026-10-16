@@ -4,7 +4,8 @@ export function createEditorAssetFetch({ preview = () => false, fetchImpl = fetc
   const cache = new Map(); let size = 0;
   return async function assetFetch(route, options) {
     const previewRoute = route.startsWith('/api/customization/files/') || /^\/build\/mp-player-motion\.(json|bin)$/.test(route);
-    const url = preview() && previewRoute ? '/api/backpack-preview/file?route=' + encodeURIComponent(route) : route;
+    const generatedHead=/^\/api\/customization\/files\/(?:player-head-|head-atlas-)/.test(route);
+    const url = (preview() && previewRoute)||generatedHead ? '/api/backpack-preview/file?route=' + encodeURIComponent(route) : route;
     let entry = cache.get(url);
     if (!entry) {
       entry = (async () => {

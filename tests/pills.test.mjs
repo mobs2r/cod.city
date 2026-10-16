@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../web/vendor/three/three.module.js';
-import {createPillRun,pillsMarkup,PILLS} from '../web/game/zombie-pills.mjs';
+import {createPillRun,pillsMarkup,pillsPoppedText,PILLS} from '../web/game/zombie-pills.mjs';
+import {createMatchRecorder,settleMatch} from '../web/game/match-results.mjs';
+import {readFile} from 'node:fs/promises';
 import {dispenserPlacement,createPillDispenser} from '../web/game/pill-dispenser.mjs';
 import {createKinoEconomy} from '../web/game/kino-economy.mjs';
 import {appendPillPalm,createPillPalm} from '../web/game/pill-palm.mjs';
@@ -54,6 +56,24 @@ test('open palm uses original left-hand surfaces and a stable wrist basis',()=>{
 test('shop displays price, equal odds, ownership and exactly five selects; escapes server errors',()=>{
  const html=pillsMarkup({data:{balance:5000,catalog:PILLS.map(p=>({...p,quantity:1})),slots:[null,null,null,null,null]},message:'<script>'});
  assert.equal((html.match(/data-pill-slot=/g)||[]).length,5);assert.match(html,/1,000 COiNS/);assert.match(html,/1 in 6/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);
+ assert.doesNotMatch(html,/assisted|don’t set records/);assert.match(html,/PiLLS POPPED: —/);
+});
+test('confirmed pill use counts as core gameplay and remains record-eligible on both maps',async()=>{
+ for(const map of ['Kino','Asylum']){
+  const recorder=createMatchRecorder({mode:'zombies',map}),matchId=crypto.randomUUID(),offer_id=crypto.randomUUID();
+  const run=createPillRun({matchId,consume:()=>recorder.activity('pillsPopped'),api:async action=>action==='draw'?{match_id:matchId,offer_id,pill:'quick-fix'}:{offer_id,pill:'quick-fix',consumed:true}});
+  await run.collect();run.use();run.step(.7);await tick();
+  for(let i=0;i<110;i++)recorder.tick(.1);recorder.round(3);
+  const result=recorder.finish(),saved=settleMatch(null,result).profile;
+  assert.equal(result.assisted,false);assert.equal(result.activities.pillsPopped,1);assert.equal(saved.zombieRecords[0].rounds,3);assert.equal(saved.stats.pillsPopped,1);
+  const source=await readFile(new URL(`../web/game/${map==='Kino'?'kino':'asylum'}-adapter.mjs`,import.meta.url),'utf8');
+  assert.match(source,/consume:p=>\{recorder\?\.activity\('pillsPopped'\)/);assert.doesNotMatch(source,/consume:p=>\{recorder\?\.assist/);
+ }
+});
+test('account counter distinguishes zero from unavailable and never trusts malformed totals',()=>{
+ assert.equal(pillsPoppedText(0),'0');assert.equal(pillsPoppedText(1234),'1,234');
+ for(const value of [null,undefined,NaN,Infinity,-1,'12','<img>'])assert.equal(pillsPoppedText(value),'—');
+ assert.match(pillsMarkup({data:{balance:0,pills_popped:23}}),/PiLLS POPPED: 23/);
 });
 test('pill proxy derives identity from verified session and forwards only explicitly allowed fields',async()=>{
  const linkId=crypto.randomUUID(),calls=[];const api=createOmertaIntegration({origin:'https://omerta.example',apiKey:'server-only-secret-with-enough-length',fetchImpl:async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>({slots:[]})};}});

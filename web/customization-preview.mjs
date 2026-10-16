@@ -34,6 +34,8 @@ export async function loadCustomizationCatalog(fetchImpl=fetch){
   for(const w of c.weapons)validateSkinBindings(w);
   if(c.players.length>128||c.players.some(p=>!id(p.id)||!route(p.route)||!hash(p.sha256)||typeof p.name!=='string'||!Array.isArray(p.textures)||!p.textures.length||p.textures.length>128||p.textures.some(t=>!route(t.route)||!hash(t.sha256))))throw Error('Invalid player asset routes');
   if(c.finishes&&(!Array.isArray(c.finishes)||c.finishes.length>512||c.finishes.some(f=>!id(f.id)||typeof f.name!=='string'||f.available&&f.id!=='standard'&&(!route(f.route)||!hash(f.sha256)))))throw Error('Invalid shared finish catalog');
+  if(!previewFeed&&!c.heads)try{const preview=await fetchImpl('/api/backpack-preview/catalog');if(preview.ok)c.heads=(await preview.json()).heads;}catch{}
+  c.heads=(c.heads??[]).filter(h=>id(h.id)&&route(h.route)&&hash(h.sha256)&&h.headOnly&&Array.isArray(h.textures)&&h.textures.every(t=>route(t.route)&&hash(t.sha256))).slice(0,32);
   const original=new Map((c.finishes??[]).map(f=>[f.id,f]));for(const finish of PROCEDURAL_FINISHES)if(!original.has(finish.id))original.set(finish.id,finish);c.finishes=[...original.values()];return c;
 }
 export function validateWeaponBundle(bundle){
@@ -53,18 +55,18 @@ export function validateWeaponBundle(bundle){
 // use the full diffuse surface when a donor has no usable mask. Keep atlas detail.
 export function configureMaskedFinish(material,finishTexture,maskTexture=null){
   material.onBeforeCompile=shader=>{
-    shader.uniforms.cityFinish={value:finishTexture};shader.uniforms.cityPaintMask={value:maskTexture};
-    shader.fragmentShader='uniform sampler2D cityFinish;\n'+(maskTexture?'uniform sampler2D cityPaintMask;\n':'')+shader.fragmentShader;
+    shader.uniforms.cityFinish={value:finishTexture};shader.uniforms.cityPaintMask={value:maskTexture};shader.uniforms.cityFinishScale={value:finishTexture.userData?.cityTiling??1};
+    shader.fragmentShader='uniform sampler2D cityFinish;\nuniform float cityFinishScale;\n'+(maskTexture?'uniform sampler2D cityPaintMask;\n':'')+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       #ifdef USE_MAP
         float paintAmount=${maskTexture?'clamp(texture2D(cityPaintMask,vMapUv).r,0.0,1.0)':'1.0'};
-        vec3 paintColor=texture2D(cityFinish,vMapUv).rgb;
+        vec3 paintColor=texture2D(cityFinish,vMapUv*cityFinishScale).rgb;
         float paintLuma=dot(paintColor,vec3(0.2126,0.7152,0.0722));
         paintColor=clamp(mix(vec3(paintLuma),paintColor,1.3),0.0,1.0);
-        float atlasDetail=clamp(0.9+sqrt(max(dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),0.0))*0.4,0.9,1.3);
+        float atlasDetail=clamp(0.65+sqrt(max(dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),0.0))*0.65,0.65,1.3);
         diffuseColor.rgb=mix(diffuseColor.rgb,paintColor*atlasDetail,paintAmount*0.94);
       #endif`);
-  };material.customProgramCacheKey=()=> 'cod-city-shared-finish-v2-'+(maskTexture?'masked':'surface');material.needsUpdate=true;
+  };material.customProgramCacheKey=()=> 'cod-city-shared-finish-v3-'+(maskTexture?'masked':'surface');material.needsUpdate=true;
 }
 export async function mountCustomizationPreview(canvas,entry,status,isCurrent=()=>true,finish=null,{demo=true,fetchImpl=fetch}={}){
   const THREE=await import('./vendor/three/three.module.js');
