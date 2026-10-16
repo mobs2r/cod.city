@@ -49,7 +49,7 @@ import { viewmodelFov } from './viewmodel-framing.mjs';
 import { createPillRun } from './zombie-pills.mjs';
 import { createPillDispenser } from './pill-dispenser.mjs';
 import {loadNativeMpSession} from '../runtime/native-mp-session.mjs';
-import {loadNuketownZombies,NUKETOWN_ZOMBIES,NUKETOWN_ZOMBIES_STAGE,remixPowerupVisual} from './nuketown-zombies.mjs';
+import {loadNuketownZombies,fitNuketownStations,NUKETOWN_ZOMBIES,NUKETOWN_ZOMBIES_STAGE,remixPowerupVisual} from './nuketown-zombies.mjs';
 import {placeNativeStaticModels,placeNativeSkybox} from './native-scene-props.mjs';
 import {createPerks,PERKS,PERK_RELOAD_MULTIPLIER,PERK_RATE_MULTIPLIER} from './kino-perks.mjs';
 import {createPerkBottleView,PERK_BOTTLES,perkDrinkPacket} from './perk-bottle-view.mjs';
@@ -220,6 +220,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       const factory = await importVerifiedModule(moduleBytes), runtime = await factory({ wasmBinary, locateFile: () => mp.movement.wasm.route });
       nativeMovement = createNativeMovement(runtime, dol, movementRel);
       clip = createEntityCollision({ traceWorld: r => session.trace(r), traceModel: r => session.traceModel(r), brushModels: world.brushModels, anglesToAxis });
+      if(nuketown)fitNuketownStations(data,r=>clip.trace(r));
       const startBox = data.sources.box.find(b => b.start) ?? data.sources.box[0];
       spawn = data.spawn??{ origin: startBox.origin.slice(), angles: [0, startBox.angles?.[1] ?? 0, 0] };
       economy = createKinoEconomy({ start: ASYLUM_START_POINTS, unlimited: preview === true && test?.unlimitedPoints === true });

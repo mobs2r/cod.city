@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {MAP_DIRECTORY,sharedMapChoices} from '../web/map-catalog.mjs';
-import {buildNuketownZombies,withNuketownZombies} from '../web/game/nuketown-zombies.mjs';
+import {buildNuketownZombies,fitNuketownStations,withNuketownZombies} from '../web/game/nuketown-zombies.mjs';
 import {bindWeaponRigs,sharedBoxMap} from '../web/game/shared-weapons.mjs';
 import {createAI} from '../web/game/ai/zombies-ai.mjs';
 import {createMotionLibrary} from '../web/game/ai/zombie-motion.mjs';
@@ -16,6 +16,14 @@ test('Nuketown remix inherits only a mounted BO1 Nuketown slice and never marks 
  assert.equal(withNuketownZombies({slices:[]}).slices.length,0);
  const report={slices:[{mode:'multiplayer',mapId:'mp_nuked',discId:'SC7E52',readiness:{gameplayReady:false}},{mode:'zombies',mapId:'zm_asylum'}]};
  const next=withNuketownZombies(report);assert.equal(next.slices.length,2);assert.equal(report.slices[1].mapId,'zm_asylum');assert.equal(next.slices[1].customRemix,true);assert.equal(next.slices[1].readiness.gameplayReady,false);assert.deepEqual(withNuketownZombies(next),next);
+});
+test('solid perk stations fit off the path and cannot cut off enemy routes or float',()=>{
+ const nodes=Array.from({length:8},(_,i)=>({origin:[i*400,0,0],links:[...(i?[[i-1,400,0]]:[]),...(i<7?[[i+1,400,0]]:[])]}));
+ const pack={map:'mp_nuked',status:'survival-pack',paths:{count:8,nodes},nodeGround:nodes.map(()=>0),spawns:nodes.map(n=>({origin:n.origin}))};
+ const make=()=>buildNuketownZombies(pack,{zombieVars:{}}),data=make(),floor=r=>({fraction:r.start[2]===r.end[2]?1:r.start[2]/(r.start[2]-r.end[2]),normal:[0,0,1]});
+ fitNuketownStations(data,floor);assert.equal(data.blockers.blockers.length,4);
+ for(const p of data.map.perks){assert.equal(p.machine.origin[2],.125);assert.notEqual(p.machine.origin[1],0,'must not stand on the only route between spawns');}
+ assert.ok(data.blockers.blockers.every(b=>b.links.length===0));assert.throws(()=>fitNuketownStations(make(),()=>({fraction:1})),/No safe/);
 });
 test('actual exported rigs supersede stale flags; box drops deduplicate guns and retain upgrade links',()=>{
  const catalog={weapons:[{id:'m14_zm',route:'/model',sha256:'hash',motion:{}},{id:'ak47_zm',route:'/ak',sha256:'hash',motion:{}}]};

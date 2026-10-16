@@ -31,6 +31,25 @@ export async function loadNuketownZombies(fetcher=fetch){
  const values=await Promise.all(['/build/ai-survival-pack-mp_nuked.json','/build/ai-kino-sources.json'].map(async route=>{const r=await fetcher(route,{cache:'no-store'});if(!r.ok)throw Error('Nuketown remix assets are not available');return r.json();}));
  return buildNuketownZombies(...values);
 }
+export function fitNuketownStations(data,trace){
+ const nodes=data.paths.nodes,occupied=[data.spawn.origin,data.sources.box[0].origin,...data.sources.spawners.map(s=>s.origin)];
+ const nearest=p=>nodes.reduce((best,n,i)=>Math.hypot(...n.origin.map((v,k)=>v-p[k]))<Math.hypot(...nodes[best].origin.map((v,k)=>v-p[k]))?i:best,0),required=[data.spawn.origin,...data.sources.spawners.map(s=>s.origin)].map(nearest);
+ const crosses=(a,b,p)=>{let enter=0,exit=1;for(let k=0;k<3;k++){const lo=p[k]-35,hi=p[k]+(k===2?70:35),d=b[k]-a[k];if(Math.abs(d)<1e-6){if(a[k]<lo||a[k]>hi)return false;}else{let x=(lo-a[k])/d,y=(hi-a[k])/d;if(x>y)[x,y]=[y,x];enter=Math.max(enter,x);exit=Math.min(exit,y);if(enter>exit)return false;}}return true;};
+ const linksAt=p=>nodes.flatMap((n,i)=>n.links.filter(([j])=>i<j&&crosses(n.origin,nodes[j].origin,p)).map(([j])=>[i,j]));
+ const reachable=links=>{const blocked=new Set([...data.blockers.blockers.flatMap(b=>b.links),...links].flatMap(([a,b])=>[a+':'+b,b+':'+a])),seen=new Set([required[0]]),queue=[required[0]];for(let i=0;i<queue.length;i++)for(const [j]of nodes[queue[i]].links)if(!seen.has(j)&&!blocked.has(queue[i]+':'+j)){seen.add(j);queue.push(j);}return required.every(i=>seen.has(i));};
+ for(const [index,perk]of data.map.perks.entries()){
+  const original=perk.machine.origin;let placed=null;
+  for(const [dx,dy]of [[96,0],[-96,0],[0,96],[0,-96],[96,96],[-96,96],[96,-96],[-96,-96],[160,0],[-160,0],[0,160],[0,-160]]){
+   const p=[original[0]+dx,original[1]+dy,original[2]],hit=trace({start:[p[0],p[1],p[2]+32],end:[p[0],p[1],p[2]-64],mins:[-19,-19,0],maxs:[19,19,72],mask:0x2810011});
+   if(hit.startSolid||hit.allSolid||hit.fraction>=1||hit.normal?.[2]<.8)continue;p[2]+=32-96*hit.fraction+.125;
+   if(Math.abs(p[2]-original[2])>24||nodes.some(n=>Math.abs(n.origin[2]-p[2])<75&&Math.hypot(n.origin[0]-p[0],n.origin[1]-p[1])<42)||occupied.some(o=>Math.abs(o[2]-p[2])<75&&Math.hypot(o[0]-p[0],o[1]-p[1])<70))continue;
+   const clear=trace({start:p,end:p,mins:[-19,-19,0],maxs:[19,19,72],mask:0x2810011});if(clear.startSolid||clear.allSolid||!reachable(linksAt(p)))continue;placed=p;break;
+  }
+  if(!placed)throw Error('No safe off-path location for '+perk.perk);perk.machine.origin=placed;perk.origin=[placed[0],placed[1],placed[2]+27];occupied.push(placed);
+  data.blockers.blockers.push({id:'perk-machine-'+index,flags:[],links:linksAt(placed)});
+ }
+ return data;
+}
 export function withNuketownZombies(report){
  const slices=report?.slices;if(!Array.isArray(slices))return report;
  const base=slices.find(s=>s.mode==='multiplayer'&&s.mapId==='mp_nuked'&&s.discId==='SC7E52');

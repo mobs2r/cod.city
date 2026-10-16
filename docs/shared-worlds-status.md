@@ -12,7 +12,7 @@
 
 ## Evidence and limits
 
-`tools/check-nuketown-zombies.mjs` runs an isolated browser against an existing private pack, with no account/economy writes. It checks native world startup, waves, original Juggernog bottle completion/health, and equipping/firing/displaying the M14. Tests also cover the actual 316-node Nuketown graph, connected spawn/station separation, player attacks and round progression. Existing private file access and licensing gates are unchanged; no new retail assets were uploaded or committed.
+`tools/check-nuketown-zombies.mjs` runs an isolated browser against an existing private pack, with no account/economy writes. It checks native world startup, waves, original Juggernog bottle completion/health, and equipping/firing/displaying the M14. Tests also cover the actual 316-node Nuketown graph, connected spawn/station separation, player attacks and round progression. Solid perk machines are fitted to native level floor off path vertices; their blocked links must preserve connectivity from every enemy spawn to the player. Existing private file access and licensing gates are unchanged; no new retail assets were uploaded or committed.
 
 The WaW extraction has `mp_suburban` (Seelow), not an `mp_airfield.ff` world zone. See `build/airfield-check.md`: leftover Airfield loose cells/entities do not supply its missing world/material/collision tables. Do not invent Airfield readiness from a web search summary.
 

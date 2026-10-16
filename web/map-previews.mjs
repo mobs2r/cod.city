@@ -20,5 +20,5 @@ export function mapPreviewMarkup(map, className = '') {
 export function mapPickerMarkup(maps, selected) {
   return '<div class="map-picker" aria-label="Map selection">' + maps.map(map =>
     `<button type="button" class="map-card" data-key="map:${escapeHTML(map.id)}" data-map-choice="${escapeHTML(map.id)}" aria-pressed="${map.id === selected}" aria-label="Select ${escapeHTML(map.name)}" ${map.available===false?'disabled':''}>` +
-    mapPreviewMarkup(map) + `<span class="map-card-name">${escapeHTML(menuCaps(map.name))}${map.available===false?' · NOT BUiLT':''}</span></button>`).join('') + '</div>';
+    mapPreviewMarkup(map) + `<span class="map-card-name">${escapeHTML(menuCaps(map.name))}${map.available===false?' · NOT READY':''}</span></button>`).join('') + '</div>';
 }
