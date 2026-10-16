@@ -6,6 +6,7 @@ import { PRODUCT, CODCITY_VERSION } from './product.mjs';
 import { icon } from './icons.mjs';
 import { channelArtwork, channelPreview } from './channel-art.mjs';
 import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './illicit-access.mjs';
+import { createAccessRefresher } from './access-refresh.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
 import { createDedicatedAdapter } from './game/dedicated-adapter.mjs';
@@ -698,6 +699,13 @@ function updateClock() {
   updateMenuTicker($('#home-ticker-track'),CODCITY_VERSION,{name:state.profile.name,...state.profile.stats,level:currentRank().level});
 }
 updateClock(); setInterval(updateClock, 1000);
+const refreshAccountAccess = createAccessRefresher({ account: () => state.account, apply: value => {
+  state.access = value;
+  if (!state.session) channels.render(HOME_CHANNELS);
+} });
+setInterval(() => { if (!document.hidden) refreshAccountAccess(); }, 30000);
+addEventListener('focus', refreshAccountAccess);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAccountAccess(); });
 // The local-play join screen reads every pad itself (A joins, B leaves).
 mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.session && !state.localJoin });
 async function loadCatalog() {
