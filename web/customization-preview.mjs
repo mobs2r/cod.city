@@ -26,7 +26,9 @@ export function configureOriginalSampler(THREE,texture,state){
   texture.anisotropy=filter===4?4:filter===3?2:1;texture.needsUpdate=true;return texture;
 }
 export async function loadCustomizationCatalog(fetchImpl=fetch){
-  const response=await fetchImpl('/api/customization/catalog');if(!response.ok)throw Error('Original customization assets unavailable');const c=await response.json();
+  let response=await fetchImpl('/api/customization/catalog'),previewFeed=false;
+  if(!response.ok){response=await fetchImpl('/api/backpack-preview/catalog');previewFeed=true;}
+  if(!response.ok)throw Error('Original customization assets unavailable');const c=await response.json();c.previewFeed=previewFeed;
   if(c.schema!==1||!Array.isArray(c.images)||!Array.isArray(c.weapons)||!Array.isArray(c.players)||c.weapons.length>512||c.images.length>5000)throw Error('Invalid customization catalog');
   if(c.images.some(i=>!['emblem','playercard','camo'].includes(i.kind)||!route(i.route)||!id(i.id)||typeof i.name!=='string')||c.weapons.some(w=>!route(w.route)||!route(w.textureRoute)||!id(w.id)||typeof w.name!=='string'||!hash(w.sha256)||!hash(w.textureSha256)||w.textures&&(!Array.isArray(w.textures)||!w.textures.length||w.textures.length>128||w.textures.some(t=>!route(t.route)||!hash(t.sha256)))||w.motion&&(!route(w.motion.route)||!route(w.motion.dataRoute)||!hash(w.motion.sha256)||!hash(w.motion.dataSha256))))throw Error('Invalid customization asset routes');
   for(const w of c.weapons)validateSkinBindings(w);
@@ -64,9 +66,9 @@ export function configureMaskedFinish(material,finishTexture,maskTexture=null){
       #endif`);
   };material.customProgramCacheKey=()=> 'cod-city-shared-finish-v2-'+(maskTexture?'masked':'surface');material.needsUpdate=true;
 }
-export async function mountCustomizationPreview(canvas,entry,status,isCurrent=()=>true,finish=null,{demo=true}={}){
+export async function mountCustomizationPreview(canvas,entry,status,isCurrent=()=>true,finish=null,{demo=true,fetchImpl=fetch}={}){
   const THREE=await import('./vendor/three/three.module.js');
-  const get=async(url,sha)=>{const response=await fetch(url);if(!response.ok)throw Error('Original weapon asset unavailable');const bytes=new Uint8Array(await response.arrayBuffer());if(await sha256Hex(bytes)!==sha)throw Error('Weapon asset hash mismatch');if(!isCurrent())throw Error('Preview cancelled');return bytes;};
+  const get=async(url,sha)=>{const response=await fetchImpl(url);if(!response.ok)throw Error('Original weapon asset unavailable');const bytes=new Uint8Array(await response.arrayBuffer());if(await sha256Hex(bytes)!==sha)throw Error('Weapon asset hash mismatch');if(!isCurrent())throw Error('Preview cancelled');return bytes;};
   const bundle=validateWeaponBundle(JSON.parse(new TextDecoder().decode(await get(entry.route,entry.sha256)))),bindings=validateSkinBindings(entry,bundle.surfaces.length),originals=entry.textures??[{route:entry.textureRoute,sha256:entry.textureSha256}];
   if(bundle.surfaces.some(s=>(s.textureIndex??0)>=originals.length))throw Error('Original surface atlas missing');
   if(bindings.some(b=>b.textureIndex!==(bundle.surfaces[b.surfaceIndex].textureIndex??0)))throw Error('Original paint-mask atlas mismatch');

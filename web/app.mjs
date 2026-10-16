@@ -7,7 +7,7 @@ import { icon } from './icons.mjs';
 import { channelArtwork, channelPreview } from './channel-art.mjs';
 import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './illicit-access.mjs';
 import { createAccessRefresher } from './access-refresh.mjs';
-import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
+import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, hasDeveloperAccess, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
 import { createDedicatedAdapter } from './game/dedicated-adapter.mjs';
 import { createDedicatedClient } from './game/dedicated-client.mjs';
@@ -215,7 +215,7 @@ function currentRank() {
 }
 function modeOpen(id) { if (id === 'customize') return unlocks().customization; return channelOpen(id, state.access, location.hostname); }
 const devPreview = () => localDevelopmentUnlocked(state.access, location.hostname);
-const previewFor = () => devPreview();
+const previewFor = () => devPreview() || hasDeveloperAccess(state.access);
 const devAccount = (status = state.access) => localDevelopmentAccount(status, location.hostname);
 const accountUIOpen = (status = state.access) => accountUiAccessible(status, location.hostname);
 function seedLocalDevProfile(status) {
@@ -368,9 +368,10 @@ function renderModeView() {
     classes: state.profile.classes.map((entry, index) => ({ id: index, name: entry.name })), selectedClass: state.profile.selectedClass,
     classesLocked: !unlocks().classes,
     loadout: classEntry ? weaponName(classEntry.primary) + ' + ' + weaponName(classEntry.secondary) : null,
-    launch: { disabled: !playable || state.launching, label: state.launching ? 'Loading…' : 'Play',
+    launch: { disabled: !playable || state.launching, label: state.launching ? 'Loading…' : hasDeveloperAccess(state.access) ? 'Start as host' : 'Play',
       status: state.launchError || (soon ? map.name.replace(/\s*\(coming soon\)$/i, '') + ' is coming soon. Pick another map to play Survival now.' : state.loading ? 'Checking available matches…' : preview ? (devPreview() ? 'LOCAL DEVELOPMENT BUILD · ' : 'LOCAL ASSET PREVIEW · ') + (launch.stage.summary ?? 'original map, collision, spawn and original weapon stats') + '.' : playable ? 'Ready for a local match.' : 'Not playable in this build yet.') },
     testToggle: preview && devPreview() ? { checked: !!state.testUnlimitedPoints } : null,
+    developerHost: hasDeveloperAccess(state.access),
     coop: coopFor(mode.id),
     localPlay: localPlayOpen(mode.id), local: localView(),
   }, menuActions(mode.id));

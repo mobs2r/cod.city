@@ -73,7 +73,7 @@ function screenMarkup(view) {
     return { header: mode.id === 'multiplayer' ? playlist.name.toUpperCase() : mode.title, rows: classRows + item('leave', 'Leave lobby', 'Leave this lobby and go back.', ' data-leave'),
       info: [timer, mm.map ? 'Map: ' + escapeHTML(mm.map.name) : '', mm.test ? 'Test lobby: bots fill the slots' : ''], raw: true };
   }
-  const rows = item('find', 'Find match', 'Pick a game mode and quickly join a match online.', ' data-go="find"') +
+  const rows = (view.developerHost ? item('dev-host', 'Host a game', 'Choose a deployed map and run it in this browser. No dedicated server slot.', ' data-go="private"') : '') + item('find', 'Find match', 'Pick a game mode and quickly join a match online.', ' data-go="find"') +
     item('ranked', 'Ranked · Locked', 'Competitive matches require server-verified results.', ' data-go-overlay="ranked"') +
     item('private', 'Private match', 'Set up your own match: game type, map and class.', ' data-go="private"') +
     (view.localPlay ? item('local', 'Local play', 'Split-screen versus for 2–4 players on this PC.', ' data-go="local"') : '') +

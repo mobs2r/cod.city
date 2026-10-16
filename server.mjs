@@ -13,6 +13,9 @@ import { applyXboxLicenses } from './runtime/license-status.mjs';
 import { applyDeveloperAccess } from './runtime/developer-access.mjs';
 import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
 import { createBackpackPreview } from './runtime/backpack-preview.mjs';
+import { createHostedPack } from './runtime/hosted-pack.mjs';
+import { packRoute } from './web/runtime/local-pack.mjs';
+import { Readable } from 'node:stream';
 import { readFileSync, readdirSync } from 'node:fs';
 import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
 import { t4mpZoneId, t4mpStreamId } from './web/runtime/native-t4mp-routes.mjs';
@@ -49,6 +52,7 @@ async function authenticatedAccess(request) {
   return applyXboxLicenses(status, account, licenses);
 }
 const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey });
+const developerPack = createHostedPack({ gateway: bunnyAssets });
 const backpackPreview = createBackpackPreview({ gateway: bunnyAssets, onError: code => console.warn('[Backpack preview]', code) });
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
 // Railway and other container hosts route traffic to the process through the
@@ -392,6 +396,20 @@ const server = createServer(async (request, response) => {
     json(response, 200, { success: true }); return;
   }
 
+  if (config.hosted && request.method === 'GET' && packRoute(requestUrl.pathname) && omerta.fromRequest(request)) {
+    const status = await authenticatedAccess(request);
+    if (hasDeveloperAccess(status)) {
+      try {
+        const { response: asset, entry } = await developerPack.read(requestUrl.pathname, request.headers.range);
+        response.writeHead(asset.status, { 'Content-Type': entry.type, 'Cache-Control': 'private, no-store',
+          'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-origin',
+          ...(asset.headers.get('content-range') ? { 'Content-Range': asset.headers.get('content-range') } : {}) });
+        const stream = Readable.fromWeb(asset.body); stream.on('error', () => response.destroy());
+        response.on('close', () => stream.destroy()); stream.pipe(response);
+      } catch (error) { json(response, error.statusCode || 503, { error: error.message, ...(error.size ? { size: error.size } : {}) }); }
+      return;
+    }
+  }
   if (retailRoute(requestUrl.pathname) && !retailAllowed(request)) {
     json(response, 403, { error: 'Retail data is only served to the local developer. Load your own disc in the browser.' });
     return;
