@@ -19,17 +19,22 @@ export function createPillDispenser({THREE,scene,spawn,trace,run,collision}){
   collision?.addBox('pill-dispenser',{mins:place.origin.map((n,i)=>n-(i===2?0:17)),maxs:place.origin.map((n,i)=>n+(i===2?55:17))});
   const metal=new THREE.MeshStandardMaterial({color:0x96aa9e,roughness:.9,metalness:.25});
   const dark=new THREE.MeshStandardMaterial({color:0x18241e,roughness:.85}),trim=new THREE.MeshStandardMaterial({color:0x324c3e,roughness:.75});
-  const lamp=new THREE.MeshBasicMaterial({color:0xb5efce});resources.push(metal,dark,trim,lamp);
+  const lamp=new THREE.MeshBasicMaterial({color:0xb5efce}),glass=new THREE.MeshStandardMaterial({color:0x9fe4c9,transparent:true,opacity:.23,roughness:.08,metalness:.2,depthWrite:false});resources.push(metal,dark,trim,lamp,glass);
   const box=(size,pos,material)=>{const g=new THREE.BoxGeometry(...size),m=new THREE.Mesh(g,material);resources.push(g);m.position.set(...pos);group.add(m);return m;};
-  box([26,30,53],[0,0,28],metal);box([28,32,4],[0,0,2],trim);box([2,26,29],[-14,0,34],dark);
+  box([26,30,53],[0,0,28],metal);box([28,32,4],[0,0,2],trim);box([2,26,29],[-14,0,34],dark);box([1,24,25],[-15.2,0,35],glass);
   box([2,18,3],[-15,0,21],trim);box([2,7,2],[-15,0,10],dark);
   box([2,18,3],[-15,0,46],lamp);box([2,3,13],[-15,0,46],lamp);
   for(let y=-8;y<=8;y+=8)box([1,2,2],[-15.5,y,28],trim);
+  // A small visible catalogue makes the cabinet read as a collectible item
+  // station even before an account-connected capsule is drawn.
+  const display=[];for(const [i,color] of [0x9ce9c7,0xb6d7ff,0xffd497,0xe3c1ff,0xe6bb96,0xffb8b8].entries()){
+    const geometry=new THREE.CapsuleGeometry(.7,1.8,3,8),material=new THREE.MeshLambertMaterial({color});resources.push(geometry,material);const vial=new THREE.Mesh(geometry,material);vial.rotation.z=Math.PI/2;vial.position.set(-16.3,-8+(i%3)*8,31+Math.floor(i/3)*9);group.add(vial);display.push(vial);
+  }
   // The small capsule rises in the collection tray while a pill is held.
   const capsule=new THREE.Mesh(new THREE.CapsuleGeometry(1.1,2.4,4,8),lamp.clone());resources.push(capsule.geometry,capsule.material);capsule.rotation.z=Math.PI/2;capsule.position.set(-16,0,24);group.add(capsule);
   const origin=place.origin.map((n,i)=>n+(i===2?34:0));
   const interactable={kind:'pill-dispenser',label:'Dr. Naughty’s PiLLS',origin,radius:96,
     enabled:()=>true,hint:()=>run.available?'E · Collect equipped pill':run.busy?'Dispensing…':run.state.held?'5 / D-pad ← · Swallow held pill':run.state.active?'PiLL active':'Sign in and equip PiLLS',
     use(){if(run.available)void run.collect();return {bought:false};}};
-  return {interactable,update(){capsule.visible=!!run.state.held;capsule.material.color.set(run.color);},dispose(){group.removeFromParent();collision?.remove('pill-dispenser');for(const r of resources)r.dispose();}};
+  let time=0;return {interactable,update(dt=1/60){time+=Math.max(0,dt||0);const state=run.state,amount=run.dispenseAnimation??(state.held?1:0);capsule.visible=amount>.03;capsule.material.color.set(run.color);capsule.position.x=-16+amount*4;capsule.position.z=24+amount*7;capsule.rotation.y=time*4;for(const [i,vial] of display.entries())vial.material.emissive?.setHex?.(state.dispensing&&i===0?0x102818:0);lamp.color.set(state.dispensing?0xe5ffd9:0xb5efce);},dispose(){group.removeFromParent();collision?.remove('pill-dispenser');for(const r of resources)r.dispose();}};
 }

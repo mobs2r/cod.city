@@ -9,7 +9,7 @@ export const PILLS=Object.freeze([
 ]);
 export const pillById=id=>PILLS.find(p=>p.id===id)??null;
 export function createPillRun({api,matchId=globalThis.crypto.randomUUID(),ammo=()=>{},boards=()=>{},heal=()=>{},points=()=>{},consume=()=>{},notice=()=>{},canSwallow=()=>true}={}){
-  let held=null,active=null,left=0,busy=false,disposed=false,phase=0,elapsed=0,offer=null;
+  let held=null,active=null,left=0,busy=false,disposed=false,phase=0,elapsed=0,offer=null,dispense=0;
   const applied=new Set();
   function activate(p){active=p;left=p.seconds??0;consume(p);if(p.instant==='ammo')ammo();if(p.instant==='boards')boards();if(p.instant==='health')heal();if(p.points)points(p.points);if(!left)active=null;}
   async function swallow(){
@@ -23,19 +23,25 @@ export function createPillRun({api,matchId=globalThis.crypto.randomUUID(),ammo=(
     finally{if(!disposed){phase=3;elapsed=0;}}
   }
   return {
-    async collect(){if(disposed||busy||held||active||phase||!api)return false;busy=true;
-      try{const value=await api('draw',{match_id:matchId});if(disposed)return false;const p=pillById(value.pill);if(!p||!value.offer_id||value.match_id!==matchId)throw Error('Invalid dispenser response.');offer=value;held=p;notice(`${p.name} · 5 / D-pad ← to swallow`);return true;}
+    async collect(){if(disposed||busy||held||active||phase||!api)return false;busy=true;dispense=0;
+      try{const value=await api('draw',{match_id:matchId});if(disposed)return false;const p=pillById(value.pill);if(!p||!value.offer_id||value.match_id!==matchId)throw Error('Invalid dispenser response.');offer=value;held=p;dispense=Math.max(dispense,.78);notice(`${p.name} · 5 / D-pad ← to swallow`);return true;}
       catch(error){if(!disposed)notice(error.message||'Dispenser unavailable.');return false;}finally{busy=false;}},
     use(){if(disposed||busy||!held||active||phase||!canSwallow())return false;phase=1;elapsed=0;return true;},
     step(dt){if(disposed||!Number.isFinite(dt)||dt<=0)return;
+      // The cabinet keeps moving while the signed inventory response is in
+      // flight, then eases a confirmed capsule into its pickup tray.
+      if(busy)dispense=Math.min(.72,dispense+dt*1.8);
+      else if(held)dispense=Math.min(1,dispense+dt*3.4);
+      else dispense=Math.max(0,dispense-dt*4);
       if(phase===1){if(!canSwallow()){phase=0;elapsed=0;}else{elapsed+=dt;if(elapsed>=.65)void swallow();}}
       else if(phase===3){elapsed+=dt;if(elapsed>=.5){phase=0;elapsed=0;}}
       if(active){left=Math.max(0,left-dt);if(!left){if(active.points)points(1);active=null;}}},
     get damageScale(){return active?.damage??1;},get reloadScale(){return active?.reload??1;},
     get busy(){return busy||phase!==0;},get available(){return !!api&&!busy&&!held&&!active&&!phase;},
     get animation(){return phase===1?Math.min(1,elapsed/.65):phase===2?1:phase===3?Math.max(0,1-elapsed/.5):0;},
+    get dispenseAnimation(){return busy ? Math.min(.72,dispense+.06*Math.sin(elapsed*18)) : dispense;},
     get color(){return held?.color??'#9ce9c7';},
-    get state(){return {held:held?.id??null,active:active?.id??null,seconds:Math.ceil(left),busy:busy||phase!==0};},
+    get state(){return {held:held?.id??null,active:active?.id??null,seconds:Math.ceil(left),duration:active?.seconds??0,busy:busy||phase!==0,dispensing:busy,dispense:dispense};},
     get label(){return phase===2?'Swallowing…':busy?'Dispensing…':held?`5 / D-pad ← · ${held.name}`:active?`${active.name} · ${Math.ceil(left)}s`:'';},
     dispose(){disposed=true;if(active?.points)points(1);active=held=offer=null;left=phase=0;}
   };

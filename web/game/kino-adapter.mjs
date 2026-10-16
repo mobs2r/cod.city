@@ -127,7 +127,7 @@ function hudMarkup() {
     <div class="kino-crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="kino-round" data-round hidden></div>
     <div class="kino-perks" data-perks></div>
-    <div class="kino-pill" data-pill hidden></div>
+    <div class="kino-pill" data-pill hidden><i data-pill-icon aria-hidden="true"></i><span><b data-pill-name></b><em data-pill-state></em><u><small data-pill-progress></small></u></span></div>
     <div class="kino-points"><small>POINTS</small><b data-points>0</b></div>
     <div class="kino-ammo"><b data-clip>0</b><span>|</span><em data-stock>0</em><small data-weapon>M1911</small><small class="kino-offhands" data-offhands aria-label="Grenades"></small></div>
     <div class="kino-hint" data-hint hidden></div>
@@ -783,7 +783,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       if (!renderer) return;
       const now = performance.now(), dt = lastRender === null ? 0 : Math.min(.25, Math.max(0, (now - lastRender) / 1000)); lastRender = now;
       props?.update();
-      pillDispenser?.update();renderer.setPillPresentation(shown?.hands?.palm,pillRun?.animation??0,pillRun?.color);
+      pillDispenser?.update(dt);renderer.setPillPresentation(shown?.hands?.palm,pillRun?.animation??0,pillRun?.color);
       trapFire?.setActive(traps?.view().some(t => t.type === 'fire' && t.phase === 'active'));
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       coop?.render(dt);
@@ -805,7 +805,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         }
       }
       renderHudEvents();
-      const pillEl=hud?.querySelector('[data-pill]');if(pillEl){pillEl.textContent=pillRun?.label??'';pillEl.hidden=!pillEl.textContent;}
+      const pillEl=hud?.querySelector('[data-pill]');if(pillEl){const state=pillRun?.state,text=pillRun?.label??'';pillEl.hidden=!text;if(text&&state){const active=!!state.active,progress=active&&state.duration?Math.max(0,Math.min(1,state.seconds/state.duration)):state.held?1:state.dispensing?.45:0;pillEl.style.setProperty('--pill-color',pillRun.color);pillEl.querySelector('[data-pill-name]').textContent=state.dispensing?'DISPENSING PiLL':state.held?'PiLL READY':state.active?(pillRun.label.split(' · ')[0]??'PiLL ACTIVE'):'PiLL';pillEl.querySelector('[data-pill-state]').textContent=state.dispensing?'Checking your collection…':state.held?'5 / D-pad ← to swallow':active?`${state.seconds}s remaining`:text;pillEl.querySelector('[data-pill-progress]').style.transform=`scaleX(${progress})`;}}
       if (endScreen) endScreen.poll({ wii: inputRef?.wiimote?.state ?? null, pad: inputRef?.ownPad ? inputRef.ownPad() : [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock.filter();
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;

@@ -206,8 +206,8 @@
 @media(max-width:600px){.match-chat{width:min(330px,calc(100% - 48px));font-size:12px;bottom:190px}.match-watermark{top:12px;right:15px}.aar-map-report{top:65px}.kino-ammo{padding:8px 10px}}
 @media(prefers-reduced-motion:reduce){.match-chat-feed p{animation:none!important}}
 .kino-round{display:flex;gap:10px;align-items:center;min-height:38px;filter:drop-shadow(0 0 3px #041c15);transform-origin:left center}
-.kino-pill{position:absolute;left:var(--hud-inset);bottom:184px;font-size:11px;letter-spacing:.07em;color:#c5ebd7;background:#0d2518aa;border-left:2px solid #b5eace;padding:6px 10px}
-.kino-pill[hidden]{display:none}
+.kino-pill{position:absolute;left:var(--hud-inset);bottom:184px;display:flex;align-items:center;gap:9px;min-width:185px;color:#d9f5e7;background:linear-gradient(90deg,#0d2518e8,#0d251880);border-left:2px solid var(--pill-color,#b5eace);padding:7px 11px;font:10px/1.25 Arial,sans-serif;letter-spacing:.08em;box-shadow:0 4px 18px #0005}
+.kino-pill[hidden]{display:none}.kino-pill>i{width:10px;height:19px;border-radius:8px;background:linear-gradient(90deg,var(--pill-color,#b5eace) 0 46%,#f5efe1 46% 54%,var(--pill-color,#b5eace) 54%);transform:rotate(90deg);box-shadow:0 0 8px var(--pill-color,#b5eace)}.kino-pill>span{display:grid;gap:3px;min-width:0;flex:1}.kino-pill b{font-size:10px;font-weight:700}.kino-pill em{font-style:normal;color:#b4d6c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kino-pill u{height:2px;background:#06110cb0;text-decoration:none;overflow:hidden}.kino-pill u small{display:block;width:100%;height:100%;background:var(--pill-color,#b5eace);transform:scaleX(0);transform-origin:left;transition:transform .1s linear}
 .round-tallies{position:relative;display:flex;gap:5px;height:34px;padding-right:3px}
 .round-tallies i{display:block;width:4px;height:32px;background:currentColor;clip-path:polygon(30% 0,100% 4%,76% 32%,100% 54%,60% 100%,0 90%,30% 65%,0 20%);transform:rotate(-8deg)}
 .round-tallies i:nth-child(2){height:35px;transform:rotate(3deg)}.round-tallies i:nth-child(3){transform:rotate(-3deg)}.round-tallies i:nth-child(4){height:31px;transform:rotate(7deg)}
