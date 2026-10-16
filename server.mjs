@@ -44,7 +44,7 @@ async function authenticatedAccess(request) {
   return applyXboxLicenses(status, account, licenses);
 }
 const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey });
-const backpackPreview = createBackpackPreview({ gateway: bunnyAssets });
+const backpackPreview = createBackpackPreview({ gateway: bunnyAssets, onError: code => console.warn('[Backpack preview]', code) });
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
 // Railway and other container hosts route traffic to the process through the
 // injected PORT and require a non-loopback bind (runtime/config.mjs). Local

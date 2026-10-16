@@ -5,7 +5,8 @@ const ROUTE = /^\/api\/customization\/files\/[a-z0-9_-]{1,140}$/i;
 const PLAYERS = new Set(['c_usa_cia_mp_body_standard', 'c_usa_cia_mp_body_camo', 'c_rus_spet_mp_body_standard']);
 const MODEL_LIMIT = 16 * 1024 * 1024;
 async function bytes(response, limit) {
-  if (!response.ok || Number(response.headers.get('content-length')) > limit) throw Error('Preview asset unavailable');
+  if (!response.ok) throw Error('cdn_http_' + response.status);
+  if (Number(response.headers.get('content-length')) > limit) throw Error('preview_size');
   const chunks = []; let size = 0; const reader = response.body.getReader();
   try { for (;;) { const part = await reader.read(); if (part.done) break; size += part.value.byteLength; if (size > limit) throw Error('Preview asset too large'); chunks.push(Buffer.from(part.value)); } }
   catch (error) { await reader.cancel().catch(() => {}); throw error; }
@@ -14,19 +15,21 @@ async function bytes(response, limit) {
 
 // A preview-only projection. No manifest, signed URLs, maps, sounds or game packs
 // leave this service. The regular playable-pack entitlement gate is unchanged.
-export function createBackpackPreview({ gateway, fetchImpl = fetch, now = Date.now } = {}) {
+export function createBackpackPreview({ gateway, fetchImpl = fetch, now = Date.now, onError = () => {} } = {}) {
   let pending, expires = 0; const cache = new Map(); let cacheBytes = 0;
   const get = (path, limit) => fetchImpl(gateway.url(path), { redirect: 'error', signal: AbortSignal.timeout(15000) }).then(r => bytes(r, limit));
   async function load() {
     if (!gateway?.configured) throw Error('Backpack previews are not configured');
     if (pending && expires > now()) return pending;
     expires = now() + 300000;
+    let stage = 'pack';
     pending = (async () => {
       const pack = JSON.parse((await get('cod-city-pack.json', 2 * 1024 * 1024)).toString());
       if (pack.schema !== 1 || !Array.isArray(pack.files) || pack.files.length > 10000) throw Error('Invalid preview index');
       const files = new Map(pack.files.filter(f => FILE.test(f.path) && Number.isInteger(f.bytes) && f.bytes > 0 && f.bytes <= MODEL_LIMIT).map(f => [f.route, f]));
       const catalogFile = files.get('/api/customization/catalog');
       if (!catalogFile || !catalogFile.path.endsWith('.json')) throw Error('Preview catalog missing');
+      stage = 'catalog';
       const source = JSON.parse((await get(catalogFile.path, 2 * 1024 * 1024)).toString());
       if (source.schema !== 1 || !Array.isArray(source.images) || !Array.isArray(source.players) || !Array.isArray(source.weapons)) throw Error('Invalid preview catalog');
       const allowed = new Map();
@@ -50,6 +53,7 @@ export function createBackpackPreview({ gateway, fetchImpl = fetch, now = Date.n
       const images = source.images.filter(i => i.kind === 'camo' && ROUTE.test(i.route) && allow(i.route, i.sha256, 'image/png')).slice(0, 512);
       const motionFile = files.get('/build/mp-player-motion.json');
       if (motionFile) {
+        stage = 'motion';
         const motionBytes = await get(motionFile.path, 256 * 1024), meta = JSON.parse(motionBytes.toString());
         if (meta.status === 'original-multiplayer-player-motion' && meta.data?.route === '/build/mp-player-motion.bin'
           && allow(meta.data.route, meta.data.sha256, 'application/octet-stream')) {
@@ -57,7 +61,7 @@ export function createBackpackPreview({ gateway, fetchImpl = fetch, now = Date.n
         }
       }
       return { catalog: { schema: 1, source: 'cod.city-bunny-preview', release: gateway.release, players, weapons, finishes, images }, allowed };
-    })().catch(error => { expires = now() + 15000; throw error; });
+    })().catch(error => { expires = now() + 15000; onError(stage + ':' + (/^(?:cdn_http_\d{3}|preview_size)$/.test(error.message) ? error.message : 'invalid_or_unavailable')); throw error; });
     return pending;
   }
   async function file(route) {
