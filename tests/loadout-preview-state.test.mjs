@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveLoadoutPreview, lockerPreviewSelection, DEFAULT_PREVIEW_MODEL } from '../web/loadout-preview-state.mjs';
-import { capePoint, fitCapePoint, CAPE_COLORS } from '../web/loadout-cape.mjs';
+import { capePoint, capeDeformation, clothWeaveData, fitCapePoint, CAPE_COLORS } from '../web/loadout-cape.mjs';
 const hooded = { id: DEFAULT_PREVIEW_MODEL }, tactical = { id: 'c_rus_spet_mp_body_standard' };
 const catalog = { players: [hooded, tactical], weapons: [{ id: 'm1911_zm' }, { id: 'g11_lps_zm' }, { id: 'ray_gun_zm' }, { id: 'ithaca_zm' }, { id: 'mp5k_zm' }], finishes: [{ id: 'standard' }, { id: 'camo_gold', available: true }, { id: 'solid_camo_ice', available: true }] };
 test('empty loadout uses the hooded CIA and a real held stock weapon', () => {
@@ -30,7 +30,7 @@ test('cape hangs behind the character with fixed shoulders, not through the tors
   for (const col of [0,.25,.5,.75,1]) for (const row of [0,.25,.5,.75,1]) {
     const point = capePoint(col, row, 1);
     assert.ok(point[0] <= -5); assert.ok(point.every(Number.isFinite));
-    assert.ok(point[2] >= 21 && point[2] <= 59.5);
+    assert.ok(point[2] >= 20.4 && point[2] <= 59.5);
   }
   assert.deepEqual(capePoint(0,0,0),capePoint(0,0,100));
   assert.notDeepEqual(capePoint(.5,1,0),capePoint(.5,1,1));
@@ -38,4 +38,19 @@ test('cape hangs behind the character with fixed shoulders, not through the tors
   const point = [-10,4,40];
   assert.deepEqual(fitCapePoint(point,[{positions:[-15,4,40,2,4,40,-100,50,40]}]),[-15.8,4,40]);
   assert.deepEqual(point,[-10,4,40]);
+});
+
+test('cloth folds and motion remain subtle and the collar stays pinned', () => {
+  for (const u of [0,.25,.5,.75,1]) {
+    assert.deepEqual(capeDeformation(u,0,0),capeDeformation(u,0,100));
+    for (let t = 0; t < 20; t += .25) {
+      const p = capeDeformation(u,1,t);
+      assert.ok(p[0] <= 0 && p[0] >= -2.4); assert.ok(Math.abs(p[1]) < .4); assert.ok(Math.abs(p[2]) <= .16);
+    }
+  }
+  assert.ok(capePoint(0,1)[2] > capePoint(.5,1)[2], 'hem corners are rounded rather than rectangular');
+  const data = clothWeaveData(); assert.equal(data.length,64*64*4); assert.deepEqual(data,clothWeaveData());
+  const values = new Set();
+  for (let i = 0; i < data.length; i += 4) { assert.equal(data[i+3],255); assert.ok(data[i] >= 200 && data[i] <= 255); values.add(data[i]); }
+  assert.ok(values.size > 20,'woven threads have subtle variation, not a flat color');
 });

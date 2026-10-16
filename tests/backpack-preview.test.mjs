@@ -35,5 +35,6 @@ test('3D loadout uses actual player meshes and preview routes without changing p
   assert.match(server, /retailRoute\(requestUrl\.pathname\) && !retailAllowed/);
   const viewer = await readFile(new URL('../web/backpack-preview.mjs', import.meta.url), 'utf8');
   assert.match(viewer, /mountPlayerPreview\(/); assert.match(viewer, /api\/backpack-preview\/file/);
+  assert.match(viewer, /prefers-reduced-motion: reduce/);
   assert.doesNotMatch(viewer, /localStorage|sessionStorage|BUNNY_TOKEN|postMessage/);
 });

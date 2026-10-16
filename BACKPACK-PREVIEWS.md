@@ -25,5 +25,7 @@ procedural finishes and retargeted glove meshes. Capes hang behind the shoulders
 and follow the equipped style. Equipping a cape removes only disconnected
 upper-back backpack components from the supported outfits; the collar follows
 the neck and upper-spine pose. Removing the cape restores the original backpack.
+The cloth uses a rounded hem, broad fitted folds, restrained layered movement,
+and a generated woven surface with subtle bump, roughness and fabric sheen.
 Preview weapon changes do not equip items, mint
 ownership, or write progression; unavailable assets are identified explicitly.
