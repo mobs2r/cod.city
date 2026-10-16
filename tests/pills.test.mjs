@@ -19,6 +19,10 @@ test('collection costs no inventory and swallowing waits for the animation and s
  const f=fixture();await f.run.collect();assert.equal(f.calls.length,1);assert.equal(f.consumed,0);f.run.use();f.run.step(.64);assert.equal(f.calls.length,1);f.run.step(.02);assert.equal(f.calls.length,2);assert.equal(f.consumed,0);assert.equal(f.run.animation,1);
  f.confirm();await tick();assert.equal(f.consumed,1);assert.equal(f.run.damageScale,.65);f.run.step(.5);assert.equal(f.run.busy,false);f.run.step(45);assert.equal(f.run.damageScale,1);
 });
+test('the collector exposes a physical dispense lifecycle before a held pill is shown',async()=>{
+ const f=fixture();const pending=f.run.collect();f.run.step(.2);assert.equal(f.run.state.dispensing,true);assert.ok(f.run.dispenseAnimation>0,'cabinet can animate while its signed draw is pending');
+ await pending;f.run.step(.2);assert.equal(f.run.state.held,'mint-condition');assert.ok(f.run.dispenseAnimation>.78,'confirmed pill travels into the pickup tray');
+});
 test('uncertain network outcome keeps the same offer for retry, never grants an unconfirmed effect',async()=>{
  const f=fixture({fail:true});await f.run.collect();f.run.use();f.run.step(.7);await tick();f.run.step(.6);assert.equal(f.consumed,0);assert.equal(f.run.state.held,'mint-condition');
  f.retry();f.run.use();f.run.step(.7);f.confirm();await tick();assert.equal(f.consumed,1);assert.equal(f.calls[1].input.offer_id,f.calls[2].input.offer_id);

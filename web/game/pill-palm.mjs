@@ -22,7 +22,7 @@ export function appendPillPalm({THREE,group,parts,bundle,maps,resources,tint=()=
 }
 export function createPillPalm(THREE,resources){
   const group=new THREE.Group();group.visible=false;
-  const geometry=new THREE.CapsuleGeometry(.23,.65,4,8),material=new THREE.MeshLambertMaterial({color:0x9ce9c7});resources.push(geometry,material);
-  const pill=new THREE.Mesh(geometry,material);pill.rotation.z=Math.PI/2;pill.position.set(1.3,0,2);group.add(pill);group.scale.setScalar(.6);
-  return {root:group,update(amount,color){group.visible=amount>0;group.position.set(24-15*amount,1.5,-8+5*amount);group.rotation.set(0,-.65*amount,-.12);pill.visible=amount<.98;material.color.set(color);}};
+  const capsule=new THREE.Group(),geometry=new THREE.CapsuleGeometry(.23,.65,4,8),material=new THREE.MeshLambertMaterial({color:0x9ce9c7}),bandGeometry=new THREE.CylinderGeometry(.245,.245,.16,12),bandMaterial=new THREE.MeshLambertMaterial({color:0xf4eee0});resources.push(geometry,material,bandGeometry,bandMaterial);
+  const pill=new THREE.Mesh(geometry,material),band=new THREE.Mesh(bandGeometry,bandMaterial);pill.rotation.z=Math.PI/2;band.rotation.z=Math.PI/2;capsule.add(pill,band);capsule.position.set(1.3,0,2);group.add(capsule);group.scale.setScalar(.6);
+  return {root:group,update(amount,color){group.visible=amount>0;group.position.set(24-15*amount,1.5,-8+5*amount);group.rotation.set(0,-.65*amount,-.12);capsule.visible=amount<.98;capsule.rotation.x=amount*.25;material.color.set(color);}};
 }
