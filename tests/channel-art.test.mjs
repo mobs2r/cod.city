@@ -11,14 +11,22 @@ import { mw3Loadscreen } from '../tools/channel-art.mjs';
 const root = new URL('../', import.meta.url);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
-test('channel art uses original map routes and readable mode labels without redundant icons', () => {
+test('every tile has a built-in landmark and uses only available map scenery', () => {
   const available = new Set(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference']);
-  for (const mode of ['multiplayer', 'zombies', 'survival', 'coop']) {
-    const art = channelArtwork(mode, available); assert.match(art, /class="channel-scene"/); assert.doesNotMatch(art, /<svg|channel-emblem|zombies-wordmark|Call of Duty/);
+  const icons = new Set();
+  for (const mode of Object.keys(CHANNEL_TITLES)) {
+    const art = channelArtwork(mode, available); assert.match(art, /class="channel-scene"/); assert.doesNotMatch(art, /channel-emblem|zombies-wordmark|Call of Duty/);
+    const landmark = art.match(/<svg class="channel-map-icon"[^>]*>(.*?)<\/svg>/)[1];
+    icons.add(landmark);
+    assert.match(channelArtwork(mode), /class="channel-map-icon"/);
     assert.ok(art.includes(CHANNEL_TITLES[mode]));
     if (mode !== 'zombies') { assert.match(channelArtwork(mode), /channel-placeholder/); assert.doesNotMatch(channelArtwork(mode), /<img/); }
     else { assert.match(art, /The_Giant_Menu_Selection_BO3/); assert.doesNotMatch(art, /channel-art\/kino/); assert.match(art, /crossorigin="anonymous"/); }
   }
+  assert.equal(icons.size, 6);
+  assert.match(channelArtwork('director', available), /src="\/api\/channel-art\/nuketown"/);
+  assert.match(channelArtwork('customize', available), /src="\/api\/channel-art\/campaign"/);
+  assert.doesNotMatch(channelArtwork('director', available), /src="\/api\/channel-art\/director"/);
   assert.throws(() => channelArtwork('unknown'));
 });
 

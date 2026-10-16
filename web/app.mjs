@@ -231,15 +231,19 @@ function availability(mode) { return launchAvailability(matchConfig(mode), { sli
 // Closing the menu leaves the lobby, except when the menu closes because the match it found is starting.
 $('#mode-dialog').addEventListener('close', () => { if (matchmaking.state.phase !== 'idle' && !state.launching && !state.netMatch) matchmaking.leave(); state.menuScreen = 'main'; state.menuOverlay = null; syncLocalJoin(null); });
 function openMode(index) {
-  if (HOME_CHANNELS[index]?.id === 'customize') { openCustomize(); return; }
-  if (!modeOpen(HOME_CHANNELS[index]?.id)) { openProfile($('#mode-list').querySelector('[data-mode="' + HOME_CHANNELS[index]?.id + '"]')); return; }
-  if (HOME_CHANNELS[index]?.id === 'director') {
+  const channel = HOME_CHANNELS[index];
+  if (!channel) return;
+  const trigger = $('#mode-list').querySelector('[data-mode="' + channel.id + '"]');
+  if (channel.id === 'customize') { openCustomize(); return; }
+  if (!modeOpen(channel.id)) { openProfile(trigger); return; }
+  if (channel.id === 'director') {
     state.modePage = 'reserved'; state.menuScreen = 'main'; state.menuOverlay = null; renderModeView();
-    showDialog('mode-dialog', $('#mode-list').querySelector('[data-mode="director"]')); focusCodMenu($('#mode-view')); return;
+    showDialog('mode-dialog', trigger); focusCodMenu($('#mode-view')); return;
   }
-  if (!modeOpen(HOME_CHANNELS[index]?.id)) { openProfile($('#mode-list').querySelector('[data-mode="' + HOME_CHANNELS[index]?.id + '"]')); return; }
-  state.selected = index; state.modePage = 'preview'; renderModeView();
-  showDialog('mode-dialog', $('#mode-list').querySelector('[data-mode="' + MODES[index].id + '"]'));
+  const modeIndex = MODES.findIndex(mode => mode.id === channel.id);
+  if (modeIndex < 0) return;
+  state.selected = modeIndex; state.modePage = 'preview'; renderModeView();
+  showDialog('mode-dialog', trigger);
 }
 const MATCHMAKING_PLAYLISTS = ['tdm', 'ffa']; // Playlists the matchmaking server runs (MATCHMAKING.md).
 // Co-op playlists (no bot fill): the channel they belong to and what the menu says about them.

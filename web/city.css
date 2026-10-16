@@ -24,6 +24,10 @@ body{background:#102319;color:#e6eee7}
 .original-channel-art{position:absolute;inset:0;overflow:hidden;isolation:isolate}
 .channel-title{position:absolute;left:6%;right:6%;bottom:12%;z-index:2;color:#f1f2df;font:700 clamp(14px,2.3vw,32px)/1 "Condensed",system-ui,sans-serif;letter-spacing:.025em;text-align:center;text-shadow:0 2px 2px #000,0 0 18px #000}
 .channel-placeholder{display:block;width:100%;height:100%;background:radial-gradient(ellipse at 60% 30%,#53735a,#162f20)}
+.original-channel-art>.channel-placeholder,.original-channel-art>.channel-scene{position:absolute;inset:0}
+.channel-map-icon{position:absolute;z-index:2;left:50%;top:5%;transform:translateX(-50%);height:53%;width:35%;fill:none;stroke:#e1eedb;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 3px #000) drop-shadow(0 0 6px #000);pointer-events:none}
+.original-channel-art[data-art-mode=director] .channel-scene{object-position:75% 35%;filter:saturate(.45) brightness(.65)}
+.original-channel-art[data-art-mode=customize] .channel-scene{object-position:20% 50%;filter:saturate(.25) brightness(.55)}
 .original-channel-art[data-art-mode=zombies] .channel-title{color:#f0d4b3}
 .city-dialog.channel-preview-dialog{width:min(940px,94vw,calc((100svh - 230px)*2.26));overflow:auto;border-radius:32px}
 .tap-in-screen{position:relative;min-height:290px;padding:70px 9% 48px;background:radial-gradient(ellipse at center,#52705b33,transparent 65%)}
