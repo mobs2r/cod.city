@@ -53,12 +53,13 @@ export function createBackpackPreview({ gateway, fetchImpl = fetch, now = Date.n
       const images = source.images.filter(i => i.kind === 'camo' && ROUTE.test(i.route) && allow(i.route, i.sha256, 'image/png')).slice(0, 512);
       const motionFile = files.get('/build/mp-player-motion.json');
       if (motionFile) {
-        stage = 'motion';
-        const motionBytes = await get(motionFile.path, 256 * 1024), meta = JSON.parse(motionBytes.toString());
-        if (meta.status === 'original-multiplayer-player-motion' && meta.data?.route === '/build/mp-player-motion.bin'
-          && allow(meta.data.route, meta.data.sha256, 'application/octet-stream')) {
-          allowed.set('/build/mp-player-motion.json', { ...motionFile, sha256: createHash('sha256').update(motionBytes).digest('hex') });
-        }
+        try {
+          const motionBytes = await get(motionFile.path, 256 * 1024), meta = JSON.parse(motionBytes.toString());
+          if (meta.status === 'original-multiplayer-player-motion' && meta.data?.route === '/build/mp-player-motion.bin'
+            && allow(meta.data.route, meta.data.sha256, 'application/octet-stream')) {
+            allowed.set('/build/mp-player-motion.json', { ...motionFile, sha256: createHash('sha256').update(motionBytes).digest('hex') });
+          }
+        } catch { onError('motion:unavailable'); }
       }
       return { catalog: { schema: 1, source: 'cod.city-bunny-preview', release: gateway.release, players, weapons, finishes, images }, allowed };
     })().catch(error => { expires = now() + 15000; onError(stage + ':' + (/^(?:cdn_http_\d{3}|preview_size)$/.test(error.message) ? error.message : 'invalid_or_unavailable')); throw error; });
