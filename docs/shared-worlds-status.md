@@ -18,6 +18,8 @@ The WaW extraction has `mp_suburban` (Seelow), not an `mp_airfield.ff` world zon
 
 ## Still required — not implemented by directory entries
 
+Additional read-only native probe: Cracked, Crisis, Grid, Hanoi, Havana, Radiation, Villa and WMD load their full worlds and collision through the existing runtime. They are **not published** by this pass. Jungle stops at the strict GX check: `7 (+0 degenerate)` decoded triangles versus `8` in the descriptor. Keep that check intact; diagnose its command/descriptor rather than hiding malformed geometry. Publishing successful candidates still needs complete spawn/body verification, release metadata and protected asset uploads (approval requested).
+
 1. Decode and verify the remaining nine BO1 worlds, and package their runtime dependencies. Only five BO1 multiplayer worlds are currently verified by `native-mp-status.json`.
 2. Complete the WaW multiplayer adapter/verification across its eight present worlds, retaining Asylum as multiplayer only.
 3. Bring up Reflex's native world/collision/material pipeline for its sixteen maps. The supplied archive exists, but there is no extracted Reflex host/runtime mounted in the current prepared set.

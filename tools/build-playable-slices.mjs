@@ -4,6 +4,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { parseFastfileEnvelope } from '../web/runtime/slice-loader.mjs';
+import {withNuketownZombies} from '../web/game/nuketown-zombies.mjs';
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const slash = (path) => relative(root, path).replaceAll("\\", "/");
@@ -166,17 +167,10 @@ if (mak?.status === 'zones-loaded' && mak.world?.complete === true && mak.mapEnt
     readiness: { translatedConstructor: false, retailWorldRendered: false, retailViewmodelRendered: false, retailCollisionLoaded: false, retailGameLoopRunning: false, retailDiveToProneVerified: false, gameplayReady: false } });
 } else console.log(`Campaign preview (mak) not listed: ${mak?.status ?? 'no native-t4 record'}`);
 
-// Zombies preview: World at War Wii Asylum (mp_asylum with the Kino zombie
-// rules), once verify-native-t4mp has loaded its zones, collision and entities
-// (build/native-t4mp-status.json). The world may still be partial; the adapter's
-// preview stage says so.
-const t4mpStatus = await readFile(join(root, 'build', 'native-t4mp-status.json'), 'utf8').then(JSON.parse).catch(() => null);
-const asylum = t4mpStatus?.maps?.mp_asylum;
-if (asylum?.status === 'zones-loaded' && asylum.collision?.subModels > 0 && asylum.mapEnts?.entities > 0) {
-  slices.push({ id: 'zombies-zm_asylum', mode: 'zombies', map: 'Asylum', mapId: 'zm_asylum', level: 'mp_asylum', discId: 'RVYE52', nativeManifest: '/api/native-t4mp',
-    executionModel: 'Ahead-of-time PowerPC to C to WebAssembly; no instruction interpreter',
-    readiness: { translatedConstructor: false, retailWorldRendered: false, retailViewmodelRendered: false, retailCollisionLoaded: false, retailGameLoopRunning: false, retailDiveToProneVerified: false, gameplayReady: false } });
-} else console.log(`Zombies preview (Asylum) not listed: ${asylum?.status ?? 'no native-t4mp record'}`);
+// Keep rebuilt packs aligned with the active custom rotation. This never
+// promotes a map to verified gameplay or revives the removed Asylum entry.
+const activeZombies=withNuketownZombies({slices}).slices;
+slices.splice(0,slices.length,...activeZombies);
 
 const output = {
   schemaVersion: 1,
