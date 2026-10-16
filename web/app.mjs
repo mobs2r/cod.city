@@ -14,7 +14,9 @@ import { createDedicatedClient } from './game/dedicated-client.mjs';
 import { loadCompetitiveBoards } from './competitive.mjs';
 import { createMpAdapter } from './game/mp-adapter.mjs';
 import { createCampaignAdapter } from './game/campaign-adapter.mjs';
-import { createAsylumAdapter } from './game/asylum-adapter.mjs';
+import { createNuketownZombiesAdapter } from './game/nuketown-zombies-adapter.mjs';
+import {withNuketownZombies} from './game/nuketown-zombies.mjs';
+import {sharedMapChoices} from './map-catalog.mjs';
 import { ZOMBIES_MAPS, zombiesAdapterFor } from './game/zombies-maps.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
 import { accountRequest, resumeIllicitAccount, mountAccountConnections } from './illicit-account.mjs';
@@ -179,7 +181,7 @@ function mapChoices(mode) {
   for (const map of entries) {
     if (!unique.has(map.id)) unique.set(map.id, { id: map.id, mapId: map.name, source: map.source, name: map.name.replace(/^(mp_|zombie_)/, '').replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()) });
   }
-  const choices = [...unique.values()];
+  const choices = sharedMapChoices(mode,[...unique.values()].filter(m=>!(mode==='zombies'&&m.mapId==='zm_asylum')).map(m=>({...m,available:state.slices.some(s=>s.mode===mode&&s.mapId===m.mapId&&s.discId===m.source)})));
   const occurrences = new Map();
   for (const choice of choices) occurrences.set(choice.name, (occurrences.get(choice.name) ?? 0) + 1);
   return choices.map(choice => occurrences.get(choice.name) > 1 ? { ...choice, name: choice.name + ' · ' + sources.get(choice.source).title.replace(/^CoD:?\s*/, '') } : choice);
@@ -221,7 +223,7 @@ async function equipPill(slot,id){
   catch(error){pillShop.message=error.message;}
   finally{pillShop.busy=false;renderModeView();focusCodMenu($('#mode-view'),'pill-slot-'+slot);}
 }
-const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: ()=>createKinoAdapter({pillApi}), asylum: ()=>createAsylumAdapter({pillApi}) }), multiplayer: () => createMpAdapter(), survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
+const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: ()=>createKinoAdapter({pillApi}), nuketown: ()=>createNuketownZombiesAdapter({pillApi}) }), multiplayer: () => createMpAdapter(), survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
 const adapterProbes = {};
 function adapterFor(mode, fresh = false) {
   if (matchNet()?.dedicated) return createDedicatedAdapter();
@@ -396,7 +398,7 @@ function renderModeView() {
   const weaponName = id => CLASS_WEAPONS.find(weapon => weapon.id === id)?.name ?? id;
   renderCodMenu($('#mode-view'), {
     mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
-    map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name })),
+    map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name,available:entry.available })),
     competitive: state.competitive,
     bots: { ...state.bots, options: BOT_LOBBY_OPTIONS },
     playlist: { id: playlist.id, name: playlist.name, description: playlist.description }, playlists: PLAYLISTS.filter(entry => !['find', 'local'].includes(state.menuScreen) || MATCHMAKING_PLAYLISTS.includes(entry.id)).map(entry => ({ id: entry.id, name: entry.name, description: entry.description })),
@@ -408,7 +410,7 @@ function renderModeView() {
     testToggle: preview && devPreview() ? { checked: !!state.testUnlimitedPoints } : null,
     developerHost: hasDeveloperAccess(state.access),
     pills:pillShop,
-    coop: coopFor(mode.id),
+    coop: mode.id==='zombies'&&map.mapId!=='zombie_theater'?null:coopFor(mode.id),
     localPlay: localPlayOpen(mode.id), local: localView(),
   }, menuActions(mode.id));
 }
@@ -750,7 +752,7 @@ async function loadCatalog() {
   const results = await Promise.allSettled([fetch('/build/product-scope.json', { cache: 'no-store' }), fetch('/api/playable-slices', { cache: 'no-store' }), fetch('/api/channel-art', { cache: 'no-store' }), fetch('/api/access/status', { cache: 'no-store', credentials: 'same-origin' })]);
   try {
     if (results[0].status === 'fulfilled' && results[0].value.ok) state.scope = await results[0].value.json();
-    if (results[1].status === 'fulfilled' && results[1].value.ok) state.slices = (await results[1].value.json()).slices ?? [];
+    if (results[1].status === 'fulfilled' && results[1].value.ok) state.slices = withNuketownZombies(await results[1].value.json()).slices ?? [];
     if (results[2].status === 'fulfilled' && results[2].value.ok) {
       const art = await results[2].value.json();
       state.channelArt = new Set(Array.isArray(art.available) ? art.available : []);

@@ -18,7 +18,7 @@ test('tiles use text and map scenery without extra mode symbols', () => {
     assert.doesNotMatch(art, /<svg|channel-map-icon/);
     assert.ok(art.includes(CHANNEL_TITLES[mode]));
     if (mode !== 'zombies') { assert.match(channelArtwork(mode), /channel-placeholder/); assert.doesNotMatch(channelArtwork(mode), /<img/); }
-    else { assert.match(art, /The_Giant_Menu_Selection_BO3/); assert.doesNotMatch(art, /channel-art\/kino/); assert.match(art, /crossorigin="anonymous"/); }
+    else { assert.match(art, /channel-art\/kino/); assert.doesNotMatch(art, /The_Giant|wikia|crossorigin/); }
   }
   assert.match(channelArtwork('director', available), /src="\/api\/channel-art\/nuketown"/);
   assert.match(channelArtwork('customize', available), /src="\/api\/channel-art\/campaign"/);

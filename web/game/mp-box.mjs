@@ -8,6 +8,7 @@
 import { createMysteryBox } from './kino-box.mjs';
 import { anglesToAxis } from './kino-renderer.mjs';
 import { sha256Hex } from '../runtime/slice-loader.mjs';
+import {sharedBoxMap} from './shared-weapons.mjs';
 
 export async function loadPropBundles(THREE, fetcher = fetch) {
   const index = await fetcher('/build/kino-prop-bundles/index.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('Original prop bundles are not built. Run node tools/build-kino-prop-bundles.mjs.'); return r.json(); });
@@ -42,7 +43,7 @@ export function placeChest(name, origin, yaw, offsets, cost = 950) {
 }
 
 export function createPlaceableBox({ THREE, scene, stats, offsets, bundles = null, worldModel = () => null, equippable = () => true, displayName = n => n, random = Math.random, cost = 950 }) {
-  const pool = Object.keys(stats).filter(n => /_mp$/.test(n) && equippable(n) && stats[n].weaponType === 0);
+  const pool = Object.keys(sharedBoxMap({weapons:{},box:{}},Object.fromEntries(Object.entries(stats).map(([id,s])=>[id,{...s,viewmodelRig:equippable(id)}]))).weapons);
   const weapons = Object.fromEntries(pool.map(n => [n, { inBox: true, upgrade: null }]));
   let box = null, views = null, placed = 0;
   const interactables = [];

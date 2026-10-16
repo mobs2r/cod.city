@@ -44,6 +44,7 @@ import { createWeaponProjectiles } from './weapon-projectiles.mjs';
 import { roundMarkup } from './round-ticker.mjs';
 import { viewmodelFov } from './viewmodel-framing.mjs';
 import { createPillRun } from './zombie-pills.mjs';
+import {bindWeaponRigs,sharedBoxMap} from './shared-weapons.mjs';
 import { createPillDispenser } from './pill-dispenser.mjs';
 import { createPerkBottleView, PERK_BOTTLES, perkDrinkPacket } from './perk-bottle-view.mjs';
 import {createOperatorBodies} from './operator-bodies.mjs';
@@ -76,7 +77,8 @@ export async function loadKinoWeaponStats(fetcher = fetch) {
   if (!response.ok) throw new Error('Original Kino weapon stats are not built. Run node tools/build-kino-weapons.mjs.');
   const report = await response.json();
   if (report?.schemaVersion !== 1 || report.status !== 'original-kino-weapon-stats-from-retail-field-table' || report.gameplayReady !== false || !report.weapons?.m1911_zm) throw new Error('Invalid original Kino weapon stats.');
-  return report.weapons;
+  const catalog=await loadCustomizationCatalog(fetcher);
+  return bindWeaponRigs(report.weapons,catalog);
 }
 
 // One original rig + motion pack per weapon, loaded on demand and cached.
@@ -551,7 +553,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       if(cues?.schema===1&&Array.isArray(cues.banks)&&cues.aliases)manifest.sounds={banks:[...new Set([...(manifest.sounds?.banks??[]),...cues.banks])],aliases:{...manifest.sounds?.aliases,...cues.aliases}};
       if (!manifest.mapEnts || !manifest.movement) throw new Error('The native Kino manifest predates map entities/movement. Re-run node tools/verify-native-database.mjs.');
       stats = await loadKinoWeaponStats();
-      const kinoMap = await loadKinoMap(); kinoMapRef = kinoMap;
+      const kinoMap = sharedBoxMap(await loadKinoMap(),stats); kinoMapRef = kinoMap;
       const displayName = id => weaponDisplayName({ id, name: id });
       session = await loadNativeKinoSession(manifest, { retainExecutables: true, onProgress: p => setLoading((STAGES[p.stage] ?? p.stage) + (p.total ? ` ${p.completed + 1}/${p.total}` : '') + '…', p.stage === 'zone' ? .05 + .35 * p.completed / p.total : p.stage === 'world-stream' ? .45 + .35 * p.completed / p.total : null) });
       if (disposed) throw new Error('Match cancelled.');

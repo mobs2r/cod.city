@@ -44,7 +44,7 @@ export function arrayRandomize(list, random) {
 
 export function createMysteryBox({ map, random = Math.random, movable = true, equippable = () => true, displayName = n => n }) {
   const weapons = map.weapons, limited = map.box?.limited ?? {};
-  const boxPool = Object.keys(weapons).filter(n => weapons[n].inBox);
+  const boxPool = Object.keys(weapons).filter(n => weapons[n].inBox&&equippable(n));
   const upgradeOf = n => weapons[n]?.upgrade ?? null;
   // level.chests = array_randomize(...); random start skips start_exclude.
   let chests = arrayRandomize(map.chests.map(c => ({ ...c, hidden: true, rubbleHidden: false })), random);
@@ -206,6 +206,7 @@ export function createMysteryBox({ map, random = Math.random, movable = true, eq
       }
       if (session) return { bought: false, reason: 'busy' };
       if (fireSale?.ended && fireSale.removing.has(chest)) return { bought: false, reason: 'busy' };
+      if(!filteredPool(ctx,true).length)return {bought:false,reason:'unavailable'};
       const cost = costOf(chest);
       if (!ctx.economy.spend(cost)) return { bought: false, reason: 'no_money' };
       open(chest, ctx);

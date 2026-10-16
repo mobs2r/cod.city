@@ -7,6 +7,8 @@
 // No other players or bots yet: a labelled local preview, gameplayReady false.
 import { loadNativeMpSession } from '../runtime/native-mp-session.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
+import {loadKinoWeaponStats} from './kino-adapter.mjs';
+import {canonicalWeaponId} from './armory-catalog.mjs';
 import { verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
 import { mpMap } from '../runtime/native-mp-maps.mjs';
@@ -69,7 +71,12 @@ export async function loadMpWeaponStats(fetcher = fetch) {
   if (!response.ok) throw new Error('Original multiplayer weapon stats are not built. Run node tools/build-mp-weapons.mjs.');
   const report = await response.json();
   if (report?.schemaVersion !== 1 || report.status !== 'original-multiplayer-weapon-stats-from-retail-field-table' || report.gameplayReady !== false || !report.weapons?.m16_mp) throw new Error('Invalid original multiplayer weapon stats.');
-  return report.weapons;
+  const shared=await loadKinoWeaponStats(fetcher);
+  // Hitscan firearms are shared immediately. Distinct projectile/wonder
+  // mechanics must be wired into this authority before they can be selected.
+  const ready=Object.fromEntries(Object.entries(shared).filter(([,s])=>s.weaponType===0&&s.viewmodelRig));
+  const native=Object.fromEntries(Object.entries(report.weapons).map(([id,s])=>{const donor=Object.entries(ready).find(([name])=>canonicalWeaponId({id:name})===canonicalWeaponId({id}));return [id,donor?{...s,rig:donor[1].rig,viewmodelRig:true}:s];}));
+  return {...native,...ready};
 }
 
 // Class loadout (profile weapon ids are the shared armory's *_zm names) ->
@@ -77,7 +84,8 @@ export async function loadMpWeaponStats(fetcher = fetch) {
 export function mpLoadout(loadout, stats) {
   const pick = (id, fallback) => {
     const name = typeof id === 'string' ? id.replace(/_zm$/, '_mp') : null;
-    return name && stats[name] && (stats[name].rig || stats[name].rigStandIn) ? name : fallback;
+    const candidates=[name,id,...Object.keys(stats).filter(n=>typeof id==='string'&&canonicalWeaponId({id:n})===canonicalWeaponId({id}))];
+    return candidates.find(n=>stats[n]&&(stats[n].rig||stats[n].rigStandIn))??fallback;
   };
   return { primary: pick(loadout?.primary, MP_DEFAULT_LOADOUT.primary), secondary: pick(loadout?.secondary, MP_DEFAULT_LOADOUT.secondary) };
 }

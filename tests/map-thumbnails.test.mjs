@@ -4,12 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { mapPreview, mapThumbnailUrl, mapPickerMarkup, MAP_PREVIEWS } from '../web/map-previews.mjs';
 import { decodeMapThumbnail, createMapThumbnails } from '../runtime/map-thumbnails.mjs';
 
-test('map art resolves exact deployed routes, with a genuine Asylum alias and no invented images',()=>{
-  assert.equal(mapPreview('RVYE52:zm_asylum').image,'loadscreen_mp_asylum');
+test('map art uses original Nuketown for the labelled remix and never invents missing images',()=>{
+  assert.equal(mapPreview('SC7E52:zm_nuketown').image,'loadscreen_mp_nuked');
   assert.equal(mapPreview('SC7E52:mp_mountain').image,'loadscreen_mp_mountain');
   for(const bad of ['__proto__','constructor','https://example.com','../../secret','SC7E52:missing']) assert.equal(mapThumbnailUrl(bad),null);
-  const html=mapPickerMarkup([{id:'RVYE52:zm_asylum',name:'Asylum'},{id:'x',name:'<img onerror=bad>'}],'RVYE52:zm_asylum');
-  assert.match(html,/aria-pressed="true"/);assert.match(html,/\/api\/map-thumbnail\/RVYE52%3Azm_asylum/);
+  const html=mapPickerMarkup([{id:'SC7E52:zm_nuketown',name:'Nuketown Remix'},{id:'x',name:'<img onerror=bad>'}],'SC7E52:zm_nuketown');
+  assert.match(html,/aria-pressed="true"/);assert.match(html,/\/api\/map-thumbnail\/SC7E52%3Azm_nuketown/);
   assert.match(html,/&lt;img onerror=bad&gt;/);assert.doesNotMatch(html,/<img onerror/);
 });
 test('thumbnail requests coalesce and failed reads retry without accepting arbitrary routes',async()=>{

@@ -30,8 +30,8 @@ export const PERKS = Object.freeze({
   specialty_rof: { name: 'Double Tap', short: 'DT', cost: 2000, machine: 'doubletap', bottle: 'zombie_perk_bottle_doubletap', order: 3 },
 });
 
-export function createPerks({ map, stats, power, solo = true, bottleReady = () => true }) {
-  const owned = new Set(), player = { health: 100, maxHealth: 100, lives: 0 };
+export function createPerks({ map, stats, power, solo = true, bottleReady = () => true, player = { health: 100, maxHealth: 100, lives: 0 } }) {
+  const owned = new Set();
   let soloLivesGiven = 0, drinking = null, t = 0, reviveLeaving = null;
   const machines = map.perks.map(p => ({ ...p, info: PERKS[p.perk] })).filter(m => m.info);
   const bottleSeconds = name => (stats[name]?.firstRaiseTime || stats[name]?.raiseTime || 0) / 1000;

@@ -726,7 +726,7 @@ export async function createAI(world, options = {}) {
     while (nukeQueue.length && nukeQueue[0].at <= time) { const { z } = nukeQueue.shift(); if (actors.has(z.id)) kill(z); }
     if (nukeQueue.bonusAt && time >= nukeQueue.bonusAt && !nukeQueue.length) { nukeQueue.bonusAt = 0; award(roundUpScore(400) * scalar(), 'nuke_powerup'); }
     for (const p of powerups.active) { const v = powerupViews.get(p.id); if (v) { v.visible = p.visible; v.rotation.z = p.yaw * Math.PI / 180; } }
-    for (const [id, v] of powerupViews) if (!powerups.active.some(p => p.id === id)) { world.scene?.remove(v); powerupViews.delete(id); }
+    for (const [id, v] of powerupViews) if (!powerups.active.some(p => p.id === id)) { world.scene?.remove(v);v.userData?.dispose?.(); powerupViews.delete(id); }
   }
   // Original powerup XModels (zombie_bomb, zombie_skull...) from the loaded zones.
   const modelCache = new Map();
@@ -748,11 +748,12 @@ export async function createAI(world, options = {}) {
     return group;
   }
   function spawnPowerupVisual(p) {
+    if(world.powerupVisual&&world.scene){const v=world.powerupVisual(p);v.position.fromArray(p.origin);world.scene.add(v);powerupViews.set(p.id,v);return;}
     if (!world.THREE || !world.scene || !world.session?.loadCharacter || powerupModelsFailed) return;
     try { const v = powerupMesh(p.model); v.position.set(p.origin[0], p.origin[1], p.origin[2]); world.scene.add(v); powerupViews.set(p.id, v); }
     catch (error) { powerupModelsFailed = true; console.error('Powerup model unavailable.', error); }
   }
-  function removePowerupVisual(p) { const v = powerupViews.get(p.id); if (v) { world.scene?.remove(v); powerupViews.delete(p.id); } }
+  function removePowerupVisual(p) { const v = powerupViews.get(p.id); if (v) { world.scene?.remove(v);v.userData?.dispose?.(); powerupViews.delete(p.id); } }
 
   // ---- player down (wait_and_revive) ----------------------------------
   let downHandledAt = -1;
@@ -1014,7 +1015,7 @@ export async function createAI(world, options = {}) {
         zones: zones.state.filter(z => z.active).map(z => z.name), spawners: spawnList.enemy.length, powerups: powerups.state, scoreTotal,
         curtainsDone: curtainsDone(), specialQuadRound, actors: [...actors.values()].map(z => ({ id: z.id, handle: z.handle?.id ?? null, kind: z.kind, state: z.state, cycle: z.cycle, anim: z.anim.clip, pos: z.pos.map(v => Math.round(v)), health: z.health, window: z.window?.index ?? null })) };
     },
-    dispose() { for (const z of [...actors.values()]) remove(z); actors.clear(); for (const v of powerupViews.values()) world.scene?.remove(v); powerupViews.clear(); paused = true; },
+    dispose() { for (const z of [...actors.values()]) remove(z); actors.clear(); for (const v of powerupViews.values()){world.scene?.remove(v);v.userData?.dispose?.();} powerupViews.clear(); paused = true; },
     // Aliases for the coordinator's naming.
     tick: dt => step(dt), frame: dt => render(dt), onActorDamaged: (id, info) => damageActor(id, info),
   };

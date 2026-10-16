@@ -9,6 +9,7 @@ export const CLASS_COUNT = 5;
 export const CLASS_WEAPONS = Object.freeze([
   { id: 'm1911_zm', name: 'M1911', kind: 'pistol' },
   { id: 'mp5k_zm', name: 'MP5K', kind: 'smg' },
+  { id: 'mp40_zm', name: 'MP40', kind: 'smg' },
   { id: 'ak47_zm', name: 'AK-47', kind: 'rifle' },
   { id: 'm14_zm', name: 'M14', kind: 'rifle' },
   { id: 'm16_zm', name: 'M16', kind: 'rifle' },
@@ -18,6 +19,7 @@ export const CLASS_WEAPONS = Object.freeze([
   { id: 'famas_zm', name: 'FAMAS', kind: 'rifle' },
   { id: 'g11_lps_zm', name: 'G11', kind: 'rifle' },
   { id: 'galil_zm', name: 'Galil', kind: 'rifle' },
+  { id: 'commando_zm', name: 'Commando', kind: 'rifle' },
   { id: 'hk21_zm', name: 'HK21', kind: 'lmg' },
   { id: 'hs10_zm', name: 'HS10', kind: 'shotgun' },
   { id: 'ithaca_zm', name: 'Stakeout', kind: 'shotgun' },

@@ -26,6 +26,7 @@ test('class loadouts map to multiplayer weapons with a rig, else the default cla
   assert.deepEqual(mpLoadout({ primary: 'mp5k_zm', secondary: 'm1911_zm' }, stats), { primary: 'mp5k_mp', secondary: 'm1911_mp' });
   assert.deepEqual(mpLoadout({ primary: 'm14_zm', secondary: 'thundergun_zm' }, stats), { ...MP_DEFAULT_LOADOUT });
   assert.deepEqual(mpLoadout(null, stats), { ...MP_DEFAULT_LOADOUT });
+  assert.equal(mpLoadout({primary:'mp5k_zm'},{...stats,mp5k_zm:{rig:'mp5k_zm'}}).primary,'mp5k_mp','Native MP tuning takes precedence over Zombie tuning');
   assert.match(MP_PREVIEW_STAGE.summary, /no other players/);
 });
 
