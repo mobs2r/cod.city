@@ -34,7 +34,7 @@ export function createPillDispenser({THREE,scene,spawn,trace,run,collision}){
   const capsule=new THREE.Mesh(new THREE.CapsuleGeometry(1.1,2.4,4,8),lamp.clone());resources.push(capsule.geometry,capsule.material);capsule.rotation.z=Math.PI/2;capsule.position.set(-16,0,24);group.add(capsule);
   const origin=place.origin.map((n,i)=>n+(i===2?34:0));
   const interactable={kind:'pill-dispenser',label:'Dr. Naughty’s PiLLS',origin,radius:96,
-    enabled:()=>true,hint:()=>run.available?'E · Collect equipped pill':run.busy?'Dispensing…':run.state.held?'5 / D-pad ← · Swallow held pill':run.state.active?'PiLL active':'Sign in and equip PiLLS',
+    enabled:()=>true,hint:()=>run.available?'E · Draw a random owned PiLL':run.busy?'Dispensing…':run.state.held?'5 / D-pad ← · Swallow held pill':run.state.active?'PiLL active':'Sign in and collect PiLLS',
     use(){if(run.available)void run.collect();return {bought:false};}};
   let time=0;return {interactable,update(dt=1/60){time+=Math.max(0,dt||0);const state=run.state,amount=run.dispenseAnimation??(state.held?1:0);capsule.visible=amount>.03;capsule.material.color.set(run.color);capsule.position.x=-16+amount*4;capsule.position.z=24+amount*7;capsule.rotation.y=time*4;for(const [i,vial] of display.entries())vial.material.emissive?.setHex?.(state.dispensing&&i===0?0x102818:0);lamp.color.set(state.dispensing?0xe5ffd9:0xb5efce);},dispose(){group.removeFromParent();collision?.remove('pill-dispenser');for(const r of resources)r.dispose();}};
 }

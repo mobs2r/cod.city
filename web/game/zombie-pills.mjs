@@ -1,6 +1,6 @@
-// Effects are local gameplay only. Omerta owns the inventory, roll, equip, and
+// Effects are local gameplay only. Omerta owns the inventory, random draw, and
 // consumption receipt; this code cannot create a PiLL or award COiNS.
-import {PILL_CATALOG,pillById,PILL_LOADOUT_SIZE} from './pill-catalog.mjs';
+import {PILL_CATALOG,pillById} from './pill-catalog.mjs';
 export {pillById};
 export const PILLS=PILL_CATALOG;
 
@@ -26,7 +26,7 @@ export function createPillRun({api,matchId=globalThis.crypto.randomUUID(),ammo=(
     if(e.action==='rerollMega')onEffect('rerollMega',{pill:p,source});
     if(e.action==='fullPower')onEffect('fullPower',{pill:p,source});
   }
-  function healIfNeeded(p){if(p.effect?.heal||p.id==='second-wind')heal();if(p.id==='pocket-reserve')ammo();if(p.id==='board-certified')boards();}
+  function healIfNeeded(p){if(p.effect?.heal)heal();}
   function clearActive(reason='expired'){if(active?.effect?.points)points(1);if(active)onEffect('end',{pill:active,reason});active=null;left=rounds=charges=0;}
   function activate(p){
     const e=p.effect??{};active=p;left=finite(e.seconds);rounds=Number.isInteger(e.rounds)&&e.rounds>0?e.rounds:0;charges=Number.isInteger(e.charges)&&e.charges>0?e.charges:0;
@@ -65,6 +65,5 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 export const pillsPoppedText=value=>Number.isSafeInteger(value)&&value>=0?value.toLocaleString('en-US'):'—';
 export function pillsMarkup(view={}){
   const data=view.data,disabled=view.busy||!data,source=data?.catalog?.length?data.catalog:PILLS,catalog=source.map(server=>({...pillById(server.id),...server})).filter(p=>p.id),counts=new Map(catalog.map(p=>[p.id,p.quantity??0]));
-  const selection=(data?.slots??Array(PILL_LOADOUT_SIZE).fill(null)).slice(0,PILL_LOADOUT_SIZE);
-  return `<section class="pills-shop"><h2>Dr. Naughty’s PiLL Cabinet</h2><div class="pill-dispense"><strong>${data?`${Number(data.balance).toLocaleString()} COiNS`:'Collection'}</strong><button type="button" data-pill-roll ${disabled?'disabled':''}>${view.retry?'Retry roll':'Roll · 1,000 COiNS'}</button><button type="button" data-pill-refresh ${view.busy?'disabled':''} aria-label="Refresh PiLL collection">↻</button></div><p>One PiLL per roll · equal odds (1 in ${Math.max(1,catalog.length)}). Server inventory is spent only after a confirmed swallow.</p><p>Five equipped PiLLs · PiLLS POPPED: ${pillsPoppedText(data?.pills_popped)}</p><p role="status">${escape(view.message||(!data?'Open your linked Illicit ID to load your collection.':''))}</p><div class="pills-loadout" aria-label="Equipped PiLLs">${selection.map((id,i)=>`<label>Slot ${i+1}<select data-pill-slot="${i}" ${disabled?'disabled':''}><option value="">—</option>${catalog.map(p=>`<option value="${p.id}" ${id===p.id?'selected':''} ${!counts.get(p.id)||selection.some((v,n)=>n!==i&&v===p.id)?'disabled':''}>${escape(p.name)} (${counts.get(p.id)||0})</option>`).join('')}</select></label>`).join('')}</div><div class="pills-catalog">${catalog.map(p=>`<article style="--pill-color:${escape(p.color??'#9ce9c7')}"><i class="pill-shape" aria-hidden="true"></i><h3>${escape(p.name)} <small>${escape(p.rarity??'collection')} · ×${counts.get(p.id)||0}</small></h3><p>${escape(p.description??'')}</p></article>`).join('')}</div></section>`;
+  return `<section class="pills-shop"><h2>Dr. Naughty’s PiLL Cabinet</h2><div class="pill-dispense"><strong>${data?`${Number(data.balance).toLocaleString()} COiNS`:'Collection'}</strong><button type="button" data-pill-roll ${disabled?'disabled':''}>${view.retry?'Retry roll':'Roll · 1,000 COiNS'}</button><button type="button" data-pill-refresh ${view.busy?'disabled':''} aria-label="Refresh PiLL collection">↻</button></div><p>One PiLL per roll · equal odds (1 in ${Math.max(1,catalog.length)}). Each dispenser draw is random from PiLL types you currently own.</p><p>Random cabinet draw · PiLLS POPPED: ${pillsPoppedText(data?.pills_popped)}</p><p role="status">${escape(view.message||(!data?'Open your linked Illicit ID to load your collection.':''))}</p><div class="pills-catalog">${catalog.map(p=>`<article style="--pill-color:${escape(p.color??'#9ce9c7')}"><i class="pill-shape" aria-hidden="true"></i><h3>${escape(p.name)} <small>${escape(p.rarity??'collection')} · ×${counts.get(p.id)||0}</small></h3><p>${escape(p.description??'')}</p></article>`).join('')}</div></section>`;
 }

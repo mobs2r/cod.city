@@ -216,13 +216,6 @@ async function rollPill(){
   }catch(error){if(receipt){pillShop.data=null;pillShop.message='Roll completed. Refresh your collection to see the pill.';}else{pillShop.message=error.message;if(error.statusCode>=400&&error.statusCode<500&&error.statusCode!==429)pillShop.retry=null;}}
   finally{pillShop.busy=false;renderModeView();focusCodMenu($('#mode-view'));}
 }
-async function equipPill(slot,id){
-  if(pillShop.busy||!pillShop.data)return;const selection=[...pillShop.data.slots];selection[slot]=id||null;
-  pillShop.busy=true;renderModeView();
-  try{const result=await pillApi('equip',{slots:selection});pillShop.data.slots=result.slots;pillShop.message='Selection saved.';}
-  catch(error){pillShop.message=error.message;}
-  finally{pillShop.busy=false;renderModeView();focusCodMenu($('#mode-view'),'pill-slot-'+slot);}
-}
 const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: ()=>createKinoAdapter({pillApi}), nuketown: ()=>createNuketownZombiesAdapter({pillApi}) }), multiplayer: () => createMpAdapter(), survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
 const adapterProbes = {};
 function adapterFor(mode, fresh = false) {
@@ -300,7 +293,6 @@ function menuActions(modeId) {
     testToggle: checked => { state.testUnlimitedPoints = checked; },
     pillRoll:()=>void rollPill(),
     pillRefresh:()=>void refreshPills(),
-    pillEquip:(slot,id)=>void equipPill(slot,id),
     signIn: () => openProfile($('#mode-view').querySelector('[data-signin]')),
     barracks: () => openProfile($('#mode-view').querySelector('[data-barracks]')),
     inventory: () => { state.profileTab = 'inventory'; openProfile($('#mode-view')); },

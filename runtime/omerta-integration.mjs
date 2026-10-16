@@ -178,10 +178,9 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   async function pills(account, action = null, input = {}) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
     if (action === null) return request(`/api/integrations/codcity/pills/${account.linkId}`);
-    if (!['roll', 'equip', 'draw', 'swallow'].includes(action)) throw Object.assign(Error('Unknown pill action.'), { statusCode: 400 });
+    if (!['roll', 'draw', 'swallow'].includes(action)) throw Object.assign(Error('Unknown pill action.'), { statusCode: 400 });
     // Explicit fields only: account identity always comes from the signed cookie.
     const body = action === 'roll' ? { request_id: input.request_id }
-      : action === 'equip' ? { slots: input.slots }
       : action === 'draw' ? { match_id: input.match_id }
       : { match_id: input.match_id, offer_id: input.offer_id };
     return request(`/api/integrations/codcity/pills/${action}`, { method: 'POST', body: { ...body, link_id: account.linkId } });
