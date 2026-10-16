@@ -24,3 +24,8 @@ test('unknown materials and components joined to the torso remain intact', () =>
   source.surfaces[0].positions.splice(9,3,...source.surfaces[0].positions.slice(0,3));
   assert.equal(withoutPlayerBackpack(source).removedTriangles,0);
 });
+test('cape removes detached CIA rear belt rope and hook but preserves lower body',()=>{
+ const source=fixture();source.bones[2]='j_mainroot';source.surfaces[0].positions.splice(27,9,-12,-4,37,-6,-4,37,-8,4,42);
+ assert.equal(withoutPlayerBackpack(source).removedTriangles,2);
+ source.surfaces[0].positions[27]=2;assert.equal(withoutPlayerBackpack(source).removedTriangles,1,'component extending into the torso cannot be removed');
+});

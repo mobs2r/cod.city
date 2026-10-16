@@ -45,6 +45,7 @@ import { roundMarkup } from './round-ticker.mjs';
 import { viewmodelFov } from './viewmodel-framing.mjs';
 import { createPillRun } from './zombie-pills.mjs';
 import { createPillDispenser } from './pill-dispenser.mjs';
+import { createPerkBottleView, PERK_BOTTLES, perkDrinkPacket } from './perk-bottle-view.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
 import { createTraps } from './kino-traps.mjs';
@@ -130,7 +131,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · G grenade · T monkey bomb · 4 Claymore · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 Masterkey · Hold G cook frag · T monkey bomb · 4 Claymore · 5 PiLL · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1 + D-pad down Claymore · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -143,7 +144,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   let box = null, power = null, pap = null, props = null, barriers = null, doors = null, perks = null, clip = null, brushes = new Map(), useHeld = 0;
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
-  let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null;
+  let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null, bottleView=null;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
   // AI hooks: game events (ai-hooks.mjs) and the player's health.
   // Loopback test hook (fire()): see debug-fire.mjs.
@@ -153,8 +154,8 @@ export function createKinoAdapter({pillApi=null}={}) {
   let barrierStates = null;
   const PLAYER_MINS = [-15, -15, 0], PLAYER_MAXS = [15, 15, 70];
   let notice = '', noticeUntil = 0, lastCamera = null, lastPoints = null;
-  const NOTICES = { no_money: 'Not enough points', ammo_full: 'Ammo is full', unavailable: 'Not available in this build yet', need_power: 'You must turn on the power first!', cannot_upgrade: 'This weapon cannot be upgraded' };
-  const ctx = () => ({ inventory, economy, offhand });
+  const NOTICES = { no_money: 'Not enough points', ammo_full: 'Ammo is full', unavailable: 'Not available in this build yet', bottle_loading: 'Perk bottle is loading. Try again in a moment.', need_power: 'You must turn on the power first!', cannot_upgrade: 'This weapon cannot be upgraded' };
+  const ctx = () => ({ inventory, economy, offhand, grenade: grenadeActions?.state });
   let shown = null, shownWeapon = null, started = false, viewAds = 0; // presented rig/viewmodel
   const interactables = []; // filled by later Kino systems (wall buys, box, doors, perks)
   let focus = null;
@@ -169,10 +170,11 @@ export function createKinoAdapter({pillApi=null}={}) {
       if(packet.pressed?.usePill&&!playerHealth.downed&&pmove.getState().dive==='none'&&!inventory.drinking&&['ready','firing'].includes(inventory.state.phase)&&!grenadeActions?.busy)pillRun?.use();
       inventory.setPerkScales({reload:(perks?.has('specialty_fastreload') ? .5:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof') ? .75:1});
       if (coop) packet = coop.filterPacket(packet);
+      if (inventory.drinking) packet = perkDrinkPacket(packet, pmove.getState());
       const canThrow = !pillRun?.busy&&!inventory.drinking && !playerHealth.downed && !coop?.lastStand.out && ['ready', 'firing'].includes(inventory.state.phase) && pmove.getState().dive === 'none' && !pmove.getState().mantling;
       grenadeActions?.step(packet, dt, pmove.getState(), canThrow);
       const busy = grenadeActions?.busy||pillRun?.busy;
-      if (busy) packet = { ...packet, fire: false, reload: false, melee: false, switchWeapon: false, ads: false, sprint: false, diveRequested: false, pressed: { ...packet.pressed, fire: false, reload: false, melee: false, switchWeapon: false } };
+      if (busy) packet = { ...packet, fire: false, reload: false, melee: false, switchWeapon: false, underbarrel: false, ads: false, sprint: false, diveRequested: false, pressed: { ...packet.pressed, fire: false, reload: false, melee: false, switchWeapon: false, underbarrel: false } };
       const player = pmove.step(packet, dt), w = inventory.step(packet, dt, player); debugFire.settle(w);
       if (busy) w.adsAllowed = false;
       stepWeaponPresentation(packet, dt, player, w);
@@ -203,6 +205,14 @@ export function createKinoAdapter({pillApi=null}={}) {
     renderer?.setViewmodelMotion(motion);
     if (motion.footstep) audio?.play(motion.sprint ? SND.gearSprint : SND.gearRun, { volume: .45 });
     if (motion.landed) audio?.play(SND.gearLand, { volume: .65 });
+    const bottle = inventory.bottle;
+    if (bottle) {
+      const entry = bottleView?.step(bottle);
+      shown = entry; shownWeapon = entry?.id ?? null; renderer.setViewmodel(entry?.rig.root ?? null);
+      viewAds = 0; renderer.setViewmodelMotion({ offset: [0,0,0], angles: [0,0,0] });
+      return; // Never send fire/ADS/reload commands into the native drink clip.
+    }
+    bottleView?.step(null);
     const held = inventory.current?.name;
     if (!started) { started = true; if (shown) { const action = shown.viewmodel.supports('first_raise') ? 'first_raise' : 'idle'; shown.viewmodel.play(action, action === 'first_raise' ? { duration: Math.max(.01, (inventory.current?.stats.firstRaiseTime || 500) / 1000) } : {}); shown.raisedBefore = true; } }
     if (!held || inventory.state.phase === 'occupied') { if (shown) { renderer.setViewmodel(null); shown = null; shownWeapon = null; } }
@@ -222,6 +232,7 @@ export function createKinoAdapter({pillApi=null}={}) {
     if (!focus || !pressed || inventory.drinking||pillRun?.busy) return; // is_drinking() blocks every buy
     if (coop && (coop.lastStand.downed || coop.lastStand.out)) return; // no buys in last stand
     const result = focus.use({ player, ...ctx() });
+    if (result?.bought && result.carry) { recorder?.assist(); notice = 'Wii carry trick · extra weapon retained'; noticeUntil = performance.now() + 2000; }
     coop?.bought(focus, result);
     playPurchase(focus, result);
     if (result && !result.bought && NOTICES[result.reason]) { notice = NOTICES[result.reason]; noticeUntil = performance.now() + 1500; }
@@ -232,7 +243,7 @@ export function createKinoAdapter({pillApi=null}={}) {
     const activity = purchaseStat(result); if (activity) recorder?.activity(activity);
     if (!audio || !result) return;
     if (!result.bought) { if (result.reason === 'no_money' || result.reason === 'owned') audio.play(item.kind === 'perk' ? SND.perkDeny : SND.deny, { minInterval: .3 }); return; }
-    if (result.kind === 'perk') { audio.play(SND.purchase); audio.play(SND.perkBottleOpen); audio.play(PERK_STINGS[result.perk], { position: item.origin }); }
+    if (result.kind === 'perk') { audio.play(SND.purchase); audio.play(PERK_STINGS[result.perk], { position: item.origin }); }
     else if (result.kind === 'box') { audio.play(SND.purchase); audio.play(SND.boxOpen, { position: item.origin }); }
     else if (result.kind === 'power') { audio.play(SND.powerSwitch, { position: item.origin }); audio.play(SND.perksPowerOn); }
     else if (result.kind === 'pap') { audio.play(SND.purchase); audio.play(SND.jinglePackAPunch, { position: item.origin }); }
@@ -261,7 +272,7 @@ export function createKinoAdapter({pillApi=null}={}) {
     p.health = Math.max(0, p.health - Math.max(0, amount)); playerHealth.lastDamage = playerHealth.t;
     if (info.mod === 'MOD_MELEE') audio?.play(enemySound(String(info.attacker??'').split(':')[0],'attack'), { position: info.point ?? pmove.getState().position, minInterval: .35 });
     fire('player_damage', { amount, health: p.health, ...info });
-    if (p.health <= 0) { recorder?.down(); grenadeActions?.cancel(); }
+    if (p.health <= 0) { recorder?.down(); grenadeActions?.cancel(); bottleView?.cancel(); }
     if (p.health <= 0 && coop) {
       // Co-op: last stand (pistol, crawl, 45 s bleed-out) until a teammate revives.
       playerHealth.downed = true; perks.playerDowned(ctx()); coop.lastStand.down();
@@ -350,6 +361,7 @@ export function createKinoAdapter({pillApi=null}={}) {
     entry.viewmodel.play(action, duration > 0 ? { duration: duration / 1000 } : {});
     audio?.warm([...Object.values(stats[name]?.sounds ?? {}), ...entry.motion.pack.clips.flatMap(c => c.notifies.filter(n => n.name.startsWith('sndnt#')).map(n => n.name.slice(6)))]);
     entry.raisedBefore = true;
+    if (name === 'aug_acog_mk_upgraded_zm') rigs.load('mk_aug_upgraded_zm').catch(error => console.error(error));
   };
   // Prop instances driven by the box / power / Pack-a-Punch views each frame.
   async function createPropScene() {
@@ -575,6 +587,10 @@ export function createKinoAdapter({pillApi=null}={}) {
       audio?.warm([...Object.values(stats[START_WEAPON]?.sounds ?? {}), SND.purchase, SND.deny, SND.zombieAmbient, SND.zombieAttack, SND.zombieDeath, SND.boardRepair, SND.boardBreak,
         // Round stings are long stereo streams: decode them before the first round so they are never dropped as stale.
         ...Object.values(SND)]);
+      bottleView = createPerkBottleView({ library: rigs, sound: alias => audio?.play(alias, { group: 'perk-bottle' }),
+        warmSounds: aliases => audio?.warm(aliases), stopSounds: () => audio?.stopGroup('perk-bottle'),
+        onError: (id,error) => console.warn(`Perk bottle ${id} unavailable:`, error.message) });
+      for (const id of PERK_BOTTLES) void bottleView.warm(id);
       // script_brushmodel entities (boards, doors, debris, screens) at their
       // MapEnts placement; the world renderer no longer draws them at 0,0,0.
       for (const e of kinoMap.brushEntities ?? []) {
@@ -600,7 +616,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         if(p.actor){const r=ai?.damageActor(p.actor.actorId,{amount:p.stats.damage,weapon:p.weapon,mod:'MOD_PROJECTILE',hitLocation:p.actor.hitLocation,point:p.origin,...(p.owner&&p.owner!==coop?.localId?{playerId:p.owner}:{})});if(!p.owner||p.owner===coop?.localId){feedback?.hit(r?.killed,p.actor.hitLocation);if(r?.killed)recorder?.kill(p.actor);}else if(r?.killed)coop?.grenadeResult(p.owner,{hits:1,kills:1});}
         blast({weapon:p.weapon,origin:p.origin.map((n,i)=>n+p.normal[i]*2),radius:p.stats.explosionRadius,inner:p.stats.explosionInnerDamage,outer:p.stats.explosionOuterDamage,mod:'MOD_PROJECTILE_SPLASH',owner:p.owner});
       }});
-      inventory = createInventory({ stats, trace: request => shotTrace(request),onProjectile:p=>{projectiles.launch({...p,owner:coop?.localId??null});coop?.projectile({weapon:p.weapon,origin:p.origin,dir:p.dir});}, onShot: shot => { lastShot = shot; debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; audio?.play(s?.fireSoundPlayer ?? s?.fireSound); } });
+      inventory = createInventory({ stats, wiiCarry: true, trace: request => shotTrace(request),onProjectile:p=>{projectiles.launch({...p,owner:coop?.localId??null});coop?.projectile({weapon:p.weapon,origin:p.origin,dir:p.dir});}, onShot: shot => { lastShot = shot; debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; audio?.play(s?.fireSoundPlayer ?? s?.fireSound); } });
       inventory.give(START_WEAPON);
       // Mystery Box, power and Pack-a-Punch.
       power = createKinoPower(kinoMap);
@@ -611,7 +627,8 @@ export function createKinoAdapter({pillApi=null}={}) {
       barriers = createBarriers({ windows: kinoMap.windows ?? [], trace: request => session.trace(request), round: () => Math.max(1, round) });
       doors = createDoors({ doors: kinoMap.doors ?? [], power });
       interactables.push(...doors.interactables);
-      perks = createPerks({ map: kinoMap, stats, power, solo: !coopNet });
+      bottleView?.cancel();
+      perks = createPerks({ map: kinoMap, stats, power, solo: !coopNet, bottleReady: id => bottleView.ready(id) });
       pillRun?.dispose();
       pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.assist();audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!playerHealth.downed&&!coop?.lastStand.out});
       // Every co-op peer places the same cabinet, not one at their own spawn.
@@ -838,7 +855,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { coop?.dispose(); } catch (error) { console.error(error); }
       try { audio?.dispose(); } catch (error) { console.error(error); }
-      pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
+      bottleView?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
       try { effects?.dispose(); } catch (error) { console.error(error); }
       try { actorService?.dispose(); } catch (error) { console.error(error); }
       try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityKino; } } }

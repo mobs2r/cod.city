@@ -27,3 +27,7 @@ test('important announcer/music cues survive a slow first decode but never play 
   let resolve;const audio=createKinoAudio({AudioContextImpl:Context,session:{sounds:['round'],loadSound:()=>new Promise(r=>{resolve=r;})}});
   audio.play('round',{maxDelay:5});audio.context.currentTime=1;resolve(decoded);await flush();assert.equal(audio.context.sources.length,1);audio.dispose();
 });
+test('cancelling a perk stops its current sounds and prevents delayed notifies after downing',async()=>{
+ let resolve;const audio=createKinoAudio({AudioContextImpl:Context,session:{sounds:['open','swallow'],loadSound:alias=>alias==='open'?Promise.resolve(decoded):new Promise(r=>resolve=r)}});
+ audio.play('open',{group:'perk-bottle'});audio.play('swallow',{group:'perk-bottle'});await flush();assert.equal(audio.context.sources.length,1);audio.stopGroup('perk-bottle');assert.equal(audio.context.sources[0].stopped,true);resolve(decoded);await flush();assert.equal(audio.context.sources.length,1);audio.dispose();
+});

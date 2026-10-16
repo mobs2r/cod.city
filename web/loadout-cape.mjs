@@ -1,11 +1,12 @@
 export const CAPE_COLORS = Object.freeze({ crimson: '#8c1f3f', midnight: '#1f2b4d', neon: '#00e5ff', money: '#2e7d32', gilded: '#d4af37', 'lava-lamp': '#ff2d95', ectoplasm: '#39ff14', 'black-budget': '#0d0d0d', 'developer-spectrum': '#ffffff' });
+import { createCapeCloth } from './cape-cloth.mjs';
 export const spectrumHue = (row, seconds = 0) => ((row * .8 + seconds / 18) % 1 + 1) % 1;
 const COLUMNS = 24, ROWS = 32;
 function capeShape(column, row) {
   const edge = column * 2 - 1;
   const collar = Math.max(0, 1 - row / .18);
-  const hem = Math.max(0, (row - .65) / .35) ** 3, halfWidth = 11.5 + .8 * Math.sin(row * Math.PI * .72);
-  return [-9 - row * 5 + collar * 4, edge * halfWidth, 59.5 - row * 38.5 + hem * (2 * Math.abs(edge) ** 4 + .32 * Math.cos(edge * Math.PI * 2.4))];
+  const hem = Math.max(0, (row - .65) / .35) ** 3, halfWidth = 8 + 3.5 * Math.min(1,row/.18) + .8 * Math.sin(row * Math.PI * .72);
+  return [-6 - row * 2 + collar, edge * halfWidth, 59.5 - row * 38.5 + hem * (2 * Math.abs(edge) ** 4 + .32 * Math.cos(edge * Math.PI * 2.4))];
 }
 export function capeDeformation(column, row, time = 0) {
   if (row <= .22) return [0,0,0];
@@ -27,11 +28,23 @@ export function clothWeaveData(size = 64) {
   return data;
 }
 export function fitCapePoint(point, surfaces) {
-  let back = point[0];
+  let back = Infinity;
+  // Intersect the actual triangles along the back-to-front axis rather than
+  // using nearby vertices (which incorrectly include shoulders and belt gear).
+  for (const surface of surfaces) for(let i=0;i+8<surface.positions.length;i+=9){
+    const p=surface.positions, ay=p[i+1],az=p[i+2],by=p[i+4],bz=p[i+5],cy=p[i+7],cz=p[i+8];
+    const denominator=(bz-cz)*(ay-cy)+(cy-by)*(az-cz);if(Math.abs(denominator)<1e-8)continue;
+    const a=((bz-cz)*(point[1]-cy)+(cy-by)*(point[2]-cz))/denominator;
+    const b=((cz-az)*(point[1]-cy)+(ay-cy)*(point[2]-cz))/denominator,c=1-a-b;
+    if(a>=-1e-6&&b>=-1e-6&&c>=-1e-6)back=Math.min(back,a*p[i]+b*p[i+3]+c*p[i+6]-.65);
+  }
+  if(Number.isFinite(back))return [back,point[1],point[2]];
   for (const surface of surfaces) for (let i = 0; i < surface.positions.length; i += 3) {
     if (Math.abs(surface.positions[i + 1] - point[1]) <= 2 && Math.abs(surface.positions[i + 2] - point[2]) <= 2.5) back = Math.min(back, surface.positions[i] - .8);
   }
-  return [back, point[1], point[2]];
+  // Fit INWARD as well as outward. Removed backpack/belt geometry must not
+  // leave an invisible clearance shell holding the cape away from the torso.
+  return [Number.isFinite(back) ? back : point[0], point[1], point[2]];
 }
 export function fitCapeGrid(surfaces, columns = COLUMNS, rows = ROWS) {
   let rest = Array.from({ length:(columns + 1) * (rows + 1) }, (_, i) => {
@@ -46,13 +59,20 @@ export function fitCapeGrid(surfaces, columns = COLUMNS, rows = ROWS) {
     const back = Math.min(...rest.slice(start, start + columns + 1).map(p => p[0])) - .45;
     for (let c = 0; c <= columns; c++) rest[start + c][0] = back;
   }
-  // Broad clearance bends below the yoke retain belt clearance without sharp bumps.
-  for (let pass = 0; pass < 8; pass++) rest = rest.map((point, i) => {
+  // The yoke is one continuous drape: no stairs at changes in sampled anatomy.
+  const limits=Array.from({length:shoulderRows+1},(_,r)=>rest[r*(columns+1)][0]);
+  let top=limits[0],slope=(limits[shoulderRows]-top)/shoulderRows;
+  for(let r=0;r<=shoulderRows;r++)top=Math.min(top,limits[r]-slope*r);
+  for(let r=0;r<=shoulderRows;r++)for(let c=0;c<=columns;c++)rest[r*(columns+1)+c][0]=top+slope*r;
+  // Smooth isolated vertex noise without spreading a former backpack bulge
+  // down the full cape. Keep the straight shoulder yoke above untouched.
+  const clearance = rest.map(p => p[0]);
+  for (let pass = 0; pass < 4; pass++) rest = rest.map((point, i) => {
     const row = Math.floor(i / (columns + 1)), col = i % (columns + 1);
     if (row <= shoulderRows) return point;
-    let back = point[0];
-    for (const [r,c] of [[row-1,col],[row+1,col],[row,col-1],[row,col+1]]) if (r >= 0 && r <= rows && c >= 0 && c <= columns) back = Math.min(back, rest[r * (columns + 1) + c][0] + .24);
-    return [back, point[1], point[2]];
+    const neighbors = [];
+    for (const [r,c] of [[row-1,col],[row+1,col],[row,col-1],[row,col+1]]) if (r >= 0 && r <= rows && c >= 0 && c <= columns) neighbors.push(rest[r * (columns + 1) + c][0]);
+    return [Math.min(clearance[i], (point[0] * 2 + neighbors.reduce((a,b)=>a+b,0)) / (neighbors.length + 2)), point[1], point[2]];
   });
   return rest;
 }
@@ -67,15 +87,30 @@ export function mountLoadoutCape(THREE, rig, style) {
   const spectrum = style === 'developer-spectrum' ? new Float32Array(position.count * 3) : null;
   const spectrumColor = spectrum ? new THREE.Color() : null;
   if (spectrum) { geometry.setAttribute('color', new THREE.BufferAttribute(spectrum, 3)); material.vertexColors = true; }
-  const spine = new THREE.Matrix4(), point = new THREE.Vector3();
+  const spine = new THREE.Matrix4(), inverse = new THREE.Matrix4(), hips = new THREE.Matrix4(), point = new THREE.Vector3(), hipPoint = new THREE.Vector3();
   const rest = fitCapeGrid(rig.capeBody.surfaces);
+  const cloth = createCapeCloth(rest), anchors = rest.map(p=>p.slice());
+  let last = null;
   const update = seconds => {
     rig.attachmentMatrix('j_spine4', spine);
+    rig.attachmentMatrix('j_mainroot', hips); inverse.copy(spine).invert();
+    for(let i=0;i<rest.length;i++) anchors[i] = point.fromArray(rest[i]).applyMatrix4(spine).toArray();
+    if(last === null || seconds === 0 || seconds-last > .5 || seconds < last) cloth.reset(anchors);
+    const dt = last === null ? 0 : Math.max(0,Math.min(.1,seconds-last)); last = seconds;
+    // Pose-aware back envelope from the stripped body, never the removed gear.
+    // Lower-body clearance follows the pelvis while upper cloth follows spine.
+    const collide = p => {
+      point.fromArray(p).applyMatrix4(inverse);
+      const row=Math.max(0,Math.min(ROWS,Math.round((59.5-point.z)/38.5*ROWS))), col=Math.max(0,Math.min(COLUMNS,Math.round((point.y/12+1)*.5*COLUMNS)));
+      const body=rest[row*(COLUMNS+1)+col], blend=Math.max(0,Math.min(1,(49-point.z)/12));
+      const hip= hipPoint.fromArray(body).applyMatrix4(hips).applyMatrix4(inverse);
+      const limit=body[0]*(1-blend)+hip.x*blend;
+      if(point.x>limit){point.x=limit;point.applyMatrix4(spine);p[0]=point.x;p[1]=point.y;p[2]=point.z;}
+    };
+    const simulated = cloth.step(dt,anchors,{time:seconds,collide});
     for (let i = 0; i < position.count; i++) {
-      const row = Math.floor(i / (COLUMNS + 1)) / ROWS, column = i % (COLUMNS + 1) / COLUMNS, motion = capeDeformation(column,row,seconds);
-      point.fromArray(rest[i]); point.x += motion[0]; point.y += motion[1]; point.z += motion[2];
-      // A single upper-back attachment avoids neck/head motion rippling the seam.
-      point.applyMatrix4(spine);
+      const row = Math.floor(i / (COLUMNS + 1)) / ROWS;
+      point.fromArray(simulated[i]);
       position.setXYZ(i, point.x, point.y, point.z);
       if (spectrum) { spectrumColor.setHSL(spectrumHue(row, seconds), .8, .6); spectrumColor.toArray(spectrum, i * 3); }
     }

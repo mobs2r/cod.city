@@ -13,7 +13,7 @@
 //  - specialty_rof: fire time x perk_weapRateMultiplier (0.75)
 // The two multipliers are the retail Wii Dvar_RegisterFloat defaults read
 // from the REL (constant block 0x80D11F78: +12 = 0.5, +16 = 0.75).
-// Jingles, stings, FX, blur and perk vox are not reproduced.
+// Native bottle/viewhands and sound notifies are presented by the game adapter.
 
 export const PERK_RELOAD_MULTIPLIER = 0.5;
 export const PERK_RATE_MULTIPLIER = 0.75;
@@ -30,7 +30,7 @@ export const PERKS = Object.freeze({
   specialty_rof: { name: 'Double Tap', short: 'DT', cost: 2000, machine: 'doubletap', bottle: 'zombie_perk_bottle_doubletap', order: 3 },
 });
 
-export function createPerks({ map, stats, power, solo = true }) {
+export function createPerks({ map, stats, power, solo = true, bottleReady = () => true }) {
   const owned = new Set(), player = { health: 100, maxHealth: 100, lives: 0 };
   let soloLivesGiven = 0, drinking = null, t = 0, reviveLeaving = null;
   const machines = map.perks.map(p => ({ ...p, info: PERKS[p.perk] })).filter(m => m.info);
@@ -68,8 +68,12 @@ export function createPerks({ map, stats, power, solo = true }) {
       if (!powered(m)) return { bought: false, reason: 'need_power' };
       if (drinking || ctx.inventory.drinking) return { bought: false, reason: 'busy' };
       if (owned.has(m.perk)) return { bought: false, reason: 'owned' };
+      const seconds = bottleSeconds(m.info.bottle);
+      if (!Number.isFinite(seconds) || seconds <= 0) return { bought: false, reason: 'unavailable' };
+      // Never charge points for an invisible/failed bottle asset.
+      if (!bottleReady(m.info.bottle)) return { bought: false, reason: 'bottle_loading' };
       if (!ctx.economy.spend(cost(m))) return { bought: false, reason: 'no_money' };
-      drinking = { perk: m.perk }; ctx.inventory.drink(bottleSeconds(m.info.bottle));
+      drinking = { perk: m.perk }; ctx.inventory.drink(seconds, { weapon: m.info.bottle });
       return { bought: true, kind: 'perk', perk: m.perk, cost: cost(m) };
     },
   }));
@@ -94,6 +98,7 @@ export function createPerks({ map, stats, power, solo = true }) {
     playerDowned(ctx) {
       const selfRevive = solo && player.lives > 0;
       drinking = null;
+      ctx?.inventory.cancelDrink?.();
       owned.clear(); player.maxHealth = 100; player.health = Math.min(player.health, 100); if (selfRevive) player.lives = 0;
       ctx?.inventory.setPerkScales({ reload: 1, rate: 1 });
       return { selfRevive };

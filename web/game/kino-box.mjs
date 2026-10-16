@@ -182,7 +182,7 @@ export function createMysteryBox({ map, random = Math.random, movable = true, eq
   function giveWeapon(ctx, name) {
     if (name === 'zombie_cymbal_monkey') { ctx.offhand.giveStart(name); return; }
     if (ctx.inventory.has(name)) { ctx.inventory.giveStartAmmo(name); ctx.inventory.switchTo?.(name); return; }
-    ctx.inventory.give(name);
+    return ctx.inventory.acquire ? ctx.inventory.acquire(name, { grenade: ctx.grenade }) : ctx.inventory.give(name);
   }
 
   const chestInteractable = chest => ({
@@ -201,8 +201,8 @@ export function createMysteryBox({ map, random = Math.random, movable = true, eq
       if (session?.chest === chest) {
         if (session.phase !== 'offer' || session.remote) return { bought: false, reason: 'busy' };
         if (!equippable(session.weaponString)) return { bought: false, reason: 'unavailable' };
-        giveWeapon(ctx, session.weaponString); const weapon = session.weaponString; finishPull(true);
-        return { bought: true, kind: 'box-weapon', weapon };
+        const acquired = giveWeapon(ctx, session.weaponString); const weapon = session.weaponString; finishPull(true);
+        return { bought: true, kind: 'box-weapon', weapon, ...(acquired?.carry ? { carry: acquired.carry } : {}) };
       }
       if (session) return { bought: false, reason: 'busy' };
       if (fireSale?.ended && fireSale.removing.has(chest)) return { bought: false, reason: 'busy' };

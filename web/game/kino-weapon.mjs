@@ -12,6 +12,8 @@ export const SHOT_RANGE = 8192;
 // _zombiemode.gsc level.pistol_values (lowest to highest).
 export const LASTSTAND_PISTOL_VALUES = Object.freeze(['m1911_zm', 'knife_ballistic_zm', 'knife_ballistic_upgraded_zm', 'knife_ballistic_bowie_zm', 'knife_ballistic_bowie_upgraded_zm', 'cz75_zm', 'cz75dw_zm', 'python_zm', 'python_upgraded_zm', 'cz75_upgraded_zm', 'cz75dw_upgraded_zm', 'm1911_upgraded_zm', 'ray_gun_zm', 'freezegun_zm', 'ray_gun_upgraded_zm', 'freezegun_upgraded_zm']);
 export const INVENTORY_SLOTS = 2; // Kino starts without Mule Kick (not on this map)
+export const AUG_PRIMARY = 'aug_acog_mk_upgraded_zm', AUG_MASTERKEY = 'mk_aug_upgraded_zm';
+export const cookingFrag = grenade => grenade?.name === 'frag_grenade_zm' && ['prepare', 'hold'].includes(grenade.phase) && !grenade.released;
 
 export function viewForward(yaw, pitch) {
   const cp = Math.cos(pitch);
@@ -82,23 +84,33 @@ export function createWeapon(name, stats, { random = Math.random } = {}) {
 
 // Two-slot inventory + current weapon state machine. Phases: raising,
 // ready, firing (cooldown), reloading (full or per-shell), dropping.
-export function createInventory({ stats, trace, onShot = () => {}, onMelee = () => {}, onProjectile = null, random = Math.random, slots = INVENTORY_SLOTS, meleeWeapon = stats.knife_zm ? 'knife_zm' : null }) {
+export function createInventory({ stats, trace, onShot = () => {}, onMelee = () => {}, onProjectile = null, random = Math.random, slots = INVENTORY_SLOTS, wiiCarry = false, meleeWeapon = stats.knife_zm ? 'knife_zm' : null }) {
   const weapons = [], hits = [];
   let melee = null; // { t, struck, time, delay, weapon, resume }
   let current = -1, phase = 'idle', timer = 0, pendingSwitch = null, reload = null, shots = 0, sprintRecovery = 0, wasSprinting = false, occupied = 0, returnTo = null, lastStandSaved = null;
+  let bottle = null;
+  const attachments = new Map();
+  let alternate = false;
   // Perk scales (Speed Cola: perk_weapReloadMultiplier, Double Tap:
   // perk_weapRateMultiplier); 1 without the perk.
   let reloadScale = 1, rateScale = 1;
   const statsFor = name => { const s = stats[name]; if (!s) throw new Error(`Unknown original weapon ${name}.`); return s; };
-  const cur = () => weapons[current] ?? null;
+  const primary = () => weapons[current] ?? null;
+  const cur = () => alternate ? attachments.get(primary()) ?? primary() : primary();
   const startRaise = () => { const wpn = cur(); if (!wpn) { phase = 'idle'; return; } timer = (!wpn.raisedOnce && wpn.stats.firstRaiseTime ? wpn.stats.firstRaiseTime : wpn.stats.raiseTime) / 1000; wpn.markRaised(); phase = 'raising'; };
-  function give(name) {
+  function give(name, { carry = null } = {}) {
     const existing = weapons.findIndex(w => w.name === name);
     if (existing >= 0) { const w = weapons[existing]; w.state.stock = Math.min(w.maxStock, w.stats.startRounds ?? w.stats.startAmmo); w.state.clip = w.stats.clipSize; return { refilled: true, slot: existing }; }
     const wpn = createWeapon(name, statsFor(name), { random });
-    if (weapons.length < slots) weapons.push(wpn); else weapons[Math.max(0, current)] = wpn; // replace held weapon, as in Zombies
-    const slot = weapons.indexOf(wpn); current = slot; reload = null; startRaise();
-    return { refilled: false, slot };
+    if (wiiCarry && name === AUG_PRIMARY && stats[AUG_MASTERKEY]) attachments.set(wpn, createWeapon(AUG_MASTERKEY, statsFor(AUG_MASTERKEY), { random }));
+    if (weapons.length < slots || carry) weapons.push(wpn);
+    else { attachments.delete(primary()); weapons[Math.max(0, current)] = wpn; }
+    const slot = weapons.indexOf(wpn); current = slot; alternate = false; reload = null; pendingSwitch = null; startRaise();
+    return { refilled: false, slot, ...(carry ? { carry } : {}) };
+  }
+  function toggleUnderbarrel() {
+    if (!wiiCarry || lastStandSaved || !attachments.has(primary()) || !['ready','firing'].includes(phase)) return false;
+    cur().state.burstLeft = 0; alternate = !alternate; reload = null; startRaise(); return true;
   }
   function fireOnce(packet, player) {
     const wpn = cur(), s = wpn.stats, pellets = Math.max(1, s.shotCount || 1), spread = wpn.spreadDegrees(packet.ads) * Math.PI / 180;
@@ -136,21 +148,38 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
     reload = null; return true;
   }
   return {
-    give,
+    // Only wall/box acquisition calls this path. PaP, debug grants and ammo
+    // refills retain ordinary inventory rules. These are deliberate Wii quirks.
+    give: name => give(name),
+    giveUpgrade: (name, slotsBefore = slots) => give(name, { carry: weapons.length < slotsBefore ? 'pap-return' : null }),
+    acquire(name, { grenade = null } = {}) {
+      if (!wiiCarry || lastStandSaved || this.drinking || weapons.some(w => w.name === name)) return give(name);
+      const attachment = alternate && primary()?.name === AUG_PRIMARY && attachments.has(primary());
+      const carry = attachment ? 'masterkey-swap' : cookingFrag(grenade) ? 'cooked-frag' : null;
+      // Validate before sacrificing the attachment; failed purchases never lose it.
+      statsFor(name);
+      if (attachment) attachments.delete(primary());
+      return give(name, { carry });
+    },
+    toggleUnderbarrel,
+    get underbarrel() { return { available: attachments.has(primary()), active: alternate && attachments.has(primary()) }; },
     takeHits() { return hits.splice(0); },
     get weapons() { return weapons.map(w => ({ name: w.name, clip: w.clip, stock: w.stock, maxStock: w.maxStock })); },
     get current() { return cur(); },
+    // Presentation only: bottles never occupy a primary weapon/inventory slot.
+    get bottle() { return phase === 'occupied' && bottle ? { ...bottle, elapsed: Math.max(0, Math.min(bottle.duration, bottle.duration - occupied)) } : null; },
     get state() { const w = cur(); return { weapon: w?.name ?? null, clip: w?.clip ?? 0, clipSize: w?.stats.clipSize ?? 0, stock: w?.stock ?? 0, phase, shots, empty: !!w && w.clip === 0, slots: weapons.map(x => x.name) }; },
-    refillAll() { for (const w of weapons) { w.refill(); w.state.clip = w.stats.clipSize; } },
+    refillAll() { for (const w of [...weapons,...attachments.values()]) { w.refill(); w.state.clip = w.stats.clipSize; } },
     // full_ammo_powerup: GiveMaxAmmo(weapon) for every weapon held: reserve to
     // max, clips unchanged. Returns the weapons refilled.
-    maxAmmo() { for (const w of weapons) w.refill(); return weapons.map(w => w.name); },
+    maxAmmo() { for (const w of [...weapons,...attachments.values()]) w.refill(); return weapons.map(w => w.name); },
     has(name) { return weapons.some(w => w.name === name); },
     // TakeWeapon: removes a weapon outright (no drop animation).
     take(name) {
       const i = weapons.findIndex(w => w.name === name); if (i < 0) return false;
+      attachments.delete(weapons[i]);
       weapons.splice(i, 1);
-      if (i === current) { current = -1; phase = 'idle'; reload = null; pendingSwitch = null; } else if (i < current) current--;
+      if (i === current) { current = -1; alternate = false; phase = 'idle'; reload = null; pendingSwitch = null; } else if (i < current) current--;
       return true;
     },
     // SwitchToWeapon for an owned weapon: drop the held one, then raise it.
@@ -161,13 +190,21 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
     },
     // Original knuckle crack / perk bottle: no usable weapon for the given
     // time, then SwitchToWeapon(primaries[0]).
-    occupy(seconds) { occupied = seconds; current = -1; phase = 'occupied'; reload = null; pendingSwitch = null; returnTo = null; },
+    occupy(seconds) { bottle = null; occupied = seconds; current = -1; phase = 'occupied'; reload = null; pendingSwitch = null; returnTo = null; },
     // Perk bottle (perk_give_bottle_begin/end): the held gun drops, the bottle
     // occupies the hands, then SwitchToWeapon(gun) raises it again.
-    drink(seconds) {
-      const w = cur(); returnTo = w?.name ?? null; reload = null; pendingSwitch = null;
+    drink(seconds, { weapon = null } = {}) {
+      if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 60 || weapon !== null && !stats[weapon]) throw new Error('Invalid perk bottle.');
+      bottle = weapon ? { weapon, duration: seconds } : null;
+      const w = cur(); returnTo = primary()?.name ?? null; alternate = false; reload = null; pendingSwitch = null;
       if (w) { phase = 'dropping-to-drink'; timer = (w.stats.dropTime || 0) / 1000; occupied = seconds; }
       else { phase = 'occupied'; occupied = seconds; current = -1; }
+    },
+    cancelDrink() {
+      if (!bottle && phase !== 'dropping-to-drink') return false;
+      const back = returnTo === null ? -1 : weapons.findIndex(w => w.name === returnTo);
+      bottle = null; occupied = 0; returnTo = null; reload = null; pendingSwitch = null;
+      current = back >= 0 ? back : weapons.length ? 0 : -1; startRaise(); return true;
     },
     // _laststand.gsc laststand_take_player_weapons + _zombiemode.gsc
     // last_stand_best_pistol / last_stand_pistol_swap: while downed the player
@@ -178,10 +215,10 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       if (lastStandSaved) return false;
       const rank = w => values.indexOf(w.name);
       const owned = weapons.filter(w => w.stats.weaponClass === 4 || rank(w) >= 0).sort((a, b) => rank(b) - rank(a))[0] ?? null;
-      lastStandSaved = { weapons: weapons.slice(), current, pistolAmmo: owned ? { clip: owned.state.clip, stock: owned.state.stock } : null, pistol: owned };
+      lastStandSaved = { weapons: weapons.slice(), current, pistolAmmo: owned ? { clip: owned.state.clip, stock: owned.state.stock } : null, pistol: owned }; alternate = false;
       const pistol = owned ?? createWeapon(fallback, statsFor(fallback), { random }), clipSize = pistol.stats.clipSize;
       if (/^ray_gun/.test(pistol.name)) { pistol.state.clip = clipSize; pistol.state.stock = 0; } else { if (!owned) pistol.state.clip = clipSize; pistol.state.stock = clipSize * 2; }
-      weapons.length = 0; weapons.push(pistol); current = 0; reload = null; pendingSwitch = null; melee = null; returnTo = null; occupied = 0; startRaise();
+      weapons.length = 0; weapons.push(pistol); current = 0; reload = null; pendingSwitch = null; melee = null; returnTo = null; occupied = 0; bottle = null; startRaise();
       return pistol.name;
     },
     endLastStand() {
@@ -205,6 +242,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
     giveStartAmmo(name) { const w = weapons.find(x => x.name === name); if (!w) return false; w.state.stock = Math.min(w.maxStock, w.stats.startRounds ?? w.stats.startAmmo); w.state.clip = w.stats.clipSize; return true; },
     step(packet, dt, player) {
       let fireAccepted = false, reloadAccepted = false, switchStarted = false, raiseStarted = false;
+      if (packet.pressed?.underbarrel && !player.weaponBlocked && !player.mantling && !player.sprint && player.dive === 'none' && toggleUnderbarrel()) return { fireAccepted, reloadAccepted, raiseStarted: true, empty: cur().clip === 0, adsAllowed: false };
       if (phase === 'dropping-to-drink') {
         if (timer > 0) { timer -= dt; if (timer < 1e-6) timer = 0; }
         if (timer > 0) return { fireAccepted, reloadAccepted, empty: false, adsAllowed: false };
@@ -214,7 +252,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
         occupied -= dt;
         if (occupied > 1e-6) return { fireAccepted, reloadAccepted, empty: false, adsAllowed: false };
         const back = returnTo !== null ? weapons.findIndex(w => w.name === returnTo) : -1;
-        occupied = 0; returnTo = null; current = back >= 0 ? back : weapons.length ? 0 : -1; startRaise(); raiseStarted = true;
+        occupied = 0; bottle = null; returnTo = null; current = back >= 0 ? back : weapons.length ? 0 : -1; startRaise(); raiseStarted = true;
       }
       const wpn = cur();
       if (!wpn) return { fireAccepted, reloadAccepted, empty: false, adsAllowed: false };
@@ -249,7 +287,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       if (player.sprint) { wasSprinting = true; } else if (wasSprinting) { wasSprinting = false; sprintRecovery = (wpn.stats.sprintOutTime || 0) / 1000; }
       if (sprintRecovery > 0) sprintRecovery = Math.max(0, sprintRecovery - dt);
       if (phase === 'raising' && timer === 0) phase = 'ready';
-      if (phase === 'dropping' && timer === 0) { current = pendingSwitch; pendingSwitch = null; startRaise(); raiseStarted = true; }
+      if (phase === 'dropping' && timer === 0) { current = pendingSwitch; alternate = false; pendingSwitch = null; startRaise(); raiseStarted = true; }
       if (phase === 'reloading' && timer === 0) { if (completeReload(wpn)) phase = 'ready'; else reloadAccepted = true; /* next shell */ }
       if (phase === 'firing' && timer === 0) phase = wpn.state.burstLeft > 0 ? 'firing' : 'ready';
       const trigger = !!packet.fire, pressed = !!packet.pressed?.fire;

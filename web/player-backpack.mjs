@@ -16,12 +16,21 @@ export function withoutPlayerBackpack(bundle) {
     for (let t = 0; t < count; t++) { const key = root(t); if (!components.has(key)) components.set(key, []); components.get(key).push(t); }
     const removed = new Set();
     for (const triangles of components.values()) {
-      let maxX = -Infinity, minZ = Infinity, spine = 0;
+      let maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, spine = 0, waist = 0;
       for (const t of triangles) for (let v = 0; v < 3; v++) {
         const vertex = t * 3 + v; maxX = Math.max(maxX, surface.positions[vertex * 3]); minZ = Math.min(minZ, surface.positions[vertex * 3 + 2]);
-        for (let k = 0; k < 4; k++) if (/^j_(spine4|spineupper)$/.test(bundle.bones[surface.skinIndex[vertex * 4 + k]])) spine += surface.skinWeight[vertex * 4 + k];
+        maxZ = Math.max(maxZ, surface.positions[vertex * 3 + 2]);
+        for (let k = 0; k < 4; k++) {
+          const bone = bundle.bones[surface.skinIndex[vertex * 4 + k]], weight = surface.skinWeight[vertex * 4 + k];
+          if (/^j_(spine4|spineupper)$/.test(bone)) spine += weight;
+          if (/^j_(mainroot|spinelower|spineupper)$/.test(bone)) waist += weight;
+        }
       }
-      if (maxX < -5 && minZ >= 39 && spine / (triangles.length * 3) > .95) for (const t of triangles) removed.add(t);
+      const upperBag = maxX < -5 && minZ >= 39 && spine / (triangles.length * 3) > .95;
+      // CIA camo's rope, carabiner and rear belt pouches are separate islands.
+      // Bounds + waist weighting exclude the connected torso, legs and hood.
+      const rearBelt = surface.material === 'sc/mtl_mp_usa_cia_camo' && maxX < -5 && minZ >= 35 && maxZ <= 44 && waist / (triangles.length * 3) > .95;
+      if (upperBag || rearBelt) for (const t of triangles) removed.add(t);
     }
     if (!removed.size) return surface;
     removedTriangles += removed.size;

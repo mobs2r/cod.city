@@ -12,6 +12,15 @@ export function handAimBlend({ action, ads, clipTime }, duration) {
   return action === 'ads_up' ? fraction : action === 'ads_down' ? 1 - fraction : Number(ads);
 }
 
+export function handViewOrigin(weapon, idleWeapon, aim) {
+  // The bottle idle is parked below/outside the camera. Re-centering it like
+  // a gun shifts the drink above the player's head; retain its native camera
+  // space instead, including the hand-to-mouth path.
+  return /^zombie_perk_bottle_/.test(weapon)
+    ? VIEWMODEL_OFFSET.map(n => -n)
+    : idleWeapon.map((n,i) => -n * (1 - aim) - VIEWMODEL_OFFSET[i] * aim);
+}
+
 const ARM = /^j_(?:shoulder|elbow|wrist|thumb|index|mid|ring|pinky)/;
 export function handSource(catalog, appearance = {}) {
   const a = normalizeCustomization(appearance);
@@ -123,7 +132,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       if(adsPose&&aim>0&&frame.action==='fire'&&(!pack.actions?.ads_fire||pack.actions.ads_fire===pack.actions.fire)){
         for(let i=0;i<pack.boneNames.length;i++){const at=i*8;adsFrom.fromArray(idle,at).normalize();adsTo.fromArray(adsPose,at).normalize();adsDelta.copy(adsTo).multiply(adsFrom.invert());if(adsDelta.w<0)adsDelta.set(-adsDelta.x,-adsDelta.y,-adsDelta.z,-adsDelta.w);adsTo.copy(adsDelta);adsDelta.copy(identity).slerp(adsTo,aim);adsRotation.fromArray(pose,at).normalize().premultiply(adsDelta).toArray(pose,at);for(let k=4;k<7;k++)pose[at+k]+=(adsPose[at+k]-idle[at+k])*aim;}
       }
-      for (let i = 0; i < 3; i++) root.position.setComponent(i, -idle[weaponTag * 8 + 4 + i] * (1 - aim) - VIEWMODEL_OFFSET[i] * aim);
+      root.position.set(...handViewOrigin(entry.id, [...idle.slice(weaponTag * 8 + 4, weaponTag * 8 + 7)], aim));
       bones.forEach((b, i) => { const at = i * 8; b.matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); b.matrixWorldNeedsUpdate = true; });
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;
       root.updateMatrixWorld(true);

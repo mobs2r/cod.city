@@ -71,7 +71,8 @@ export function createPackAPunch({ map, stats, power, equippable = () => true, d
       if (job?.phase === 'offer') {
         // wait_for_player_to_take: weapon_give when two primaries are held,
         // otherwise GiveWeapon + GiveStartAmmo; then SwitchToWeapon.
-        ctx.inventory.give(job.upgrade); ctx.inventory.switchTo?.(job.upgrade);
+        if (ctx.inventory.giveUpgrade) ctx.inventory.giveUpgrade(job.upgrade, job.slotsBefore); else ctx.inventory.give(job.upgrade);
+        ctx.inventory.switchTo?.(job.upgrade);
         const weapon = job.upgrade; job = null; return { bought: true, kind: 'pap-weapon', weapon };
       }
       if (job) return { bought: false, reason: 'busy' };
@@ -81,8 +82,9 @@ export function createPackAPunch({ map, stats, power, equippable = () => true, d
       const upgrade = upgrades.get(current);
       if (!equippable(upgrade) || !stats[upgrade]) return { bought: false, reason: 'unavailable' };
       if (!ctx.economy.spend(pap.cost)) return { bought: false, reason: 'no_money' };
+      const slotsBefore = ctx.inventory.weapons?.length;
       ctx.inventory.take(current); ctx.inventory.occupy(crackSeconds);
-      job = { weapon: current, upgrade, t: 0, phase: 'working' };
+      job = { weapon: current, upgrade, slotsBefore, t: 0, phase: 'working' };
       return { bought: true, kind: 'pap', cost: pap.cost, weapon: current };
     },
   };

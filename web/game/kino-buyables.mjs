@@ -93,8 +93,8 @@ export function createWallBuys(map, { displayName = name => name, equippable = (
         if (!equippable(buy.weapon)) return { bought: false, reason: 'unavailable' };
         if (!owned(ctx)) {
           if (!economy.spend(buy.cost)) return { bought: false, reason: 'no_money' };
-          if (offhand) hands.giveStart(buy.weapon); else inventory.give(buy.weapon);
-          return { bought: true, kind: 'weapon', cost: buy.cost };
+          const acquired = offhand ? hands.giveStart(buy.weapon) : inventory.acquire ? inventory.acquire(buy.weapon, { grenade: ctx.grenade }) : inventory.give(buy.weapon);
+          return { bought: true, kind: 'weapon', cost: buy.cost, ...(acquired?.carry ? { carry: acquired.carry } : {}) };
         }
         const cost = ammoCost(ctx), held = upgrade && inventory.has(upgrade) ? upgrade : buy.weapon;
         const wantsAmmo = offhand ? hands.belowMax(buy.weapon) : inventory.stockBelowStart(held);
