@@ -614,7 +614,8 @@ export function createKinoAdapter({pillApi=null}={}) {
       perks = createPerks({ map: kinoMap, stats, power, solo: !coopNet });
       pillRun?.dispose();
       pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.assist();audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!playerHealth.downed&&!coop?.lastStand.out});
-      pillDispenser?.dispose();pillDispenser=createPillDispenser({THREE,scene:renderer.scene,spawn,trace:r=>clip.trace(r),run:pillRun,collision:clip});
+      // Every co-op peer places the same cabinet, not one at their own spawn.
+      pillDispenser?.dispose();pillDispenser=createPillDispenser({THREE,scene:renderer.scene,spawn:entities.spawns[0],trace:r=>clip.trace(r),run:pillRun,collision:clip});
       if(pillDispenser)interactables.push(pillDispenser.interactable);
       interactables.push(...perks.interactables);
       // Traps (4 electric + fire), the stage teleporter and thrown offhands.
