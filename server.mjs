@@ -3,13 +3,14 @@ import { createIllicitStatusLoader } from './runtime/access-status.mjs';
 import { createCosmeticProgressionService, createOmertaCoinReader } from './runtime/cosmetic-progression.mjs';
 import { loadConfig, assertDeployable, publicConfig } from './runtime/config.mjs';
 import { transportFor } from './runtime/transport.mjs';
-import { hasGameAccess } from './web/access-policy.mjs';
+import { hasGameAccess, hasDeveloperAccess } from './web/access-policy.mjs';
 import { localDevelopmentStatus } from './runtime/local-development.mjs';
 import { acceptWebSocket } from './runtime/websocket.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
 import { applyXboxLicenses } from './runtime/license-status.mjs';
+import { applyDeveloperAccess } from './runtime/developer-access.mjs';
 import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
 import { createBackpackPreview } from './runtime/backpack-preview.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -38,6 +39,10 @@ async function authenticatedAccess(request) {
   if (!account) return status;
   status.accountVerified = true;
   status.identity = { ...status.identity, status: 'verified', sessionShared: true, account: { name: account.name, avatar: account.avatar } };
+  try {
+    applyDeveloperAccess(status, account, await omerta.developerAccess(account));
+    if (hasDeveloperAccess(status)) return status;
+  } catch { /* Unavailable or revoked developer access never becomes a grant. */ }
   let licenses;
   try { licenses = await omerta.licenses(account); }
   catch { licenses = { provider: 'xbox', status: 'service-unavailable', configured: false }; }
@@ -420,7 +425,7 @@ const server = createServer(async (request, response) => {
     if (!bunnyAssets.configured) { json(response, 503, { error: 'Playable-pack delivery is not configured.' }); return; }
     const status = await authenticatedAccess(request);
     // A product entitlement is not distribution permission for hosted assets.
-    if (!hasGameAccess(status) || status.assetDeliveryPermission !== 'established' || status.automaticHostedAssets !== true) {
+    if (!hasGameAccess(status) || (!hasDeveloperAccess(status) && (status.assetDeliveryPermission !== 'established' || status.automaticHostedAssets !== true))) {
       json(response, 403, { error: 'Verified title entitlements and asset delivery permission are required before protected playable-pack delivery.' }); return;
     }
     response.writeHead(302, { Location: bunnyAssets.manifest(), 'Cache-Control': 'no-store' }); response.end(); return;

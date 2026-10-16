@@ -5,7 +5,13 @@ export const LOCAL_DEV_ACCOUNT_ID = '2iLL';
 export function hasVerifiedAccount(status) {
   return status?.schema === 1 && status.accountVerified === true && status.identity?.sessionShared === true;
 }
+export function hasDeveloperAccess(status, now = Date.now()) {
+  const grant = status?.developerAccess;
+  return hasVerifiedAccount(status) && grant?.enabled === true && grant.scope === 'codcity-developer'
+    && grant.allItems === true && Number.isSafeInteger(grant.expiresAt) && grant.expiresAt > now;
+}
 export function hasGameAccess(status, now = Date.now()) {
+  if (hasDeveloperAccess(status, now)) return true;
   const access = status?.access;
   return hasVerifiedAccount(status) &&
     access?.status === 'verified' && Number.isSafeInteger(access.expiresAt) && access.expiresAt > now &&

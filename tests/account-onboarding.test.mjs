@@ -67,6 +67,7 @@ test('settings link URLs cannot redirect to a different host or another provider
 
 test('real HTTP routes enforce origin, hide proof tokens, preserve 2FA and set game cookie', async t => {
   const upstreamCalls = [];
+  let developer = false;
   const upstream = createServer(async (req, res) => {
     const chunks = []; for await (const part of req) chunks.push(part);
     const body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
@@ -76,9 +77,11 @@ test('real HTTP routes enforce origin, hide proof tokens, preserve 2FA and set g
     if (req.url.endsWith('/onboarding/claim')) data = { session, profile: { provider: 'xbox', name: 'Gamer', step: 'register' } };
     if (req.url.endsWith('/onboarding/complete')) data = body.code ? { success: true, url: 'https://cod.city/#omerta_ticket=' + token } : { requiresTwoFactor: true };
     if (req.url.endsWith('/ticket/redeem')) data = { success: true, link_id: linkId, identity: { name: 'Gamer' } };
+    if (req.url.startsWith('/api/integrations/codcity/developer/')) data = { schema: 1, enabled: developer,
+      scope: 'codcity-developer', allItems: developer, expiresAt: developer ? Date.now() + 60000 : 0 };
     if (req.url.startsWith('/api/integrations/codcity/licenses/')) {
       assert.equal(req.headers['x-codcity-key'], secret);
-      const checkedAt = Date.now(), expiresAt = checkedAt + 120000;
+      const checkedAt = Date.now(), expiresAt = checkedAt + 90000;
       data = { schema: 1, configured: true, status: 'checked', provider: 'xbox', checkedAt, expiresAt,
         titles: Object.fromEntries(['cod3', 'cod4', 'waw', 'black-ops', 'mw3'].map(title => [title, { status: 'verified', provider: 'xbox', expiresAt }])) };
     }
@@ -123,5 +126,13 @@ test('real HTTP routes enforce origin, hide proof tokens, preserve 2FA and set g
   const manifest = await fetch(origin + '/api/playable-pack/manifest', { redirect: 'manual', headers: { Cookie: gameCookie } });
   assert.equal(manifest.status, 403, 'license verification alone never grants hosted asset distribution permission');
   assert.equal(manifest.headers.get('location'), null);
+  developer = true;
+  const devStatus = await (await fetch(origin + '/api/access/status', { headers: { Cookie: gameCookie } })).json();
+  assert.equal(devStatus.access.status, 'developer'); assert.deepEqual(devStatus.access.titles, {});
+  const devManifest = await fetch(origin + '/api/playable-pack/manifest', { redirect: 'manual', headers: { Cookie: gameCookie } });
+  assert.equal(devManifest.status, 302); assert.match(devManifest.headers.get('location'), /^https:\/\/assets.test\//);
+  assert.equal((await fetch(origin + '/api/playable-pack/manifest', { redirect: 'manual' })).status, 403);
+  developer = false;
+  assert.equal((await fetch(origin + '/api/playable-pack/manifest', { redirect: 'manual', headers: { Cookie: gameCookie } })).status, 403);
   assert.match((await (await send('licenses', {}, gameCookie)).json()).url, /\/auth\/codcity\/xbox-licenses\?ticket=/);
 });

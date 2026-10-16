@@ -26,7 +26,7 @@ test('locker projection reflects only the selected weapon and remote equipped co
   assert.equal(lockerPreviewSelection(locker, 'mp5k').finish, 'standard');
 });
 test('cape hangs behind the character with fixed shoulders, not through the torso', () => {
-  assert.equal(Object.keys(CAPE_COLORS).length, 8);
+  assert.equal(Object.keys(CAPE_COLORS).length, 9);
   for (const col of [0,.25,.5,.75,1]) for (const row of [0,.25,.5,.75,1]) {
     const point = capePoint(col, row, 1);
     assert.ok(point[0] <= -5); assert.ok(point.every(Number.isFinite));

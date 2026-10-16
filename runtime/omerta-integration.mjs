@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
+import { normalizeDeveloperAccess } from './developer-access.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -59,11 +60,12 @@ function normalizeLocker(value) {
         emblem: customization.cape?.emblem === true,
       },
     },
-    items: Array.isArray(source.items) ? source.items.slice(0, 1000).map(item => ({
+    items: Array.isArray(source.items) ? source.items.slice(0, 4096).map(item => ({
       instance_id: UUID.test(item?.instance_id || '') ? item.instance_id : null,
       item_id: safeText(item?.item_id, 100), name: safeText(item?.name, 100), rarity: safeText(item?.rarity, 24),
       slot: safeText(item?.slot, 64), finish: safeText(item?.finish, 64), game_id: safeText(item?.game_id, 100),
       equipped: typeof item?.equipped_slot === 'string' && item.equipped_slot === item.slot,
+      developer: item?.developer === true,
     })).filter(item => item.instance_id) : [],
     weapons: Array.isArray(source.weapons) ? source.weapons.slice(0, 128).map(weapon => ({
       id: safeText(weapon?.id, 48), name: safeText(weapon?.name, 60), kind: safeText(weapon?.kind, 30),
@@ -215,6 +217,10 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
     return normalizeXboxLicenses(await request(`/api/integrations/codcity/licenses/${account.linkId}${includeCatalog ? '?catalog=1' : ''}`, { timeout: includeCatalog ? 65000 : 35000 }), now());
   }
+  async function developerAccess(account) {
+    if (account?.verified !== true || !UUID.test(account.linkId || '')) return normalizeDeveloperAccess(null, now());
+    return normalizeDeveloperAccess(await request(`/api/integrations/codcity/developer/${account.linkId}`), now());
+  }
   async function connectXboxLicenses(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
     const result = await request('/api/integrations/codcity/xbox-licenses/connect', { method: 'POST', body: { link_id: account.linkId } });
@@ -241,7 +247,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
 
   return { configured, redeem, locker, emotes, reportMatch, prestige, equip, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
-    licenses, connectXboxLicenses, disconnectXboxLicenses };
+    licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }
 
 export { COOKIE as CODCITY_SESSION_COOKIE, SESSION_SECONDS as CODCITY_SESSION_SECONDS, normalizeLocker };
