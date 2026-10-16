@@ -35,6 +35,6 @@ test('sessions expire and tampering fails closed', () => {
 
 test('locker payload keeps only renderable identifiers and bounded progress', () => {
   assert.deepEqual(normalizeLocker({ progress: { level: -1, xp: Infinity }, customization: { model: 'bad/path', gloves: 'outfit', cape: { style: 'crimson', emblem: true }, weaponSkins: { m1911: 'city-night-ops' } } }).customization, {
-    model: 'c_usa_cia_mp_body_standard', gloves: 'outfit', cape: { style: 'crimson', emblem: true }, weaponSkins: { m1911: 'city-night-ops' }
+    model: 'c_usa_cia_mp_body_camo', gloves: 'outfit', cape: { style: 'crimson', emblem: true }, weaponSkins: { m1911: 'city-night-ops' }
   });
 });

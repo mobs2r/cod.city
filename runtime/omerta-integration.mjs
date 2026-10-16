@@ -51,7 +51,7 @@ function normalizeLocker(value) {
       prestige_available: source.progress?.prestige_available === true,
     },
     customization: {
-      model: /^[a-z0-9_]{1,80}$/i.test(customization.model || '') ? customization.model : 'c_usa_cia_mp_body_standard',
+      model: /^[a-z0-9_]{1,80}$/i.test(customization.model || '') ? customization.model : 'c_usa_cia_mp_body_camo',
       gloves: /^[a-z0-9_]{1,80}$/i.test(customization.gloves || '') ? customization.gloves : 'outfit',
       weaponSkins,
       cape: {

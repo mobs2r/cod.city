@@ -17,7 +17,7 @@ export function normalizeCustomization(value) {
   const weapon = itemId(value?.weapon) ? value.weapon : 'm1911_zm';
   const importedSkins = Object.entries(value?.weaponSkins && typeof value.weaponSkins === 'object' ? value.weaponSkins : {}).filter(([id,skin])=>itemId(id)&&itemId(skin)).slice(0,512);
   const weaponSkins = Object.fromEntries([...new Set([...WEAPON_IDS,weapon,...importedSkins.map(([id])=>id)])].map(id => [id, itemId(value?.weaponSkins?.[id]) ? value.weaponSkins[id] : id === weapon && itemId(value?.skin) ? value.skin : 'standard']));
-  return { schema: 1, model: itemId(value?.model) ? value.model : 'operator',
+  return { schema: 1, model: itemId(value?.model) ? value.model : 'c_usa_cia_mp_body_camo',
     outfit: ['field', 'vest'].includes(value?.outfit) ? value.outfit : 'vest',
     hue: number(value?.hue, 110, 0, 360), saturation: number(value?.saturation, 0, 0, 100), lightness: number(value?.lightness, 50, 0, 100), tint: color(value?.tint, null),
     accessories: Object.fromEntries(['helmet', 'gear'].map(id => [id, value?.accessories?.[id] !== false])),

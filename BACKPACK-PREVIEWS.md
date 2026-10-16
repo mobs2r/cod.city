@@ -18,3 +18,9 @@ cape geometry. Hash parameters contain renderable cosmetic IDs, never account ID
 sessions or ownership claims. It does not write inventory, unlocks or progression.
 Missing models are labeled unavailable rather than replaced with a false preview.
 Optional idle animation may fail independently of the static model and artwork.
+
+The default operator is the hooded CIA body. Canonical armory IDs resolve to the
+same original weapon variants used by the game, with equipped original or
+procedural finishes and retargeted glove meshes. Capes hang behind the shoulders
+and follow the equipped style. Preview weapon changes do not equip items, mint
+ownership, or write progression; unavailable assets are identified explicitly.

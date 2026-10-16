@@ -24,7 +24,7 @@ test('customizations persist safely without accounts, credentials or entitlement
   assert.equal(v.hue, 360); assert.equal(v.saturation, 0); assert.equal(v.lightness, 50); assert.equal(v.outfit, 'vest'); assert.equal(v.emblem.layers.length, 64); assert.equal(v.emblem.layers[0].rotation, -180);
   assert.deepEqual(saveCustomization(storage, v), readCustomization(storage));
   assert.doesNotMatch(data.get(CUSTOMIZATION_KEY), /script|token|secret|accountVerified/);
-  assert.equal(readCustomization({ getItem() { throw Error('Blocked'); } }).model, 'operator');
+  assert.equal(readCustomization({ getItem() { throw Error('Blocked'); } }).model, 'c_usa_cia_mp_body_camo');
 });
 
 test('emblem SVG sanitizes imported layers and preserves transform order, rotation and colors', () => {
