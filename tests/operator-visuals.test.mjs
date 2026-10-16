@@ -53,7 +53,7 @@ test('head-only preview projection exports verified model/images, not Director b
 test('zombie/hound eyes replace lore colors with self-lit mint, without touching human eyes',()=>{
  for(const name of ['m/mtl_c_ger_zombie_eyes','m/mtl_nazi_hellhound_eyes'])assert.equal(zombieEyeMaterial(name),true);
  assert.equal(zombieEyeMaterial('human_eyes'),false);const material=new THREE.MeshLambertMaterial(),shader={fragmentShader:'#include <map_fragment>'};configureZombieEyes(THREE,material);material.onBeforeCompile(shader);
- assert.equal(material.emissive.getHexString(),new THREE.Color(ZOMBIE_EYE_COLOR).getHexString());assert.ok(material.emissiveIntensity>1);assert.match(shader.fragmentShader,/cityZombieEyeColor/);
+ assert.equal(material.emissive.getHexString(),new THREE.Color(ZOMBIE_EYE_COLOR).getHexString());assert.ok(material.emissiveIntensity>0);assert.match(shader.fragmentShader,/cityZombieEyeColor/);
  material.userData.setZombieEyeColor('#af65ff');assert.equal(material.emissive.getHexString(),'af65ff');assert.equal(shader.uniforms.cityZombieEyeColor.value.getHexString(),'af65ff');material.userData.setZombieEyeColor('bad');assert.equal(material.emissive.getHexString(),new THREE.Color(ZOMBIE_EYE_COLOR).getHexString());material.dispose();
 });
 

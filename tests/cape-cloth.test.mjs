@@ -5,7 +5,7 @@ import {fitCapeGrid,fitCapePoint} from '../web/loadout-cape.mjs';
 test('removed gear permits inward fitting and shoulder rows form one unbroken plane',()=>{
  assert.deepEqual(fitCapePoint([-20,0,40],[{positions:[-5,0,40]}]),[-5.8,0,40]);
  const rest=fitCapeGrid([{positions:[-5,0,59,-8,0,56,-6,0,52]}]);
- const slope=rest[25][0]-rest[0][0];for(let r=0;r<=7;r++){assert.ok(Math.abs(rest[r*25][0]-rest[0][0]-slope*r)<1e-8);assert.equal(new Set(rest.slice(r*25,(r+1)*25).map(p=>p[0])).size,1);}
+ const slope=rest[25][0]-rest[0][0];for(let r=0;r<=Math.ceil(32*.12);r++){assert.ok(Math.abs(rest[r*25][0]-rest[0][0]-slope*r)<1e-8);assert.equal(new Set(rest.slice(r*25,(r+1)*25).map(p=>p[0])).size,1);}
 });
 test('cloth anchors stay flat, hem has inertia, and body collisions prevent forward penetration',()=>{
  const rest=fitCapeGrid([]),cloth=createCapeCloth(rest),anchors=rest.map(p=>p.slice());

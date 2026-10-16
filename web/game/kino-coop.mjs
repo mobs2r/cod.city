@@ -126,7 +126,7 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
       if (revived) session.event('revive', { target: revived });
       const inv = game.inventory().state, perks = game.perks();
       session.step(dt, { pos: player.position, vel: player.velocity, yaw, pitch, stance: lastStand.downed ? 'prone' : player.stance, weapon: inv.weapon, ads: !!packet.ads, firing: !!w?.fireAccepted, sprint: !!player.sprint,
-        health: perks?.player.health ?? 100, downed: lastStand.downed, out: lastStand.out, points: game.economy()?.points ?? 0,appearance:game.appearance,perks:perks?.owned??[] }, { snapshot: isHost ? () => game.ai()?.snapshot?.() ?? null : null });
+        health: perks?.player.health ?? 100, downed: lastStand.downed, out: lastStand.out, points: game.economy()?.points ?? 0,appearance:game.appearance,weaponFinish:game.weaponFinish?.(),emote:game.emote?.(),perks:perks?.owned??[] }, { snapshot: isHost ? () => game.ai()?.snapshot?.() ?? null : null });
       // The host's chest order once per joining player.
       if (isHost) for (const t of session.teammates()) if (!orderSent.has(t.id)) { orderSent.add(t.id); const o = game.box()?.order; if (o) session.event('box_order', o); }
       watchBoards();

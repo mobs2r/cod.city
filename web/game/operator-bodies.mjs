@@ -6,11 +6,16 @@ import {loadPlayerWeapon} from '../player-weapon.mjs';
 import {sha256Hex} from '../runtime/slice-loader.mjs';
 import {PERKS} from './kino-perks.mjs';
 import {OPERATOR_BODY,visualPerks,operatorAppearance} from './operator-state.mjs';
+import {createEmotePlayback} from '../operator-emotes.mjs';
+import {canonicalWeaponId} from './armory-catalog.mjs';
+import {resolveWeaponCosmetic} from '../weapon-cosmetics.mjs';
 // Purely visual. It never grants a perk, item, weapon or entitlement.
-export async function createOperatorBodies({THREE,scene,appearance={},fetchImpl=fetch,onError=()=>{}}){
+export async function createOperatorBodies({THREE,scene,appearance={},fetchImpl=fetch,onError=()=>{},onEmoteState=()=>{}}){
  const catalog=await loadCustomizationCatalog(fetchImpl),assetFetch=createEditorAssetFetch({preview:()=>catalog.previewFeed,fetchImpl}),body=catalog.players.find(p=>p.id===OPERATOR_BODY);
  if(!body)throw Error('CIA body is not available');
  const live=new Map(),pending=new Set(),retryAt=new Map();let disposed=false,time=0;
+ const playback=createEmotePlayback(),events=new AbortController();let hidden=false,toast=null,toastTimer=null;
+ if(typeof document!=='undefined')document.addEventListener('keydown',event=>{if(!document.pointerLockElement||event.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName??'')||event.repeat||!['KeyB','KeyN'].includes(event.code)||!live.get('local')?.rig.emoteReady)return;event.preventDefault();if(event.code==='KeyN')playback.cycle();else if(playback.state)playback.cancel();else playback.play();toast??=document.body.appendChild(document.createElement('div'));toast.className='operator-emote-hint';toast.textContent=`${playback.selected.name} · B play/cancel · N next`;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast?.remove();toast=null;},2400);},{signal:events.signal});
  const get=async(route,hash)=>{const r=await assetFetch(route),b=new Uint8Array(await r.arrayBuffer());if(await sha256Hex(b)!==hash)throw Error('Belt bottle verification failed');return b;};
  async function ensure(id,value,local){
   if(disposed||live.has(id)||pending.has(id)||performance.now()<(retryAt.get(id)??0))return;pending.add(id);
@@ -18,7 +23,7 @@ export async function createOperatorBodies({THREE,scene,appearance={},fetchImpl=
   try{
    const rig=await mountPlayerPreview(null,body,{textContent:'',hidden:true},()=>!disposed,a,{firstPerson:local,deferVisibility:true,head:local?null:[...catalog.players,...(catalog.heads??[])].find(h=>h.id===a.head),gloves:catalog.players.find(p=>p.id===a.gloves),hideBackpack:true,worldScene:scene,fetchImpl:assetFetch});
    if(disposed){rig.dispose();return;}rig.root.name='cod-city-operator:'+id;const belt=new THREE.Group();belt.name='perk-belt';rig.root.add(belt);belt.matrixAutoUpdate=false;
-   live.set(id,{rig,belt,perks:[],key:'',generation:0,cape:!local&&a.cape.style!=='none'?mountLoadoutCape(THREE,rig,a.cape.style):null});
+   live.set(id,{rig,belt,perks:[],key:'',weaponKey:'',generation:0,cape:!local&&a.cape.style!=='none'?mountLoadoutCape(THREE,rig,a.cape.style):null});
   }catch(error){retryAt.set(id,performance.now()+5000);if(!disposed)onError(error);}finally{pending.delete(id);}
  }
  async function beltFor(record,perks){
@@ -41,13 +46,14 @@ export async function createOperatorBodies({THREE,scene,appearance={},fetchImpl=
   r.rig.root.visible=!state.out;r.rig.root.position.fromArray(state.pos??state.position);r.rig.root.rotation.z=(state.yaw??0)*Math.PI/180;
   if(local){r.rig.root.position.x-=4*Math.cos(r.rig.root.rotation.z);r.rig.root.position.y-=4*Math.sin(r.rig.root.rotation.z);}
   r.rig.animate({...state,vel:state.vel??state.velocity},dt);r.cape?.update(time);
+  if(!local){const weapon=catalog.weapons.find(w=>w.id===state.weapon)??catalog.weapons.find(w=>canonicalWeaponId(w)===canonicalWeaponId({id:state.weapon??''})),look=weapon?resolveWeaponCosmetic(catalog,weapon.id,{weaponSkins:{[weapon.id]:state.weaponFinish??'standard'}}):null,key=weapon?weapon.id+':'+look.finishId:'';if(key!==r.weaponKey){r.weaponKey=key;void r.rig.setWeapon(weapon,look?.finish).catch(onError);}}
   r.rig.attachmentMatrix('j_mainroot',matrix);r.belt.matrix.copy(matrix);r.belt.matrixWorldNeedsUpdate=true;
   void beltFor(r,perks);return true;
  }
- return {ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));update('local',local,appearance,local.perks,dt,true);for(const remote of remotes)update(remote.id,remote,remote.appearance??{},remote.perks,dt,false);const ids=new Set(['local',...remotes.map(r=>r.id)]);for(const [id,r]of live)if(!ids.has(id)){r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();live.delete(id);}},dispose(){disposed=true;for(const r of live.values()){r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();}live.clear();}};
+ return {get emote(){return playback.state;},playEmote:id=>live.get('local')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local);if(!!emote!==hidden){hidden=!!emote;onEmoteState(hidden);}update('local',{...local,emote},appearance,local.perks,dt,true);for(const remote of remotes)update(remote.id,remote,remote.appearance??{},remote.perks,dt,false);const ids=new Set(['local',...remotes.map(r=>r.id)]);for(const [id,r]of live)if(!ids.has(id)){r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();live.delete(id);}},dispose(){disposed=true;events.abort();clearTimeout(toastTimer);toast?.remove();onEmoteState(false);for(const r of live.values()){r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();}live.clear();}};
 }
 export function mountLocalOperator(options){
  let current=null,disposed=false;
  void createOperatorBodies(options).then(value=>{if(disposed)value.dispose();else current=value;}).catch(error=>(options.onError??console.warn)(error));
- return {step:(dt,state)=>current?.step(dt,state),dispose(){disposed=true;current?.dispose();}};
+ return {get emote(){return current?.emote??null;},playEmote:id=>current?.playEmote(id),ready:id=>current?.ready(id),step:(dt,state,remotes=[])=>current?.step(dt,state,remotes),dispose(){disposed=true;current?.dispose();}};
 }

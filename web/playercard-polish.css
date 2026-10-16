@@ -1,4 +1,5 @@
 /* One shared workshop: native outfits, unified armory and a layer-first editor. */
+.operator-emote-hint{position:fixed;left:50%;bottom:20%;transform:translateX(-50%);padding:12px 18px;background:#071a13e8;border:1px solid #8fffd280;border-radius:8px;color:#d9ffed;z-index:80;font:13px monospace;pointer-events:none}
 .custom-workspace[data-tab=player]{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(340px,1fr);gap:28px;align-items:start}
 .custom-workspace[data-tab=player] .retail-appearance{position:sticky;top:0}
 .custom-workspace[data-tab=player] .retail-appearance canvas{height:clamp(280px,48vh,520px);touch-action:none}

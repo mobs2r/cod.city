@@ -7,6 +7,7 @@
 //   dog        -> german_shepherd + german_shepherd_* clips
 //   chopper    -> vehicle_cobra_helicopter_mp_dark (static; no rotor animation yet)
 import { selectPlayerClip, DEATHS, createPoseMapper } from './mp-player-anim.mjs';
+import {npcAppearance} from './npc-appearance.mjs';
 
 // Interim: the Spetsnaz bodies use Wii skin block mode 1, which the XModel
 // decoder does not handle yet (only the mode-4 fast path); the CIA bodies
@@ -72,7 +73,7 @@ export function infantryClip(kind, anim, yaw, dogClips = new Set()) {
 // Banner times (ms): wave intro, wave-complete summary, armory unlock.
 export const BANNER_MS = Object.freeze({ wave: 3000, summary: 4000, unlock: 3000 });
 
-export function createSurvivalWorld({ actors, motions = {}, economy = null, random = Math.random, onHud = () => {}, effects = null, now = () => Date.now(), models: infantryModels = INFANTRY_MODELS, teamModels = null }) {
+export function createSurvivalWorld({ actors, motions = {}, economy = null, random = Math.random, onHud = () => {}, effects = null, now = () => Date.now(), models: infantryModels = INFANTRY_MODELS, teamModels = null,appearance=null,arsenal=null }) {
   const live = new Map(), locked = new Set(SHOP_CATEGORIES);
   // hud.banner is the banner showing now; banners queue so a wave-complete
   // summary and an armory unlock that arrive together are both readable
@@ -96,20 +97,22 @@ export function createSurvivalWorld({ actors, motions = {}, economy = null, rand
   const dogClips = new Set(motions.dog?.clips.keys() ?? []);
   const infantry = {
     // team / name: multiplayer bots (mp-bot-match.mjs) wear their side's body when teamModels has one.
-    async spawn({ kind = 'soldier', classname = '', weapon = '', origin = [0, 0, 0], yaw = 0, team = null, name = '' } = {}) {
+    async spawn({ kind = 'soldier', classname = '', weapon = '', origin = [0, 0, 0], yaw = 0, team = null, name = '',appearance:look=null,cosmetic=null } = {}) {
       const models = kind === 'soldier' && teamModels?.[team]?.length ? teamModels[team] : infantryModels[kind]; if (!models) throw new Error(`Unknown infantry kind ${kind}.`);
       if (!models.length) throw new Error(`This map carries no decodable ${kind} body.`);
       if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(Number.isFinite)) throw new Error('Infantry origin must be three finite numbers.');
       const model = models[Math.floor(random() * models.length)];
-      const h = await actors.spawn({ model, origin, yaw });
+      const rawLook=look??appearance?.(),selectedLook=rawLook?npcAppearance(rawLook):null,h = await actors.spawn({ model, origin, yaw,appearance:selectedLook });
       const motion = kind === 'dog' ? motions.dog : kind === 'chopper' ? null : motions.player;
       const entry = { h, kind, motion, map: motion ? createPoseMapper(motion.boneNames, h.skeleton) : null, anim: {}, clip: null, time: 0 };
       live.set(h.id, entry);
+      const selectedWeapon=['soldier','juggernaut','friendly'].includes(kind)?(cosmetic?arsenal?.validate(cosmetic):arsenal?.choose(weapon)):null;
+      if(selectedWeapon)void arsenal.load(selectedWeapon).then(item=>{if(live.has(h.id)&&!entry.anim.death)h.setWeapon?.(item);else item.dispose();}).catch(error=>console.warn('NPC gun preview unavailable:',error.message));
       const handle = {
         // Every kind is a Black Ops multiplayer model standing in for MW3 Wii assets.
-        id: h.id, kind, classname, weapon, model, team, name: String(name ?? '').slice(0, 24), standIn: true,
+        id: h.id, kind, classname, weapon, model, team,appearance:selectedLook,cosmetic:selectedWeapon, name: String(name ?? '').slice(0, 24), standIn: true,
         setTransform(o, yawDeg) { h.setTransform(o, yawDeg); },
-        setAnim(state = {}) { entry.anim = { ...entry.anim, ...state }; },
+        setAnim(state = {}) { entry.anim = { ...entry.anim, ...state };if(state.death)h.setWeapon?.(null); },
         eye() { return h.boneWorld('j_head') ?? [h.origin[0], h.origin[1], h.origin[2] + (kind === 'dog' ? 20 : 60)]; },
         muzzle() { return h.boneWorld('j_wrist_ri') ?? h.boneWorld('tag_flash') ?? this.eye(); },
         setVisible(v) { h.setVisible(!!v); },

@@ -240,7 +240,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       setLoading('Building original map renderer…', .88);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       if(nuketown){placeNativeSkybox({renderer,session,worldspawn:entities.worldspawn});await placeNativeStaticModels({renderer,session,world});}
-      operatorBody=mountLocalOperator({THREE,scene:renderer.scene,appearance:config.player.appearance});
+      operatorBody=mountLocalOperator({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
       effects = createKinoEffects({ THREE, scene: renderer.scene });
       const cues=await fetch('/build/kino-audio-cues.json').then(r=>r.ok?r.json():null).catch(()=>null);
       audio=createKinoAudio({session:cueSoundSession(cues)});audio?.warm(Object.values(SND));
@@ -322,7 +322,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       if (shown) shown.rig.applyPose(shown.viewmodel.update(dt).pose);
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       props?.update(); effects?.update(gameOver ? 0 : dt);
-      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,perks:perks?.owned??[],out:gameOver});
+      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver});
       pillDispenser?.update();renderer.setPillPresentation(shown?.hands?.palm,pillRun?.animation??0,pillRun?.color);
       const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};renderer.render(endScreen?.camera?.(cameraFrame, dt) ?? cameraFrame);
       audio?.listen(frame.camera.position,frame.camera.forward);

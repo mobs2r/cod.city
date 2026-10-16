@@ -456,6 +456,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i]-(i===2?pillAmount*13:0))); viewmodelMount.rotation.set(...angles, 'ZYX'); },
     setPillPresentation(palm,amount,color){pillAmount=amount;const root=palm?.root;if(pillMount.children[0]!==root){pillMount.clear();if(root)pillMount.add(root);}palm?.update(amount,color);},
     setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
+    setWeaponHidden(hidden){viewmodelMount.visible=!hidden;},
     muzzleFlash(weapon='') { flashLife = .04;flashWeapon=weapon; },
     render(cameraFrame) {
       const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;

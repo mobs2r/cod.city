@@ -35,6 +35,9 @@ export function createCapeCloth(rest, { columns = 24, rows = 32, pinnedRows = 7 
             if (!fixedB) {pb[0]-=dx*scale;pb[1]-=dy*scale;pb[2]-=dz*scale;}
           }
           for(let i=0;i<points.length;i++) if(!pinned(i)) collide(points[i],i);
+          // A broad pose-space tether bounds cloth during abrupt retargeted
+          // pose changes without pinning the hem or removing ordinary inertia.
+          for(let i=0;i<points.length;i++)if(!pinned(i)){const p=points[i],a=anchors[i],dx=p[0]-a[0],dy=p[1]-a[1],dz=p[2]-a[2],distance=Math.hypot(dx,dy,dz),limit=2+Math.floor(i/width)/rows*14;if(distance>limit){const f=limit/distance;p[0]=a[0]+dx*f;p[1]=a[1]+dy*f;p[2]=a[2]+dz*f;previous[i]=p.slice();}}
         }
       }
       for(let i=0;i<points.length;i++) if(pinned(i)) points[i]=anchors[i].slice();

@@ -10,6 +10,9 @@
 export const HIT_LOCATIONS = Object.freeze(['none', 'helmet', 'head', 'neck', 'torso_upper', 'torso_lower', 'right_arm_upper', 'left_arm_upper', 'right_arm_lower', 'left_arm_lower', 'right_hand', 'left_hand', 'right_leg_upper', 'left_leg_upper', 'right_leg_lower', 'left_leg_lower', 'right_foot', 'left_foot', 'gun']);
 
 import {configureZombieEyes,zombieEyeMaterial,ZOMBIE_EYE_COLOR} from './zombie-eyes.mjs';
+import {eyeSurfaceCenters,createEyeGlow} from './eye-glow.mjs';
+import {jacketBone,configureNpcJacket,npcAppearance} from './npc-appearance.mjs';
+import {fitSupportHand,fitGripWrist} from '../hand-ik.mjs';
 export async function loadKinoActorData(fetcher = fetch) {
   const r = await fetcher('/build/kino-actors.json', { cache: 'no-store' });
   if (!r.ok) throw new Error('Original actor skeletons are not built. Run node tools/build-kino-actors.mjs.');
@@ -48,6 +51,7 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(flat.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(flat.normals, 3)); g.setAttribute('uv', new THREE.BufferAttribute(flat.uvs, 2));
       g.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
+      const jacket=new Float32Array(corners);for(let c=0;c<corners;c++)for(let k=0;k<4;k++)if(jacketBone(data.bones[skinIndex[c*4+k]]))jacket[c]+=skinWeight[c*4+k];g.setAttribute('cityJacketMask',new THREE.BufferAttribute(jacket,1));
       g.computeBoundingSphere();
       const link = s.material?.textures.find(t => t.nameHash === COLOR_MAP && t.imageId !== null) ?? s.material?.textures.find(t => t.imageId !== null) ?? null;
       const image = link ? character.images.get(link.imageId) : null, map = image ? makeTexture(image, link.samplerState) : null;
@@ -55,35 +59,41 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
       if (look.hidden) continue;
       const m = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : 0x8a8a8a, side: THREE.DoubleSide, alphaTest: look.alphaTest ?? 0, transparent: !!look.transparent, opacity: look.opacity ?? 1 });
       if(zombieEyeMaterial(s.material?.name??''))configureZombieEyes(THREE,m);
-      parts.push({ g, m });
+      parts.push({ g, m,eye:zombieEyeMaterial(s.material?.name??'') });
     }
     const bindMatrices = data.bind.map(b => new THREE.Matrix4().compose(new THREE.Vector3(b[4], b[5], b[6]), new THREE.Quaternion(b[0], b[1], b[2], b[3]).normalize(), one));
-    const entry = { name, data, parts, bindMatrices, bindInverses: bindMatrices.map(m => m.clone().invert()), index: new Map(data.bones.map((n, i) => [n, i])) };
+    const eyeCenters=eyeSurfaceCenters(character.model.surfaces.map((s,i)=>({...character.flat.surfaces[i],material:s.material})));
+    const entry = { name, data, parts,eyeCenters, bindMatrices, bindInverses: bindMatrices.map(m => m.clone().invert()), index: new Map(data.bones.map((n, i) => [n, i])) };
     meshCache.set(name, entry); return entry;
   }
 
-  function instantiate(model, root) {
+  function instantiate(model, root,appearance) {
     const bones = model.data.bones.map((n, i) => { const b = new THREE.Bone(); b.name = n; b.matrixAutoUpdate = false; b.matrix.copy(model.bindMatrices[i]); root.add(b); return b; });
     const skeleton = new THREE.Skeleton(bones, model.bindInverses.map(m => m.clone()));
-    const meshes = model.parts.map(({ g, m }) => {
-      const mesh = new THREE.SkinnedMesh(g, m); mesh.bindMode = THREE.DetachedBindMode ?? 'detached';
+    const ownedMaterials=[],setters=[];
+    const meshes = model.parts.map(({ g, m,eye }) => {
+      let material=m;if(appearance){material=m.clone();ownedMaterials.push(material);if(eye){configureZombieEyes(THREE,material,appearance.zombieEyeColor);setters.push(a=>material.userData.setZombieEyeColor(a.zombieEyeColor));}else if(/body/i.test(model.name))setters.push(configureNpcJacket(THREE,material,appearance));}
+      const mesh = new THREE.SkinnedMesh(g, material); mesh.bindMode = THREE.DetachedBindMode ?? 'detached';
       mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; scene.add(mesh); return mesh;
     });
-    const eyeGlows=[];
-    if(/(?:zombie|zom_).*head|hellhound|wolf/i.test(model.name)&&!model.parts.some(p=>p.m.customProgramCacheKey?.()==='cod-city-mint-zombie-eyes-v1')){
+    const eyeGlows=[],glowEffects=[];
+    if(model.eyeCenters.length){const index=model.data.bones.indexOf('j_head');if(index>=0){const centers=model.eyeCenters.map(p=>new THREE.Vector3(...p).applyMatrix4(model.bindInverses[index]).toArray()),glow=createEyeGlow(THREE,centers,appearance?.zombieEyeColor);bones[index].add(glow.root);eyeGlows.push(glow.root);glowEffects.push(glow);}}
+    else if(/(?:zombie|zom_).*head|hellhound|wolf/i.test(model.name)){
       for(const side of ['le','ri']){let index=model.data.bones.findIndex(n=>n===`j_eyeball_${side}`||n===`j_eye_lid_top_${side}`),centered=false;if(index<0){index=model.data.bones.indexOf('tag_eye');centered=true;}if(index<0)continue;
-        const g=new THREE.SphereGeometry(.32,8,6),m=new THREE.MeshBasicMaterial({color:ZOMBIE_EYE_COLOR,toneMapped:false}),mesh=new THREE.Mesh(g,m);mesh.position.set(.22,centered?(side==='le'?1.6:-1.6):0,-.12);bones[index].add(mesh);eyeGlows.push(mesh);
+        const glow=createEyeGlow(THREE,[[.22,centered?(side==='le'?1.6:-1.6):0,-.12]],appearance?.zombieEyeColor);bones[index].add(glow.root);eyeGlows.push(glow.root);glowEffects.push(glow);
       }
     }
-    return { model, bones, skeleton, meshes,eyeGlows, matrices: model.bindMatrices.map(m => m.clone()) };
+    return { model, bones, skeleton, meshes,eyeGlows,glowEffects,ownedMaterials,setters, matrices: model.bindMatrices.map(m => m.clone()) };
   }
 
   // hittable: false (co-op teammates) keeps the body out of bullet tests.
-  async function spawn({ model: bodyName, attachments = [], origin = [0, 0, 0], yaw = 0, hittable = true }) {
+  async function spawn({ model: bodyName, attachments = [], origin = [0, 0, 0], yaw = 0, hittable = true,appearance=null }) {
     const root = new THREE.Group(); root.matrixAutoUpdate = false; scene.add(root);
-    const body = instantiate(buildModel(bodyName), root);
-    const attached = attachments.map(name => ({ name, part: instantiate(buildModel(name), root), visible: true }));
+    const body = instantiate(buildModel(bodyName), root,appearance);
+    const attached = attachments.map(name => ({ name, part: instantiate(buildModel(name), root,appearance), visible: true }));
     const id = nextId++;
+    let weapon=null,removed=false;
+    const updateWeapon=()=>{if(!weapon)return;const names=body.model.data.bones,w=names.indexOf('j_wrist_ri'),tag=names.indexOf('tag_weapon_right');if(w<0||tag<0)return;if(!weapon.attachToWrist(body.bones[w].matrix,body.bones[tag].matrix)){weapon.attach(body.bones[tag].matrix);return;}const grip=weapon.handMatrix('right');if(grip)fitGripWrist(THREE,body.bones,names,'ri',grip);const support=weapon.leftHandMatrix();if(support)fitSupportHand(THREE,body.bones,names,support);body.bones.forEach((b,i)=>body.matrices[i].copy(b.matrix));};
     const handle = {
       id, model: bodyName, hittable, skeleton: { names: body.model.data.bones, parents: body.model.data.parents, bind: body.model.data.bind },
       origin: origin.slice(), yaw,
@@ -95,6 +105,7 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
           const o = i * 8; tmpQ.set(pose[o], pose[o + 1], pose[o + 2], pose[o + 3]).normalize();
           body.matrices[i].compose(tmpP.set(pose[o + 4], pose[o + 5], pose[o + 6]), tmpQ, one); body.bones[i].matrix.copy(body.matrices[i]);
         }
+        updateWeapon();
         for (const a of attached) {
           const d = a.part.model.data;
           for (let i = 0; i < d.bones.length; i++) {
@@ -107,9 +118,13 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
         root.updateMatrixWorld(true);
       },
       setVisible(v) { root.visible = v; for (const p of [body, ...attached.map(a => a.part)]) [...p.meshes,...p.eyeGlows].forEach(m => { m.visible = v && (p === body || attached.find(a => a.part === p).visible); }); },
+      // Replacement cosmetic bodies must not remove the gameplay hit boxes.
+      setRendered(v){for(const p of [body,...attached.map(a=>a.part)])[...p.meshes,...p.eyeGlows].forEach(m=>{m.visible=!!v&&root.visible&&(p===body||attached.find(a=>a.part===p).visible);});if(weapon)weapon.root.visible=!!v&&root.visible;},
       setAttachmentVisible(name, v) { const a = attached.find(x => x.name === name); if (a) { a.visible = v; [...a.part.meshes,...a.part.eyeGlows].forEach(m => { m.visible = v && root.visible; }); } },
       boneWorld(name) { const i = body.model.index.get(name); if (i === undefined) return null; tmpP.setFromMatrixPosition(tmpM.multiplyMatrices(root.matrix, body.matrices[i])); return [tmpP.x, tmpP.y, tmpP.z]; },
-      remove() { for (const p of [body, ...attached.map(a => a.part)]) { p.meshes.forEach(m => scene.remove(m));p.eyeGlows.forEach(m=>{m.geometry.dispose();m.material.dispose();}); p.skeleton.dispose(); } scene.remove(root); live.delete(id); },
+      setAppearance(value){const a=npcAppearance(value);for(const p of [body,...attached.map(a=>a.part)]){p.setters.forEach(set=>set(a));p.glowEffects.forEach(g=>g.setColor(a.zombieEyeColor));}},
+      setWeapon(item){if(removed){item?.dispose();return;}weapon?.root.removeFromParent();weapon?.dispose();weapon=item;if(item){root.add(item.root);updateWeapon();}},
+      remove() {if(removed)return;removed=true;weapon?.dispose();weapon=null;for (const p of [body, ...attached.map(a => a.part)]) { p.meshes.forEach(m => scene.remove(m));p.glowEffects.forEach(g=>g.dispose());p.ownedMaterials.forEach(m=>m.dispose()); p.skeleton.dispose(); } scene.remove(root); live.delete(id); },
       _parts: () => [body, ...attached.filter(a => a.visible).map(a => a.part)], _root: root,
     };
     handle.setTransform(origin, yaw); handle.setPose(new Float32Array(body.model.data.bind.flatMap(b => [b[0], b[1], b[2], b[3], b[4], b[5], b[6], 1])));

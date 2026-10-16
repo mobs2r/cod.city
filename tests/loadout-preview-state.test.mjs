@@ -64,11 +64,11 @@ test('cloth folds and motion remain subtle and the collar stays pinned', () => {
 test('cape shoulder yoke is flat across the full width and cannot ripple with the head', () => {
   const surfaces = [{positions:[-17,-10,59.5,-12,0,59.5,-15,10,59.5,-18,-3,54]}];
   const grid = fitCapeGrid(surfaces);
-  for(let r=0;r<=7;r++){
+  for(let r=0;r<=4;r++){
     const row=grid.slice(r*25,(r+1)*25);
     assert.equal(new Set(row.map(p=>p[0])).size,1,'no per-vertex shoulder bumps');
     assert.equal(new Set(row.map(p=>p[2])).size,1,'straight top and upper seams');
   }
-  assert.ok(grid.slice(0,25).every(p=>p[0] <= -17.8),'whole top clears retained outfit');
+  assert.ok(grid.slice(0,25).every(p=>p[0] <= -14.7),'narrow collar clears the body at its actual width, not an invisible full shoulder/backpack shell');
   for(const row of [0,.1,.2,.22]) for(const col of [0,.25,.5,.75,1]) assert.deepEqual(capeDeformation(col,row,10),[0,0,0]);
 });

@@ -10,22 +10,23 @@
 // Remote players are drawn as original bodies (bodyFor) animated by the pb_*
 // clips. The relay is not authoritative (MATCHMAKING.md).
 import { selectPlayerClip } from './mp-player-anim.mjs';
-import {operatorAppearance,visualPerks} from './operator-state.mjs';
+import {operatorAppearance,visualPerks,visualWeaponFinish} from './operator-state.mjs';
 import { directorSnapshotParts, createDirectorSnapshotAssembler } from './director-snapshot.mjs';
 
 export const COOP_STATE_HZ = 20, COOP_SNAPSHOT_HZ = 10;
+import {readOperatorEmote} from '../operator-emotes.mjs';
 const PART_BYTES = 3200; // well under the 4096-byte relay frame limit
 const finite3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v.map(n => Math.round(n * 10) / 10) : null;
 
 export function coopStateMessage(s) {
   return { pos: finite3(s.pos), vel: finite3(s.vel) ?? [0, 0, 0], yaw: Math.round((s.yaw ?? 0) * 10) / 10, pitch: Math.round((s.pitch ?? 0) * 10) / 10,
     stance: ['stand', 'crouch', 'prone'].includes(s.stance) ? s.stance : 'stand', weapon: String(s.weapon ?? '').slice(0, 32), ads: !!s.ads, firing: !!s.firing, sprint: !!s.sprint,
-    health: Math.max(0, Math.min(1000, Math.round(s.health ?? 0))), downed: !!s.downed, out: !!s.out, points: Math.max(0, Math.min(10000000, Math.round(s.points ?? 0))),...(s.appearance?{appearance:operatorAppearance(s.appearance)}:{}),...(s.perks?{perks:visualPerks(s.perks)}:{}) };
+    health: Math.max(0, Math.min(1000, Math.round(s.health ?? 0))), downed: !!s.downed, out: !!s.out, points: Math.max(0, Math.min(10000000, Math.round(s.points ?? 0))),...(s.appearance?{appearance:operatorAppearance(s.appearance)}:{}),...visualWeaponFinish(s.weaponFinish),...(readOperatorEmote(s.emote)?{emote:readOperatorEmote(s.emote)}:{}),...(s.perks?{perks:visualPerks(s.perks)}:{}) };
 }
 export function readCoopState(d) {
   const pos = finite3(d?.pos); if (!pos) return null;
   return { pos, vel: finite3(d.vel) ?? [0, 0, 0], yaw: Number.isFinite(d.yaw) ? d.yaw : 0, pitch: Number.isFinite(d.pitch) ? d.pitch : 0, stance: ['stand', 'crouch', 'prone'].includes(d.stance) ? d.stance : 'stand',
-    weapon: typeof d.weapon === 'string' ? d.weapon : '', ads: !!d.ads, firing: !!d.firing, sprint: !!d.sprint, health: Number.isFinite(d.health) ? d.health : 100, downed: !!d.downed, out: !!d.out, points: Number.isFinite(d.points) ? d.points : 0,...(d.appearance?{appearance:operatorAppearance(d.appearance)}:{}),...(d.perks?{perks:visualPerks(d.perks)}:{}) };
+    weapon: typeof d.weapon === 'string' ? d.weapon : '', ads: !!d.ads, firing: !!d.firing, sprint: !!d.sprint, health: Number.isFinite(d.health) ? d.health : 100, downed: !!d.downed, out: !!d.out, points: Number.isFinite(d.points) ? d.points : 0,...(d.appearance?{appearance:operatorAppearance(d.appearance)}:{}),...visualWeaponFinish(d.weaponFinish),...(readOperatorEmote(d.emote)?{emote:readOperatorEmote(d.emote)}:{}),...(d.perks?{perks:visualPerks(d.perks)}:{}) };
 }
 
 // Split a snapshot into relay parts: shared fields in each, actors divided.

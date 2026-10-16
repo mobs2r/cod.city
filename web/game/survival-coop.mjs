@@ -17,7 +17,7 @@ export function createSurvivalSnapshotView({ sw }) {
     let v = live.get(a.id); if (v) return v;
     v = { id: a.id, kind: a.kind, handle: null, remote: a.handle, pos: a.pos.slice(), target: a.pos.slice(), yaw: a.yaw, yawTarget: a.yaw, anim: a.anim, dead: false, gone: 0 };
     live.set(a.id, v);
-    sw.infantry.spawn({ kind: a.kind, origin: a.pos, yaw: a.yaw }).then(h => { if (!live.has(a.id)) { h.remove(); return; } v.handle = h; byLocal.set(h.id, v); }, error => console.error('Co-op infantry failed to spawn.', error));
+    sw.infantry.spawn({ kind: a.kind, origin: a.pos, yaw: a.yaw,appearance:a.appearance,cosmetic:a.cosmetic }).then(h => { if (!live.has(a.id)) { h.remove(); return; } v.handle = h; byLocal.set(h.id, v); }, error => console.error('Co-op infantry failed to spawn.', error));
     return v;
   }
   return {
@@ -92,7 +92,7 @@ export function createSurvivalCoop({ net, actors, playerMotion = null, bodyFor, 
       const teammates = session.teammates().map(t => ({ id: t.id, pos: t.pos, downed: t.downed, out: t.out }));
       const revived = lastStand.step(dt, { useHeld: !!packet.use, teammates, self: { position: player.position } });
       if (revived) session.event('revive', { target: revived });
-      session.step(dt, { pos: player.position, vel: player.velocity, yaw, pitch, stance: lastStand.downed ? 'prone' : player.stance, weapon, ads: !!packet.ads, firing, sprint: !!player.sprint, health, downed: lastStand.downed, out: lastStand.out, points: game.economy()?.points ?? 0 },
+      session.step(dt, { pos: player.position, vel: player.velocity, yaw, pitch, stance: lastStand.downed ? 'prone' : player.stance, weapon, ads: !!packet.ads, firing, sprint: !!player.sprint, health, downed: lastStand.downed, out: lastStand.out, points: game.economy()?.points ?? 0,emote:game.emote?.(),weaponFinish:game.weaponFinish?.(),appearance:game.appearance },
         { snapshot: isHost ? () => game.ai()?.snapshot?.() ?? null : null });
     },
     hit(hit, amount) {

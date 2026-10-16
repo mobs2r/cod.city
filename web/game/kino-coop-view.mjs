@@ -30,7 +30,7 @@ export function createKinoSnapshotView({ actors, motions }) {
     if (v) return v;
     v = { id: a.id, kind: a.kind, handle: null, remote: a.handle, pos: a.pos.slice(), target: a.pos.slice(), yaw: a.yaw, clip: null, time: 0, dead: false, hidden: !!a.hidden, seen: true, pose: null, gone: 0 };
     live.set(a.id, v);
-    actors.spawn({ ...kinoCoopModel(a), origin: a.pos, yaw: a.yaw }).then(h => {
+    actors.spawn({ ...kinoCoopModel(a), origin: a.pos, yaw: a.yaw,appearance:a.appearance }).then(h => {
       if (!live.has(a.id)) { h.remove(); return; }
       v.handle = h; byLocal.set(h.id, v); h.setVisible(!v.hidden);
     }, error => console.error('Co-op zombie failed to spawn.', error));

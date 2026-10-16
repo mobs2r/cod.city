@@ -87,7 +87,7 @@ export async function createAI(world, options = {}) {
   const actors = new Map(), byHandle = new Map();
   let nextId = 1, kills = 0, headshots = 0, waveReward = 0;
   function spawnVisual(a) {
-    const kind = a.kind, apply = h => { if (a.removed) { h.remove(); return; } a.handle = h; byHandle.set(h.id, a); };
+    const kind = a.kind, apply = h => { if (a.removed) { h.remove(); return; } a.handle = h;a.appearance=h.appearance;a.cosmetic=h.cosmetic; byHandle.set(h.id, a); };
     if (world.infantry?.spawn) { world.infantry.spawn({ kind, classname: a.def.classname, weapon: a.def.weapon, origin: a.pos, yaw: a.yaw }).then(apply, e => console.error('Infantry actor failed to spawn.', e)); return; }
     if (kind === 'dog' && world.actors?.spawn && dogMotion) { world.actors.spawn({ model: 'zombie_wolf', attachments: [], origin: a.pos, yaw: a.yaw }).then(apply, e => console.error(e)); return; }
     if (world.THREE && world.scene) { a.standIn = standInFigure(world.THREE, a); world.scene.add(a.standIn); } // labelled stand-in until world.infantry exists
@@ -140,6 +140,7 @@ export async function createAI(world, options = {}) {
     if (a.def.ref === 'martyrdom' || a.def.ref === 'dog_splode') { grenades.push({ owner: a.id, from: a.pos, to: a.pos.slice(), thrown: time, explodeAt: time + MARTYRDOM.fuse, kind: 'martyrdom', ...MARTYRDOM }); emit('ai_martyrdom', { origin: a.pos }); }
     if (a.def.ref === 'chemical') { clouds.push({ origin: a.pos.slice(), until: time + CHEMICAL.duration }); emit('ai_gas', { origin: a.pos, radius: CHEMICAL.radius, duration: CHEMICAL.duration }); }
     a.diedAt = time;
+    if(!a.def.friendly&&a.cosmetic)emit('ai_weapon_drop',{origin:a.pos.slice(),cosmetic:a.cosmetic});
   }
   function damageActor(actorId, info = {}) {
     const a = info.internalActor ? actors.get(actorId) : byHandle.get(actorId) ?? actors.get(actorId);
@@ -319,7 +320,7 @@ export async function createAI(world, options = {}) {
     setActorActive(id, active) { const a = actors.get(id); if (a) a.disabled = !active; },
     debugDamage() { return damageLog.slice(); },
     // Host-authoritative co-op: clients render from these (~10 Hz relay).
-    snapshot() { return { t: Math.round(time * 1000) / 1000, wave, phase: ended ? 'over' : phase, actors: [...actors.values()].map(a => ({ id: a.id, kind: a.kind, ref: a.def.ref, friendly: !!a.def.friendly, handle: a.handle?.id ?? null, pos: a.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(a.yaw), anim: a.kind === 'chopper' ? null : { vel: a.visualVel ?? [0, 0, 0], stance: a.anim?.stance ?? 'stand', fire: !!a.anim?.fire, melee: !!(a.anim?.melee || a.biting), reload: !!a.anim?.reload }, dead: a.state === 'dead' })), grenades: grenades.map(g => ({ kind: g.kind, to: g.to, in: Math.max(0, g.explodeAt - time) })) }; },
+    snapshot() { return { t: Math.round(time * 1000) / 1000, wave, phase: ended ? 'over' : phase, actors: [...actors.values()].map(a => ({ id: a.id, kind: a.kind, ref: a.def.ref, friendly: !!a.def.friendly, handle: a.handle?.id ?? null, pos: a.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(a.yaw), anim: a.kind === 'chopper' ? null : { vel: a.visualVel ?? [0, 0, 0], stance: a.anim?.stance ?? 'stand', fire: !!a.anim?.fire, melee: !!(a.anim?.melee || a.biting), reload: !!a.anim?.reload },...(a.appearance?{appearance:a.appearance}:{}),...(a.cosmetic?{cosmetic:a.cosmetic}:{}), dead: a.state === 'dead' })), grenades: grenades.map(g => ({ kind: g.kind, to: g.to, in: Math.max(0, g.explodeAt - time) })) }; },
     debugActor(id) { const a = actors.get(id); return a && { node: a.node ?? null, path: a.path?.length ?? null, pathIndex: a.pathIndex ?? null, seen: !!a.seen, move: a.anim?.move ?? null, goal: a.goal ?? a.fixedGoal ?? null, cover: a.cover ?? null }; },
     onPlayerDowned() { handleDowned(); },
     skipIntermission() { if (phase === 'intermission') phaseTimer = 0; },

@@ -3,7 +3,7 @@ export const zombieEyeMaterial=name=>/(?:zombie|hellhound|nazi|zom).*eyes?/i.tes
 export function configureZombieEyes(THREE,material,color=ZOMBIE_EYE_COLOR){
  const uniform={value:new THREE.Color()};
  material.userData??={};material.userData.setZombieEyeColor=value=>{const valid=typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value:ZOMBIE_EYE_COLOR;uniform.value.set(valid);material.emissive?.set(valid);};
- material.userData.setZombieEyeColor(color);material.emissiveIntensity=1.3;material.toneMapped=false;
+ material.userData.setZombieEyeColor(color);material.emissiveIntensity=.65;material.toneMapped=false;
  material.onBeforeCompile=shader=>{
   shader.uniforms??={};shader.uniforms.cityZombieEyeColor=uniform;
   shader.fragmentShader='uniform vec3 cityZombieEyeColor;\n'+shader.fragmentShader;

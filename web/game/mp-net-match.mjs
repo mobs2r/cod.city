@@ -7,6 +7,8 @@
 // public play.
 import { stateMessage, readState } from './match-net.mjs';
 import { selectPlayerClip, DEATHS } from './mp-player-anim.mjs';
+import * as THREE from '../vendor/three/three.module.js';
+import {loadOperatorEmotes,createEmoteRetargeter} from '../operator-emotes.mjs';
 
 // Borrowed: PC Black Ops multiplayer player health (maxhealth 100, scripted in
 // _globallogic); the Wii gametype scripts are not decoded yet.
@@ -47,6 +49,7 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       // Motion bones -> this body's bones by name (team bodies may differ);
       // unmatched bones keep the body's bind pose.
       const names = r.handle.skeleton.names, same = motion && names.length === motion.boneNames.length && names.every((n, i) => n === motion.boneNames[i]);
+      if(typeof window!=='undefined')void loadOperatorEmotes().then(library=>{r.emoteMotion=createEmoteRetargeter(THREE,library,{bones:names,bind:r.handle.skeleton.bind});}).catch(()=>{});
       if (motion && !same) {
         const index = new Map(motion.boneNames.map((n, i) => [n, i])), bind = r.handle.skeleton.bind;
         r.remap = { from: names.map(n => index.get(n) ?? -1), out: new Float32Array(bind.flatMap(b => [b[0], b[1], b[2], b[3], b[4], b[5], b[6], 1])) };
@@ -145,6 +148,7 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
         const rate = clip?.speed > 1 && speed > 20 ? Math.min(2, Math.max(.5, speed / clip.speed)) : 1;
         if (r.shown !== pick.clip) { r.shown = pick.clip; r.time = 0; }
         r.time += dt * rate; h.setPose(pose(r, motion.sample(pick.clip, r.time, { loop: pick.loop })));
+        if(s.emote&&r.emoteMotion){const matrices=r.emoteMotion.sample(s.emote.id,s.emote.elapsed);if(matrices){const out=new Float32Array(matrices.length*8),p=new THREE.Vector3(),q=new THREE.Quaternion(),scale=new THREE.Vector3();matrices.forEach((m,i)=>{m.decompose(p,q,scale);out.set([...q.toArray(),...p.toArray(),1],i*8);});h.setPose(out);}}
       }
     },
     dispose() { unsubscribe(); for (const r of remotes.values()) r.handle?.remove(); remotes.clear(); },

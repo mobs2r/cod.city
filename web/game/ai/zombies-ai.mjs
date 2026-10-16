@@ -209,7 +209,7 @@ export async function createAI(world, options = {}) {
     if (!world.actors?.spawn) return;
     if (z.kind === 'zombie') z.headModel = pick(HEAD_MODELS, random);
     const model = z.kind === 'dog' ? DOG_MODEL : z.kind === 'quad' ? QUAD_MODEL : BODY_MODEL, attachments = z.kind === 'dog' ? [] : z.kind === 'quad' ? [QUAD_HEAD] : [z.headModel];
-    world.actors.spawn({ model, attachments, origin: z.pos, yaw: z.yaw }).then(h => {
+    z.appearance=world.npcAppearance?.();world.actors.spawn({ model, attachments, origin: z.pos, yaw: z.yaw,appearance:z.appearance }).then(h => {
       if (z.removed) { h.remove(); return; }
       z.handle = h; byHandle.set(h.id, z); h.setVisible(!z.hidden);
       if (z.pendingGib) { const ref = z.pendingGib; z.pendingGib = null; applyGib(z, ref); }
@@ -690,7 +690,7 @@ export async function createAI(world, options = {}) {
     const [torso, legs] = GIB[ref], head = ref === 'head' ? null : z.headModel;
     if (!world.actors?.spawn || !z.handle) { z.pendingGib = ref; return; }
     const old = z.handle;
-    world.actors.spawn({ model: torso, attachments: head ? [legs, head] : [legs], origin: z.pos, yaw: z.yaw }).then(h => {
+    world.actors.spawn({ model: torso, attachments: head ? [legs, head] : [legs], origin: z.pos, yaw: z.yaw,appearance:z.appearance }).then(h => {
       if (z.removed || z.handle !== old) { h.remove(); return; }
       byHandle.delete(old.id); try { old.remove(); } catch {} z.handle = h; byHandle.set(h.id, z); h.setVisible(!z.hidden);
     }, error => console.error('Gib model failed to spawn.', error));
@@ -1006,7 +1006,7 @@ export async function createAI(world, options = {}) {
     debugHits() { return hitLog.slice(); },
     // Host-authoritative co-op: the host runs this AI; clients render from snapshots relayed at ~10 Hz
     // (actor id, kind, model handle, position, yaw, animation clip and its time).
-    snapshot() { return { t: Math.round(time * 1000) / 1000, round: rules.round, phase: ended ? 'over' : phase, actors: [...actors.values()].map(z => ({ id: z.id, kind: z.kind, handle: z.handle?.id ?? null, pos: z.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(z.yaw), clip: z.anim.clip, at: Math.round(z.anim.time * 100) / 100, dead: z.state === 'dead', hidden: !!z.hidden })) }; },
+    snapshot() { return { t: Math.round(time * 1000) / 1000, round: rules.round, phase: ended ? 'over' : phase, actors: [...actors.values()].map(z => ({ id: z.id, kind: z.kind, handle: z.handle?.id ?? null, pos: z.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(z.yaw), clip: z.anim.clip, at: Math.round(z.anim.time * 100) / 100,...(z.appearance?{appearance:z.appearance}:{}), dead: z.state === 'dead', hidden: !!z.hidden })) }; },
     get players() { return targets.map(t => ({ id: t.id, downed: !!t.downed, node: t.node })); },
     trapTouch, monkeyLanded, monkeyExploded, setTeleporting, get pois() { return [...pois.values()].map(q => ({ id: q.id, kind: q.kind, origin: q.origin, held: q.slots.size })); },
     nuke() { let n = 0; for (const z of actors.values()) if (z.state !== 'dead') { kill(z); n++; } return n; },

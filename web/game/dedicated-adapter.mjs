@@ -123,7 +123,7 @@ export function createDedicatedAdapter() {
       checkOpen();
       shown = first; shownName = name;
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
-      void createOperatorBodies({THREE,scene:renderer.scene,appearance:config.player.appearance}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator visual unavailable:',error.message));
+      void createOperatorBodies({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator visual unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
       await placeNativeStaticModels({ renderer, session, world });
       checkOpen();
@@ -200,7 +200,7 @@ export function createDedicatedAdapter() {
       const eye = frame.camera.position[2] - frame.state.position[2];
       const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: 65 };
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false});
-      operatorBodies?.step(dt,visual(p),snapshot.players.filter(other=>other.id!==client.you).map(visual));
+      operatorBodies?.step(dt,{...visual(p),ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(visual));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       renderer.render(camera); audio?.listen(camera.position, camera.forward);
       hudView.render(snapshot, p, frame, { status: client.status, result: client.result });

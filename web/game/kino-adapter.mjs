@@ -85,7 +85,7 @@ export async function loadKinoWeaponStats(fetcher = fetch) {
 export function createRigLibrary(THREE, appearance = {}) {
   const cache = new Map(); let catalog = null;
   const get = async (url, sha) => { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('Original weapon asset unavailable.'); const b = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(b) !== sha) throw new Error('Original weapon asset hash mismatch.'); return b; };
-  async function build(id) {
+  async function build(id,finishOverride=null) {
     catalog ??= await loadCustomizationCatalog();
     const entry = catalog.weapons.find(w => w.id === id);
     if (!entry?.motion) throw new Error(`The original ${id} rig/motion is not in the local armory bundle.`);
@@ -105,7 +105,7 @@ export function createRigLibrary(THREE, appearance = {}) {
       const m = s.normals.length ? new THREE.MeshStandardMaterial({ map, roughness: .78, metalness: .15, side: THREE.DoubleSide }) : new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, transparent: true });
       materials.push(m); resources.push(m);
     }
-    const {finish,finishId}=resolveWeaponCosmetic(catalog,id,appearance);
+    const {finish,finishId}=resolveWeaponCosmetic(catalog,id,finishOverride===null?appearance:{...appearance,weaponSkins:{[id]:finishOverride}});
     await applyWeaponFinish({THREE,entry,bundle,finish,materials,resources,image:(route,sha256,color,sampler)=>image({route,sha256},sampler,color)});
     const rig = createWeaponRig(THREE, bundle, materials, materials, { hiddenBoneIndices: entry.visibility?.hiddenBoneIndices ?? [] });rig.root.userData.finishId=finishId;
     rig.bones.forEach((bone,i)=>{bone.name=motion.pack.boneNames[i];});
@@ -117,7 +117,7 @@ export function createRigLibrary(THREE, appearance = {}) {
     return { id, finishId, name: weaponDisplayName(entry), rig, motion, viewmodel, hands, dispose() { hands?.dispose(); rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); } };
   }
   return {
-    load(id) { if (!cache.has(id)) { const p = build(id); cache.set(id, p); p.catch(() => cache.delete(id)); } return cache.get(id); },
+    load(id,{finish=null}={}) {const key=finish===null?id:id+':'+finish; if (!cache.has(key)) { const p = build(id,finish); cache.set(key, p); p.catch(() => cache.delete(key)); } return cache.get(key); },
     async dispose() { for (const p of cache.values()) try { (await p).dispose(); } catch {} cache.clear(); },
   };
 }
@@ -134,7 +134,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 Masterkey · Hold G cook frag · T monkey bomb · 4 Claymore · 5 PiLL · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 Masterkey · Hold G cook frag · T monkey bomb · 4 Claymore · 5 PiLL · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1 + D-pad down Claymore · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -583,7 +583,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       const first = await rigs.load(START_WEAPON);
       setLoading('Building original map renderer…', .95);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
-      void createOperatorBodies({THREE,scene:renderer.scene,appearance:config.player.appearance,onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
+      void createOperatorBodies({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden),onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
         await placeNativeStaticModels({ renderer, session, world });
       effects = createKinoEffects({ THREE, scene: renderer.scene }); shock = createShellshock(await loadKinoShocks());
@@ -674,7 +674,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       if (coopNet) {
         setLoading('Joining co-op match…', .98);
         const [playerMotion, zombieMotions] = await Promise.all([loadMpPlayerMotion().catch(error => { console.error(error); return null; }), coopHost ? null : loadKinoCoopMotions().catch(error => { console.error(error); return null; })]);
-        coop = createKinoCoop({ net: coopNet, actors: actorService, playerMotion, zombieMotions, game: {
+        coop = createKinoCoop({ net: coopNet, actors: actorService, playerMotion, zombieMotions, game: {emote:()=>operatorBodies?.emote,weaponFinish:()=>shown?.finishId,
           appearance:config.player.appearance,visualBodyReady:id=>operatorBodies?.ready(id),
           interactables, ai: () => ai, box: () => box, barriers: () => barriers, economy: () => economy, inventory: () => inventory, perks: () => perks, ctx,
           damageLocal: (amount, info) => damagePlayer(amount, info),
@@ -787,7 +787,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       trapFire?.setActive(traps?.view().some(t => t.type === 'fire' && t.phase === 'active'));
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       coop?.render(dt);
-      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out},coop?.visualPlayers()??[]);
+      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out},coop?.visualPlayers()??[]);
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance.setPose(p.pose.origin, p.pose.angles, true);

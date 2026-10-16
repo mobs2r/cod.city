@@ -5,7 +5,7 @@ const COLUMNS = 24, ROWS = 32;
 function capeShape(column, row) {
   const edge = column * 2 - 1;
   const collar = Math.max(0, 1 - row / .18);
-  const hem = Math.max(0, (row - .65) / .35) ** 3, halfWidth = 8 + 3.5 * Math.min(1,row/.18) + .8 * Math.sin(row * Math.PI * .72);
+  const flare=Math.min(1,row/.18),hem = Math.max(0, (row - .65) / .35) ** 3, halfWidth = 4.4 + 7.1 * (flare*flare*(3-2*flare)) + .8 * Math.sin(row * Math.PI * .72);
   return [-6 - row * 2 + collar, edge * halfWidth, 59.5 - row * 38.5 + hem * (2 * Math.abs(edge) ** 4 + .32 * Math.cos(edge * Math.PI * 2.4))];
 }
 export function capeDeformation(column, row, time = 0) {
@@ -53,7 +53,7 @@ export function fitCapeGrid(surfaces, columns = COLUMNS, rows = ROWS) {
   });
   // One smooth shoulder yoke, not a collection of individually displaced vertices.
   // Whole rows clear the outfit uniformly; the top edge stays straight across both shoulders.
-  const shoulderRows = Math.ceil(rows * .22);
+  const shoulderRows = Math.ceil(rows * .12);
   for (let r = 0; r <= shoulderRows; r++) {
     const start = r * (columns + 1);
     const back = Math.min(...rest.slice(start, start + columns + 1).map(p => p[0])) - .45;
@@ -87,20 +87,31 @@ export function mountLoadoutCape(THREE, rig, style) {
   const spectrum = style === 'developer-spectrum' ? new Float32Array(position.count * 3) : null;
   const spectrumColor = spectrum ? new THREE.Color() : null;
   if (spectrum) { geometry.setAttribute('color', new THREE.BufferAttribute(spectrum, 3)); material.vertexColors = true; }
-  const spine = new THREE.Matrix4(), inverse = new THREE.Matrix4(), hips = new THREE.Matrix4(), point = new THREE.Vector3(), hipPoint = new THREE.Vector3();
+  const spine = new THREE.Matrix4(),neck=new THREE.Matrix4(), inverse = new THREE.Matrix4(), hips = new THREE.Matrix4(), point = new THREE.Vector3(), hipPoint = new THREE.Vector3(),neckPoint=new THREE.Vector3();
   const rest = fitCapeGrid(rig.capeBody.surfaces);
-  const cloth = createCapeCloth(rest), anchors = rest.map(p=>p.slice());
-  let last = null;
+  const cloth = createCapeCloth(rest,{pinnedRows:2}), anchors = rest.map(p=>p.slice());
+  const collar=new THREE.Group();collar.name='cape-neck-tie';collar.matrixAutoUpdate=false;rig.root.add(collar);
+  const collarMaterial=material.clone();collarMaterial.vertexColors=false;const collarGeometries=[];
+  const cord=(points,radius)=>{const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),36,radius,6,false);collarGeometries.push(g);collar.add(new THREE.Mesh(g,collarMaterial));};
+  const back=rest[Math.floor(COLUMNS/2)][0];
+  cord([[4.4,2.6,57.2],[1.2,4.9,58.2],[back+2,4.8,59.3],[back,2.7,59.5],[back,0,59.5],[back,-2.7,59.5],[back+2,-4.8,59.3],[1.2,-4.9,58.2],[4.4,-2.6,57.2]],.34);
+  cord([[4.4,2.6,57.2],[6,1.3,56.4],[6.1,0,56.2],[6,-1.3,56.4],[4.4,-2.6,57.2]],.15);
+  cord([[6.1,0,56.2],[6.4,.9,55.8],[6.2,.3,54.2]],.12);cord([[6.1,0,56.2],[6.3,-.8,55.5],[6.1,-.5,53.8]],.12);
+  let last = null,lastAnchor=null;
   const update = seconds => {
     rig.attachmentMatrix('j_spine4', spine);
+    rig.attachmentMatrix('j_neck',neck);collar.matrix.copy(neck);collar.matrixWorldNeedsUpdate=true;
     rig.attachmentMatrix('j_mainroot', hips); inverse.copy(spine).invert();
-    for(let i=0;i<rest.length;i++) anchors[i] = point.fromArray(rest[i]).applyMatrix4(spine).toArray();
-    if(last === null || seconds === 0 || seconds-last > .5 || seconds < last) cloth.reset(anchors);
+    for(let i=0;i<rest.length;i++){const row=Math.floor(i/(COLUMNS+1))/ROWS,blend=Math.max(0,1-row/.15);point.fromArray(rest[i]).applyMatrix4(spine);neckPoint.fromArray(rest[i]).applyMatrix4(neck);anchors[i]=point.lerp(neckPoint,blend*blend).toArray();}
+    const anchor=anchors[Math.floor(COLUMNS/2)],jump=lastAnchor&&Math.hypot(...anchor.map((v,k)=>v-lastAnchor[k]))>6;
+    if(last === null || seconds === 0 || seconds-last > .5 || seconds < last||jump) cloth.reset(anchors);
+    lastAnchor=anchor.slice();
     const dt = last === null ? 0 : Math.max(0,Math.min(.1,seconds-last)); last = seconds;
     // Pose-aware back envelope from the stripped body, never the removed gear.
     // Lower-body clearance follows the pelvis while upper cloth follows spine.
     const collide = p => {
       point.fromArray(p).applyMatrix4(inverse);
+      if(point.z<20||point.z>60||Math.abs(point.y)>12.5||point.x>10)return;
       const row=Math.max(0,Math.min(ROWS,Math.round((59.5-point.z)/38.5*ROWS))), col=Math.max(0,Math.min(COLUMNS,Math.round((point.y/12+1)*.5*COLUMNS)));
       const body=rest[row*(COLUMNS+1)+col], blend=Math.max(0,Math.min(1,(49-point.z)/12));
       const hip= hipPoint.fromArray(body).applyMatrix4(hips).applyMatrix4(inverse);
@@ -115,8 +126,8 @@ export function mountLoadoutCape(THREE, rig, style) {
       if (spectrum) { spectrumColor.setHSL(spectrumHue(row, seconds), .8, .6); spectrumColor.toArray(spectrum, i * 3); }
     }
     position.needsUpdate = true; geometry.computeVertexNormals();
-    if (spectrum) geometry.attributes.color.needsUpdate = true;
+    if (spectrum) {geometry.attributes.color.needsUpdate = true;collarMaterial.color.setHSL(spectrumHue(0,seconds),.8,.6);}
   };
   update(0);
-  return { update, dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); weave.dispose(); } };
+  return { update, dispose() { mesh.removeFromParent();collar.removeFromParent();collarGeometries.forEach(g=>g.dispose());collarMaterial.dispose(); geometry.dispose(); material.dispose(); weave.dispose(); } };
 }

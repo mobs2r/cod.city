@@ -1,6 +1,7 @@
 import { validateWeaponBundle, configureOriginalSampler } from './customization-preview.mjs';
 import { createWeaponRig } from './game/weapon-rig.mjs';
 import { applyWeaponFinish } from './weapon-cosmetics.mjs';
+import {loadWeaponGrips,weaponGripTransform} from './weapon-grip.mjs';
 
 // The customization preview uses the selected armory mesh at its authored gun
 // origin. This is a preview attachment, not a new gameplay loadout grant.
@@ -31,6 +32,7 @@ export async function loadPlayerWeapon(THREE, entry, finish, get) {
     const mount = new THREE.Group(); mount.matrixAutoUpdate = false; mount.add(rig.root);mount.userData.finishId=finish?.id??'standard';
     const inverseGun = new THREE.Matrix4().compose(new THREE.Vector3(...origin.slice(4, 7)), new THREE.Quaternion(...origin.slice(0, 4)).normalize(), new THREE.Vector3(1, 1, 1)).invert();
     rig.root.applyMatrix4(inverseGun);
-    return { root: mount, dispose, attach(matrix) { mount.matrix.copy(matrix); mount.matrixWorldNeedsUpdate = true; } };
+    const measured=await loadWeaponGrips().catch(()=>({})),grip=measured[entry.id]?.modelSha256===entry.sha256?measured[entry.id]:null;
+    return { root: mount,grip, dispose, attach(matrix) { mount.matrix.copy(matrix); mount.matrixWorldNeedsUpdate = true; },attachToWrist(wrist,orientation){if(!grip)return false;weaponGripTransform(THREE,grip,wrist,mount.matrix,orientation);mount.matrixWorldNeedsUpdate=true;return true;},handMatrix(side,target=new THREE.Matrix4()){return grip?target.copy(mount.matrix).multiply(new THREE.Matrix4().fromArray(grip[side])):null;},leftHandMatrix(target=new THREE.Matrix4()){return this.handMatrix('left',target);} };
   } catch (error) { dispose(); throw error; }
 }

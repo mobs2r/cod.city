@@ -60,6 +60,14 @@ function survivalWorld(seed = 5) {
   return { s, world };
 }
 
+test('infantry snapshots retain the host-chosen finish and each enemy drops it once, never friendlies',async()=>{
+ const {s,world}=survivalWorld(),cosmetic={weapon:'m16_mp',rig:'m16_zm',finish:'city-mint-condition'};let next=1000;
+ world.infantry={spawn:async()=>({id:++next,cosmetic,setTransform(){},setAnim(){},remove(){}})};
+ const ai=await createAI(world,{startDelay:999}),id=ai.spawnActor({type:'soldier',origin:[-101,-900,80]}),friendly=ai.spawnActor({type:'soldier',friendly:true,origin:[-101,-800,80]});await Promise.resolve();await Promise.resolve();
+ assert.deepEqual(ai.snapshot().actors.find(a=>a.id===id).cosmetic,cosmetic);ai.damageActor(id,{amount:100000,internalActor:true});ai.damageActor(id,{amount:100000,internalActor:true});ai.damageActor(friendly,{amount:100000,internalActor:true});
+ const drops=s.events.filter(e=>e[0]==='ai_weapon_drop');assert.equal(drops.length,1);assert.deepEqual(drops[0][1].cosmetic,cosmetic);ai.dispose();
+});
+
 test('wave 6 attack choppers fly in, orbit, fire minigun bursts, can be shot down and clear the wave', async () => {
   const { s, world } = survivalWorld();
   const ai = await createAI(world, { startDelay: .5, firstWave: 6 });
