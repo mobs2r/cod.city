@@ -172,7 +172,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       packet = debugFire.packet(packet);
       pillRun?.step(dt);
       if(packet.pressed?.usePill&&!playerHealth.downed&&pmove.getState().dive==='none'&&!inventory.drinking&&['ready','firing'].includes(inventory.state.phase)&&!grenadeActions?.busy)pillRun?.use();
-      inventory.setPerkScales({reload:(perks?.has('specialty_fastreload') ? .5:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof') ? .75:1});
+      inventory.setPerkScales({reload:(perks?.has('specialty_fastreload') ? .5:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof') ? .75:1,switchSpeed:pillRun?.state.active==='armamental-accomplishment'?.65:1,meleeSpeed:pillRun?.state.active==='armamental-accomplishment'?.65:1,meleeDamage:pillRun?.meleeScale??1,unlimitedAmmo:pillRun?.unlimitedAmmo,fireWhileSprint:pillRun?.fireWhileSprint,stockFire:pillRun?.stockFire});
       if (coop) packet = coop.filterPacket(packet);
       if (inventory.drinking) packet = perkDrinkPacket(packet, pmove.getState());
       const canThrow = !pillRun?.busy&&!inventory.drinking && !playerHealth.downed && !coop?.lastStand.out && ['ready', 'firing'].includes(inventory.state.phase) && pmove.getState().dive === 'none' && !pmove.getState().mantling;
@@ -272,6 +272,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   }
   function damagePlayer(amount, info = {}) {
     const p = perks?.player; if (!p || playerHealth.downed || gameOver) return { health: p?.health ?? 0, downed: playerHealth.downed };
+    if (pillRun?.explosiveImmune && /SPLASH|GRENADE|PROJECTILE/.test(String(info.mod ?? ''))) return { health: p.health, downed: false, immune: true };
     amount*=pillRun?.damageScale??1;
     p.health = Math.max(0, p.health - Math.max(0, amount)); playerHealth.lastDamage = playerHealth.t;
     if (info.mod === 'MOD_MELEE') audio?.play(enemySound(String(info.attacker??'').split(':')[0],'attack'), { position: info.point ?? pmove.getState().position, minInterval: .35 });
@@ -439,7 +440,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   const vec3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
   function onAIEvent(event, data = {}) {
     if (event === 'powerup' && (data.collector === 'local' || coop && data.collector === coop.localId)) recorder?.activity('powerupsCollected');
-    if (event === 'round_end') recorder?.round(data.round);
+    if (event === 'round_end') { recorder?.round(data.round); pillRun?.trigger('round_end', data); }
     const wasDogRound=hudEvents.view().dogRound;
     const view = hudEvents.handle(event, data);
     if (event === 'quad_explode' && vec3(data.origin)) effects?.gas(data.origin, Number.isFinite(data.gasRadius) ? data.gasRadius : 150, Number.isFinite(data.gasTime) ? data.gasTime : 5);
@@ -577,7 +578,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       const trace = request => clip.trace(request);
       pmove = createKinoPmove({ trace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         // The weapon's original move scale, times an active shock's bg_shock_movement.
-        weaponSpeedScale: ads => { const s = inventory.current?.stats, m = shock.state().movement; if (!s) return m; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * m; } });
+        weaponSpeedScale: ads => { const s = inventory.current?.stats, m = shock.state().movement; if (!s) return m; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * m * (ads ? pillRun?.adsScale ?? 1 : 1); } });
       setLoading('Loading original weapons…', .9);
       rigs = createRigLibrary(THREE, config.player.appearance);
       const first = await rigs.load(START_WEAPON);
@@ -635,7 +636,20 @@ export function createKinoAdapter({pillApi=null}={}) {
       bottleView?.cancel();
       perks = createPerks({ map: kinoMap, stats, power, solo: !coopNet, bottleReady: id => bottleView.ready(id) });
       pillRun?.dispose();
-      pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.activity('pillsPopped');audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!playerHealth.downed&&!coop?.lastStand.out});
+      pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.activity('pillsPopped');audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!playerHealth.downed&&!coop?.lastStand.out,onEffect:(kind,data={})=>{
+        const origin=pmove?.getState?.().position?.slice?.()??spawnPoint?.origin??[0,0,0];
+        if(kind==='powerup')ai?.spawnPowerup?.(data.name,origin);
+        else if(kind==='activate'&&data.pill?.effect?.slowEnemies)ai?.setPillControl?.({slowSeconds:data.pill.effect.seconds??0});
+        else if(kind==='reserveAmmo')inventory.addReserve(data.amount);
+        else if(kind==='crawl')ai?.makeCrawlers?.(origin);
+        else if(kind==='freeze')ai?.setPillControl?.({freezeSeconds:data.pill?.effect?.seconds??0});
+        else if(kind==='teleport')try{pmove.teleport(spawnPoint?.origin??origin);blast({weapon:'frag_grenade_zm',origin,radius:120,inner:180,outer:40,mod:'MOD_PILL_CONCUSSION'});}catch{}
+        else if(kind==='allPerks')perks?.grantAll?.();
+        else if(kind==='randomPerk')perks?.grantRandom?.();
+        else if(kind==='reviveSquad')coop?.reviveAll?.();
+        else if(kind==='respinBox')box?.respin?.();
+        else if(kind==='end')onAIEvent('notice',{text:`${data.pill?.name??'PiLL'} ended`});
+      }});
       // Every co-op peer places the same cabinet, not one at their own spawn.
       pillDispenser?.dispose();pillDispenser=createPillDispenser({THREE,scene:renderer.scene,spawn:entities.spawns[0],trace:r=>clip.trace(r),run:pillRun,collision:clip});
       if(pillDispenser)interactables.push(pillDispenser.interactable);
@@ -710,7 +724,7 @@ export function createKinoAdapter({pillApi=null}={}) {
             traps: { active: () => traps.active() },
             teleporter: { get teleporting() { return teleporter.teleporting; } },
             zoneFlags: () => new Set(doors.flags), power: { get on() { return power.on; } },
-            player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: perks.player.health, maxHealth: perks.player.maxHealth, downed: playerHealth.downed, targetable: !coop?.lastStand.out }; }, damage: damagePlayer,
+            player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: perks.player.health, maxHealth: perks.player.maxHealth, downed: playerHealth.downed, targetable: !coop?.lastStand.out && !pillRun?.untargeted }; }, damage: damagePlayer,
               // ShellShock(name, seconds): original shock/*.shock values (default "explosion").
               shellshock: (seconds, name) => shock.start(seconds, name) },
             perks: { has: p => perks.has(p), playerDowned: () => perks.playerDowned(ctx()) },

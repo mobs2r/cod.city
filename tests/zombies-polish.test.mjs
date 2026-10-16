@@ -28,7 +28,7 @@ test('pills require collection and confirmed swallowing before an effect; expiry
   let used=0,scalar=1,swallows=0;const matchId=crypto.randomUUID(),offerId=crypto.randomUUID();
   const p=createPillRun({matchId,api:async(action)=>action==='draw'?{match_id:matchId,offer_id:offerId,pill:'overtime'}:(swallows++,{offer_id:offerId,pill:'overtime',consumed:true}),consume:()=>used++,points:n=>scalar=n});
   assert.equal(p.use(),false);await p.collect();assert.equal(swallows,0);assert.equal(p.use(),true);assert.equal(p.use(),false);assert.equal(used,0);p.step(.65);await Promise.resolve();assert.equal(used,1);assert.equal(scalar,2);p.step(46);assert.equal(scalar,1);assert.equal(p.state.active,null);
-  assert.equal(createPillRun().use(),false);const html=pillsMarkup({});assert.match(html,/1,000 COiNS/);assert.match(html,/spent only when swallowed/);assert.doesNotMatch(html,/Free ·|Leave behind/);
+  assert.equal(createPillRun().use(),false);const html=pillsMarkup({});assert.match(html,/1,000 COiNS/);assert.match(html,/spent only after a confirmed swallow/);assert.doesNotMatch(html,/Free ·|Leave behind/);
 });
 test('menu house casing, round tallies, separate enemy cues and compact hip framing',()=>{
   assert.equal(menuCaps('Kino der Toten'),'KiNO DER TOTEN');assert.equal(menuCaps('Zombies Records'),'ZOMBiES RECORDS');

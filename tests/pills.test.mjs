@@ -57,10 +57,21 @@ test('open palm uses original left-hand surfaces and a stable wrist basis',()=>{
  appendPillPalm({THREE,group:palm.root,bundle,maps:new Map(),resources,parts:[{part:'skin',positions:[0,0,0,2,0,0,1,1,0],normals:[0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,0,1],skinIndex:[0,0,0,0,1,0,0,0,2,0,0,0],skinWeight:[1,0,0,0,1,0,0,0,1,0,0,0]}]});
  assert.equal(palm.root.children.length,2);for(const n of palm.root.children[1].geometry.attributes.position.array)assert.ok(Number.isFinite(n));palm.update(.5,'#ff0000');assert.equal(palm.root.visible,true);palm.update(0,'#ffffff');assert.equal(palm.root.visible,false);for(const r of resources)r.dispose();
 });
-test('shop displays price, equal odds, ownership and exactly five selects; escapes server errors',()=>{
+test('shop displays the complete collection, price, equal odds, ownership and exactly five selects; escapes server errors',()=>{
  const html=pillsMarkup({data:{balance:5000,catalog:PILLS.map(p=>({...p,quantity:1})),slots:[null,null,null,null,null]},message:'<script>'});
- assert.equal((html.match(/data-pill-slot=/g)||[]).length,5);assert.match(html,/1,000 COiNS/);assert.match(html,/1 in 6/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);
+ assert.equal((html.match(/data-pill-slot=/g)||[]).length,5);assert.match(html,/1,000 COiNS/);assert.match(html,new RegExp(`1 in ${PILLS.length}`));assert.match(html,/Perkaholic/);assert.match(html,/Tactical Diffusion/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);
  assert.doesNotMatch(html,/assisted|don’t set records/);assert.match(html,/PiLLS POPPED: —/);
+});
+test('charged PiLLs remain locally usable after their single server-confirmed swallow',async()=>{
+ const matchId=crypto.randomUUID(),offer_id=crypto.randomUUID(),effects=[];let consumed=0;
+ const run=createPillRun({matchId,consume:()=>consumed++,onEffect:(kind,data)=>effects.push({kind,data}),api:async action=>action==='draw'?{match_id:matchId,offer_id,pill:'anywhere-but-here'}:{offer_id,pill:'anywhere-but-here',consumed:true}});
+ await run.collect();run.use();run.step(.7);await tick();run.step(.5);assert.equal(consumed,1);assert.equal(run.state.charges,1);assert.equal(effects.filter(x=>x.kind==='teleport').length,1);
+ assert.equal(run.use(),true);assert.equal(run.state.charges,0);assert.equal(effects.filter(x=>x.kind==='teleport').length,2);
+});
+test('round and score PiLL effects are event driven rather than free browser grants',async()=>{
+ const matchId=crypto.randomUUID(),offer_id=crypto.randomUUID(),effects=[];
+ const run=createPillRun({matchId,onEffect:(kind,data)=>effects.push({kind,data}),api:async action=>action==='draw'?{match_id:matchId,offer_id,pill:'alchemical-antithesis'}:{offer_id,pill:'alchemical-antithesis',consumed:true}});
+ await run.collect();run.use();run.step(.7);await tick();assert.equal(run.trigger('points',{amount:29}),true);assert.equal(effects.find(x=>x.kind==='reserveAmmo')?.data.amount,2);run.step(61);assert.equal(run.state.active,null);
 });
 test('confirmed pill use counts as core gameplay and remains record-eligible on both maps',async()=>{
  for(const map of ['Kino','Asylum']){

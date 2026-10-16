@@ -114,6 +114,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   }
   function damagePlayer(amount, info = {}) {
     if (player.downed || gameOver) return { health: player.health, downed: player.downed };
+    if (pillRun?.explosiveImmune && /SPLASH|GRENADE|PROJECTILE/.test(String(info.mod ?? ''))) return { health: player.health, downed: false, immune: true };
     amount*=pillRun?.damageScale??1;
     player.health = Math.max(0, player.health - Math.max(0, Number(amount) || 0)); player.lastDamage = player.t;
     if(info.mod==='MOD_MELEE')audio?.play(enemySound(String(info.attacker??'').split(':')[0],'attack'),{position:info.point,minInterval:.3});
@@ -125,7 +126,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   function onAIEvent(event, payload = {}) {
     if(event==='player_revived'){player.downed=false;player.health=player.maxHealth;player.lastDamage=player.t;}
     hudEvents.handle(event, payload);
-    if (event === 'round_end') recorder?.round(payload.round);
+    if (event === 'round_end') { recorder?.round(payload.round); pillRun?.trigger('round_end', payload); }
     if (event === 'round_start') {barriers?.resetRound();audio?.play(payload.dogs?SND.dogRoundStart:SND.roundStart,{maxDelay:5});}
     if (event === 'round_end') audio?.play(SND.roundOver,{maxDelay:5});
     if(event==='powerup')audio?.play(POWERUP_ANNOUNCERS[payload.name],{maxDelay:5});
@@ -172,7 +173,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       pillRun?.step(dt);if(packet.pressed?.usePill&&!player.downed&&pmove.getState().dive==='none'&&['ready','firing'].includes(inventory.state.phase))pillRun?.use();
       if(pillRun?.busy)packet={...packet,fire:false,reload:false,melee:false,switchWeapon:false,ads:false,sprint:false,diveRequested:false,pressed:{...packet.pressed,fire:false,reload:false,melee:false,switchWeapon:false}};
       if(inventory.drinking)packet=perkDrinkPacket(packet,pmove.getState());
-      inventory.setPerkScales({reload:(perks?.has('specialty_fastreload')?PERK_RELOAD_MULTIPLIER:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof')?PERK_RATE_MULTIPLIER:1});
+      inventory.setPerkScales({reload:(perks?.has('specialty_fastreload')?PERK_RELOAD_MULTIPLIER:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof')?PERK_RATE_MULTIPLIER:1,switchSpeed:pillRun?.state.active==='armamental-accomplishment'?.65:1,meleeSpeed:pillRun?.state.active==='armamental-accomplishment'?.65:1,meleeDamage:pillRun?.meleeScale??1,unlimitedAmmo:pillRun?.unlimitedAmmo,fireWhileSprint:pillRun?.fireWhileSprint,stockFire:pillRun?.stockFire});
       const p = pmove.step(packet, dt), w = inventory.step(packet, dt, p); debugFire.settle(w);
       perks?.step(dt,{inventory,economy,player:p});
       const motion=weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt);viewAds=motion.adsBlend;renderer?.setViewmodelMotion(motion);
@@ -245,9 +246,9 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       const cues=await fetch('/build/kino-audio-cues.json').then(r=>r.ok?r.json():null).catch(()=>null);
       audio=createKinoAudio({session:cueSoundSession(cues)});audio?.warm(Object.values(SND));
       if(nuketown){bottleView=createPerkBottleView({library:rigs,sound:alias=>audio?.play(alias)});await Promise.all(PERK_BOTTLES.map(id=>bottleView.warm(id)));perks=createPerks({map:data.map,stats,power:{on:true,perkOn:()=>true},player,bottleReady:id=>bottleView.ready(id)});interactables.push(...perks.interactables);}
-      pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers?.repairAll({origin:pmove.getState().position}),heal:()=>{player.health=player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.activity('pillsPopped');audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!player.downed});
+      pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers?.repairAll({origin:pmove.getState().position}),heal:()=>{player.health=player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.activity('pillsPopped');audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!player.downed,onEffect:(kind,payload={})=>{const origin=pmove?.getState?.().position?.slice?.()??spawn?.origin??[0,0,0];if(kind==='powerup')ai?.spawnPowerup?.(payload.name,origin);else if(kind==='activate'&&payload.pill?.effect?.slowEnemies)ai?.setPillControl?.({slowSeconds:payload.pill.effect.seconds??0});else if(kind==='reserveAmmo')inventory.addReserve(payload.amount);else if(kind==='crawl')ai?.makeCrawlers?.(origin);else if(kind==='freeze')ai?.setPillControl?.({freezeSeconds:payload.pill?.effect?.seconds??0});else if(kind==='allPerks')perks?.grantAll?.();else if(kind==='randomPerk')perks?.grantRandom?.();else if(kind==='teleport')try{pmove.teleport(spawn?.origin??origin);}catch{}}});
       pmove = createKinoPmove({ trace: worldTrace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
-        weaponSpeedScale: ads => { const s = inventory.current?.stats; if (!s) return 1; return ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1; } });
+        weaponSpeedScale: ads => { const s = inventory.current?.stats; if (!s) return 1; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * (ads ? pillRun?.adsScale ?? 1 : 1); } });
       shown = first; shownWeapon = START_WEAPON;
       // Zombies systems: windows, doors, box.
       setLoading('Placing boards, doors and the Mystery Box…', .92);
