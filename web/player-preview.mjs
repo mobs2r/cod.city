@@ -17,7 +17,7 @@ export function validatePlayerBundle(b) {
 
 export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, worldScene = null, fetchImpl = fetch } = {}) {
   const THREE = await import('./vendor/three/three.module.js');
-  const get = async (route, hash) => { const r = await fetchImpl(route); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
+  const get = async (route, hash) => { const r = await fetchImpl(route, { cache: 'no-store' }); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
   const data = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
   let renderer, frame = 0, alive = true, skeleton, heldWeapon, root;
   const textures = [], bitmaps = [], geometries = [], materials = [], events = new AbortController();
@@ -79,6 +79,15 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     canvas.addEventListener('pointermove', e => { if (drag === null) return; yaw += (e.clientX - drag) * .01; drag = e.clientX; }, { signal: events.signal });
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, () => drag = null, { signal: events.signal });
     canvas.addEventListener('wheel', e => { e.preventDefault(); distance = Math.max(85, Math.min(230, distance + e.deltaY * .08)); }, { passive: false, signal: events.signal });
+    canvas.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', '+', '=', '-', 'Home'].includes(e.key)) return;
+      e.preventDefault();
+      if (e.key === 'ArrowLeft') yaw -= .15;
+      if (e.key === 'ArrowRight') yaw += .15;
+      if (e.key === '+' || e.key === '=') distance = Math.max(85, distance - 10);
+      if (e.key === '-') distance = Math.min(230, distance + 10);
+      if (e.key === 'Home') { yaw = -.65; distance = 110; }
+    }, { signal: events.signal });
     }
     let width = 0, height = 0;
     function updatePose(now) {
