@@ -196,7 +196,7 @@ export async function createAI(world, options = {}) {
 
   // ---- actors ----------------------------------------------------------
   const actors = new Map(), byHandle = new Map(), corpses = [];
-  let nextId = 1, time = 0, ended = false, downedHold = 0, poi = null;
+  let nextId = 1, time = 0, ended = false, downedHold = 0, poi = null, pillFreezeUntil = 0, pillSlowUntil = 0;
   const dogMotion = data.dogMotion ?? null;
   function setCycle(z, cycle) {
     if (z.kind === 'zombie' && z.hasLegs === false) return; // crawlers keep their crawl
@@ -929,19 +929,24 @@ export async function createAI(world, options = {}) {
     if (options.manageGameOver !== false && targets.length > 1 && targets.every(t => t.downed)) { endGame(); return; }
     if (downedHold > 0) { downedHold -= dt; if (downedHold <= 0) { poi = null; emit('player_revived', {}); } }
     stepRounds(dt); stepPowerups(dt); stepTraps();
+    // PiLL freezes leave world time, pickups and the round clock intact; only
+    // hostile thinking/animation pauses. Slow motion retains those systems but
+    // feeds the actor state machine a reduced movement delta.
+    if (time < pillFreezeUntil) return;
+    const actorDt = time < pillSlowUntil ? dt * .28 : dt;
     for (const z of [...actors.values()]) {
-      const fired = z.anim.advance(dt);
+      const fired = z.anim.advance(actorDt);
       switch (z.state) {
         case 'rise': if (z.hidden && time >= z.showAt) { z.hidden = false; z.handle?.setVisible(true); } stepRise(z); break;
         case 'dog_spawn': z.wait -= dt; if (z.wait <= 0) { z.hidden = false; z.handle?.setVisible(true); z.state = 'chase'; z.anim.play(z.runAnim, { loop: true, blend: .1 }); } break;
-        case 'to_window': stepToWindow(z, dt); runCheck(z); break;
-        case 'window_wait': z.wait -= dt; if (z.wait <= 0) { z.state = 'to_window'; z.anim.play(z.runAnim, { loop: true }); } break;
-        case 'tear': stepTear(z, dt, fired); break;
+        case 'to_window': stepToWindow(z, actorDt); runCheck(z); break;
+        case 'window_wait': z.wait -= actorDt; if (z.wait <= 0) { z.state = 'to_window'; z.anim.play(z.runAnim, { loop: true }); } break;
+        case 'tear': stepTear(z, actorDt, fired); break;
         case 'mantle_in': stepMantleIn(z, dt); break;
         case 'traverse': stepTraverse(z); break;
-        case 'chase': if (z.anim.clip !== z.runAnim) z.anim.play(z.runAnim, { loop: true }); stepChase(z, dt); runCheck(z); break;
-        case 'melee': stepMelee(z, dt, fired); break;
-        case 'leap': stepLeap(z, dt, fired); break;
+        case 'chase': if (z.anim.clip !== z.runAnim) z.anim.play(z.runAnim, { loop: true }); stepChase(z, actorDt); runCheck(z); break;
+        case 'melee': stepMelee(z, actorDt, fired); break;
+        case 'leap': stepLeap(z, actorDt, fired); break;
         case 'dead': if (z.kind==='dog' && time-z.deadAt>.45 || z.anim.done && time - z.deadAt > z.lib.duration(z.anim.clip) + CORPSE_SECONDS) { const i = corpses.indexOf(z); if (i >= 0) corpses.splice(i, 1); remove(z); } break;
       }
       // kill_crawler_over_time.
@@ -1001,7 +1006,13 @@ export async function createAI(world, options = {}) {
     debugNextDogRound(round) { nextDogRound = round; },
     // Loopback test helper: clear the field and start round n next tick (dog rounds pushed past it).
     debugStartRound(n) { for (const z of [...actors.values()]) remove(z); rules.round = Math.max(0, n - 1); if (nextDogRound <= n) nextDogRound = n + 4; phase = 'intermission'; phaseTimer = 0; }, debugWorld: world, debugCurtainsDone() { powerOnAt = -Infinity; },
-    debugPause(on = true) { paused = !!on; if (paused) for (const z of [...actors.values()]) remove(z); }, debugDropPowerup(name, origin) { const p = powerups.spawnSpecific(name, origin ?? player()?.position ?? [0, 0, 0]); if (p) spawnPowerupVisual(p); return p?.id ?? null; },
+    debugPause(on = true) { paused = !!on; if (paused) for (const z of [...actors.values()]) remove(z); },
+    // Gameplay-facing counterpart to specific_powerup_drop. PiLL effects have
+    // already been confirmed by Omerta before they reach this local AI.
+    spawnPowerup(name, origin) { const p = powerups.spawnSpecific(name, origin ?? player()?.position ?? [0, 0, 0]); if (p) spawnPowerupVisual(p); return p?.id ?? null; },
+    setPillControl({ freezeSeconds = 0, slowSeconds = 0 } = {}) { pillFreezeUntil = Math.max(pillFreezeUntil, time + Math.max(0, Number(freezeSeconds) || 0)); pillSlowUntil = Math.max(pillSlowUntil, time + Math.max(0, Number(slowSeconds) || 0)); return { freezeUntil: pillFreezeUntil, slowUntil: pillSlowUntil }; },
+    makeCrawlers(origin, radius = 280) { let changed = 0; for (const z of actors.values()) if (z.kind === 'zombie' && z.state !== 'dead' && z.hasLegs && d3(z.pos, origin ?? player()?.position ?? z.pos) <= radius) { makeCrawler(z, 'no_legs'); applyGib(z, 'no_legs'); changed++; } return changed; },
+    debugDropPowerup(name, origin) { const p = powerups.spawnSpecific(name, origin ?? player()?.position ?? [0, 0, 0]); if (p) spawnPowerupVisual(p); return p?.id ?? null; },
     // Kino hooks for the game side: traps, cymbal monkey, teleporter (also as world.on events).
     debugHits() { return hitLog.slice(); },
     // Host-authoritative co-op: the host runs this AI; clients render from snapshots relayed at ~10 Hz

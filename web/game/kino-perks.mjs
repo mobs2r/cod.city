@@ -89,10 +89,21 @@ export function createPerks({ map, stats, power, solo = true, bottleReady = () =
       return { perk: m.perk, model: `zombie_vending_${m.info.machine}${powered(m) ? '_on' : ''}`, origin, angles: m.machine.angles, visible };
     });
   }
+  function grant(perk) {
+    if (!PERKS[perk] || owned.has(perk)) return false;
+    owned.add(perk);
+    if (perk === 'specialty_armorvest') { player.maxHealth = JUGGERNAUT_HEALTH; player.health = player.maxHealth; }
+    if (perk === 'specialty_quickrevive' && solo && player.lives < 1) player.lives = 1;
+    return true;
+  }
 
   return {
     interactables, step, view, player,
     has: perk => owned.has(perk),
+    // Instant PiLL rewards intentionally bypass a cabinet purchase and bottle
+    // animation, but use this same ownership/max-health state.
+    grantAll() { let count = 0; for (const perk of Object.keys(PERKS)) if (grant(perk)) count++; return count; },
+    grantRandom(random = Math.random) { const choices = Object.keys(PERKS).filter(perk => !owned.has(perk)); if (!choices.length) return null; const perk = choices[Math.floor(random() * choices.length)]; return grant(perk) ? perk : null; },
     // perk_think on player_downed: UnsetPerk for every perk, maxhealth 100;
     // in solo a held Quick Revive life is spent on the self revive.
     playerDowned(ctx) {

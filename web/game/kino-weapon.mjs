@@ -93,7 +93,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
   let alternate = false;
   // Perk scales (Speed Cola: perk_weapReloadMultiplier, Double Tap:
   // perk_weapRateMultiplier); 1 without the perk.
-  let reloadScale = 1, rateScale = 1;
+  let reloadScale = 1, rateScale = 1, switchScale = 1, meleeScale = 1, meleeDamageScale = 1, pillUnlimitedAmmo = false, pillFireWhileSprint = false, pillStockFire = false;
   const statsFor = name => { const s = stats[name]; if (!s) throw new Error(`Unknown original weapon ${name}.`); return s; };
   const primary = () => weapons[current] ?? null;
   const cur = () => alternate ? attachments.get(primary()) ?? primary() : primary();
@@ -114,7 +114,9 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
   }
   function fireOnce(packet, player) {
     const wpn = cur(), s = wpn.stats, pellets = Math.max(1, s.shotCount || 1), spread = wpn.spreadDegrees(packet.ads) * Math.PI / 180;
-    wpn.state.clip--; shots++;
+    if (!pillUnlimitedAmmo && !pillStockFire) wpn.state.clip--;
+    else if (pillStockFire && !pillUnlimitedAmmo && wpn.state.stock > 0) wpn.state.stock--;
+    shots++;
     const eye = [player.position[0], player.position[1], player.position[2] + player.eyeHeight], results = [];
     for (let p = 0; p < pellets; p++) {
       // Uniform cone sample within the original spread angle, around the Wii
@@ -142,8 +144,8 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
   function completeReload(wpn) {
     const s = wpn.stats, need = s.clipSize - wpn.state.clip;
     const add = reload.shellByShell ? Math.min(need, s.reloadAmmoAdd) : need;
-    const take = s.unlimitedAmmo ? add : Math.min(add, wpn.state.stock);
-    wpn.state.clip += take; if (!s.unlimitedAmmo) wpn.state.stock -= take;
+    const take = (s.unlimitedAmmo || pillUnlimitedAmmo) ? add : Math.min(add, wpn.state.stock);
+    wpn.state.clip += take; if (!s.unlimitedAmmo && !pillUnlimitedAmmo) wpn.state.stock -= take;
     if (reload.shellByShell && reloadNeeded(wpn)) { timer = s.reloadTime / 1000 * reloadScale; return false; }
     reload = null; return true;
   }
@@ -173,6 +175,9 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
     // full_ammo_powerup: GiveMaxAmmo(weapon) for every weapon held: reserve to
     // max, clips unchanged. Returns the weapons refilled.
     maxAmmo() { for (const w of [...weapons,...attachments.values()]) w.refill(); return weapons.map(w => w.name); },
+    // Alchemical Antithesis awards small reserve increments without refilling a
+    // magazine or bypassing the original weapon's maximum stock.
+    addReserve(amount) { const n = Math.max(0, Math.floor(amount)); if (!n) return 0; let added = 0; for (const w of [...weapons,...attachments.values()]) { const before = w.state.stock; w.state.stock = Math.min(w.maxStock, w.state.stock + n); added += w.state.stock - before; } return added; },
     has(name) { return weapons.some(w => w.name === name); },
     // TakeWeapon: removes a weapon outright (no drop animation).
     take(name) {
@@ -186,7 +191,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
     switchTo(name) {
       const i = weapons.findIndex(w => w.name === name); if (i < 0 || i === current) return false;
       if (current < 0) { current = i; startRaise(); return true; }
-      pendingSwitch = i; reload = null; phase = 'dropping'; timer = (cur().stats.dropTime || 0) / 1000; return true;
+      pendingSwitch = i; reload = null; phase = 'dropping'; timer = (cur().stats.dropTime || 0) / 1000 * switchScale; return true;
     },
     // Original knuckle crack / perk bottle: no usable weapon for the given
     // time, then SwitchToWeapon(primaries[0]).
@@ -230,7 +235,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       return true;
     },
     get inLastStand() { return !!lastStandSaved; },
-    setPerkScales({ reload = 1, rate = 1 } = {}) { reloadScale = reload; rateScale = rate; },
+    setPerkScales({ reload = 1, rate = 1, switchSpeed = 1, meleeSpeed = 1, meleeDamage = 1, unlimitedAmmo = false, fireWhileSprint = false, stockFire = false } = {}) { reloadScale = reload; rateScale = rate; switchScale = switchSpeed; meleeScale = meleeSpeed; meleeDamageScale = meleeDamage; pillUnlimitedAmmo = !!unlimitedAmmo; pillFireWhileSprint = !!fireWhileSprint; pillStockFire = !!stockFire; },
     // ps.meleeWeapon: knife_zm until a melee-class weapon is bought (Bowie).
     setMeleeWeapon(name) { if (!stats[name]) throw new Error(`Unknown original weapon ${name}.`); meleeWeapon = name; },
     get meleeWeapon() { return meleeWeapon; },
@@ -266,7 +271,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       if (!melee && packet.pressed?.melee && meleeWeapon && ['ready', 'firing', 'reloading'].includes(phase) && !player.sprint) {
         const m = wpn.stats.useAsMelee ? wpn.stats : stats[meleeWeapon], name = wpn.stats.useAsMelee ? wpn.name : meleeWeapon;
         if (phase === 'reloading') reload = null;
-        melee = { t: 0, struck: false, time: (m.meleeTime || 500) / 1000, delay: (m.meleeDelay || 0) / 1000, weapon: name, damage: m.meleeDamage | 0 };
+        melee = { t: 0, struck: false, time: (m.meleeTime || 500) / 1000 * meleeScale, delay: (m.meleeDelay || 0) / 1000 * meleeScale, weapon: name, damage: Math.round((m.meleeDamage | 0) * meleeDamageScale) };
         phase = 'melee'; wpn.state.burstLeft = 0;
       }
       if (melee) {
@@ -295,19 +300,20 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       // Switching (two slots): drop, then raise the other weapon.
       if (packet.pressed?.switchWeapon && weapons.length > 1 && phase !== 'dropping') {
         pendingSwitch = (current + 1) % weapons.length; reload = null; wpn.state.burstLeft = 0;
-        phase = 'dropping'; timer = (wpn.stats.dropTime || 0) / 1000; switchStarted = true;
+        phase = 'dropping'; timer = (wpn.stats.dropTime || 0) / 1000 * switchScale; switchStarted = true;
       }
-      const blocked = player.sprint || player.dive !== 'none' || sprintRecovery > 0;
+      const blocked = (player.sprint && !pillFireWhileSprint) || player.dive !== 'none' || sprintRecovery > 0;
       // Shell-by-shell reloads can be interrupted by firing, as in CoD.
       if (phase === 'reloading' && reload?.shellByShell && pressed && wpn.state.clip > 0 && !blocked) { reload = null; phase = 'ready'; timer = 0; }
-      if (phase === 'firing' && wpn.state.burstLeft > 0 && timer === 0 && wpn.state.clip > 0 && !blocked) {
+      const hasShot = wpn.state.clip > 0 || pillUnlimitedAmmo || pillStockFire && wpn.state.stock > 0;
+      if (phase === 'firing' && wpn.state.burstLeft > 0 && timer === 0 && hasShot && !blocked) {
         fireOnce(packet, player); fireAccepted = true; wpn.state.burstLeft--; timer = wpn.stats.fireTime / 1000 * rateScale;
       } else if (phase === 'ready' && !blocked) {
         const fireType = wpn.stats.fireType, auto = fireType === 0 || fireType === 6;
         const wants = auto ? trigger : pressed && !wpn.state.triggerHeld;
-        if (wants && wpn.state.clip > 0) {
+        if (wants && hasShot) {
           wpn.state.triggerHeld = true; fireOnce(packet, player); fireAccepted = true;
-          wpn.state.burstLeft = BURSTS[fireType] ? Math.min(BURSTS[fireType], wpn.state.clip + 1) - 1 : 0;
+          wpn.state.burstLeft = BURSTS[fireType] ? Math.min(BURSTS[fireType], Math.max(1, wpn.state.clip + (pillStockFire ? wpn.state.stock : 0))) - 1 : 0;
           const last = wpn.state.clip === 0 && wpn.stats.lastFireTime ? wpn.stats.lastFireTime : 0;
           timer = Math.max(wpn.stats.fireTime * rateScale, last, wpn.stats.boltAction ? wpn.stats.rechamberTime || 0 : 0) / 1000; phase = 'firing';
         } else if ((packet.pressed?.reload || wants && wpn.state.clip === 0) && reloadNeeded(wpn)) { beginReload(wpn); reloadAccepted = true; }
