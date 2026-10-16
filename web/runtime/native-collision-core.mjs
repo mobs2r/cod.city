@@ -37,6 +37,10 @@ export const T4_COLLISION_ADDRESSES = Object.freeze({
   // box started 0.5-4 units inside a 6-unit Makin wall brush: fraction 0, 1/1).
   resultLayout: Object.freeze({ allSolid: 46, startSolid: 47 }),
 });
+// WaW MP's 43 x 64 KiB virtual hunk pool normally comes from the same MEM2
+// region our browser DB zones occupy. Reserve host-owned, nonoverlapping RAM.
+// Pool-pointer global: 0x809AC8A4 / 0x809AC8D0; allocation stride: 0x809AC974.
+export const T4MP_HUNK_RESERVE = Object.freeze({ pointer:0x80ddae6c, base:0x93d10000, bytes:43 * 65536 });
 const SCRATCH = 0x93d00000, NAME = SCRATCH, CHECKSUM = SCRATCH + 0x400;
 const RESULT = SCRATCH + 0x500, START = SCRATCH + 0x600, END = SCRATCH + 0x610;
 const MINS = SCRATCH + 0x620, MAXS = SCRATCH + 0x630, CONTEXT = SCRATCH + 0x700;
@@ -74,6 +78,11 @@ export function createNativeCollisionCore(database, A = ZOMBIE_COLLISION_ADDRESS
       if (bytes.length > 1024) throw new Error('Collision map name is too long.');
       failed = true;
       memory.copy(NAME, bytes); memory.clear(CHECKSUM, 4);
+      if (A.hunkReserve && !view(A.hunkReserve.pointer,4).getUint32(0)) {
+        const {pointer,base,bytes} = A.hunkReserve;
+        if (!Number.isInteger(pointer) || !Number.isInteger(base) || !Number.isInteger(bytes) || base < 0x93d10000 || base % 65536 || bytes <= 0 || base + bytes > 0x94000000) throw Error('Invalid isolated collision hunk reserve.');
+        memory.clear(base,bytes); view(pointer,4).setUint32(0,base);
+      }
       call(A.initializeHunk);
       if (!view(A.dvarPool, 4).getUint32(0)) call(A.allocateDvars);
       if (!view(A.dvarPool, 4).getUint32(0)) throw new Error('Original dvar pool allocation did not store its pool.');

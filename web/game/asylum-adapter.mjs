@@ -38,6 +38,14 @@ import { createWiimoteDriver } from './wiimote-hid.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { AI_HOOK_VERSION, loadAIModule, validateAIInstance } from './ai-hooks.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
+import { createWeaponProjectiles } from './weapon-projectiles.mjs';
+import { radiusDamageAt } from './kino-throwables.mjs';
+import { createKinoAudio } from './kino-audio.mjs';
+import { KINO_SOUND_EVENTS as SND, POWERUP_ANNOUNCERS, enemySound } from './kino-sound-events.mjs';
+import { cueSoundSession } from './cue-sounds.mjs';
+import { roundMarkup } from './round-ticker.mjs';
+import { viewmodelFov } from './viewmodel-framing.mjs';
+import { createPillRun } from './zombie-pills.mjs';
 
 export const ASYLUM_MAP_ID = 'zm_asylum';
 export const ASYLUM_LEVEL = 'mp_asylum';
@@ -59,6 +67,7 @@ function hudMarkup() {
   return `<div class="kino-hud" aria-live="off">
     <div class="kino-crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="kino-round" data-round hidden></div>
+    <div class="kino-pill" data-pill hidden></div>
     <div class="kino-points"><small>POINTS</small><b data-points>0</b></div>
     <div class="kino-ammo"><b data-clip>0</b><span>|</span><em data-stock>0</em><small data-weapon>M1911</small></div>
     <div class="kino-hint" data-hint hidden></div>
@@ -71,11 +80,11 @@ function hudMarkup() {
   </div>`;
 }
 
-export function createAsylumAdapter() {
+export function createAsylumAdapter({pill=null}={}) {
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, actorService = null, ai = null, loading = null, loadingFraction = 0;
   let economy, offhand, barriers, doors, box, data, effects, feedback, recorder, finishResult = () => null, endScreen = null, spawn = null, inputRef = null;
   let disposed = false, gameOver = false, shown = null, shownWeapon = null, presenting = null, started = false, lastCamera = null, lastRender = null, lastHudKey = '', round = 0, useHeld = 0, focus = null;
-  let props = null, notice = '', noticeUntil = 0;
+  let props = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,viewAds=0;
   const player = { health: 100, maxHealth: 100, downed: false, lastDamage: -Infinity, t: 0 };
   const flags = new Set(), interactables = [], pendingActorHits = [], hudEvents = createHudEventState(), weaponMovement = createWeaponMovement(), debugFire = createDebugFire();
   const listeners = new Map(), on = (event, fn) => { if (!listeners.has(event)) listeners.set(event, []); listeners.get(event).push(fn); };
@@ -93,7 +102,9 @@ export function createAsylumAdapter() {
   }
   function damagePlayer(amount, info = {}) {
     if (player.downed || gameOver) return { health: player.health, downed: player.downed };
+    amount*=pillRun?.damageScale??1;
     player.health = Math.max(0, player.health - Math.max(0, Number(amount) || 0)); player.lastDamage = player.t;
+    if(info.mod==='MOD_MELEE')audio?.play(enemySound(String(info.attacker??'').split(':')[0],'attack'),{position:info.point,minInterval:.3});
     fire('player_damage', { amount, health: player.health, ...info });
     const hurt = hud?.querySelector('[data-hurt]'); if (hurt) { hurt.style.opacity = '.6'; setTimeout(() => { hurt.style.opacity = '0'; }, 250); }
     if (player.health <= 0) { player.downed = true; recorder?.down(); fire('player_downed', { selfRevive: false }); try { ai?.onPlayerDowned(); } catch (error) { console.error(error); } }
@@ -102,8 +113,14 @@ export function createAsylumAdapter() {
   function onAIEvent(event, payload = {}) {
     hudEvents.handle(event, payload);
     if (event === 'round_end') recorder?.round(payload.round);
-    if (event === 'round_start') barriers?.resetRound();
-    if (event === 'round_start' || event === 'round_end') { round = payload.round ?? round; const el = hud?.querySelector('[data-round]'); if (el) { el.hidden = !round; el.textContent = round; } }
+    if (event === 'round_start') {barriers?.resetRound();audio?.play(payload.dogs?SND.dogRoundStart:SND.roundStart,{maxDelay:5});}
+    if (event === 'round_end') audio?.play(SND.roundOver,{maxDelay:5});
+    if(event==='powerup')audio?.play(POWERUP_ANNOUNCERS[payload.name],{maxDelay:5});
+    if(event==='enemy_death')audio?.play(enemySound(payload.kind,'death'),{position:payload.origin,maxDelay:1});
+    if(event==='dog_explode'){effects?.explosion(payload.origin);audio?.play(SND.hellhoundExplode,{position:payload.origin,maxDelay:2});}
+    if(event==='dog_spawn')audio?.play(SND.hellhoundSpawn,{position:payload.origin,maxDelay:2});
+    if(event==='quad_explode'){effects?.gas(payload.origin,payload.gasRadius,payload.gasTime);audio?.play(SND.quadExplode,{position:payload.origin,maxDelay:2});}
+    if (event === 'round_start' || event === 'round_end') { round = payload.round ?? round; const el = hud?.querySelector('[data-round]'); if (el) { el.hidden = !round; el.innerHTML=roundMarkup(round);el.dataset.phase=event; } }
     if (event === 'game_over') showGameOver(payload.round ?? round);
   }
   function showGameOver(reached) {
@@ -139,8 +156,11 @@ export function createAsylumAdapter() {
       if (gameOver) return { ...pmove.getState(), ...inventory.state, fireAccepted: false };
       if (player.downed) packet = { ...packet, fire: false, moveX: 0, moveY: 0, wishMagnitude: 0, jumpRequested: false, pressed: {} };
       packet = debugFire.packet(packet);
+      pillRun?.step(dt);if(packet.pressed?.usePill&&!player.downed)pillRun?.use();
+      inventory.setPerkScales({reload:pillRun?.reloadScale??1});
       const p = pmove.step(packet, dt), w = inventory.step(packet, dt, p); debugFire.settle(w);
-      renderer?.setViewmodelMotion(weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt));
+      const motion=weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt);viewAds=motion.adsBlend;renderer?.setViewmodelMotion(motion);
+      projectiles?.step(dt);
       recorder?.tick(dt); player.t += dt;
       if (!player.downed && player.health < player.maxHealth && player.t - player.lastDamage > 2.5) player.health = player.maxHealth; // Kino regen (kino-adapter stepHealth)
       useHeld = packet.use ? useHeld + dt : 0;
@@ -183,7 +203,12 @@ export function createAsylumAdapter() {
       spawn = { origin: startBox.origin.slice(), angles: [0, startBox.angles?.[1] ?? 0, 0] };
       economy = createKinoEconomy({ start: ASYLUM_START_POINTS, unlimited: preview === true && test?.unlimitedPoints === true });
       offhand = createOffhand(stats);
-      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); }, meleeWeapon: stats.knife_zm ? 'knife_zm' : null });
+      projectiles=createWeaponProjectiles({trace:shotTrace,onMove:p=>effects?.energy(p.start,p.end,/upgraded/.test(p.weapon)),onImpact:p=>{
+        effects?.energyImpact(p.origin,/upgraded/.test(p.weapon));if(p.actor)pendingActorHits.push({actor:p.actor,point:p.origin,damage:p.stats.damage,weapon:p.weapon,mod:'MOD_PROJECTILE'});
+        const origin=p.origin.map((n,i)=>n+p.normal[i]*2);
+        for(const a of ai?.state.actors??[]){if(a.state==='dead')continue;const target=[a.pos[0],a.pos[1],a.pos[2]+30],amount=radiusDamageAt(Math.hypot(...target.map((n,i)=>n-origin[i])),{radius:p.stats.explosionRadius,inner:p.stats.explosionInnerDamage,outer:p.stats.explosionOuterDamage});if(!amount)continue;const t=worldTrace({start:origin,end:target,mask:MASK_SHOT});if(!t.startSolid&&t.fraction>=.99)pendingActorHits.push({actor:{actorId:a.handle??a.id,hitLocation:'torso_upper'},point:origin,damage:amount,weapon:p.weapon,mod:'MOD_PROJECTILE_SPLASH'});}
+      }});
+      inventory = createInventory({ stats, trace: shotTrace,onProjectile:p=>projectiles.launch(p), onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon);audio?.play(stats[shot.weapon]?.sounds?.fireSoundPlayer); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); }, meleeWeapon: stats.knife_zm ? 'knife_zm' : null });
       setLoading('Loading weapons…', .84);
       rigs = createRigLibrary(THREE, config.player?.appearance);
       inventory.give(START_WEAPON);
@@ -191,6 +216,9 @@ export function createAsylumAdapter() {
       setLoading('Building original map renderer…', .88);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       effects = createKinoEffects({ THREE, scene: renderer.scene });
+      const cues=await fetch('/build/kino-audio-cues.json').then(r=>r.ok?r.json():null).catch(()=>null);
+      audio=createKinoAudio({session:cueSoundSession(cues)});audio?.warm(Object.values(SND));
+      pillRun=createPillRun(pill,{ammo:()=>inventory.maxAmmo(),boards:()=>barriers?.repairAll({origin:pmove.getState().position}),heal:()=>{player.health=player.maxHealth;},points:n=>ai?.setPointScalar(n),consume:p=>{recorder?.assist();onAIEvent('notice',{text:p.name});}});
       pmove = createKinoPmove({ trace: worldTrace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         weaponSpeedScale: ads => { const s = inventory.current?.stats; if (!s) return 1; return ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1; } });
       shown = first; shownWeapon = START_WEAPON;
@@ -210,6 +238,7 @@ export function createAsylumAdapter() {
       try {
         actorService = await loadDirectorActors({ THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
         const mod = await loadAIModule('zombies');
+        if (!mod?.createAI) throw new Error('The zombie AI module is unavailable.');
         if (mod?.createAI) {
           const kinoData = await mod.loadAIData();
           const aiWorld = {
@@ -227,7 +256,7 @@ export function createAsylumAdapter() {
           };
           ai = validateAIInstance(await mod.createAI(aiWorld));
         }
-      } catch (error) { console.error('Asylum zombies AI failed to start; continuing without zombies.', error); ai = null; }
+      } catch (error) { throw new Error('Asylum zombies could not start. Please retry the match.', { cause:error }); }
       loading?.progress(1, 'Ready'); loading?.done(); loading = null;
       feedback = createCombatFeedback(hud);
       hud?.querySelector('[data-capture]')?.removeAttribute('hidden');
@@ -261,12 +290,14 @@ export function createAsylumAdapter() {
       if (shown) shown.rig.applyPose(shown.viewmodel.update(dt).pose);
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       props?.update(); effects?.update(gameOver ? 0 : dt);
-      renderer.render(endScreen?.camera?.({ ...frame.camera, viewmodelFov: 65 }, dt) ?? { ...frame.camera, viewmodelFov: 65 });
+      const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};renderer.render(endScreen?.camera?.(cameraFrame, dt) ?? cameraFrame);
+      audio?.listen(frame.camera.position,frame.camera.forward);
       endScreen?.poll({ wii: inputRef?.wiimote?.state ?? null, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const cross = hud?.querySelector('.kino-crosshair'), ptr = frame.camera.pointer;
       feedback?.render(ptr, inventory.state);
       if (cross) { cross.style.left = ptr ? `calc(50% + ${ptr.x * 50}%)` : ''; cross.style.top = ptr ? `calc(50% + ${ptr.y * 50}%)` : ''; }
       const v = hudEvents.view(), banner = v.banner?.text ?? '';
+      const pillEl=hud?.querySelector('[data-pill]');if(pillEl){pillEl.textContent=pillRun?.label??'';pillEl.hidden=!pillEl.textContent;}
       const hint = player.t < noticeUntil ? notice : focus ? focus.hint(ctx()) : barriers?.hint(pmove.getState()) ?? '';
       const w = inventory.state, key = [w.weapon, w.clip, w.stock, economy?.points, hint, banner].join(':');
       if (hud && key !== lastHudKey) {
@@ -278,7 +309,7 @@ export function createAsylumAdapter() {
         const b = hud.querySelector('[data-banner]'); b.hidden = !banner; b.querySelector('[data-banner-text]').textContent = banner;
       }
     },
-    setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver); },
+    setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver);if(captured)audio?.resume(); },
     attachInput(input) {
       inputRef = input;
       input.setAimGeometry(() => { const c = lastCamera ?? { fov: 65 }, el = hud?.parentElement?.querySelector('canvas'), aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9; return { hfov: 2 * Math.atan(Math.tan((c.fov ?? 65) * Math.PI / 360) / (4 / 3) * aspect) * 180 / Math.PI, aspect }; });
@@ -294,6 +325,7 @@ export function createAsylumAdapter() {
     dispose() {
       if (disposed) return; disposed = true; loading?.done(); loading = null;
       endScreen?.dispose();
+      audio?.dispose();pillRun?.dispose();projectiles?.clear();
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { props?.dispose(); effects?.dispose(); actorService?.dispose(); } catch (error) { console.error(error); }
       try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityAsylum; } } }

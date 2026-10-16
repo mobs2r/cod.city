@@ -61,6 +61,7 @@ export function createMatchRecorder({ mode, map, assisted = false, partySize = 1
   let seconds = 0, kills = 0, headshots = 0, deaths = 0, rounds = 0, finished = null;
   const activities = Object.fromEntries(ACTIVITY_STATS.map(key => [key, 0]));
   return {
+    assist(){if(!finished)assisted=true;},
     activity(key) { if (!finished && ACTIVITY_STATS.includes(key)) activities[key]++; },
     tick(dt) { if (!finished && Number.isFinite(dt) && dt > 0) seconds += Math.min(dt, .1); },
     kill(hit = {}) { if (finished) return; kills++; if (hit.hitLocation === 'head' || hit.hitLocation === 'helmet') headshots++; },

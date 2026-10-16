@@ -26,14 +26,14 @@ export function createKinoAudio({ session, AudioContextImpl = globalThis.AudioCo
     warm(aliases) { for (const a of aliases) if (a) load(a); },
     resume() { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); },
     // play(alias, { position, volume, minInterval }): one random original variant.
-    play(alias, { position = null, volume: v = 1, minInterval = 0 } = {}) {
+    play(alias, { position = null, volume: v = 1, minInterval = 0, maxDelay = .2 } = {}) {
       if (disposed || !alias || !available.has(alias)) return;
       const now = ctx.currentTime; if (minInterval && now - (last.get(alias) ?? -Infinity) < minInterval) return; last.set(alias, now);
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       load(alias).then(list => {
         // Never replay a stale shot/notify after a slow first decode, or after
         // leaving the match. Weapon packs are warmed before their first action.
-        if (disposed || !list.length || ctx.currentTime - now > .2) return;
+        if (disposed || !list.length || ctx.currentTime - now > Math.min(8, Math.max(.2, maxDelay))) return;
         const src = ctx.createBufferSource(), gain = ctx.createGain(); src.buffer = list[Math.floor(random() * list.length)]; gain.gain.value = v;
         if (voices.size >= 48) { const oldest = voices.values().next().value; oldest.stop(); voices.delete(oldest); }
         voices.add(src); const nodes = [src, gain];

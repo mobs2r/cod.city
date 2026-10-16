@@ -82,7 +82,7 @@ export function createWeapon(name, stats, { random = Math.random } = {}) {
 
 // Two-slot inventory + current weapon state machine. Phases: raising,
 // ready, firing (cooldown), reloading (full or per-shell), dropping.
-export function createInventory({ stats, trace, onShot = () => {}, onMelee = () => {}, random = Math.random, slots = INVENTORY_SLOTS, meleeWeapon = stats.knife_zm ? 'knife_zm' : null }) {
+export function createInventory({ stats, trace, onShot = () => {}, onMelee = () => {}, onProjectile = null, random = Math.random, slots = INVENTORY_SLOTS, meleeWeapon = stats.knife_zm ? 'knife_zm' : null }) {
   const weapons = [], hits = [];
   let melee = null; // { t, struck, time, delay, weapon, resume }
   let current = -1, phase = 'idle', timer = 0, pendingSwitch = null, reload = null, shots = 0, sprintRecovery = 0, wasSprinting = false, occupied = 0, returnTo = null, lastStandSaved = null;
@@ -109,6 +109,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       // pointer's aim when pointer aiming is active (right/down offsets).
       const yaw = packet.yaw - (packet.aimYaw ?? 0) + (random() * 2 - 1) * spread, pitch = packet.pitch + (packet.aimPitch ?? 0) + (random() * 2 - 1) * spread;
       const dir = viewForward(yaw, pitch), end = eye.map((n, i) => n + dir[i] * SHOT_RANGE);
+      if(onProjectile && s.weaponType===2 && s.projectileSpeed>0){onProjectile({weapon:wpn.name,origin:eye,dir,stats:s});continue;}
       const r = trace({ start: eye, end, mask: MASK_SHOT });
       const distance = SHOT_RANGE * r.fraction;
       if (r.fraction < 1 && !r.startSolid) {

@@ -6,18 +6,18 @@
   "sources": {
     "web/runtime/native-database-core.mjs": "1205a01c505808583db8490e5fbf15b6e92ba7a5440bdd0f290e571070ff2fe8",
     "web/runtime/native-world.mjs": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe",
-    "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
+    "web/runtime/native-collision-core.mjs": "bbd2fffa969cd85d29a529b877bf83da5dbff8dd337225f0e10d96017470aa69",
     "web/runtime/native-map-ents.mjs": "fc851a503a889f1c02b5d8d16f6d0bdb3a8ea4e877429d8f501f4eb12967627e",
-    "web/runtime/native-world-t4.mjs": "615d8dd05657c5fba705a2cdf0542018da7bc3048b08b208ec44854d2e194834",
+    "web/runtime/native-world-t4.mjs": "f277360d442bbe4cbdb8c3d4ed1586754103fb03cb0a06b76cec7df19a6f5e4a",
     "web/runtime/gx-texture.mjs": "a223913f62853f02eeb8a14d117c6499a8d1c7929ea266d8a3bfad7a6e52c34e",
-    ".runtime/database-t4mp-subset-wasm/database-t4mp-subset.wasm": "4135588589e3fe66565d13e9e098689128127ad7d036707c0b038cab69534857",
-    ".runtime/database-t4mp-subset-wasm/database-t4mp-subset.mjs": "3ff11a06ad329701745542a56495770f60fd65bdf4a674ff08c159a7ac3e1b0e",
+    ".runtime/database-t4mp-asylum-fixed/database-t4mp-subset.wasm": "2e83f2df9d198229cae82bd783d18ae90142d90f2aff604600a2e8dba8e2aa4b",
+    ".runtime/database-t4mp-asylum-fixed/database-t4mp-subset.mjs": "3ff11a06ad329701745542a56495770f60fd65bdf4a674ff08c159a7ac3e1b0e",
     "build/native-t4mp-profile.json": "aba639df5cbe3f4663212bb179cb1c83da6765ac1d351b6a8adb0ca48b14748a",
     "build/database-t4mp-subset-growth.json": "2985abe9aaac7212f673d2d3b8d67519b3459ef71c326695e58e474698d09e5f",
     "build/t4mp-rel-address-map.json": "1b2feb420d74cc0659b3bf9ae212c16349c1cf72e841544fb1987d8f62e0aafa",
-    "tools/probe-t4mp-zones.mjs": "c8d17abc62b5d84b0efc22e23d50017945be8733fcadae0f58d0a0218d2fd3f6",
-    "tools/build-t4mp-database.mjs": "82eeeda45ea1939cd087179e779dc97f3ca7ea95774393a84bc7ad164b78f517",
-    "tools/verify-native-t4mp.mjs": "c23062597b0e6a712d49659dee04c0fc593198bb1faf33e257d888d86b63ff10",
+    "tools/probe-t4mp-zones.mjs": "7c1a7a24420d91d13fa4ef083a8751d74e0050029a21f218cd0ca17495a4a628",
+    "tools/build-t4mp-database.mjs": "20db46f13a398f4949330943e79015b65d8a161a6f8158347eb40c8e30d9d0a7",
+    "tools/verify-native-t4mp.mjs": "d6b601e73451032067d412d012f3c15a1d1fbdbada8360b896553b52d56934f8",
     "runtime/recomp/subset_chassis.c": "044687d225eff8bba00cbb77f2a2264a54383243ca7f8e6b489cb7466dc18ead"
   },
   "executable": {
@@ -48,8 +48,8 @@
     "wasm": {
       "id": "database-t4mp-subset-wasm",
       "route": "/api/slice/files/database-t4mp-subset-wasm",
-      "bytes": 10801080,
-      "sha256": "4135588589e3fe66565d13e9e098689128127ad7d036707c0b038cab69534857"
+      "bytes": 11345781,
+      "sha256": "2e83f2df9d198229cae82bd783d18ae90142d90f2aff604600a2e8dba8e2aa4b"
     }
   },
   "profile": {
@@ -201,25 +201,25 @@
         ],
         "spawnClass": "mp_tdm_spawn",
         "hull": {
-          "fraction": 1,
+          "fraction": 0.19265173375606537,
           "normal": [
-            0,
-            0,
-            0
+            -0.12245982140302658,
+            0.14263340830802917,
+            0.9821707010269165
           ],
           "startSolid": false
         },
         "point": {
-          "fraction": 1,
+          "fraction": 0.19334542751312256,
           "normal": [
-            0,
-            0,
-            0
+            -0.12245982140302658,
+            0.14263340830802917,
+            0.9821707010269165
           ],
           "startSolid": false
         },
         "model": {
-          "fraction": 1,
+          "fraction": 0.378662109375,
           "startSolid": false
         },
         "addresses": "profile.collision"
@@ -235,17 +235,18 @@
       "world": {
         "name": "maps/mp/mp_asylum.d3dbsp",
         "surfaceCount": 2086,
-        "complete": false,
+        "complete": true,
         "triangles": 126699,
         "materials": 312,
         "images": 109,
         "brushModels": 76,
         "undecodedImages": 0,
         "streamCells": 42,
-        "pendingStreamIds": [
+        "emptySurfaceIds": [
           1281
         ],
-        "pendingStreams": 1,
+        "pendingStreamIds": [],
+        "pendingStreams": 0,
         "streams": [
           {
             "name": "as_bake_01_0022.sgm",
@@ -543,7 +544,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-10-14T22:14:23.838Z",
+      "verifiedAt": "2026-10-16T12:09:15.461Z",
       "gameplayReady": false
     }
   },

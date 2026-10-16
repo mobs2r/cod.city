@@ -42,6 +42,8 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   if (!source.outfit) throw Error('Selected soldier arms unavailable');
   const sampler = createMotionSampler(pack, motion.data);
   const idle = sampler.sample(new WeaponViewmodel(pack, motion.data).name('idle'), 0).slice();
+  const adsClip=pack.clips.find(c=>c.name===pack.actions?.ads_up);
+  const adsPose=adsClip?sampler.sample(adsClip.name,adsClip.duration).slice():null;
   // Rebind in the authored grip, not the very different retail T-pose. Using
   // the T-pose here double-deforms weighted elbow/wrist vertices at rest.
   const target = { bones: pack.boneNames, bind: pack.boneNames.map((_, i) => [...idle.slice(i * 8, i * 8 + 7)]) };
@@ -105,10 +107,17 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
     root.position.fromArray(idle, weaponTag * 8 + 4).negate(); root.add(weaponRoot);
     weaponRoot.matrixAutoUpdate = false;
     const q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const adsDelta=new THREE.Quaternion(),adsFrom=new THREE.Quaternion(),adsTo=new THREE.Quaternion(),adsRotation=new THREE.Quaternion(),identity=new THREE.Quaternion();
     const update = frame => {
       const { clip, clipTime } = frame;
       const pose = sampler.sample(clip, clipTime);
-      const aim = handAimBlend(frame, pack.clips.find(c => c.name === clip)?.duration);
+      const aim = Number.isFinite(frame.adsBlend)?frame.adsBlend:handAimBlend(frame, pack.clips.find(c => c.name === clip)?.duration);
+      // Several originals reuse their hip-fire clip for ADS. Native playback
+      // layers the aimed pose over that clip; playing it alone drops the gun
+      // out of the sights on every shot. Keep the authored recoil on top.
+      if(adsPose&&aim>0&&frame.action==='fire'&&(!pack.actions?.ads_fire||pack.actions.ads_fire===pack.actions.fire)){
+        for(let i=0;i<pack.boneNames.length;i++){const at=i*8;adsFrom.fromArray(idle,at).normalize();adsTo.fromArray(adsPose,at).normalize();adsDelta.copy(adsTo).multiply(adsFrom.invert());if(adsDelta.w<0)adsDelta.set(-adsDelta.x,-adsDelta.y,-adsDelta.z,-adsDelta.w);adsTo.copy(adsDelta);adsDelta.copy(identity).slerp(adsTo,aim);adsRotation.fromArray(pose,at).normalize().premultiply(adsDelta).toArray(pose,at);for(let k=4;k<7;k++)pose[at+k]+=(adsPose[at+k]-idle[at+k])*aim;}
+      }
       for (let i = 0; i < 3; i++) root.position.setComponent(i, -idle[weaponTag * 8 + 4 + i] * (1 - aim) - VIEWMODEL_OFFSET[i] * aim);
       bones.forEach((b, i) => { const at = i * 8; b.matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); b.matrixWorldNeedsUpdate = true; });
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;

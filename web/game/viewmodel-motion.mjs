@@ -69,7 +69,7 @@ export class WeaponViewmodel {
   constructor(pack, data) {
     this.sampler = createMotionSampler(pack, data); this.clips = new Map(pack.clips.map(c => [c.name, c]));
     this.actions = pack.actions ?? (pack.weapon === 'm1911_zm' ? Object.fromEntries([...ACTIONS].map(a => [a, PREFIX + ({ sprint:'sprint_loop', empty_sprint:'empty_sprint_loop' }[a] ?? a) + '_zm']).filter(([,n]) => this.clips.has(n))) : {});
-    this.empty = false; this.ads = false; this.sprint = false; this.dive = 'none'; this.serial = 0;
+    this.empty = false; this.ads = false; this.adsBlend = 0; this.sprint = false; this.dive = 'none'; this.serial = 0;
     this.play(this.actions.first_raise ? 'first_raise' : this.actions.pullout ? 'pullout' : 'idle');
   }
   name(action) {
@@ -102,7 +102,9 @@ export class WeaponViewmodel {
     if (dive !== 'none') return;
     const timing = key => { const ms=this.sampler.pack.variant?.timingMs?.[key]; if (!Number.isInteger(ms) || ms<=0) throw Error('Original action timing unavailable.'); return ms/1000; };
     if (reloadAccepted) { const duration=reloadDuration > 0 ? reloadDuration : timing(this.empty ? 'reloadEmpty' : 'reload'); this.ads = false; this.play('reload', { duration }); return; }
-    if (fireAccepted) { this.play('fire'); return; }
+    // Mouse ADS + fire in the same command must enter the aimed shot instead
+    // of keeping the previous hip state throughout a full-auto burst.
+    if (fireAccepted) { this.ads=!!command.ads&&adsAllowed&&!this.sprint;this.play('fire'); return; }
     const nextAds = !!command.ads && adsAllowed && !this.sprint;
     if (nextAds !== this.ads && !['reload', 'first_raise', 'pullout', 'putaway', 'fire'].includes(this.action)) {
       const fraction = this.aimHold ? 1 : this.action === 'ads_up' ? Math.min(1, this.time / this.duration) : this.action === 'ads_down' ? 1 - Math.min(1, this.time / this.duration) : Number(this.ads);
@@ -113,7 +115,9 @@ export class WeaponViewmodel {
   }
   update(dt) {
     if (!Number.isFinite(dt) || dt < 0 || dt > .25) throw Error('Invalid viewmodel timestep.');
-    if (this.aimHold) return { pose: this.sampler.sample(this.clip.name, this.clip.duration), clipTime: this.clip.duration, action: this.action, clip: this.clip.name, ads: this.ads, events: [], serial: this.serial };
+    const aimSeconds=Math.max(.001,(this.sampler.pack.variant?.timingMs?.[this.ads?'adsIn':'adsOut']??100)/1000);
+    this.adsBlend=Math.max(0,Math.min(1,this.adsBlend+(this.ads?1:-1)*dt/aimSeconds));
+    if (this.aimHold) return { pose: this.sampler.sample(this.clip.name, this.clip.duration), clipTime: this.clip.duration, action: this.action, clip: this.clip.name, ads: this.ads, adsBlend:this.adsBlend, events: [], serial: this.serial };
     const before = this.time; this.time += dt;
     const events = [], clip = this.clip, duration = this.duration;
     // Carry loop cycles without losing notifies when render FPS is below 30.
@@ -125,7 +129,7 @@ export class WeaponViewmodel {
     this.startNotifies = false;
     const pose = this.sampler.sample(clip.name, this.time / duration * clip.duration, this.loop);
     const clipTime = (this.loop ? this.time % duration : Math.min(this.time, duration)) / duration * clip.duration;
-    const snapshot = { pose, clipTime, action: this.action, clip: clip.name, ads: this.ads, events, serial: this.serial };
+    const snapshot = { pose, clipTime, action: this.action, clip: clip.name, ads: this.ads, adsBlend:this.adsBlend, events, serial: this.serial };
     if (!this.loop && this.time >= duration) this.resting();
     return snapshot;
   }

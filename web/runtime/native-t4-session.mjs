@@ -6,7 +6,7 @@
 // (/api/native-t4). The Kino and multiplayer sessions are separate.
 import { verifiedNativeBytes } from './native-kino-session.mjs';
 import { createNativeDatabaseCore } from './native-database-core.mjs';
-import { createNativeCollisionCore, T4_COLLISION_ADDRESSES } from './native-collision-core.mjs';
+import { createNativeCollisionCore, T4_COLLISION_ADDRESSES, T4MP_HUNK_RESERVE } from './native-collision-core.mjs';
 import { createNativeMaterialReader, T4_MATERIAL_LAYOUT } from './native-world.mjs';
 import { findT4MapEnts, parseEntityString, worldspawnSettings } from './native-map-ents.mjs';
 import { readNativeCharacterModel, flattenCharacterModel, T4_XMODEL_LAYOUT } from './native-xmodel.mjs';
@@ -24,7 +24,7 @@ export const T4_SESSION_KINDS = Object.freeze({
   multiplayer: Object.freeze({ subset: 'database-t4mp', profile: 't4-multiplayer', records: 'maps', level: /^mp_[a-z0-9_]+$/, chain: T4MP_LEVEL_CHAIN, bsp: l => `maps/mp/${l}.d3dbsp`, start: c => c.spawn, multiplayer: true }),
 });
 // Collision entry points: the campaign's, or the MP REL's mapped ones (profile.collision).
-export const t4CollisionAddresses = (manifest, kind = 'campaign') => kind === 'multiplayer' ? Object.freeze({ ...T4_COLLISION_ADDRESSES, ...manifest.profile.collision }) : T4_COLLISION_ADDRESSES;
+export const t4CollisionAddresses = (manifest, kind = 'campaign') => kind === 'multiplayer' ? Object.freeze({ ...T4_COLLISION_ADDRESSES, ...manifest.profile.collision, hunkReserve:T4MP_HUNK_RESERVE }) : T4_COLLISION_ADDRESSES;
 
 export function validateNativeT4Manifest(manifest, level, kindName = 'campaign') {
   const kind = T4_SESSION_KINDS[kindName]; if (!kind) throw new Error('Unknown World at War session kind.');
@@ -43,6 +43,8 @@ export function validateNativeT4Manifest(manifest, level, kindName = 'campaign')
   if (!validDescriptor(e) || e.name !== c.name || !Number.isInteger(e.entities)) throw new Error(`${level} entity descriptor is invalid.`);
   const w = record.world;
   if (!w || w.name !== c.name || w.complete !== true || !Array.isArray(w.streams) || w.streams.length > 1024 || !w.streams.every(s => validDescriptor(s) && /^[a-z0-9_]+\.sgm$/i.test(s.name)) || new Set(w.streams.map(s => s.name)).size !== w.streams.length) throw new Error(`${level} world descriptor is invalid.`);
+  const empty = w.emptySurfaceIds ?? [];
+  if (!Array.isArray(empty) || empty.some(id => !Number.isInteger(id) || id < 0 || id >= w.surfaceCount) || new Set(empty).size !== empty.length) throw new Error(`${level} empty surface descriptor is invalid.`);
   return { manifest, record, chain, kind };
 }
 
@@ -87,7 +89,8 @@ export async function loadNativeT4Session(manifest, level, { fetcher = fetch, on
         }
         alive();
         const world = readNativeWorldT4(database.memory, asset.address, { streamCells: cells, tolerant: true });
-        if (!world.complete || world.surfaces.length !== record.world.surfaceCount || world.materials.length !== record.world.materials || world.surfaces.reduce((n, s) => n + s.triangleCount, 0) !== record.world.triangles) throw new Error('Original WaW world geometry differs from verification.');
+        const empty = record.world.emptySurfaceIds ?? [];
+        if (!world.complete || world.surfaces.length + world.emptySurfaceIds.length !== record.world.surfaceCount || JSON.stringify(world.emptySurfaceIds) !== JSON.stringify(empty) || world.materials.length !== record.world.materials || world.surfaces.reduce((n, s) => n + s.triangleCount, 0) !== record.world.triangles) throw new Error('Original WaW world geometry differs from verification.');
         return world;
       })().catch(error => { worldPromise = null; throw error; });
     }

@@ -80,7 +80,10 @@ export async function t4mpSpec(map, profile) {
       `CODTENDO_SYSCALL_STUB=0x${(profile.dol.cacheVectors - 0x20).toString(16).toUpperCase()}u`],
     componentEntries: [hex(profile.code.outerZone)],
     extraAddresses: [...new Set([...Object.values(profile.code).flat().filter(Boolean).map(hex), ...Object.values(profile.dol).filter(v => v && v !== profile.dol.osThreadStack && v !== profile.dol.osStartupSetting).map(hex),
-      ...['initializeHunk', 'loadMap', 'boxTrace', 'transformedBoxTrace', 'allocateDvars', 'registerBool'].map(k => profile.collision[k]).filter(Boolean).map(hex)])],
+      ...['initializeHunk', 'loadMap', 'boxTrace', 'transformedBoxTrace', 'allocateDvars', 'registerBool'].map(k => profile.collision[k]).filter(Boolean).map(hex),
+      // Asylum's first populated brush trace reaches VectorSubtract and the
+      // native brush leaf trace, previously masked by the overlapping hunk.
+      '0x808154C4','0x808E371C'])],
     t4Levels: Object.keys(t4.levels ?? {}),
   };
 }

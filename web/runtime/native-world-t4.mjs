@@ -31,9 +31,13 @@ export function readNativeWorldT4(memory, worldAddress, { streamCells = [], tole
       streamed.set(record.surfaceId, { cell: name, ...readNativeGXGeometry(decoded.memory, record.arrays, surfaces.getUint32(o + L.arrayCount), record.display, T4_STREAM_GX_DISPLAY) });
     }
   }
-  const geometry = [], pendingStreamIds = [];
+  const geometry = [], pendingStreamIds = [], emptySurfaceIds = [];
   for (let i = 0; i < surfaceCount; i++) {
     const o = i * L.surfaceStride, arrays = surfaces.getUint32(o + L.arrays), display = surfaces.getUint32(o + L.display);
+    // The original surface table can contain a deliberately empty GX record
+    // (Asylum 1281): no arrays, no display list and zero array count. It has no
+    // drawable geometry to stream. Nonempty missing records still fail closed.
+    if (!arrays && !display && surfaces.getUint32(o + L.arrayCount) === 0 && !streamed.has(i)) { emptySurfaceIds.push(i); continue; }
     if ((!arrays || !display) && !streamed.has(i)) { pendingStreamIds.push(i); continue; }
     const material = resources.material(surfaces.getUint32(o + L.material));
     const bounds = Array.from({ length: 6 }, (_, k) => surfaces.getFloat32(o + L.bounds + k * 4));
@@ -54,6 +58,6 @@ export function readNativeWorldT4(memory, worldAddress, { streamCells = [], tole
   if (brushModels[0].surfaceStart !== 0) throw new Error('WaW brush model 0 does not start the surface table.');
   const name = (() => { const b = memory.view(header.getUint32(0), 64), e = b.indexOf(0); return new TextDecoder().decode(b.subarray(0, e)); })();
   const lodChains = readNativeWorldLods(memory, worldAddress, surfaceCount, T4_WORLD_LOD);
-  return { name, surfaceCount, surfaces: geometry, brushModels, lodChains, pendingStreamIds, streamCells: seen.size, materials: [...resources.materials.values()], images: [...resources.images.values()],
+  return { name, surfaceCount, surfaces: geometry, brushModels, lodChains, pendingStreamIds, emptySurfaceIds, streamCells: seen.size, materials: [...resources.materials.values()], images: [...resources.images.values()],
     complete: pendingStreamIds.length === 0, shaderTranslationReady: false, gameplayReady: false };
 }

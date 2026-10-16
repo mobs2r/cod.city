@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveLoadoutPreview, lockerPreviewSelection, DEFAULT_PREVIEW_MODEL } from '../web/loadout-preview-state.mjs';
-import { capePoint, capeDeformation, clothWeaveData, fitCapePoint, CAPE_COLORS } from '../web/loadout-cape.mjs';
+import { capePoint, capeDeformation, clothWeaveData, fitCapePoint, fitCapeGrid, CAPE_COLORS } from '../web/loadout-cape.mjs';
 const hooded = { id: DEFAULT_PREVIEW_MODEL }, tactical = { id: 'c_rus_spet_mp_body_standard' };
 const catalog = { players: [hooded, tactical], weapons: [{ id: 'm1911_zm' }, { id: 'g11_lps_zm' }, { id: 'ray_gun_zm' }, { id: 'ithaca_zm' }, { id: 'mp5k_zm' }], finishes: [{ id: 'standard' }, { id: 'camo_gold', available: true }, { id: 'solid_camo_ice', available: true }] };
 test('empty loadout uses the hooded CIA and a real held stock weapon', () => {
@@ -53,4 +53,16 @@ test('cloth folds and motion remain subtle and the collar stays pinned', () => {
   const values = new Set();
   for (let i = 0; i < data.length; i += 4) { assert.equal(data[i+3],255); assert.ok(data[i] >= 200 && data[i] <= 255); values.add(data[i]); }
   assert.ok(values.size > 20,'woven threads have subtle variation, not a flat color');
+});
+
+test('cape shoulder yoke is flat across the full width and cannot ripple with the head', () => {
+  const surfaces = [{positions:[-17,-10,59.5,-12,0,59.5,-15,10,59.5,-18,-3,54]}];
+  const grid = fitCapeGrid(surfaces);
+  for(let r=0;r<=7;r++){
+    const row=grid.slice(r*25,(r+1)*25);
+    assert.equal(new Set(row.map(p=>p[0])).size,1,'no per-vertex shoulder bumps');
+    assert.equal(new Set(row.map(p=>p[2])).size,1,'straight top and upper seams');
+  }
+  assert.ok(grid.slice(0,25).every(p=>p[0] <= -17.8),'whole top clears retained outfit');
+  for(const row of [0,.1,.2,.22]) for(const col of [0,.25,.5,.75,1]) assert.deepEqual(capeDeformation(col,row,10),[0,0,0]);
 });

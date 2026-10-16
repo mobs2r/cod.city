@@ -19,3 +19,7 @@ test('slow first decode does not replay stale gunshots or start sounds after dis
   audio.play('shot'); audio.context.currentTime = 1; resolve(decoded); await flush(); assert.equal(audio.context.sources.length, 0);
   audio.play('shot'); audio.dispose(); await flush(); assert.equal(audio.context.sources.length, 0);
 });
+test('important announcer/music cues survive a slow first decode but never play after exit',async()=>{
+  let resolve;const audio=createKinoAudio({AudioContextImpl:Context,session:{sounds:['round'],loadSound:()=>new Promise(r=>{resolve=r;})}});
+  audio.play('round',{maxDelay:5});audio.context.currentTime=1;resolve(decoded);await flush();assert.equal(audio.context.sources.length,1);audio.dispose();
+});

@@ -36,6 +36,11 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
 
   function freeCtx() { return { ...game.ctx(), economy: FREE_ECONOMY, remote: true }; }
   function onEvent(e, d, from) {
+    if(e==='projectile'){
+      const vector=v=>Array.isArray(v)&&v.length===3&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<100000);
+      if(['ray_gun_zm','ray_gun_upgraded_zm'].includes(d.weapon)&&vector(d.origin)&&vector(d.dir)&&Math.abs(Math.hypot(...d.dir)-1)<.01)game.receiveProjectile?.(d,from);
+      return;
+    }
     if (e === 'damage' && d.target === localId) game.damageLocal(Number(d.amount) || 0, { mod: typeof d.mod === 'string' ? d.mod : 'MOD_MELEE', attacker: typeof d.attacker === 'string' ? d.attacker : 'zombie' });
     else if (e === 'revive' && d.target === localId) lastStand.revived(from);
     else if (e === 'grenade' && ['frag_grenade_zm', 'zombie_cymbal_monkey', 'claymore_zm'].includes(d.name)) {
@@ -94,6 +99,7 @@ export function createKinoCoop({ net, actors, playerMotion = null, zombieMotions
   return {
     session, lastStand, view, isHost, localId,
     throwGrenade(data) { session.event('grenade', data); },
+    projectile(data){session.event('projectile',data);},
     // Host: a powerup grab, replayed on every client; a client's grenade result back to it.
     powerup(name, collector) { if (isHost && KINO_POWERUPS.includes(name)) session.event('powerup', { name, ...(typeof collector === 'string' ? { collector } : {}) }); },
     grenadeResult(to, { hits = 0, kills = 0 } = {}) { if (isHost && to && to !== localId && (hits || kills)) session.event('grenade_result', { to, hits, kills }); },

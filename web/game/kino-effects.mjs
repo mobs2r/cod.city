@@ -79,6 +79,14 @@ export function createKinoEffects({ THREE, scene }) {
       const mesh = new THREE.Mesh(g, m); mesh.position.set(origin[0], origin[1], origin[2]); scene.add(mesh);
       live.push({ kind: 'gas', object: mesh, g, m, life: Math.max(.5, time), t: 0 });
     },
+    explosion(origin) { burst(origin,{count:32,color:0xff8f35,speed:180,up:120,size:9,life:.55,gravity:120}); },
+    energy(start,end,upgraded=false){
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([...start,...end]),3));
+      const m=new THREE.LineBasicMaterial({color:upgraded?0xff553c:0x6dff77,transparent:true,opacity:.95,depthWrite:false,blending:THREE.AdditiveBlending});
+      const line=new THREE.Line(g,m);scene.add(line);live.push({kind:'tracer',object:line,g,m,life:.045,t:0});
+      const orbG=new THREE.SphereGeometry(3,8,6),orbM=new THREE.MeshBasicMaterial({color:upgraded?0xff8860:0xc7ffa3,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending}),orb=new THREE.Mesh(orbG,orbM);orb.position.set(...end);scene.add(orb);live.push({kind:'tracer',object:orb,g:orbG,m:orbM,life:.045,t:0});
+    },
+    energyImpact(origin,upgraded=false){burst(origin,{count:24,color:upgraded?0xff633e:0x7dff55,speed:140,up:90,size:6,life:.4,gravity:0});},
     // AI weapon fire (survival 'ai_fire'): a short-lived tracer line.
     tracer(start, end) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...start, ...end]), 3));

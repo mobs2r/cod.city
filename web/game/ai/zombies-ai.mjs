@@ -137,7 +137,7 @@ export async function createAI(world, options = {}) {
   const trace = request => { if (!world.trace || traceBudget <= 0) return null; traceBudget--; try { return world.trace(request); } catch { return null; } };
   const groundZ = (p, up = 24, down = 72) => {
     const t = trace({ start: [p[0], p[1], p[2] + up], end: [p[0], p[1], p[2] - down], mask: 1 });
-    if (!t || t.startSolid || t.fraction >= 1) return null;
+    if (!t || t.startSolid || t.allSolid || t.fraction >= 1 || t.normal && t.normal[2]<.65) return null;
     return p[2] + up - (up + down) * t.fraction;
   };
 
@@ -271,7 +271,9 @@ export async function createAI(world, options = {}) {
     if (dist < 1e-3) return 0;
     const step = Math.min(dist, speed * dt), f = step / dist;
     z.pos[0] += dx * f; z.pos[1] += dy * f; z.pos[2] += (target[2] - z.pos[2]) * f;
-    if (snap && ((z.id + tick) % 4 === 0)) { const g = groundZ(z.pos, 18, 40); if (g !== null) z.pos[2] = g; }
+    // Navigation nodes are routing hints, not floor heights. Support every
+    // walking actor, not just the final direct chase segment, within budget.
+    if (!['leap','traverse','rise'].includes(z.state) && (z.id + tick) % 4 === 0) { const g = groundZ(z.pos, 24, 64); if (g !== null) z.pos[2] = g; }
     face(z, yawTo(z.pos, target), dt);
     return dist - step;
   }
@@ -610,10 +612,13 @@ export async function createAI(world, options = {}) {
     const riseDeath = wasRising && z.riseClip ? (z.anim.time < (motion.notifyTime(z.riseClip, 'deathout') ?? Infinity) ? 'ai_zombie_traverse_ground_v1_deathinside' : 'ai_zombie_traverse_ground_v1_deathoutside') : null;
     const deathClip = riseDeath && motion.has(riseDeath) ? riseDeath : z.kind === 'dog' ? pick(DOG.death, random) : z.kind === 'quad' ? pick(QUAD.death, random) : !z.hasLegs ? pick(CRAWL.death, random) : z.gibRef === 'no_legs' ? 'ai_gib_bothlegs_gib' : pick(ANIMS.death, random);
     z.anim.play(deathClip, { blend: .1, restart: true });
+    emit('enemy_death',{kind:z.kind,origin:z.pos.slice()});
     // quad_killed_override / quad_post_death: bullet kills burst into gas.
-    if (z.kind === 'quad' && (info.mod === 'MOD_PISTOL_BULLET' || info.mod === 'MOD_RIFLE_BULLET')) quadExplode(z);
+    // Nova gas is a death trait, not a bullet-only event: energy/splash and
+    // trap kills must not silently lose it. Ordinary legless zombies aren't Nova crawlers.
+    if (z.kind === 'quad' && !z.exploded) quadExplode(z);
     z.deadAt = time; rules.killed++;
-    if (z.kind === 'dog') onDogDeath(z);
+    if (z.kind === 'dog') {emit('dog_explode',{origin:z.pos.slice()});onDogDeath(z);}
     corpses.push(z); while (corpses.length > MAX_CORPSES) { const c = corpses.shift(); if (actors.has(c.id)) remove(c); }
     // zombie_death_points -> powerup_drop (player kills only).
     if (info.byPlayer && options.powerups !== false) {
@@ -936,7 +941,7 @@ export async function createAI(world, options = {}) {
         case 'chase': if (z.anim.clip !== z.runAnim) z.anim.play(z.runAnim, { loop: true }); stepChase(z, dt); runCheck(z); break;
         case 'melee': stepMelee(z, dt, fired); break;
         case 'leap': stepLeap(z, dt, fired); break;
-        case 'dead': if (z.anim.done && time - z.deadAt > z.lib.duration(z.anim.clip) + (z.kind === 'dog' ? .3 : CORPSE_SECONDS)) { const i = corpses.indexOf(z); if (i >= 0) corpses.splice(i, 1); remove(z); } break;
+        case 'dead': if (z.kind==='dog' && time-z.deadAt>.45 || z.anim.done && time - z.deadAt > z.lib.duration(z.anim.clip) + CORPSE_SECONDS) { const i = corpses.indexOf(z); if (i >= 0) corpses.splice(i, 1); remove(z); } break;
       }
       // kill_crawler_over_time.
       if (z.state !== 'dead' && z.crawlerDieAt && time >= z.crawlerDieAt) kill(z);

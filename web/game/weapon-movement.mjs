@@ -9,7 +9,7 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const delta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)) / RAD;
 // Dolphin dive: the viewmodel rides a little higher (units up) and tilts its
 // muzzle up (degrees) so the weapon stays in frame while prone in the air.
-export const DIVE_VIEWMODEL_RAISE = 1.8, DIVE_VIEWMODEL_PITCH = 2.5, DIVE_VIEWMODEL_RESPONSE = 18;
+export const DIVE_VIEWMODEL_RAISE = 5.5, DIVE_VIEWMODEL_PITCH = 5, DIVE_VIEWMODEL_RESPONSE = 18;
 export function createWeaponMovement() {
   let cycle = 0, ads = 0, prior = null, wasGrounded = true, mantleLower = 0, landingDip = 0, previousZSpeed = 0, diveLift = 0;
   const sway = [0, 0, 0, 0];

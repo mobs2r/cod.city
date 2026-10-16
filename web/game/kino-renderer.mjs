@@ -70,7 +70,9 @@ function anglesForward([pitch, yaw]) {
 // Tool surfaces the retail renderer never shows as color (shadow casters,
 // HDR portals, the extra-camera render target) are skipped. Decal and glass
 // layers get approximate blending until Wii TEV/techset translation exists.
-const HIDDEN_MATERIAL = /^wc?\/(shadowcaster|caulk_shadow|hdrportal_(darken|lighten)|extracam_)/;
+// Sky portal brushes only select the sky pass. Drawing their colour map as
+// ordinary geometry creates the opaque white slabs around window openings.
+const HIDDEN_MATERIAL = /^wc?\/(shadowcaster|caulk_shadow|hdrportal_(darken|lighten)|extracam_|sky(?:_|\/|$))/;
 const DECAL_MATERIAL = /decal|_dec_|chalk|scrawl|blood|stain|poster|signs|fence|trashpile_blend/;
 const GLASS_MATERIAL = /global_glass/;
 const CHALK_MATERIAL = /chalk|scrawl/;
@@ -436,7 +438,10 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   // presentation offset (forward, right, down in view units) places it.
   const viewmodelMount = new THREE.Group(); viewmodelMount.position.set(...VIEWMODEL_OFFSET); viewScene.add(viewmodelMount);
   if (viewmodel?.root) viewmodelMount.add(viewmodel.root);
-  let width = 0, height = 0, flashLife = 0, last = performance.now();
+  let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now();
+  const muzzleGlow=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xffd887,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
+  viewScene.add(muzzleGlow);resources.push(muzzleGlow.geometry,muzzleGlow.material);muzzleGlow.visible=false;
+  const flashPoint=new THREE.Vector3();
   const overhead = new THREE.OrthographicCamera(-1000, 1000, 1000, -1000, 1, 20000); overhead.up.set(0, 1, 0);
   const cutaway = new THREE.Plane(new THREE.Vector3(0, 0, -1), 110);
   const verticalFov = (horizontalDeg4x3, aspect) => 2 * Math.atan(Math.tan(horizontalDeg4x3 * Math.PI / 360) / (4 / 3)) * 180 / Math.PI;
@@ -449,7 +454,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     setViewmodelOffset(x, y, z) { viewmodelMount.position.set(x, y, z); },
     setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i])); viewmodelMount.rotation.set(...angles, 'ZYX'); },
     setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
-    muzzleFlash() { flashLife = .05; },
+    muzzleFlash(weapon='') { flashLife = .04;flashWeapon=weapon; },
     render(cameraFrame) {
       const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
       const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
@@ -478,7 +483,13 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       camera.position.set(x, y, z); camera.lookAt(x + f[0], y + f[1], z + f[2]);
       if (skybox) skybox.position.set(x, y, z);
       for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.material.opacity = Math.max(0, s.userData.life / .09); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); sparks.splice(i, 1); } }
-      flashLife = Math.max(0, flashLife - dt); flash.intensity = flashLife > 0 ? 900 : 0; flash.position.set(24, -4, -2);
+      flashLife = Math.max(0, flashLife - dt); flash.intensity = flashLife > 0 ? 900 : 0;
+      viewmodelMount.updateMatrixWorld(true);
+      const muzzle=viewmodelMount.getObjectByName('tag_flash');
+      if(muzzle)muzzle.getWorldPosition(flashPoint);else flashPoint.set(24,-4,-2);
+      flash.position.copy(flashPoint);muzzleGlow.position.copy(flashPoint);muzzleGlow.visible=flashLife>0;
+      const energy=/^ray_gun/.test(flashWeapon),shotgun=/ithaca|rottweil|spas|hs10/.test(flashWeapon),color=energy?(/upgraded/.test(flashWeapon)?0xff6644:0x84ff66):0xffbf69;
+      flash.color.setHex(color);muzzleGlow.material.color.setHex(color);muzzleGlow.scale.set(energy?2:shotgun?5:3,energy?1.5:2,energy?1.5:2);
       renderer.clear(); renderer.render(scene, camera); if(!cameraFrame.hideViewmodel){renderer.clearDepth(); renderer.render(viewScene, viewCamera);}
     },
     dispose() { for (const s of sparks) s.material.dispose(); resources.forEach(r => r.dispose()); renderer.dispose(); },

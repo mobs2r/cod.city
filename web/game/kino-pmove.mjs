@@ -419,7 +419,11 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       return this.getState();
     },
     getState() {
-      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && !mantle, eyeHeight: STANCE_HULL[ps.stance].view };
+      // The collision hull goes prone immediately for clearance, but the eye
+      // follows the launch arc before settling into the low landing pose.
+      const diveAir = dive === 'start' || dive === 'airborne';
+      const eyeHeight = diveAir ? STANCE_HULL.prone.view + (STANCE_HULL.stand.view - STANCE_HULL.prone.view) * Math.max(0, 1 - (ps.time - diveAt) / 420) : STANCE_HULL[ps.stance].view;
+      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && !mantle, eyeHeight };
     },
     resetInput() { ps.sprint = false; sprintMs = 0; },
     // Test/debug only (loopback preview hook): drop the hull at an origin.

@@ -9,6 +9,7 @@ import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './il
 import { createAccessRefresher } from './access-refresh.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, hasDeveloperAccess, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
+import { rollPill } from './game/zombie-pills.mjs';
 import { createDedicatedAdapter } from './game/dedicated-adapter.mjs';
 import { createDedicatedClient } from './game/dedicated-client.mjs';
 import { loadCompetitiveBoards } from './competitive.mjs';
@@ -195,7 +196,7 @@ function matchConfig(mode) {
 }
 // Each launch gets a fresh adapter; a probe instance only answers capability
 // questions. Zombies picks its adapter by map (Kino der Toten or Asylum).
-const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: createKinoAdapter, asylum: createAsylumAdapter }), multiplayer: () => createMpAdapter(), survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
+const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: ()=>createKinoAdapter({pill:state.zombiePill}), asylum: ()=>createAsylumAdapter({pill:state.zombiePill}) }), multiplayer: () => createMpAdapter(), survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
 const adapterProbes = {};
 function adapterFor(mode, fresh = false) {
   if (matchNet()?.dedicated) return createDedicatedAdapter();
@@ -254,6 +255,7 @@ const COOP_PLAYLISTS = {
 const coopFor = mode => Object.values(COOP_PLAYLISTS).find(entry => entry.mode === mode) ?? null;
 function menuActions(modeId) {
   const go = screen => {
+    if (screen === 'maps') state.mapReturnScreen = state.menuScreen;
     // Local versus plays the online playlists (TDM / FFA) over the in-memory relay.
     if (screen === 'local' && modeId === 'multiplayer' && !MATCHMAKING_PLAYLISTS.includes(state.playlist)) state.playlist = 'tdm';
     state.menuScreen = screen; clickSound(); renderModeView(); focusCodMenu($('#mode-view'));
@@ -264,10 +266,12 @@ function menuActions(modeId) {
     playlist: id => { state.playlist = id; persistSetup(); renderModeView(); },
     // Lobby bots option ({enabled, lobbySize, difficulty}); the menu thread draws its control.
     bots: settings => { state.bots = normalizeBotSettings({ ...state.bots, ...settings }); persistSetup(); renderModeView(); },
-    map: id => { state.maps[modeId] = id; persistSetup(); renderModeView(); },
+    map: id => { if (!mapChoices(modeId).some(map => map.id === id)) return; state.maps[modeId] = id; if (state.menuScreen === 'maps') state.menuScreen = state.mapReturnScreen ?? 'main'; persistSetup(); renderModeView(); focusCodMenu($('#mode-view'),'map'); },
     cls: index => { if (!unlocks().classes) return; state.profile.selectedClass = index; persistProfile(); renderModeView(); },
     editClass: () => { state.profileTab = 'classes'; state.editingClass = state.profile.selectedClass; openProfile($('#edit-loadout')); },
     testToggle: checked => { state.testUnlimitedPoints = checked; },
+    pillRoll:()=>{if(!state.zombiePill)state.zombiePill=rollPill().id;renderModeView();focusCodMenu($('#mode-view'));},
+    pillClear:()=>{state.zombiePill=null;renderModeView();focusCodMenu($('#mode-view'));},
     signIn: () => openProfile($('#mode-view').querySelector('[data-signin]')),
     barracks: () => openProfile($('#mode-view').querySelector('[data-barracks]')),
     inventory: () => { state.profileTab = 'inventory'; openProfile($('#mode-view')); },
@@ -376,6 +380,7 @@ function renderModeView() {
       status: state.launchError || (soon ? map.name.replace(/\s*\(coming soon\)$/i, '') + ' is coming soon. Pick another map to play Survival now.' : state.loading ? 'Checking available matches…' : preview ? (devPreview() ? 'LOCAL DEVELOPMENT BUILD · ' : 'LOCAL ASSET PREVIEW · ') + (launch.stage.summary ?? 'original map, collision, spawn and original weapon stats') + '.' : playable ? 'Ready for a local match.' : 'Not playable in this build yet.') },
     testToggle: preview && devPreview() ? { checked: !!state.testUnlimitedPoints } : null,
     developerHost: hasDeveloperAccess(state.access),
+    pill:state.zombiePill,
     coop: coopFor(mode.id),
     localPlay: localPlayOpen(mode.id), local: localView(),
   }, menuActions(mode.id));
@@ -390,6 +395,7 @@ function menuBack() {
     renderModeView(); focusCodMenu($('#mode-view')); return;
   }
   const screen = state.menuScreen, director = state.modePage === 'reserved';
+  if (screen === 'maps') { state.menuScreen = state.mapReturnScreen ?? 'main'; renderModeView(); focusCodMenu($('#mode-view'),'map'); return; }
   if (screen === 'searching' || screen === 'lobby') matchmaking.cancel();
   if (screen === 'main' && director) { $('#mode-dialog').close(); return; }
   if (screen === 'main') { state.modePage = 'preview'; renderModeView(); $('#channel-start')?.focus({ preventScroll: true }); return; }

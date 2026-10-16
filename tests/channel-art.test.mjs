@@ -11,19 +11,15 @@ import { mw3Loadscreen } from '../tools/channel-art.mjs';
 const root = new URL('../', import.meta.url);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
-test('every tile has a built-in landmark and uses only available map scenery', () => {
+test('tiles use text and map scenery without extra mode symbols', () => {
   const available = new Set(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference']);
-  const icons = new Set();
   for (const mode of Object.keys(CHANNEL_TITLES)) {
     const art = channelArtwork(mode, available); assert.match(art, /class="channel-scene"/); assert.doesNotMatch(art, /channel-emblem|zombies-wordmark|Call of Duty/);
-    const landmark = art.match(/<svg class="channel-map-icon"[^>]*>(.*?)<\/svg>/)[1];
-    icons.add(landmark);
-    assert.match(channelArtwork(mode), /class="channel-map-icon"/);
+    assert.doesNotMatch(art, /<svg|channel-map-icon/);
     assert.ok(art.includes(CHANNEL_TITLES[mode]));
     if (mode !== 'zombies') { assert.match(channelArtwork(mode), /channel-placeholder/); assert.doesNotMatch(channelArtwork(mode), /<img/); }
     else { assert.match(art, /The_Giant_Menu_Selection_BO3/); assert.doesNotMatch(art, /channel-art\/kino/); assert.match(art, /crossorigin="anonymous"/); }
   }
-  assert.equal(icons.size, 6);
   assert.match(channelArtwork('director', available), /src="\/api\/channel-art\/nuketown"/);
   assert.match(channelArtwork('customize', available), /src="\/api\/channel-art\/campaign"/);
   assert.doesNotMatch(channelArtwork('director', available), /src="\/api\/channel-art\/director"/);
@@ -51,6 +47,8 @@ test('channel images reproduce retail GX pixels and hashes, including non-power-
   try { manifest = JSON.parse(await readFile(new URL('build/channel-art.json', root), 'utf8')); }
   catch (e) { if (e.code === 'ENOENT') return context.skip('Build local menu art first.'); throw e; }
   assert.equal(manifest.gameplayReady, false);
+  const base=process.env.CODCITY_TEST_ASSETS;
+  const pack=base?JSON.parse(await readFile(`${base}/playable-pack/cod-city-pack.json`)):null;
   for (const entry of manifest.entries.filter(e => e.source !== 'user-supplied-reference')) {
     const original = await readFile(new URL(`.runtime/host/${entry.source}/DATA/files/${entry.file}`, root));
     assert.equal(hash(original), entry.sourceSha256);
@@ -59,7 +57,8 @@ test('channel images reproduce retail GX pixels and hashes, including non-power-
     assert.ok(image); assert.equal(image.dataOffset, entry.dataOffset);
     const rgba = decodeGXTexture(bytes.subarray(image.dataOffset, image.dataOffset + image.dataBytes), image.width, image.height, image.format);
     assert.equal(hash(rgba), entry.rgbaSha256);
-    assert.equal(hash(await readFile(new URL('.runtime/channel-art/' + entry.id + '.png', root))), entry.pngSha256);
+    let png;try{png=await readFile(new URL('.runtime/channel-art/' + entry.id + '.png', root));}catch(error){if(error.code!=='ENOENT')throw error;if(!pack)return context.skip('Prepared channel PNGs are not present in this checkout.');png=await readFile(`${base}/playable-pack/${pack.files.find(f=>f.route===entry.route).path}`);}
+    assert.equal(hash(png), entry.pngSha256);
     if (entry.id !== 'campaign') { assert.equal(image.width, 640); assert.equal(image.height, 480); }
     if (entry.id === 'underground') { const broken = Buffer.from(bytes); broken[image.headerOffset + 64] ^= 1; assert.throws(() => mw3Loadscreen(broken, entry.name), /Invalid/); }
   }

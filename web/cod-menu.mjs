@@ -7,13 +7,16 @@
 import { cityWordmark } from './brand.mjs';
 import { menuTickerTrackMarkup, updateMenuTicker } from './menu-ticker.mjs';
 import { playerStatRows, zombieRecordRows } from './player-stats.mjs';
+import { mapPickerMarkup, mapPreviewMarkup } from './map-previews.mjs';
+import { menuCaps } from './menu-case.mjs';
+import { pillsMarkup } from './game/zombie-pills.mjs';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const clockText = seconds => { const s = Math.max(0, Math.floor(seconds || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 const button = name => '<i class="cod-btn cod-btn-' + ({ '+': 'plus', '−': 'minus' }[name] ?? name.toLowerCase()) + '" aria-hidden="true">' + name + '</i>';
-const item = (key, label, desc, attrs = '') => '<button class="cod-item" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"' + attrs + '><span>' + escapeHTML(label) + '</span>' + button('A') + '</button>';
-const option = (key, label, desc, id, entries, current) => '<label class="cod-item cod-option" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"><span>' + escapeHTML(label) + ':</span><select id="' + id + '">' +
-  entries.map(entry => '<option value="' + escapeHTML(entry.id) + '"' + (String(entry.id) === String(current) ? ' selected' : '') + '>' + escapeHTML(entry.name) + '</option>').join('') + '</select>' + button('A') + '</label>';
+const item = (key, label, desc, attrs = '') => '<button class="cod-item" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"' + attrs + '><span>' + escapeHTML(menuCaps(label)) + '</span>' + button('A') + '</button>';
+const option = (key, label, desc, id, entries, current) => '<label class="cod-item cod-option" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"><span>' + escapeHTML(menuCaps(label)) + ':</span><select id="' + id + '">' +
+  entries.map(entry => '<option value="' + escapeHTML(entry.id) + '"' + (String(entry.id) === String(current) ? ' selected' : '') + '>' + escapeHTML(menuCaps(entry.name)) + '</option>').join('') + '</select>' + button('A') + '</label>';
 const back = (label = 'Back', desc = 'Return to the previous menu.') => item('back', label, desc, ' id="back-button"');
 
 export function verifiedBoards(data, zombies) {
@@ -28,11 +31,14 @@ function screenMarkup(view) {
   const { mode, screen, mm, playlist } = view;
   const classRows = view.loadout ? view.classesLocked ? item('class-locked', 'Create a class · Level 4', 'Unlocks at level 4. Rookie loadout equipped.', ' disabled') : option('class', 'Class', '', 'lobby-class', view.classes, view.selectedClass) +
     item('create-class', 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"') : '';
-  const mapRow = option('map', mode.id === 'coop' ? 'Campaign' : 'Map', mode.id === 'coop' ? 'Choose the campaign to play.' : 'Choose the map.', 'map-select', view.maps, view.map.id);
-  const play = '<button id="play-button" class="cod-item" data-key="play" data-desc="' + escapeHTML(view.launch.status) + '"' + (view.launch.disabled ? ' disabled' : '') + '><span>' + escapeHTML(view.launch.label) + '</span>' + button('A') + '</button>';
+  const mapRow = mode.id === 'coop' ? option('map', 'Campaign', 'Choose the campaign to play.', 'map-select', view.maps, view.map.id) :
+    item('map', 'Map: ' + view.map.name, 'Preview and choose a map.', ' id="map-browse" data-go="maps"');
+  const play = '<button id="play-button" class="cod-item" data-key="play" data-desc="' + escapeHTML(view.launch.status) + '"' + (view.launch.disabled ? ' disabled' : '') + '><span>' + escapeHTML(menuCaps(view.launch.label)) + '</span>' + button('A') + '</button>';
   const test = view.testToggle ? '<label class="cod-check"><input type="checkbox" id="test-unlimited-points"' + (view.testToggle.checked ? ' checked' : '') + '> Test build: unlimited points</label>' : '';
 
   if (view.overlay) return overlayMarkup(view);
+  if(screen==='pills'&&mode.id==='zombies')return {header:'PiLLS',rows:back(),info:[],extra:pillsMarkup(view.pill)};
+  if (screen === 'maps') return { header:'SELECT MAP', rows:back(), info:[], extra:mapPickerMarkup(view.maps,view.map.id) };
   if (screen === 'notice') {
     const rows = (mm.signInRequired ? item('signin', 'Sign in', 'Sign in with iLL (Steam, Xbox or PSN) to play online.', ' data-signin') : '') + back();
     return { header: mm.signInRequired ? 'SIGN IN' : 'MATCHMAKING', rows, info: [mm.note || view.notice || (mm.signInRequired ? 'Online matches need an iLL sign-in.' : 'The matchmaking server isn’t answering. Try again later.')] };
@@ -57,7 +63,8 @@ function screenMarkup(view) {
     const coop = !mp && view.coop ? item('coop', 'Play co-op', view.coop.description, ' data-find="' + escapeHTML(view.coop.id) + '"') : '';
     const local = !mp && view.localPlay ? item('local', 'Local play', 'Split-screen co-op for 2–4 players on this PC.', ' data-go="local"') : '';
     const records = mode.id === 'zombies' ? item('records', 'Zombies Records', 'Personal best completed rounds, grouped by map and player count.', ' data-go-overlay="records"') : '';
-    const rows = play + coop + local + records + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
+    const pills=mode.id==='zombies'?item('pills','PiLLS','Dr. Naughty’s Legally Distinct Pill Shop. Optional solo-run modifiers.',' data-go="pills"'):'';
+    const rows = play + coop + local + records + pills + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
     return { header: mp ? 'PRIVATE MATCH' : mode.title, rows, info: [(mp ? playlist.name : mode.id === 'coop' ? 'Campaign' : 'Solo') + ': ' + view.map.name], extra: test };
   }
   if (screen === 'find') {
@@ -144,6 +151,13 @@ const signatures = new WeakMap(), keyed = new WeakSet(), handlers = new WeakMap(
 function mountKeys(root) {
   if (keyed.has(root)) return; keyed.add(root);
   root.addEventListener('keydown', event => {
+    if (event.target.closest?.('.map-picker') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) {
+      const grid = event.target.closest('.map-picker'), cards = [...grid.querySelectorAll('[data-map-choice]')], index = cards.indexOf(event.target);
+      if (index < 0) return;
+      const columns = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? cards.length-1 : index + ({ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[event.key]);
+      event.preventDefault(); cards[Math.max(0,Math.min(cards.length-1,next))]?.focus(); return;
+    }
     // + and − on a keyboard match the Wiimote's Stats and Social buttons.
     if ((event.key === '+' || event.key === '-') && !event.target.matches('input')) { event.preventDefault(); handlers.get(root)?.[event.key === '+' ? 'stats' : 'social'](); return; }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -178,15 +192,15 @@ export function renderCodMenu(root, view, actions) {
   const { profile } = view;
   const ticker = menuTickerTrackMarkup(view.version,profile);
   root.innerHTML = '<div class="cod-menu" data-tone="' + view.mode.tone + '" data-screen="' + (view.overlay ?? view.screen) + '">' +
-    '<section class="cod-column">' + cityWordmark('cod-brand') + '<h1 class="cod-header">' + escapeHTML(header) + '</h1>' +
+    '<section class="cod-column">' + cityWordmark('cod-brand') + '<h1 class="cod-header">' + escapeHTML(menuCaps(header)) + '</h1>' +
     '<nav class="cod-list" aria-label="' + escapeHTML(header) + ' menu">' + rows + '</nav>' +
     '<div class="cod-info" role="status">' + lines + '</div>' +
     '<p class="cod-desc" data-desc-target>' + escapeHTML(blurb ?? '') + '</p>' + extra + '</section>' +
-    '<aside class="cod-party" aria-label="Party">' + partyMarkup(view) + '</aside>' +
+    '<aside class="cod-party" aria-label="Party">' + partyMarkup(view) + (!view.overlay && ['private','local'].includes(view.screen) || !view.overlay && view.screen === 'main' && ['zombies','survival'].includes(view.mode.id) ? '<figure class="selected-map-preview">' + mapPreviewMarkup(view.map) + '<figcaption>' + escapeHTML(view.map.name) + '</figcaption></figure>' : '') + '</aside>' +
     '<footer class="cod-foot"><div class="cod-ticker" aria-label="Ticker"><div class="cod-ticker-track">' + ticker + '</div></div>' +
     '<nav class="cod-prompts" aria-label="Buttons"><button type="button" data-menu-back>' + button('B') + 'Back</button>' +
-    '<button type="button" data-menu-stats data-pad-plus aria-pressed="' + (view.overlay === 'stats') + '">' + button('+') + 'Stats</button>' +
-    '<button type="button" data-menu-social data-pad-minus aria-pressed="' + (view.overlay === 'social' || view.overlay === 'clan') + '">' + button('−') + 'Social</button></nav></footer></div>';
+    '<button type="button" data-menu-stats data-pad-plus aria-pressed="' + (view.overlay === 'stats') + '">' + button('+') + 'STATS</button>' +
+    '<button type="button" data-menu-social data-pad-minus aria-pressed="' + (view.overlay === 'social' || view.overlay === 'clan') + '">' + button('−') + 'SOCiAL</button></nav></footer></div>';
   const on = (selector, event, fn) => root.querySelectorAll(selector).forEach(node => node.addEventListener(event, fn));
   updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile);
   // The first render often happens before showModal(), when layout width is zero.
@@ -197,6 +211,11 @@ export function renderCodMenu(root, view, actions) {
   on('#back-button,[data-menu-back]', 'click', actions.back);
   on('#playlist-select', 'change', event => actions.playlist(event.target.value));
   on('#map-select', 'change', event => actions.map(event.target.value));
+  on('[data-map-choice]', 'click', event => actions.map(event.currentTarget.dataset.mapChoice));
+  on('[data-pill-roll]','click',()=>actions.pillRoll?.());
+  on('[data-pill-clear]','click',()=>actions.pillClear?.());
+  on('.map-art img', 'error', event => event.target.remove());
+  on('.map-art img', 'load', event => event.target.previousElementSibling?.setAttribute('hidden',''));
   on('#lobby-class', 'change', event => actions.cls(Number(event.target.value)));
   on('#edit-loadout', 'click', actions.editClass);
   on('[data-barracks]', 'click', actions.barracks);
@@ -220,6 +239,6 @@ export function renderCodMenu(root, view, actions) {
 }
 
 export function focusCodMenu(root, key = null) {
-  const target = (key && root.querySelector('[data-key="' + key + '"]')) ?? root.querySelector('.cod-list button:not(:disabled),.cod-list select,.cod-list input');
+  const target = (key && root.querySelector('[data-key="' + key + '"]')) ?? root.querySelector('.map-card[aria-pressed=true]') ?? root.querySelector('.cod-list button:not(:disabled),.cod-list select,.cod-list input');
   (target?.matches('label') ? target.querySelector('select,input') : target)?.focus({ preventScroll: true });
 }

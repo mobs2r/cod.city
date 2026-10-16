@@ -29,6 +29,22 @@ export function readDspHeader(view, offset = 0) {
 // channel 0 as `pcm` and every channel in `channels`.
 export function decodeSoundEntry(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), h = readDspHeader(view);
+  // Retail streamed stereo WDS has ONE 160-byte file header: shared length/
+  // rate followed by two 60-byte DSP channel contexts, not two file headers.
+  // Each channel occupies alternating 32 KiB stream blocks; the final channel
+  // is only padded to 32 bytes. Check that exact size before selecting it.
+  if((h.flags===6||h.flags===7)&&view.getUint32(76)===2&&view.getUint32(80)===view.getUint32(20)){
+    const need=dspAdpcmBytes(h.samples),stride=0x8000,part=Math.ceil(need/32)*32,blocks=Math.ceil(part/stride);
+    const expected=DSP_HEADER_BYTES+(blocks*2-1)*stride+(part-(blocks-1)*stride);
+    if(bytes.length!==expected||h.dataBytes!==part*2)throw Error('Invalid shared stereo Wii stream length.');
+    const channels=[0,1].map(c=>{
+      const data=new Uint8Array(need);
+      for(let k=0;k<blocks;k++){const at=DSP_HEADER_BYTES+(k*2+c)*stride;data.set(bytes.subarray(at,at+Math.min(stride,need-k*stride)),k*stride);}
+      if(data[0]!==view.getUint16(62+c*60)||Array.from({length:Math.ceil(need/8)},(_,k)=>data[k*8]).some(n=>(n&0x80)!==0))throw Error('Invalid shared stereo Wii DSP frames.');
+      return decodeDspAdpcm(data,h.samples,Array.from({length:16},(_,k)=>view.getInt16(28+c*60+k*2)));
+    });
+    return {rate:h.rate,pcm:channels[0],channels,layout:'shared-header-interleaved-32768'};
+  }
   if (bytes.length - h.dataBytes === DSP_HEADER_BYTES) {
     const pcm = decodeDspAdpcm(bytes.subarray(DSP_HEADER_BYTES, DSP_HEADER_BYTES + dspAdpcmBytes(h.samples)), h.samples, h.coefs);
     return { rate: h.rate, pcm, channels: [pcm] };

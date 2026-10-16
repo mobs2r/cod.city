@@ -1,4 +1,4 @@
-const ACTIONS = ['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment'];
+const ACTIONS = ['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment','usePill'];
 const STANCES = new Set(['stand', 'crouch', 'prone']), DIVES = new Set(['none', 'start', 'airborne', 'recover']);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value));

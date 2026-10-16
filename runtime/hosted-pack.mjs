@@ -34,5 +34,5 @@ export function createHostedPack({ gateway, fetchImpl = fetch, now = Date.now } 
     if (response.status !== (selected ? 206 : 200)) { await response.body?.cancel(); throw Error('Developer asset delivery failed.'); }
     return { response, entry };
   }
-  return { read };
+  return { read, async entry(route){if(!packRoute(route))return null;const entry=(await index()).get(route);return entry?{...entry}:null;} };
 }

@@ -39,7 +39,11 @@ import { createKinoCoop, isKinoCoopNet, TEAM_POWERUP_REASONS } from './kino-coop
 import { loadKinoCoopMotions } from './kino-coop-view.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { createKinoAudio } from './kino-audio.mjs';
-import { KINO_SOUND_EVENTS as SND } from './kino-sound-events.mjs';
+import { KINO_SOUND_EVENTS as SND, POWERUP_ANNOUNCERS, enemySound } from './kino-sound-events.mjs';
+import { createWeaponProjectiles } from './weapon-projectiles.mjs';
+import { roundMarkup } from './round-ticker.mjs';
+import { viewmodelFov } from './viewmodel-framing.mjs';
+import { createPillRun } from './zombie-pills.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
 import { createTraps } from './kino-traps.mjs';
@@ -99,6 +103,7 @@ export function createRigLibrary(THREE, appearance = {}) {
     const {finish,finishId}=resolveWeaponCosmetic(catalog,id,appearance);
     await applyWeaponFinish({THREE,entry,bundle,finish,materials,resources,image:(route,sha256,color,sampler)=>image({route,sha256},sampler,color)});
     const rig = createWeaponRig(THREE, bundle, materials, materials, { hiddenBoneIndices: entry.visibility?.hiddenBoneIndices ?? [] });rig.root.userData.finishId=finishId;
+    rig.bones.forEach((bone,i)=>{bone.name=motion.pack.boneNames[i];});
     const viewmodel = new WeaponViewmodel(motion.pack, motion.data);
     let hands;
     try { hands = await attachViewmodelHands({ THREE, catalog, entry, appearance, rig, get }); }
@@ -117,6 +122,7 @@ function hudMarkup() {
     <div class="kino-crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="kino-round" data-round hidden></div>
     <div class="kino-perks" data-perks></div>
+    <div class="kino-pill" data-pill hidden></div>
     <div class="kino-points"><small>POINTS</small><b data-points>0</b></div>
     <div class="kino-ammo"><b data-clip>0</b><span>|</span><em data-stock>0</em><small data-weapon>M1911</small><small class="kino-offhands" data-offhands aria-label="Grenades"></small></div>
     <div class="kino-hint" data-hint hidden></div>
@@ -131,12 +137,12 @@ function hudMarkup() {
 
 const STAGES = { executables: 'Verifying original executables', zone: 'Loading original zones', 'm1911-stream': 'Binding original M1911 stream', collision: 'Loading original Kino collision', 'components-loaded-not-gameplay': 'Original components loaded', 'world-stream': 'Streaming original map cells', 'world-geometry-loaded-not-gameplay': 'Original map geometry resolved', 'map-entities': 'Reading original map entities' };
 
-export function createKinoAdapter() {
+export function createKinoAdapter({pill=null}={}) {
   let session, nativeMovement, pmove, inventory, economy, offhand, renderer, rigs, hud, THREE, stats, disposed = false, lastHudKey = '', lastRender = null, lastShot = null;
   let box = null, power = null, pap = null, props = null, barriers = null, doors = null, perks = null, clip = null, brushes = new Map(), useHeld = 0;
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
-  let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null;
+  let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
   // AI hooks: game events (ai-hooks.mjs) and the player's health.
   // Loopback test hook (fire()): see debug-fire.mjs.
@@ -148,7 +154,7 @@ export function createKinoAdapter() {
   let notice = '', noticeUntil = 0, lastCamera = null, lastPoints = null;
   const NOTICES = { no_money: 'Not enough points', ammo_full: 'Ammo is full', unavailable: 'Not available in this build yet', need_power: 'You must turn on the power first!', cannot_upgrade: 'This weapon cannot be upgraded' };
   const ctx = () => ({ inventory, economy, offhand });
-  let shown = null, shownWeapon = null, started = false; // presented rig/viewmodel
+  let shown = null, shownWeapon = null, started = false, viewAds = 0; // presented rig/viewmodel
   const interactables = []; // filled by later Kino systems (wall buys, box, doors, perks)
   let focus = null;
   const weaponMovement = createWeaponMovement();
@@ -158,6 +164,9 @@ export function createKinoAdapter() {
       // Co-op keeps relaying (the final 'over' snapshot reaches the clients).
       if (gameOver && lastStep) { coop?.step(dt, { player: lastStep, packet: {}, w: null, yaw: (lastCamera?.yaw ?? 0) * 180 / Math.PI, pitch: (lastCamera?.pitch ?? 0) * 180 / Math.PI }); return lastStep; }
       packet = debugFire.packet(packet);
+      pillRun?.step(dt);
+      if(packet.pressed?.usePill&&!playerHealth.downed&&pmove.getState().dive==='none'&&!inventory.drinking)pillRun?.use();
+      inventory.setPerkScales({reload:(perks?.has('specialty_fastreload') ? .5:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof') ? .75:1});
       if (coop) packet = coop.filterPacket(packet);
       const canThrow = !inventory.drinking && !playerHealth.downed && !coop?.lastStand.out && ['ready', 'firing'].includes(inventory.state.phase) && pmove.getState().dive === 'none' && !pmove.getState().mantling;
       grenadeActions?.step(packet, dt, pmove.getState(), canThrow);
@@ -172,6 +181,7 @@ export function createKinoAdapter() {
       // use_button_held: use held longer than g_useholdtime (250 ms on Wii).
       useHeld = packet.use ? useHeld + dt : 0;
       throwables?.step(dt);
+      projectiles?.step(dt);
       traps?.step(dt, { player: { position: player.position, health: perks.player.health, downed: playerHealth.downed }, perks, damagePlayer: (amount, info) => { if (info.shellshock) shock.start(info.shellshock.duration, info.shellshock.name); damagePlayer(amount, info); } });
       if (teleporter) for (const ev of teleporter.step(dt, { teleportPlayer: origin => pmove.teleport(origin) })) fire(ev.name, ev.data);
       barriers?.step(dt, { player, holdingUse: useHeld > .25, economy, speedCola: !!perks?.has('specialty_fastreload') });
@@ -188,6 +198,7 @@ export function createKinoAdapter() {
   function aimSettings() { const s = inventory.current?.stats; return { adsFov: s?.adsZoomFov1, adsInSeconds: s?.adsTransInTime / 1000, adsOutSeconds: s?.adsTransOutTime / 1000 }; }
   function stepWeaponPresentation(packet, dt, player, w) {
     const motion = weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt);
+    viewAds=motion.adsBlend;
     renderer?.setViewmodelMotion(motion);
     if (motion.footstep) audio?.play(motion.sprint ? SND.gearSprint : SND.gearRun, { volume: .45 });
     if (motion.landed) audio?.play(SND.gearLand, { volume: .65 });
@@ -245,8 +256,9 @@ export function createKinoAdapter() {
   }
   function damagePlayer(amount, info = {}) {
     const p = perks?.player; if (!p || playerHealth.downed || gameOver) return { health: p?.health ?? 0, downed: playerHealth.downed };
+    amount*=pillRun?.damageScale??1;
     p.health = Math.max(0, p.health - Math.max(0, amount)); playerHealth.lastDamage = playerHealth.t;
-    if (info.mod === 'MOD_MELEE') audio?.play(SND.zombieAttack, { position: pmove.getState().position, minInterval: .35 });
+    if (info.mod === 'MOD_MELEE') audio?.play(enemySound(String(info.attacker??'').split(':')[0],'attack'), { position: info.point ?? pmove.getState().position, minInterval: .35 });
     fire('player_damage', { amount, health: p.health, ...info });
     if (p.health <= 0) { recorder?.down(); grenadeActions?.cancel(); }
     if (p.health <= 0 && coop) {
@@ -304,7 +316,7 @@ export function createKinoAdapter() {
   function damageActor(hit) {
     if (coop?.hit(hit, hit.damage)) return; // co-op client: the host applies it
     if (!ai) return;
-    try { const r = ai.damageActor(hit.actor.actorId, { amount: hit.damage, weapon: hit.weapon, hitLocation: hit.actor.hitLocation, bone: hit.actor.bone, point: hit.point, distance: hit.distance, mod: hit.mod ?? methodOfDeath(stats[hit.weapon]) }); feedback?.hit(r?.killed, hit.actor.hitLocation); if (r?.killed) { recorder?.kill(hit.actor); audio?.play(SND.zombieDeath, { position: hit.point }); } } catch (error) { console.error(error); }
+    try { const r = ai.damageActor(hit.actor.actorId, { amount: hit.damage, weapon: hit.weapon, hitLocation: hit.actor.hitLocation, bone: hit.actor.bone, point: hit.point, distance: hit.distance, mod: hit.mod ?? methodOfDeath(stats[hit.weapon]) }); feedback?.hit(r?.killed, hit.actor.hitLocation); if (r?.killed) recorder?.kill(hit.actor); } catch (error) { console.error(error); }
   }
   function updateFocus(player, camera) {
     focus = null; let best = Infinity;
@@ -408,19 +420,23 @@ export function createKinoAdapter() {
   function onAIEvent(event, data = {}) {
     if (event === 'powerup' && (data.collector === 'local' || coop && data.collector === coop.localId)) recorder?.activity('powerupsCollected');
     if (event === 'round_end') recorder?.round(data.round);
+    const wasDogRound=hudEvents.view().dogRound;
     const view = hudEvents.handle(event, data);
     if (event === 'quad_explode' && vec3(data.origin)) effects?.gas(data.origin, Number.isFinite(data.gasRadius) ? data.gasRadius : 150, Number.isFinite(data.gasTime) ? data.gasTime : 5);
+    if(event==='quad_explode')audio?.play(SND.quadExplode,{position:data.origin,maxDelay:2});
+    if(event==='enemy_death')audio?.play(enemySound(data.kind,'death'),{position:data.origin,maxDelay:1});
+    if(event==='dog_explode'&&vec3(data.origin)){effects?.explosion(data.origin);audio?.play(SND.hellhoundExplode,{position:data.origin,maxDelay:2});}
     if (event === 'shellshock' && Number.isFinite(data.duration)) shock.start(data.duration, typeof data.name === 'string' ? data.name : undefined);
     if (event === 'zombie_gib' && vec3(data.origin)) effects?.gib(data.origin);
     if (event === 'zombie_rise' && vec3(data.origin)) { effects?.rise(data.origin, !!data.inWater); audio?.play(SND.zombieAmbient, { position: data.origin, minInterval: .25 }); }
     if (event === 'dog_spawn') audio?.play(SND.hellhoundSpawn, { position: vec3(data.origin) ? data.origin : null, minInterval: .3 });
-    if (event === 'powerup') audio?.play(SND.powerupGrab);
-    if (event === 'round_start') audio?.play(view.dogRound ? SND.dogRoundStart : SND.roundStart);
-    if (event === 'round_end') audio?.play(SND.roundOver);
-    if (event === 'game_over') audio?.play(SND.gameOver);
+    if (event === 'powerup') {audio?.play(SND.powerupGrab,{maxDelay:2});audio?.play(POWERUP_ANNOUNCERS[data.name],{maxDelay:5});}
+    if (event === 'round_start') {audio?.play(view.dogRound ? SND.dogRoundStart : SND.roundStart,{maxDelay:5});if(view.dogRound)audio?.play(SND.announceDogs,{maxDelay:5});}
+    if (event === 'round_end') audio?.play(wasDogRound?SND.dogRoundEnd:SND.roundOver,{maxDelay:5});
+    if (event === 'game_over') audio?.play(SND.gameOver,{maxDelay:5});
     // round_think: every player's rebuild_barrier_reward_reset() at round start.
     if (event === 'round_start') { barriers?.resetRound(); coop?.lastStand.roundStart(); offhand?.awardRound(data.round, { survivor: !playerHealth.downed && !coop?.lastStand.out }); }
-    if (event === 'round_start' || event === 'round_end') { round = data.round ?? round; const el = hud?.querySelector('[data-round]'); if (el) { el.hidden = !round; el.textContent = round; el.classList.toggle('dogs', view.dogRound); el.title = view.dogRound ? 'Hellhound round' : ''; } }
+    if (event === 'round_start' || event === 'round_end') { round = data.round ?? round; const el = hud?.querySelector('[data-round]'); if (el) { el.hidden = !round; el.innerHTML = roundMarkup(round); el.dataset.phase=event;el.classList.toggle('dogs', view.dogRound); el.title = view.dogRound ? 'Hellhound round' : ''; } }
     if (event === 'game_over' && !gameOver) showGameOver(data.round ?? round);
     if (event === 'trap_kill') traps?.noteKill();
     if (event === 'powerup' && view.banner?.icon) bannerIcon(view.banner.icon);
@@ -487,7 +503,8 @@ export function createKinoAdapter() {
     }
     const url = perkIcons.get(perk), el = document.createElement(url ? 'img' : 'span');
     if (url) { el.src = url; el.alt = PERKS[perk].name; } else el.textContent = PERKS[perk].short;
-    el.title = PERKS[perk].name; return el;
+    el.title = PERKS[perk].name;
+    const slot=document.createElement('span');slot.className='perk-slot';slot.append(el);return slot;
   }
   let loading = null, loadingFraction = 0;
   const setLoading = (text, fraction = null) => { if (fraction !== null) loadingFraction = fraction; loading?.progress(loadingFraction, text); };
@@ -511,6 +528,9 @@ export function createKinoAdapter() {
       const manifestResponse = await fetch('/api/native-kino', { cache: 'no-store' });
       if (!manifestResponse.ok) throw new Error('The verified native Kino manifest is unavailable. Run node tools/verify-native-database.mjs.');
       const manifest = await manifestResponse.json();
+      // Code-owned extra cue descriptors refer only to existing protected PAK ranges.
+      const cues=await fetch('/build/kino-audio-cues.json').then(r=>r.ok?r.json():null).catch(()=>null);
+      if(cues?.schema===1&&Array.isArray(cues.banks)&&cues.aliases)manifest.sounds={banks:[...new Set([...(manifest.sounds?.banks??[]),...cues.banks])],aliases:{...manifest.sounds?.aliases,...cues.aliases}};
       if (!manifest.mapEnts || !manifest.movement) throw new Error('The native Kino manifest predates map entities/movement. Re-run node tools/verify-native-database.mjs.');
       stats = await loadKinoWeaponStats();
       const kinoMap = await loadKinoMap(); kinoMapRef = kinoMap;
@@ -550,7 +570,7 @@ export function createKinoAdapter() {
       audio = createKinoAudio({ session });
       audio?.warm([...Object.values(stats[START_WEAPON]?.sounds ?? {}), SND.purchase, SND.deny, SND.zombieAmbient, SND.zombieAttack, SND.zombieDeath, SND.boardRepair, SND.boardBreak,
         // Round stings are long stereo streams: decode them before the first round so they are never dropped as stale.
-        SND.roundStart, SND.roundOver, SND.dogRoundStart, SND.gameOver]);
+        ...Object.values(SND)]);
       // script_brushmodel entities (boards, doors, debris, screens) at their
       // MapEnts placement; the world renderer no longer draws them at 0,0,0.
       for (const e of kinoMap.brushEntities ?? []) {
@@ -569,7 +589,14 @@ export function createKinoAdapter() {
       interactables.push(...createWallBuys(kinoMap, { displayName, equippable: id => id === 'frag_grenade_zm' || id === 'bowie_knife_zm' && !!stats[id] || stats[id]?.viewmodelRig === true }));
       // Unlimited points is a loopback test toggle only (preview = server-attested dev unlock).
       economy = createKinoEconomy({ start: startingPoints, unlimited: preview === true && test.unlimitedPoints === true });
-      inventory = createInventory({ stats, trace: request => shotTrace(request), onShot: shot => { lastShot = shot; debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; audio?.play(s?.fireSoundPlayer ?? s?.fireSound); } });
+      projectiles?.clear();
+      projectiles=createWeaponProjectiles({trace:shotTrace,onMove:p=>effects?.energy(p.start,p.end,/upgraded/.test(p.weapon)),onImpact:p=>{
+        effects?.energyImpact(p.origin,/upgraded/.test(p.weapon));
+        if(coop&&!coop.isHost)return;
+        if(p.actor){const r=ai?.damageActor(p.actor.actorId,{amount:p.stats.damage,weapon:p.weapon,mod:'MOD_PROJECTILE',hitLocation:p.actor.hitLocation,point:p.origin,...(p.owner&&p.owner!==coop?.localId?{playerId:p.owner}:{})});if(!p.owner||p.owner===coop?.localId){feedback?.hit(r?.killed,p.actor.hitLocation);if(r?.killed)recorder?.kill(p.actor);}else if(r?.killed)coop?.grenadeResult(p.owner,{hits:1,kills:1});}
+        blast({weapon:p.weapon,origin:p.origin.map((n,i)=>n+p.normal[i]*2),radius:p.stats.explosionRadius,inner:p.stats.explosionInnerDamage,outer:p.stats.explosionOuterDamage,mod:'MOD_PROJECTILE_SPLASH',owner:p.owner});
+      }});
+      inventory = createInventory({ stats, trace: request => shotTrace(request),onProjectile:p=>{projectiles.launch({...p,owner:coop?.localId??null});coop?.projectile({weapon:p.weapon,origin:p.origin,dir:p.dir});}, onShot: shot => { lastShot = shot; debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; audio?.play(s?.fireSoundPlayer ?? s?.fireSound); } });
       inventory.give(START_WEAPON);
       // Mystery Box, power and Pack-a-Punch.
       power = createKinoPower(kinoMap);
@@ -581,6 +608,8 @@ export function createKinoAdapter() {
       doors = createDoors({ doors: kinoMap.doors ?? [], power });
       interactables.push(...doors.interactables);
       perks = createPerks({ map: kinoMap, stats, power, solo: !coopNet });
+      pillRun?.dispose();
+      pillRun=createPillRun(coopNet?null:pill,{ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>ai?.setPointScalar(n),consume:p=>{recorder?.assist();onAIEvent('notice',{text:p.name});}});
       interactables.push(...perks.interactables);
       // Traps (4 electric + fire), the stage teleporter and thrown offhands.
       traps = createTraps({ map: kinoMap, power, brushModels: world.brushModels });
@@ -620,6 +649,7 @@ export function createKinoAdapter() {
           interactables, ai: () => ai, box: () => box, barriers: () => barriers, economy: () => economy, inventory: () => inventory, perks: () => perks, ctx,
           damageLocal: (amount, info) => damagePlayer(amount, info),
           receiveGrenade: (request, owner) => { const { name, ...flight } = request; throwables.throw(name, { ...flight, owner }); },
+          receiveProjectile:(request,owner)=>projectiles?.launch({...request,stats:stats[request.weapon],owner}),
           onGrenadeResult: ({ hits, kills }) => { for (let i = 0; i < kills; i++) recorder?.kill(); if (hits) feedback?.hit(kills > 0, 'torso_upper'); },
           // A powerup the host's player or AI grabbed: this player's banner and share of it.
           onPowerup: (name, collector) => { onAIEvent('powerup', { name, collector }); if (name === 'full_ammo') { inventory.maxAmmo(); offhand.maxAmmo(); } if (name === 'fire_sale') box?.fireSale(30); },
@@ -729,18 +759,20 @@ export function createKinoAdapter() {
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance.setPose(p.pose.origin, p.pose.angles, true);
       effects?.update(dt);
-      renderer.render(endScreen?.camera({ ...frame.camera, viewmodelFov: 65 },dt) ?? { ...frame.camera, viewmodelFov: 65 });
+      const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};
+      renderer.render(endScreen?.camera(cameraFrame,dt) ?? cameraFrame);
       if (audio && frame.camera.position && frame.camera.forward) {
         audio.listen(frame.camera.position, frame.camera.forward);
         // Zombie vocals: the nearest live zombie groans every 1.5-3.5 s.
         if (now >= nextVocal && ai?.state) {
           nextVocal = now + 1500 + Math.random() * 2000;
-          const p = frame.camera.position, live = (ai.state.actors ?? []).filter(a => a.state !== 'dead' && a.kind !== 'dog');
+          const p = frame.camera.position, live = (ai.state.actors ?? []).filter(a => a.state !== 'dead');
           const z = live.sort((a, b) => Math.hypot(a.pos[0] - p[0], a.pos[1] - p[1]) - Math.hypot(b.pos[0] - p[0], b.pos[1] - p[1]))[0];
-          if (z && Math.hypot(z.pos[0] - p[0], z.pos[1] - p[1]) < 1400) audio.play(z.cycle === 'sprint' ? SND.zombieSprint : SND.zombieAmbient, { position: [z.pos[0], z.pos[1], z.pos[2] + 60], volume: .9 });
+          if (z && Math.hypot(z.pos[0] - p[0], z.pos[1] - p[1]) < 1400) audio.play(z.kind==='zombie'&&z.cycle==='sprint'?SND.zombieSprint:enemySound(z.kind,'ambient'), { position: [z.pos[0], z.pos[1], z.pos[2] + (z.kind==='zombie'?60:24)], volume: .9 });
         }
       }
       renderHudEvents();
+      const pillEl=hud?.querySelector('[data-pill]');if(pillEl){pillEl.textContent=pillRun?.label??'';pillEl.hidden=!pillEl.textContent;}
       if (endScreen) endScreen.poll({ wii: inputRef?.wiimote?.state ?? null, pad: inputRef?.ownPad ? inputRef.ownPad() : [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock.filter();
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
@@ -798,6 +830,7 @@ export function createKinoAdapter() {
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { coop?.dispose(); } catch (error) { console.error(error); }
       try { audio?.dispose(); } catch (error) { console.error(error); }
+      pillRun?.dispose();projectiles?.clear();
       try { effects?.dispose(); } catch (error) { console.error(error); }
       try { actorService?.dispose(); } catch (error) { console.error(error); }
       try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityKino; } } }

@@ -14,6 +14,8 @@ import { applyDeveloperAccess } from './runtime/developer-access.mjs';
 import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
 import { createBackpackPreview } from './runtime/backpack-preview.mjs';
 import { createHostedPack } from './runtime/hosted-pack.mjs';
+import { createMapThumbnails } from './runtime/map-thumbnails.mjs';
+import { runtimeReleaseReady } from './runtime/runtime-release.mjs';
 import { packRoute } from './web/runtime/local-pack.mjs';
 import { Readable } from 'node:stream';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -53,6 +55,14 @@ async function authenticatedAccess(request) {
 }
 const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey });
 const developerPack = createHostedPack({ gateway: bunnyAssets });
+const mapThumbnails = createMapThumbnails({ readSource: async descriptor => {
+  if (!config.hosted) return readFile(join(root,'.runtime','host',descriptor.disc,'DATA','files',descriptor.file));
+  const {response:asset,entry} = await developerPack.read(descriptor.route);
+  if (entry.bytes > 16 * 1024 ** 2) { await asset.body?.cancel(); throw Error('Map artwork source is too large.'); }
+  const bytes = Buffer.from(await asset.arrayBuffer());
+  if (bytes.length !== entry.bytes) throw Error('Map artwork source is incomplete.');
+  return bytes;
+} });
 const backpackPreview = createBackpackPreview({ gateway: bunnyAssets, onError: code => console.warn('[Backpack preview]', code) });
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
 // Railway and other container hosts route traffic to the process through the
@@ -396,10 +406,28 @@ const server = createServer(async (request, response) => {
     json(response, 200, { success: true }); return;
   }
 
+  if (requestUrl.pathname.startsWith('/api/map-thumbnail/')) {
+    if (request.method !== 'GET') { json(response,405,{error:'Method not allowed.'}); return; }
+    if (!retailAllowed(request) && !hasDeveloperAccess(await authenticatedAccess(request))) { json(response,403,{error:'Map artwork requires authorized asset access.'}); return; }
+    try {
+      const body = await mapThumbnails.image(decodeURIComponent(requestUrl.pathname.slice('/api/map-thumbnail/'.length)));
+      response.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, max-age=300','Cross-Origin-Resource-Policy':'same-origin'}); response.end(body);
+    } catch (error) { json(response,error.statusCode || 404,{error:'Map preview is unavailable.'}); }
+    return;
+  }
   if (config.hosted && request.method === 'GET' && packRoute(requestUrl.pathname) && omerta.fromRequest(request)) {
     const status = await authenticatedAccess(request);
     if (hasDeveloperAccess(status)) {
       try {
+        // Code-owned verification metadata must track the current decoder,
+        // rather than remain frozen inside an older binary asset release.
+        if (requestUrl.pathname === '/api/native-t4mp') {
+          const manifest=JSON.parse(await readFile(join(root,'build','native-t4mp-status.json'),'utf8'));
+          const entries=await Promise.all(['module','wasm'].map(key=>developerPack.entry(manifest.executable[key].route)));
+          if(!runtimeReleaseReady(manifest,entries)){json(response,409,{error:'Asylum’s rebuilt runtime is awaiting the protected asset upload. The other games are unaffected.'});return;}
+          json(response,200,manifest); return;
+        }
+        if (requestUrl.pathname === '/build/kino-audio-cues.json') { json(response,200,JSON.parse(await readFile(join(root,'build','kino-audio-cues.json'),'utf8'))); return; }
         const { response: asset, entry } = await developerPack.read(requestUrl.pathname, request.headers.range);
         response.writeHead(asset.status, { 'Content-Type': entry.type, 'Cache-Control': 'private, no-store',
           'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-origin',

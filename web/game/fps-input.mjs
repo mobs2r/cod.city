@@ -7,10 +7,10 @@ import { boundingBoxTurn, pointerAimOffset, createPointerFilter, WII_POINTER_DEF
 // up the tactical (cymbal monkey), Plus/Home pause.
 export const WII_LAYOUT = Object.freeze({ fire: 'b', use: 'a', reload: 'minus', pause: ['plus', 'home'], switchWeapon: ['left', 'right'], throwLethal: 'down', throwTactical: 'up' });
 export const WII_SHAKE_THRESHOLD = 220; // accelerometer jolt per report (raw units), borrowed tuning
-export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), throwLethal: 'KeyG', throwTactical: 'KeyT', placeEquipment: 'Digit4' });
+export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), throwLethal: 'KeyG', throwTactical: 'KeyT', placeEquipment: 'Digit4',usePill:'Digit5' });
 // CoD pad layout: X reloads and uses (held), Y switches weapons, RB lethal / LB tactical grenade.
 export const STANDARD_PAD = Object.freeze({ moveX: 0, moveY: 1, lookX: 2, lookY: 3, jump: 0, crouch: 1, reload: 2, use: 2, switchWeapon: 3, throwTactical: 4, throwLethal: 5, ads: 6, fire: 7, pause: 9, sprint: 10, melee: 11, placeEquipment: 13 });
-const ACTIONS = Object.freeze(['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment']);
+const ACTIONS = Object.freeze(['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment','usePill']);
 const axisValue = value => Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
 
 export function stickVector(x = 0, y = 0, deadzone = .18) {
@@ -31,7 +31,7 @@ export function readFPSGamepad(pad, profile = null, deadzone = .18) {
   // Calibrated raw pads may report a trigger as an axis ({ axis, sign }) and a
   // stick reversed (invert: ['moveY', ...]).
   const button = name => {
-    const index = mapping[name];
+    const index = mapping[name] ?? (name==='usePill' && pad.mapping==='standard' ? 14 : undefined);
     if (index === undefined) return false;
     if (index && typeof index === 'object') {
       if (!Number.isInteger(index.axis) || index.axis < 0 || index.axis > 255 || ![1, -1].includes(index.sign)) throw new Error('Invalid gamepad button mapping.');
@@ -84,6 +84,9 @@ export class FPSInput {
       if (b.two && !this.wiiTwo) this.wiimote?.calibrate?.();
       this.wiiOne = !!b.one; this.wiiTwo = !!b.two;
       for (const [action, names] of Object.entries(WII_LAYOUT)) if ([names].flat().some(n => b[n])) out[action] = true;
+      if(!b.up)this.wiiPillChord=false;
+      if(b.one&&b.up){out.usePill=true;this.wiiPillChord=true;this.wiiSprint=false;}
+      if(this.wiiPillChord)out.throwTactical=false;
       if (!b.down) this.wiiEquipmentChord = false;
       if (b.one && b.down) { out.placeEquipment = true; this.wiiEquipmentChord = true; this.wiiSprint = false; }
       // Releasing 1 first must not turn the same press into a frag throw.

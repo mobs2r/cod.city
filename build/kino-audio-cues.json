@@ -1,0 +1,3654 @@
+{
+  "schema": 1,
+  "banks": [
+    "zmb_ui.english",
+    "zmb_ui.all",
+    "zmb_common.english",
+    "zmb_common.all",
+    "zmb_theater.english",
+    "zmb_theater.all"
+  ],
+  "aliases": {
+    "chr_revive_gasp": {
+      "bank": "zmb_theater.english",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\dds\\us\\breath\\carter\\revive_gasp\\revive_gasp_00.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 4734976,
+          "size": 36960,
+          "sha256": "32aa64be9404369e6043c5294f668db784c736234c37d53f1ba8cefb6b7120fa",
+          "samples": 64353,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\dds\\us\\breath\\carter\\revive_gasp\\revive_gasp_01.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 140187648,
+          "size": 34592,
+          "sha256": "58ef9668434aebf7fdb22737cea4975d96fd5b24ae13c4aa00235021f2f0b326",
+          "samples": 60242,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\dds\\us\\breath\\carter\\revive_gasp\\revive_gasp_02.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 280315904,
+          "size": 38976,
+          "sha256": "358a6726c76fe1c60e71c58daa13b18a542b48856e4ad40a73f8ee600aed78ba",
+          "samples": 67923,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\dds\\us\\breath\\carter\\revive_gasp\\revive_gasp_03.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 448514048,
+          "size": 43968,
+          "sha256": "d97c45a04fdf3789a7a71de786437218f61fe1daf0c1aaa401b5c12c63efabbe",
+          "samples": 76630,
+          "rate": 32000
+        }
+      ]
+    },
+    "evt_carpenter": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\powerup\\carpenter\\loop\\loop_00_l.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 525457408,
+          "size": 108992,
+          "sha256": "cc13b2f28c127bbec7d78b9bf3015a87536e97898acd6f0242b1cdab2e7fb114",
+          "samples": 75722,
+          "rate": 32000
+        }
+      ]
+    },
+    "evt_laststand_loop": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\laststand\\laststand_loop_l.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 659785728,
+          "size": 644608,
+          "sha256": "53602106f80ab9122e2ea394b08c37015c806f0420dd01f9f1d77afed28bf9e3",
+          "samples": 554325,
+          "rate": 32000
+        }
+      ]
+    },
+    "evt_nuked": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\nuke\\nuke.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 383219712,
+          "size": 30880,
+          "sha256": "df9d10e8654718727266e52e3b9c4c1e699268a904d15d548cc89d5317d0396b",
+          "samples": 53746,
+          "rate": 32000
+        }
+      ]
+    },
+    "evt_perk_bottle_open": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\perksacola\\bottle\\open\\openmn_00.wds",
+          "samples": 7920,
+          "rate": 24000
+        }
+      ]
+    },
+    "evt_perk_deny": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\perksacola\\bottle\\deny_00.wds",
+          "samples": 7280,
+          "rate": 24000
+        }
+      ]
+    },
+    "evt_perk_swallow": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\perksacola\\bottle\\swallow\\swallowmn_00.wds",
+          "samples": 9408,
+          "rate": 22050
+        }
+      ]
+    },
+    "fly_claymore_plant_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\claymore\\claymore_plant_00.wds",
+          "samples": 6880,
+          "rate": 32000
+        }
+      ]
+    },
+    "fly_claymore_plant_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\claymore\\claymore_plant_00.wds",
+          "samples": 6880,
+          "rate": 32000
+        }
+      ]
+    },
+    "fly_gear_land_player": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_00.wds",
+          "samples": 14352,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_01.wds",
+          "samples": 14400,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_02.wds",
+          "samples": 14834,
+          "rate": 32000
+        }
+      ]
+    },
+    "fly_gear_run_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_00.wds",
+          "samples": 14352,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_01.wds",
+          "samples": 14400,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_02.wds",
+          "samples": 14834,
+          "rate": 32000
+        }
+      ]
+    },
+    "fly_gear_sprint_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_00.wds",
+          "samples": 14352,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_01.wds",
+          "samples": 14400,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "fly\\gear\\gear_crw_wii\\st\\gear_02.wds",
+          "samples": 14834,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_fire_sale": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\firesale\\mus_chap205_19.00_l.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 314265600,
+          "size": 1433568,
+          "sha256": "b552bab686ceb0d30b9a034ba3147d950e2893c58d0769a279913fb2dc40c129",
+          "samples": 2508460,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_perks_doubletap_sting": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\perksacola\\mus_doubletap_sting.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 631570432,
+          "size": 96640,
+          "sha256": "c0cb4f3fe31fb9ebb926f148678747998dd94dd251911b7f1b03b82ec9e34a94",
+          "samples": 168832,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_perks_jugganog_sting": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\perksacola\\mus_jugganog_sting.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 514713600,
+          "size": 77024,
+          "sha256": "f2bd2d97f5895a9a4374e8dae842fcfbc00c6bcfe9bbea11abee5001390e5e4e",
+          "samples": 134479,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_perks_packa_sting": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\perksacola\\mus_packapunch_sting.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 123181056,
+          "size": 162688,
+          "sha256": "abb08d9801414b7b2ec493f0ff124d434b77753f7d03d8d548a6d50947b862a4",
+          "samples": 284390,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_perks_revive_sting": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\perksacola\\mus_revive_sting.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 348598272,
+          "size": 126336,
+          "sha256": "f28558f8c577ede59c9d59916b27cdaa84c7f1fb03530ae422d0f716b6eeacc5",
+          "samples": 220756,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_perks_speed_sting": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\perksacola\\mus_speed_sting.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 383604736,
+          "size": 85312,
+          "sha256": "4bea1bdcf08ce7fce33f4ab6145e5b9f776b3a4818f895f79333bd3ef8e0a288",
+          "samples": 148991,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_zombie_dog_end": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\zombie_global\\mus_doground_end.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 785285120,
+          "size": 455776,
+          "sha256": "fbf8b36e07ac91ec68c8160ab7ce09c36284aeb401dd777c76e7156093489dd9",
+          "samples": 395889,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_zombie_dog_start": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\zombie_global\\mus_zombie_dog_start.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 465211392,
+          "size": 373856,
+          "sha256": "55535488914ad09e5f1287c06fb285f1f4ff36bee8a894f164edbc3f1b9a7ca1",
+          "samples": 309878,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_zombie_game_over": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\game_over\\mus_gameover_abracadavre.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 432855040,
+          "size": 835872,
+          "sha256": "959e2d41c708431734f55f7f69f3b18db30d2b3df79d6dff416294fa41f3bad8",
+          "samples": 716978,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_zombie_round_over": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\zombie_global\\mus_zombie_round_over.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 814080000,
+          "size": 365184,
+          "sha256": "c9cd949a831141525ec746464c479187668e150c2bae53bd6038b14292350690",
+          "samples": 294688,
+          "rate": 32000
+        }
+      ]
+    },
+    "mus_zombie_round_start": {
+      "bank": "zmb_common.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "mus\\zombie\\zombie_global\\mus_zombie_round_start.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 851824640,
+          "size": 518624,
+          "sha256": "a8b463bea0e567570b37976c3d1b6c3481d46fb9e0d694e78b1545d744a81694",
+          "samples": 448512,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ak47_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_ak47_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\ak47\\plr\\shot\\shot_00.wds",
+          "samples": 13120,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\ak47\\plr\\shot\\shot_01.wds",
+          "samples": 13120,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ak47_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\ak47\\plr\\shot\\shot_00.wds",
+          "samples": 13120,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\ak47\\plr\\shot\\shot_01.wds",
+          "samples": 13120,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ak47_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ak47u_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_ak47u_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_ak74u_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_ak74u_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\ak74\\plr\\shot\\shot_00.wds",
+          "samples": 11445,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\ak74\\plr\\shot\\shot_01.wds",
+          "samples": 11520,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ak74u_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\ak74\\plr\\shot\\shot_00.wds",
+          "samples": 11445,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\ak74\\plr\\shot\\shot_01.wds",
+          "samples": 11520,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ak74u_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ammo_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\ammo\\pickup_00.wds",
+          "samples": 6480,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_aug_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_aug_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\aug\\plr\\shot\\shot_00.wds",
+          "samples": 14080,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\aug\\plr\\shot\\shot_01.wds",
+          "samples": 14080,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_aug_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_aug_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\aug\\plr\\shot\\shot_00.wds",
+          "samples": 14080,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\aug\\plr\\shot\\shot_01.wds",
+          "samples": 14080,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_aug_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_aug_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_bal_knife_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\melee\\ballistic_knife\\plr\\shot\\shot_00.wds",
+          "samples": 9027,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_bal_knife_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\melee\\ballistic_knife\\plr\\shot\\shot_00.wds",
+          "samples": 9027,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_colt45_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_colt45_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pistol\\m1911\\plr\\shot\\shot_00.wds",
+          "samples": 16000,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_colt45_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pistol\\m1911\\plr\\shot\\shot_00.wds",
+          "samples": 16000,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_colt45_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_commando_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_commando_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m16\\plr\\shot\\shot_00.wds",
+          "samples": 13284,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m16\\plr\\shot\\shot_01.wds",
+          "samples": 13007,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_commando_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_commando_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m16\\plr\\shot\\shot_00.wds",
+          "samples": 13284,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m16\\plr\\shot\\shot_01.wds",
+          "samples": 13007,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_commando_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_commando_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_crossbow_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\crossbow\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 2880,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_crossbow_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\crossbow\\plr\\shot\\shot_00.wds",
+          "samples": 11530,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_crossbow_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\crossbow\\plr\\shot\\shot_00.wds",
+          "samples": 11530,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_crossbow_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_cz75_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_cz75_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pistol\\cz75\\plr\\shot\\shot_00.wds",
+          "samples": 16615,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\pistol\\cz75\\plr\\shot\\shot_01.wds",
+          "samples": 16807,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_cz75_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_cz75_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pistol\\cz75\\plr\\shot\\shot_00.wds",
+          "samples": 16615,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\pistol\\cz75\\plr\\shot\\shot_01.wds",
+          "samples": 16807,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_cz75_fire_plr_pap_lh": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_cz75_fire_plr_pap_rh": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_cz75_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_famas_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_famas_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\famas\\plr\\shot\\shot_00.wds",
+          "samples": 12160,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\famas\\plr\\shot\\shot_01.wds",
+          "samples": 12160,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_famas_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_famas_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\famas\\plr\\shot\\shot_00.wds",
+          "samples": 12160,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\famas\\plr\\shot\\shot_01.wds",
+          "samples": 12160,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_famas_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_famas_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_g11_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_g11_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\g11\\plr\\shot\\shot_00.wds",
+          "samples": 12800,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\g11\\plr\\shot\\shot_01.wds",
+          "samples": 12586,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_g11_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_g11_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\g11\\plr\\shot\\shot_00.wds",
+          "samples": 12800,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\g11\\plr\\shot\\shot_01.wds",
+          "samples": 12586,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_g11_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_g11_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_galil_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_galil_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\galil\\plr\\shot\\shot_00.wds",
+          "samples": 12800,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\galil\\plr\\shot\\shot_01.wds",
+          "samples": 12800,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_galil_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_galil_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\galil\\plr\\shot\\shot_00.wds",
+          "samples": 12800,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\galil\\plr\\shot\\shot_01.wds",
+          "samples": 12800,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_galil_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_galil_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_gl_rifle_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_gl_rifle_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\gren_launcher\\attachment\\npc\\shot\\shot_00.wds",
+          "samples": 21120,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_gl_rifle_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\gren_launcher\\attachment\\plr\\shot\\shot_00.wds",
+          "samples": 24960,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_gl_rifle_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_gren_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\grenade\\pickup_00.wds",
+          "samples": 10186,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_grenade_bounce_default": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\bounce\\frag\\earth\\earth_00.wds",
+          "samples": 10560,
+          "rate": 24000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\bounce\\frag\\earth\\earth_01.wds",
+          "samples": 10512,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_grenade_explode": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\explosion\\explode\\explode_00.wds",
+          "samples": 26112,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\explosion\\explode\\explode_01.wds",
+          "samples": 27699,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_grenade_pull_pin": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\foley\\pin\\pin.wds",
+          "samples": 15500,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_grenade_throw": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\foley\\throw\\gren_throw.wds",
+          "samples": 5280,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_hk21_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_hk21_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\lmg\\hk21\\plr\\shot\\shot_00.wds",
+          "samples": 17316,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\lmg\\hk21\\plr\\shot\\shot_01.wds",
+          "samples": 17319,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_hk21_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\lmg\\hk21\\plr\\shot\\shot_00.wds",
+          "samples": 17316,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\lmg\\hk21\\plr\\shot\\shot_01.wds",
+          "samples": 17319,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_hk21_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_hs10_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_hs10_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_hs10_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_hs10_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_hs10_fire_plr_pap_lh": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_hs10_fire_plr_pap_rh": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_hs10_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ithaca_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_ithaca_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ithaca_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_ithaca_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_ithaca_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_ithaca_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_m14_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_m14_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m14\\plr\\shot\\shot_00.wds",
+          "samples": 17280,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m14\\plr\\shot\\shot_01.wds",
+          "samples": 17280,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_m14_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_m14_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m14\\plr\\shot\\shot_00.wds",
+          "samples": 17280,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m14\\plr\\shot\\shot_01.wds",
+          "samples": 17280,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_m14_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_m14_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_m16_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_m16_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m16\\plr\\shot\\shot_00.wds",
+          "samples": 13284,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m16\\plr\\shot\\shot_01.wds",
+          "samples": 13007,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_m16_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_m16_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m16\\plr\\shot\\shot_00.wds",
+          "samples": 13284,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\m16\\plr\\shot\\shot_01.wds",
+          "samples": 13007,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_m16_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_m16_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_m60e4_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\lmg\\m60\\plr\\shot\\shot_00.wds",
+          "samples": 15360,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\lmg\\m60\\plr\\shot\\shot_01.wds",
+          "samples": 15360,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_m60e4_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\lmg\\m60\\plr\\shot\\shot_00.wds",
+          "samples": 15360,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\lmg\\m60\\plr\\shot\\shot_01.wds",
+          "samples": 15360,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_melee_whoosh_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\melee\\melee_swing\\melee_swing_00.wds",
+          "samples": 10080,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mk_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mk_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mk_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mp40_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mp40_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\aug\\plr\\shot\\shot_00.wds",
+          "samples": 14080,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\aug\\plr\\shot\\shot_01.wds",
+          "samples": 14080,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mp40_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mp40_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\aug\\plr\\shot\\shot_00.wds",
+          "samples": 14080,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\aug\\plr\\shot\\shot_01.wds",
+          "samples": 14080,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mp40_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mp5_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mp5_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\mp5\\plr\\shot\\shot_00.wds",
+          "samples": 12160,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\mp5\\plr\\shot\\shot_01.wds",
+          "samples": 12160,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mp5_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mp5_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\mp5\\plr\\shot\\shot_00.wds",
+          "samples": 12160,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\mp5\\plr\\shot\\shot_01.wds",
+          "samples": 12160,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mp5_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mp5_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mpl_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mpl_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\mpl\\plr\\shot\\shot_00.wds",
+          "samples": 12160,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\mpl\\plr\\shot\\shot_01.wds",
+          "samples": 12160,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mpl_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mpl_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\mpl\\plr\\shot\\shot_00.wds",
+          "samples": 12160,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\mpl\\plr\\shot\\shot_01.wds",
+          "samples": 12160,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_mpl_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_mpl_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_pm63_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_pm63_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\pm63\\plr\\shot\\shot_00.wds",
+          "samples": 13120,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\pm63\\plr\\shot\\shot_01.wds",
+          "samples": 12800,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_pm63_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_pm63_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\pm63\\plr\\shot\\shot_00.wds",
+          "samples": 13120,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "wpn\\smg\\pm63\\plr\\shot\\shot_01.wds",
+          "samples": 12800,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_pm63_fire_plr_pap_lh": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_pm63_fire_plr_pap_rh": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_pm63_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_rgun_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\energy\\raygun\\plr\\shot\\ray_shot_wii.wds",
+          "samples": 17497,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_rgun_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\energy\\raygun\\plr\\shot\\ray_shot_wii.wds",
+          "samples": 17497,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_rottweil72_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_rottweil72_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_rottweil72_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_rottweil72_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_rottweil72_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_rottweil72_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_rpg_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_rpg_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\rocket\\rpg\\plr\\shot\\wpn_rpg_shot_plr.wds",
+          "samples": 27520,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_rpg_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\rocket\\rpg\\plr\\shot\\wpn_rpg_shot_plr.wds",
+          "samples": 27520,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_rpg_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_spas_dryfire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\assault\\dry_fire\\plr\\dry_fire_00.wds",
+          "samples": 3672,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_spas_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_spas_fire_npc_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_spas_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\shotgun\\ithaca\\plr\\shot\\shot_wii.wds",
+          "samples": 19920,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_spas_fire_plr_pap": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\pap\\pap_shot_wii.wds",
+          "samples": 24000,
+          "rate": 24000
+        }
+      ]
+    },
+    "wpn_spas_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_thundergun_fire_npc": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\energy\\thundergun\\plr\\shot\\wpn_thundergun_fire_plr.wds",
+          "samples": 18909,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_thundergun_fire_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\energy\\thundergun\\plr\\shot\\wpn_thundergun_fire_plr.wds",
+          "samples": 18909,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_thundergun_fire_plr_last": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\energy\\thundergun\\plr\\shot\\wpn_thundergun_fire_plr.wds",
+          "samples": 18909,
+          "rate": 32000
+        }
+      ]
+    },
+    "wpn_weap_pickup_plr": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "fly\\pickups\\weapon\\pickup_00.wds",
+          "samples": 15263,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_board_slam": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\boards\\slam\\slam_00.wds",
+          "samples": 16320,
+          "rate": 24000
+        },
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\boards\\slam\\slam_01.wds",
+          "samples": 14488,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_bowie_swing": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\bowie\\bowie_swing\\bowie_swing_00.wds",
+          "samples": 19520,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_box_move": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\box\\disappear\\disappear_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 317351936,
+          "size": 29920,
+          "sha256": "434ed305c1bde89843d5067ca2d4405ef3a7a324ab4336012e0b13d4b85ec321",
+          "samples": 52026,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_box_poof": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\box\\poof\\poof_00.wds",
+          "samples": 15360,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_box_poof_land": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\box\\land\\land_00.wds",
+          "samples": 26400,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_break_boards": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\boards\\snap\\snap_00.wds",
+          "samples": 12318,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\boards\\snap\\snap_01.wds",
+          "samples": 11254,
+          "rate": 32000
+        },
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\boards\\snap\\snap_02.wds",
+          "samples": 12359,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_cha_ching": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\purchase\\accept\\accept_00.wds",
+          "samples": 27360,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_hellhound_explode": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_tron\\hellhounds\\explode\\explode_00.wds",
+          "samples": 21600,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_hellhound_spawn": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\hellhounds\\spawn\\spawn_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 98906112,
+          "size": 22944,
+          "sha256": "0a49a2a9c2491a89f5db1913fa69db305cf06d0825d185a6ea5b5da507e46046",
+          "samples": 39824,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_hellhound_vocals_amb": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 407842816,
+          "size": 51040,
+          "sha256": "10019580b6bf5429fd2954862de50382f43189d0a57d47bfda284651c1261de1",
+          "samples": 89002,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 658608128,
+          "size": 33920,
+          "sha256": "7abaf71ebc574885ee83bf05895de92cb24cad52a33029350b1ff6bc2b20a52b",
+          "samples": 59050,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 884983808,
+          "size": 58144,
+          "sha256": "278a98b8e065c02961646529b2ea5818fa13fed1f7cb10cb2da5f65a04b76d57",
+          "samples": 101461,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 220710912,
+          "size": 34304,
+          "sha256": "c744b52a3784a173d7a1981f5e5c46780a8a994778d2f2f7eccd27dd585d9e88",
+          "samples": 59733,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 473804800,
+          "size": 34112,
+          "sha256": "c2325076dccc97840090b288a98036a5c120414deb3dc75288dcdb3e75f41842",
+          "samples": 59392,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 706222080,
+          "size": 24864,
+          "sha256": "7ddacf9ca3b7113f94b272423c735ea212e0879aa14483290e7e8396675d9706",
+          "samples": 43178,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_06.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 15820800,
+          "size": 18592,
+          "sha256": "1cde2fd42666a21e5c5f88f0a66c14f77528357927dfbc8eb6997b175c9e189f",
+          "samples": 32256,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_07.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 268357632,
+          "size": 45824,
+          "sha256": "24b489fcd05c8359d5137f6bc6d3b8690537e136b3e044de8d514c4b0c5bdf18",
+          "samples": 79898,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_08.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 528011264,
+          "size": 43872,
+          "sha256": "c1143c2d964c07842ef056b9c98197dbffc2c32f4732bcdb3f90bc692fac2c0b",
+          "samples": 76450,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_09.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 774533120,
+          "size": 40736,
+          "sha256": "d83ffea4e03138338629d90c68208bc2e10e44b234bc0567afed7a9011fa14ba",
+          "samples": 70975,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_10.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 489498624,
+          "size": 31936,
+          "sha256": "40e1abe5e4df2ad24a267455cb182bc7dcc8b0ddb8c6a236482f0323fd447fbc",
+          "samples": 55564,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_11.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 738701312,
+          "size": 39232,
+          "sha256": "d1782fb6ea1f1fa727b160137f8e014c071b787c255dcda3ee0cb6a069047b86",
+          "samples": 68339,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_hellhound_vocals_bite": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\bite\\bite_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 330999808,
+          "size": 20544,
+          "sha256": "c19b699aace32e174df92268512a205e424f83e1d7b0a1951faed36f00e0ad45",
+          "samples": 35666,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\bite\\bite_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 571467776,
+          "size": 16448,
+          "sha256": "b164761d917221f75b262352f002f9f36a6e206f6c1b4962bfdf6847d72ef2cd",
+          "samples": 28498,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\bite\\bite_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 806510592,
+          "size": 17728,
+          "sha256": "5dfb1e943539c549419f88050cf5e61f60d897dfc34a02b4092ee211b5d1bfca",
+          "samples": 30702,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\bite\\bite_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 142489600,
+          "size": 24544,
+          "sha256": "9703c89cdf109b4d5657b57f0916a4479de6b2241978159f1b2251301220ce54",
+          "samples": 42656,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_hellhound_vocals_death": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 884512768,
+          "size": 45472,
+          "sha256": "55c97754f7babb622d2f88a066e535957750cd53f964ebb77a5b615219209a33",
+          "samples": 79247,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 215187456,
+          "size": 38304,
+          "sha256": "e90ecf68e46e87f78d846b25b43c7e6d09f89f9e72bba00ccf829b033ccae5df",
+          "samples": 66734,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 466733056,
+          "size": 37760,
+          "sha256": "d87e3b0439dd7fda29ff2cfda711e5de68f5495a26045669247d20e61e5c4026",
+          "samples": 65756,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 705331200,
+          "size": 39200,
+          "sha256": "3fa00aa4b890ff8492e734b4ffc8fc4592b8a02a1e2e3b5e8ed85cf2bf9985e6",
+          "samples": 68309,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 10999808,
+          "size": 26592,
+          "sha256": "c90220ac8c025fb958ec92d42e654d44d68d6faf85fcfe53a94c322ab6b96df8",
+          "samples": 46235,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 267491328,
+          "size": 38880,
+          "sha256": "bf13b82b54858d03d2e7d05efbcd2f11a0c9fb6fc7e06ae704d2faba831d14fd",
+          "samples": 67731,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_06.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 525383680,
+          "size": 39328,
+          "sha256": "a34ec1f3dd8d53c4016e83a11b0fa63bf9e48b8b7b306934fbfcae49f5120630",
+          "samples": 68542,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_insta_kill": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\powerup\\instakill\\instakill_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 691447808,
+          "size": 105728,
+          "sha256": "88c68c867f2c071ee680b186b74fe67a75be0122d55fc7ea55522a7b511a6192",
+          "samples": 70014,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_monkey_throw": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "wpn\\grenade\\foley\\throw\\gren_throw.wds",
+          "samples": 5280,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_music_box": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\box\\music_box\\music_box_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 657655808,
+          "size": 142592,
+          "sha256": "df9ad799aa7f42851dce599feaa6d53488dc6ca75de9a00e457eccb9840961c1",
+          "samples": 249218,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_no_cha_ching": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\purchase\\deny\\deny_00.wds",
+          "samples": 4968,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_perks_power_on": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\perksacola\\power_on\\power_on.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 808884224,
+          "size": 82272,
+          "sha256": "bb831b6471ca46733a5e2fab139a06a51df32683f21d63cf8ee00b77bbbd9876",
+          "samples": 143692,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_powerup_grabbed": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\powerup\\grab\\grab_00.wds",
+          "samples": 36480,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_quad_explo": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\quad\\explo\\explo_00.wds",
+          "samples": 20400,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_quad_spawn": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\spawn\\quad\\quad_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 863363072,
+          "size": 78240,
+          "sha256": "3790b082f6b90dc60203b2aef33269bd3535eddf2489722ba793ddd393a0953b",
+          "samples": 136622,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\spawn\\quad\\quad_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 202311680,
+          "size": 78240,
+          "sha256": "7b8071385c88913070dc58b633b5a69b1cb0cf38e69dfcfd11801c37f7a325cf",
+          "samples": 136589,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_repair_boards": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "evt\\zombie_global\\boards\\repair\\repair_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 195098624,
+          "size": 63328,
+          "sha256": "dde691630a67506af8c2cd8bdbe618cd149bc8c7e10cf485229eddc41f8ac9d4",
+          "samples": 110502,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_spawn_powerup": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\powerup\\spawn\\spawn_00.wds",
+          "samples": 15822,
+          "rate": 24000
+        }
+      ]
+    },
+    "zmb_switch_flip": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "loaded",
+          "path": "evt\\zombie_global\\switch\\flip\\flip_00.wds",
+          "samples": 14112,
+          "rate": 22050
+        }
+      ]
+    },
+    "zmb_vocals_quad_ambience": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 751755264,
+          "size": 55872,
+          "sha256": "f893a03049e5f4e0bbcfcb28bd64627b863c6bfbb04fa3c1103f4555d023fac1",
+          "samples": 97450,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 63129600,
+          "size": 37824,
+          "sha256": "7c3fbf8475fd9d70d14c711d0bb26182b94dd154883ecfa9299caafacf7b4529",
+          "samples": 65877,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 307214336,
+          "size": 43872,
+          "sha256": "b6c01d7138644bc934ce1343463b408fbe257edf695162da507178de0b5ccc3e",
+          "samples": 76458,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 554944512,
+          "size": 29152,
+          "sha256": "6be173a903071a4ee340253740c3c04ff38f3bf9af262f49401d408f17705dde",
+          "samples": 50688,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 801189888,
+          "size": 71552,
+          "sha256": "f55a91633929d763df045da032ad0327d08c69b9596191cd7011337481b4c1a1",
+          "samples": 124928,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 126703616,
+          "size": 75072,
+          "sha256": "f521b496eb101cffe4084f132cebf4f3799a52ea434f2d6013bb64a6ae03af85",
+          "samples": 131072,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_06.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 368128000,
+          "size": 58496,
+          "sha256": "616fe7108dccad6ab620a8b2a05f277935828de6acd63b56ca63e16b98a38337",
+          "samples": 102058,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_07.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 612952064,
+          "size": 31872,
+          "sha256": "4895b94ce40ad87c24be2bb2d14b6158a4edddb17575c7611ac47b22170f4608",
+          "samples": 55466,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_08.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 843479040,
+          "size": 35584,
+          "sha256": "c0303a18d69b3cdc5a76f55336bfd042c752491375e3c462e741fa1ed83aab14",
+          "samples": 61952,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_09.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 175353856,
+          "size": 52640,
+          "sha256": "3e240f004012634bb45e9b9a21aa1e8dd1c3ffd0258a29cfb6a0a506cfebd5fa",
+          "samples": 91818,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_10.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 809615360,
+          "size": 42304,
+          "sha256": "b000e81713ec0d5c343dfabd7853b199f4a4170684e8eff661c58b12c1b7547b",
+          "samples": 73728,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\ambient\\quad_ambient_11.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 147734528,
+          "size": 28640,
+          "sha256": "fc58b378205b0704667cd387d17963ee3b625ed0eff6b5c9f36394099babe0de",
+          "samples": 49834,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vocals_quad_attack": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 791549952,
+          "size": 23136,
+          "sha256": "ad440dd379b3a71a376687625549fedc5f9d0f50ede3756bf946cd2a0aa53104",
+          "samples": 40192,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 113000448,
+          "size": 25536,
+          "sha256": "10d660d7ca405bf2c296455dae184a4c19b2210d3e6d77b72a2bb397131f2e7e",
+          "samples": 44373,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 358694912,
+          "size": 18816,
+          "sha256": "ce99a83d21e4495a2d05a019a41e63ba058bc9d50d01040955fa5a01c7a9250b",
+          "samples": 32597,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 605050880,
+          "size": 17152,
+          "sha256": "690fb8a977ba1f91bbbfde5a4a44d5a8741e441c47edceb160eb1d70b3d419cd",
+          "samples": 29696,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 832167936,
+          "size": 11552,
+          "sha256": "440a7f8cd06d9d98cd6f86828a5852cc8ea22febb30a125b1e56b25e8bd359bc",
+          "samples": 19882,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 171726848,
+          "size": 20896,
+          "sha256": "6416e85bebb329580408fa951cfc3426afc5b1ad6d72a00dfa064e2639c891fd",
+          "samples": 36266,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_06.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 411320320,
+          "size": 22496,
+          "sha256": "3fb6d2f7a9628d9d3979863cb284cdc76e514eee2409b286bb5a44eca1664c15",
+          "samples": 39082,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_07.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 664303616,
+          "size": 14016,
+          "sha256": "d190d314543270302a872258cc61a4f1688499de9adfb1939956a28e5a8efdd8",
+          "samples": 24234,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_08.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 887052288,
+          "size": 25824,
+          "sha256": "49f0bfeeb3122839e0f800e5e4a434fc28093406a387e613ef19c5605ac8b2ec",
+          "samples": 44885,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\attack\\quad_attack_09.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 222453760,
+          "size": 25824,
+          "sha256": "a27de372e0d8be9d40145110724e219c62650d1580e803d9c803d583ee4929c1",
+          "samples": 44885,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vocals_quad_death": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\death\\quad_death_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 617361408,
+          "size": 23872,
+          "sha256": "f240334b33d8f3f2ff12a15df328e11a051b9baab5aad78ed5b404426fe9f050",
+          "samples": 41472,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\death\\quad_death_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 857366528,
+          "size": 18816,
+          "sha256": "a74c250acfdbe761f92cbdcf37ef75aac8cbdd48931435d8cf70fa528d668318",
+          "samples": 32597,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\death\\quad_death_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 195057664,
+          "size": 15200,
+          "sha256": "94cc644eaa55231e655ea0b31d1ed684cbc20ad2507e6fd2d9beccb49b1a802a",
+          "samples": 26282,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\death\\quad_death_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 445495296,
+          "size": 24256,
+          "sha256": "11f3cae0872ab9dd63e138dbbe639bbcd1129fb765b192e4d6dcbefc459827b7",
+          "samples": 42154,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\death\\quad_death_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 685719552,
+          "size": 18816,
+          "sha256": "028ec4b5cef62d9ba3cf4a5af75e970ba20f3a7e440e1864abe50e626828f950",
+          "samples": 32597,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\death\\quad_death_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 919330816,
+          "size": 15776,
+          "sha256": "f3641dd8f15c64e4c2b4155d4fb6514c3def4f64af2ee281cc9bc60a3c2ceb43",
+          "samples": 27306,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\death\\quad_death_06.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 249868288,
+          "size": 21920,
+          "sha256": "4c9ebb3fe9411558efddef89a55844a144e643a7938e23c52c572b324408f15a",
+          "samples": 38058,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\quads\\death\\quad_death_07.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 497088512,
+          "size": 11104,
+          "sha256": "c179a2d1ff341d1e0ea1c50aa817890e08f2c0a2381134a9498bc77e50e5aef1",
+          "samples": 19114,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vocals_zombie_ambience": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\amb\\amb_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 615868416,
+          "size": 17888,
+          "sha256": "490425024cce85d5f56caef31e101adab0bb828718b48ba7b7ef8707ac96ff64",
+          "samples": 30973,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\amb\\amb_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 850731008,
+          "size": 29440,
+          "sha256": "76cd09a241691954693168c9ccbc4510a2e1c26f476eea4fcad42770f6831459",
+          "samples": 51240,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\amb\\amb_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 183740416,
+          "size": 21504,
+          "sha256": "7ceecaa26958bd7769d95b78cc4d4c9028b30c86bb6ee7aafccaed1cb77a7ae0",
+          "samples": 37298,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\amb\\amb_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 431654912,
+          "size": 27360,
+          "sha256": "9c58d08c57d7c350564d345579f92062e9c13e367707a6afe1a13f8724158713",
+          "samples": 47580,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\amb\\amb_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 684232704,
+          "size": 24832,
+          "sha256": "314a9fcc403f30a79c57bedee6c91353bccc6accff57cca0d177d1018427deb9",
+          "samples": 43136,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\amb\\amb_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 909187072,
+          "size": 33088,
+          "sha256": "0a1d71ecbbd9dd63abe622b3a39efb22304e5fb471ce43ce8474dc097cda8f5c",
+          "samples": 57600,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vocals_zombie_attack": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 156297216,
+          "size": 19712,
+          "sha256": "2a31f8c677323121576c94af1f1586b1963f79ae20e3af69c4e14b1a3b584b35",
+          "samples": 34188,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 401434624,
+          "size": 15616,
+          "sha256": "e7c1f2c0d15ab32f486705cf3e1df9a626787773e9e10992cff8eec509e0a3cd",
+          "samples": 27026,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 642486272,
+          "size": 9600,
+          "sha256": "3c573e8246f199fde0838e0b9dd1c0ef36f28508ca75e557a7d1d3daa68e354f",
+          "samples": 16479,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 879343616,
+          "size": 9248,
+          "sha256": "7eb9cecebf69324cff6f483e4768584dceffacb5b980098b4a52578b95f7fe18",
+          "samples": 15872,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 213250048,
+          "size": 9696,
+          "sha256": "28dafbdfda09b3147eac8237fb905ede4f89e2c965f4ee744ed9a2ad78297326",
+          "samples": 16640,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 460771328,
+          "size": 10752,
+          "sha256": "7e754e03e9bd8ca0809934f017b1b40989e19b2129dc932abeb8c83a5c8ff1c1",
+          "samples": 18525,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_06.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 697669632,
+          "size": 15744,
+          "sha256": "fe0d6fb7dff2f27f5e0da27031624f1150f37c1cf8c4efdcb720944464f615f1",
+          "samples": 27243,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_07.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 9598976,
+          "size": 16064,
+          "sha256": "632c51c1eba6b1b4613855e96aff2d987f707892c6eb8d4cc0a3328c9a201b88",
+          "samples": 27788,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_08.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 261005312,
+          "size": 18464,
+          "sha256": "b575af3fc7bcf2ef7d799b9b9a23b9f3f83a30c579a1b11b6095f57bb4fed797",
+          "samples": 32000,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_09.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 519124992,
+          "size": 10112,
+          "sha256": "6b09aca8f338f073673927d229f73f048681b491ac49773b2770a1b938eb95c5",
+          "samples": 17400,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_10.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 238663680,
+          "size": 18464,
+          "sha256": "438c730e7e31d033f465a9afe0129d2e3a3a3912262ac2ee9791d3a2e8e0d2fc",
+          "samples": 32000,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_11.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 480919552,
+          "size": 13504,
+          "sha256": "a3c2a1fe20ad5d001920e6a7a38fec1677409f5a111d707017a95be7eb70cbfd",
+          "samples": 23310,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_12.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 725901312,
+          "size": 14016,
+          "sha256": "fbdf1a7f39e3b1b55fa8725dfd7de890a491f3bb24d525f60e63d4b225ee666b",
+          "samples": 24246,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_13.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 32671744,
+          "size": 6304,
+          "sha256": "908471fa3a120935ec4f4c5b2c179e5e9a839682759c8a473b71fbff24fb7849",
+          "samples": 10712,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_14.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 278677504,
+          "size": 7040,
+          "sha256": "2df4e57dec402b490f7f835e51f89901f81cb8ba41ff6a2ee9261be25c6a09d3",
+          "samples": 11992,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\attack\\attack_15.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 535439360,
+          "size": 8736,
+          "sha256": "04479112795cceda37b4358096c7a9039260ecbdc8054b0e254a207f3266fccf",
+          "samples": 14970,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vocals_zombie_behind": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\behind\\behind_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 359094272,
+          "size": 26688,
+          "sha256": "dd2da89593a4d38eef8c9fee38a33c849af9ebd76507aa802bf9889f6b369e49",
+          "samples": 46400,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\behind\\behind_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 605345792,
+          "size": 17792,
+          "sha256": "15afe8518660b89be08b7ee487fc7cd1b8a412e778c5ca619787c7e3a87c0a92",
+          "samples": 30802,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\behind\\behind_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 837242880,
+          "size": 38560,
+          "sha256": "203580a3b2c5b94bfa7835f6b834a3849558aad4f5cc4cc12e42f6a57973a504",
+          "samples": 67200,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\behind\\behind_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 171880448,
+          "size": 16256,
+          "sha256": "43b44363ffd16a77b3b03645a2e1f2816d0aa08e8416922467fdc3de1dc7e3e7",
+          "samples": 28166,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\behind\\behind_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 417251328,
+          "size": 36064,
+          "sha256": "1389730a3800a70ab4bac1d298c22695813531975aae256bfe88c3d89dfb4bde",
+          "samples": 62810,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vocals_zombie_death": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 631457792,
+          "size": 18944,
+          "sha256": "2ccb58af7f6f3a6e4f44f5d2c56b63ab321b01a491e138128b2aa881cce63b3a",
+          "samples": 32826,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 871313408,
+          "size": 16224,
+          "sha256": "70353b4be558e44b22492bb7d02ea43a02b9f489d988cac134ac2c66fac69c73",
+          "samples": 28106,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 209866752,
+          "size": 15616,
+          "sha256": "725458a004275b97e2ccb833ffb33c110ca62e667e76faa2be8da23f3e2068d0",
+          "samples": 27012,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 455872512,
+          "size": 18464,
+          "sha256": "fd8ed319043cc3e40daf20058084b95fae68d6599d0cf5aa69a8b21352d8212a",
+          "samples": 32000,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 689420288,
+          "size": 15520,
+          "sha256": "b74f36af6efbad98255c6c27d49a52b2bd3443aa465ac42e4ae233b290b18af1",
+          "samples": 26870,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 922570752,
+          "size": 26400,
+          "sha256": "4867d9b9af888e47ed3042fe2606e9de400734f7f7466e149e0069cf4ea4b30f",
+          "samples": 45905,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_06.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 258852864,
+          "size": 10944,
+          "sha256": "1322ee6737474fd0d4e7197c80b2b3f1419d6650ec69c1e1faa6a3651ec9c46e",
+          "samples": 18820,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_07.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 517150720,
+          "size": 14176,
+          "sha256": "a0d9b88ec0ad2d2c7f3cc825885b6e72a07f6c6f2dbe33ebe9c4206f9d1897c2",
+          "samples": 24480,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_08.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 754305024,
+          "size": 13472,
+          "sha256": "fc9b8eea342383d56d8e9d21a7775802b95ae40df53ed23465a2f1bace4b40e9",
+          "samples": 23255,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_09.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 71954432,
+          "size": 11808,
+          "sha256": "21ca2c1718e64ba00aee8eb79da6a7f5a8184f46c734e8fee96ee42451012faf",
+          "samples": 20375,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\death\\death_10.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 711280640,
+          "size": 26400,
+          "sha256": "76253c64be78fc58d0e98acde3283402e792d76d645c730861f4f1daeeab5f09",
+          "samples": 45905,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vocals_zombie_sprint": {
+      "bank": "zmb_theater.all",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_00.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 390293504,
+          "size": 90400,
+          "sha256": "066436edf5dc56ddcfbbf67349ee60d14da7ff4e6ab7ac1e7545a6b4c9fcadcc",
+          "samples": 157918,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_01.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 628899840,
+          "size": 55872,
+          "sha256": "edacebb1f4e53aaa69704116b98461e0d7aee8eb9c7dca3c27a476be4437a313",
+          "samples": 97452,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_02.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 867588096,
+          "size": 97408,
+          "sha256": "51916e19688b9281f1056df6acf03dc503fa2ad0dbd0ce2dfb109d520d34a9fc",
+          "samples": 170140,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_03.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 202528768,
+          "size": 95264,
+          "sha256": "91b26a20737d317820acb923e08a69dc461af7f0d6220dc3ce98425c90b5e30c",
+          "samples": 166400,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_04.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 454696960,
+          "size": 54560,
+          "sha256": "beb93ab2bef2e70cbcef53bab74b9f022d9ca498a6ce1d8a7119d93fff7e539f",
+          "samples": 95172,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_05.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 688906240,
+          "size": 75584,
+          "sha256": "0f4a548939048b1cef717ec9509eecdb37118150e63fdfeec5d35ffde5ba7973",
+          "samples": 131980,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_06.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 921507840,
+          "size": 72832,
+          "sha256": "dc376cae1622d9df28cda54e868da36200bc2bae23e370e562e5c97c89a5cd12",
+          "samples": 127158,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_07.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 252659712,
+          "size": 59168,
+          "sha256": "e9489b0dd94c69a64a25589661e2a31fbfe2b816ffec394cbc7895774cd9d423",
+          "samples": 103252,
+          "rate": 32000
+        },
+        {
+          "type": "streamed",
+          "path": "vox\\zmb\\standard\\sprint\\sprint_08.wds",
+          "route": "/api/slice/files/sound-pak",
+          "offset": 512483328,
+          "size": 84288,
+          "sha256": "b9c094d0467bf15cef7622c3cebeba4a5c0414c0abb352d22f251d1967f950b4",
+          "samples": 147200,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vox_ann_carpenter": {
+      "bank": "zmb_theater.english",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "voiceovers\\zmb\\ann\\ann_carpenter.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 123981824,
+          "size": 100928,
+          "sha256": "e921d1236bfd6e38343982d16ef485ec97751638864b10e446342c902414c5f3",
+          "samples": 61610,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vox_ann_dogstart": {
+      "bank": "zmb_theater.english",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "voiceovers\\zmb\\ann\\ann_dog_start_vox_b.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 139571200,
+          "size": 441472,
+          "sha256": "5bc91417faf62b3fbc33573e64f96abf83eec5bf45b77ae7b5f014fd5c0fadbe",
+          "samples": 370866,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vox_ann_doublepoints": {
+      "bank": "zmb_theater.english",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "voiceovers\\zmb\\ann\\ann_doublepoints.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 158552064,
+          "size": 107840,
+          "sha256": "041c8d2479d0bff90b4bc8d18dfe5897a822748a04a9c30d88b6d2ad7c472f3f",
+          "samples": 73712,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vox_ann_instakill": {
+      "bank": "zmb_theater.english",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "voiceovers\\zmb\\ann\\ann_instakill.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 246364160,
+          "size": 116896,
+          "sha256": "fbcc3a0e8b0d273dbedebe4de727e9129d6008eb1d76f1c3f7c069cb6059903c",
+          "samples": 89600,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vox_ann_maxammo": {
+      "bank": "zmb_theater.english",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "voiceovers\\zmb\\ann\\ann_maxammo.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 10330112,
+          "size": 118816,
+          "sha256": "71738a8f9e21ef3b1b73ada397601ba2a23025bb8a68c08ad01cd49bb6078792",
+          "samples": 92934,
+          "rate": 32000
+        }
+      ]
+    },
+    "zmb_vox_ann_nuke": {
+      "bank": "zmb_theater.english",
+      "variants": [
+        {
+          "type": "streamed",
+          "path": "voiceovers\\zmb\\ann\\ann_nuke.wds",
+          "route": "/api/slice/files/voice-pak",
+          "offset": 546299904,
+          "size": 108320,
+          "sha256": "172a0023c3e94559318cb5453b50b7374c6d9e7979f37f155c45d5e715017cd0",
+          "samples": 74564,
+          "rate": 32000
+        }
+      ]
+    }
+  },
+  "missing": [
+    "ammo_pickup_plr",
+    "dryfire_pistol_plr",
+    "gear_player",
+    "weap_fraggrenade_fire",
+    "weap_pickup_plr",
+    "wpn_bknife_pickup_plr",
+    "wpn_cz75_fire_npc_pap_rh"
+  ]
+}

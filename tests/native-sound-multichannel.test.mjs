@@ -55,3 +55,12 @@ test('audio builds one buffer channel per decoded channel', async () => {
   assert.equal(made.length, 1); assert.equal(made[0].length, 2); assert.equal(made[0][0][1], .5); assert.equal(made[0][1][1], -.5);
   audio.dispose();
 });
+test('retail shared-header stereo streams decode distinct channel contexts and validate exact block length',()=>{
+  const samples=14*5000,need=dspAdpcmBytes(samples),part=Math.ceil(need/32)*32,block=0x8000,blocks=Math.ceil(part/block);
+  const bytes=new Uint8Array(160+(blocks*2-1)*block+part-(blocks-1)*block),v=new DataView(bytes.buffer);
+  v.setUint32(0,part*2);v.setUint32(4,6);v.setUint32(8,samples);v.setUint32(12,RATE);
+  const channels=[1,2].map(seed=>{const out=new Uint8Array(need);for(let i=0;i<out.length;i++)out[i]=i%8?seed*23:0x10+seed;return out;});
+  for(let c=0;c<2;c++){v.setUint32(16+c*60,2);v.setUint32(20+c*60,need*2-1);COEFS.forEach((n,k)=>v.setInt16(28+c*60+k*2,n));v.setUint16(62+c*60,channels[c][0]);for(let k=0;k<blocks;k++)bytes.set(channels[c].subarray(k*block,Math.min(need,(k+1)*block)),160+(k*2+c)*block);}
+  const d=decodeSoundEntry(bytes);assert.equal(d.layout,'shared-header-interleaved-32768');for(let c=0;c<2;c++)assert.deepEqual(d.channels[c],decodeDspAdpcm(channels[c],samples,COEFS));
+  assert.throws(()=>decodeSoundEntry(bytes.subarray(0,bytes.length-32)),/length/);
+});
