@@ -5,15 +5,6 @@
 const pill=(id,name,description,color,rarity,effect={})=>Object.freeze({id,name,description,color,rarity,effect:Object.freeze(effect)});
 
 export const PILL_CATALOG=Object.freeze([
-  // Original Cod.City cabinet PiLLs remain collectible alongside the expanded
-  // Zombies collection; existing Omerta inventory IDs therefore stay valid.
-  pill('mint-condition','Mint Condition','Take reduced damage for 45 seconds.','#9ce9c7','cod.city',{seconds:45,damage:.65}),
-  pill('quick-fix','Quick Fix','Reload substantially faster for 60 seconds.','#b6d7ff','cod.city',{seconds:60,reload:.65}),
-  pill('overtime','Overtime','Doubles personal zombie score for 45 seconds.','#ffd497','cod.city',{seconds:45,points:2}),
-  pill('pocket-reserve','Pocket Reserve','Refill your reserve ammunition.','#e3c1ff','cod.city',{action:'ammo'}),
-  pill('board-certified','Board Certified','Restore every broken window board.','#e6bb96','cod.city',{action:'boards'}),
-  pill('second-wind','Second Wind','Restore health and reduce damage briefly.','#ffb8b8','cod.city',{seconds:15,damage:.65,heal:true}),
-
   // Classic collection
   pill('alchemical-antithesis','Alchemical Antithesis','Score feeds reserve ammo for one minute.','#83d9c5','classic',{seconds:60,pointsToAmmo:10}),
   pill('always-done-swiftly','Always Done Swiftly','Move more freely while aiming for three rounds.','#a7d7ff','classic',{rounds:3,adsMove:1.24}),
@@ -94,4 +85,3 @@ export const PILL_CATALOG=Object.freeze([
 ]);
 
 export const pillById=id=>PILL_CATALOG.find(p=>p.id===id)??null;
-export const PILL_LOADOUT_SIZE=5;
