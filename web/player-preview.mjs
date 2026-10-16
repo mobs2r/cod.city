@@ -4,6 +4,7 @@ import { splitPlayerParts, configurePlayerColor } from './player-parts.mjs';
 import { loadPlayerWeapon } from './player-weapon.mjs';
 import { normalizeCustomization } from './customization.mjs';
 import { retargetGloveParts } from './player-gloves.mjs';
+import { withoutPlayerBackpack } from './player-backpack.mjs';
 
 export function validatePlayerBundle(b) {
   if (b?.schema !== 1 || !Array.isArray(b.bones) || !b.bones.length || b.bones.length > 160 || b.bind?.length !== b.bones.length || b.bind.some(p => p.length !== 7 || p.some(n => !Number.isFinite(n))) || !Array.isArray(b.surfaces) || !b.surfaces.length || b.surfaces.length > 128) throw Error('Invalid player skeleton');
@@ -15,7 +16,7 @@ export function validatePlayerBundle(b) {
   return b;
 }
 
-export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, worldScene = null, fetchImpl = fetch } = {}) {
+export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, hideBackpack = false, worldScene = null, fetchImpl = fetch } = {}) {
   const THREE = await import('./vendor/three/three.module.js');
   const get = async (route, hash) => { const r = await fetchImpl(route, { cache: 'no-store' }); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
   const data = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
@@ -28,7 +29,8 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     const bind = data.bind.map(b => new THREE.Matrix4().compose(new THREE.Vector3(...b.slice(4)), new THREE.Quaternion(...b.slice(0, 4)).normalize(), new THREE.Vector3(1, 1, 1)));
     const bones = data.bones.map((name, i) => { const bone = new THREE.Bone(); bone.name = name; bone.matrixAutoUpdate = false; bone.matrix.copy(bind[i]); root.add(bone); return bone; });
     skeleton = new THREE.Skeleton(bones, bind.map(m => m.clone().invert()));
-    const partMeshes = []; let parts = splitPlayerParts(data), gloveError = '', gloveStyle = entry.id;
+    const backpack = hideBackpack ? withoutPlayerBackpack(data) : { bundle:data, removedTriangles:0 };
+    const partMeshes = []; let parts = splitPlayerParts(backpack.bundle), gloveError = '', gloveStyle = entry.id;
     if (gloves && gloves.id !== entry.id && parts.some(p => p.part === 'gloves')) {
       try {
         const donor = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(gloves.route, gloves.sha256))));
@@ -112,6 +114,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     }
     status.textContent = [gloveError, weaponError].filter(Boolean).join(' · '); status.hidden = !status.textContent; if (canvas) { canvas.dataset.previewPhase = 'player-idle'; canvas.dataset.heldWeapon = heldWeapon ? weapon.id : ''; canvas.dataset.gloveStyle = gloveStyle; }
     updatePose(start); if (!worldScene) render(start);
-    return { root, update: seconds => updatePose(start + seconds * 1000), dispose, setAppearance, setFocus, parts: [...new Set(parts.map(p => p.part))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon };
+    return { root, update: seconds => updatePose(start + seconds * 1000), dispose, setAppearance, setFocus, parts: [...new Set(parts.map(p => p.part))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon, backpackTrianglesRemoved:backpack.removedTriangles, capeBody:backpack.bundle,
+      attachmentMatrix(name, target) { const i = data.bones.indexOf(name); return i < 0 ? target.identity() : target.multiplyMatrices(bones[i].matrix, skeleton.boneInverses[i]); } };
   } catch (error) { dispose(); throw error; }
 }

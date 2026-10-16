@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveLoadoutPreview, lockerPreviewSelection, DEFAULT_PREVIEW_MODEL } from '../web/loadout-preview-state.mjs';
-import { capePoint, CAPE_COLORS } from '../web/loadout-cape.mjs';
+import { capePoint, fitCapePoint, CAPE_COLORS } from '../web/loadout-cape.mjs';
 const hooded = { id: DEFAULT_PREVIEW_MODEL }, tactical = { id: 'c_rus_spet_mp_body_standard' };
 const catalog = { players: [hooded, tactical], weapons: [{ id: 'm1911_zm' }, { id: 'g11_lps_zm' }, { id: 'ray_gun_zm' }, { id: 'ithaca_zm' }, { id: 'mp5k_zm' }], finishes: [{ id: 'standard' }, { id: 'camo_gold', available: true }, { id: 'solid_camo_ice', available: true }] };
 test('empty loadout uses the hooded CIA and a real held stock weapon', () => {
@@ -29,9 +29,13 @@ test('cape hangs behind the character with fixed shoulders, not through the tors
   assert.equal(Object.keys(CAPE_COLORS).length, 8);
   for (const col of [0,.25,.5,.75,1]) for (const row of [0,.25,.5,.75,1]) {
     const point = capePoint(col, row, 1);
-    assert.ok(point[0] <= -8); assert.ok(point.every(Number.isFinite));
-    assert.equal(point[2], 56 - row * 35);
+    assert.ok(point[0] <= -5); assert.ok(point.every(Number.isFinite));
+    assert.ok(point[2] >= 21 && point[2] <= 59.5);
   }
   assert.deepEqual(capePoint(0,0,0),capePoint(0,0,100));
   assert.notDeepEqual(capePoint(.5,1,0),capePoint(.5,1,1));
+  assert.equal(capePoint(.5,0)[2],59.5);
+  const point = [-10,4,40];
+  assert.deepEqual(fitCapePoint(point,[{positions:[-15,4,40,2,4,40,-100,50,40]}]),[-15.8,4,40]);
+  assert.deepEqual(point,[-10,4,40]);
 });

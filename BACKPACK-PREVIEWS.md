@@ -22,5 +22,8 @@ Optional idle animation may fail independently of the static model and artwork.
 The default operator is the hooded CIA body. Canonical armory IDs resolve to the
 same original weapon variants used by the game, with equipped original or
 procedural finishes and retargeted glove meshes. Capes hang behind the shoulders
-and follow the equipped style. Preview weapon changes do not equip items, mint
+and follow the equipped style. Equipping a cape removes only disconnected
+upper-back backpack components from the supported outfits; the collar follows
+the neck and upper-spine pose. Removing the cape restores the original backpack.
+Preview weapon changes do not equip items, mint
 ownership, or write progression; unavailable assets are identified explicitly.
