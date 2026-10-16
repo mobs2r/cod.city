@@ -195,7 +195,7 @@ function matchConfig(mode) {
 }
 // Each launch gets a fresh adapter; a probe instance only answers capability
 // questions. Zombies picks its adapter by map (Kino der Toten or Asylum).
-const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: createKinoAdapter, asylum: createAsylumAdapter }), multiplayer: createMpAdapter, survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
+const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: createKinoAdapter, asylum: createAsylumAdapter }), multiplayer: () => createMpAdapter(), survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
 const adapterProbes = {};
 function adapterFor(mode, fresh = false) {
   if (matchNet()?.dedicated) return createDedicatedAdapter();
