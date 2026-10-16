@@ -437,6 +437,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   // model and tag_view/tag_weapon chain are not decoded yet, so a fixed
   // presentation offset (forward, right, down in view units) places it.
   const viewmodelMount = new THREE.Group(); viewmodelMount.position.set(...VIEWMODEL_OFFSET); viewScene.add(viewmodelMount);
+  const pillMount=new THREE.Group();viewScene.add(pillMount);let pillAmount=0;
   if (viewmodel?.root) viewmodelMount.add(viewmodel.root);
   let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now();
   const muzzleGlow=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xffd887,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
@@ -452,7 +453,8 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     // cache and the material presentation rules.
     scene, THREE, makeTexture: texture, materialPresentation,
     setViewmodelOffset(x, y, z) { viewmodelMount.position.set(x, y, z); },
-    setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i])); viewmodelMount.rotation.set(...angles, 'ZYX'); },
+    setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i]-(i===2?pillAmount*13:0))); viewmodelMount.rotation.set(...angles, 'ZYX'); },
+    setPillPresentation(palm,amount,color){pillAmount=amount;const root=palm?.root;if(pillMount.children[0]!==root){pillMount.clear();if(root)pillMount.add(root);}palm?.update(amount,color);},
     setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
     muzzleFlash(weapon='') { flashLife = .04;flashWeapon=weapon; },
     render(cameraFrame) {

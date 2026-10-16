@@ -175,6 +175,17 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return locker(account);
   }
 
+  async function pills(account, action = null, input = {}) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
+    if (action === null) return request(`/api/integrations/codcity/pills/${account.linkId}`);
+    if (!['roll', 'equip', 'draw', 'swallow'].includes(action)) throw Object.assign(Error('Unknown pill action.'), { statusCode: 400 });
+    // Explicit fields only: account identity always comes from the signed cookie.
+    const body = action === 'roll' ? { request_id: input.request_id }
+      : action === 'equip' ? { slots: input.slots }
+      : action === 'draw' ? { match_id: input.match_id }
+      : { match_id: input.match_id, offer_id: input.offer_id };
+    return request(`/api/integrations/codcity/pills/${action}`, { method: 'POST', body: { ...body, link_id: account.linkId } });
+  }
   function fromRequest(request) { return open(cookies(request?.headers?.cookie)[COOKIE]); }
   const setCookie = account => `${COOKIE}=${seal(account)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
   const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
@@ -245,7 +256,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { url: url.href };
   }
 
-  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, pills, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
     licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }

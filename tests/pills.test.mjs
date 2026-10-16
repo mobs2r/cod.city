@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../web/vendor/three/three.module.js';
+import {createPillRun,pillsMarkup,PILLS} from '../web/game/zombie-pills.mjs';
+import {dispenserPlacement,createPillDispenser} from '../web/game/pill-dispenser.mjs';
+import {createKinoEconomy} from '../web/game/kino-economy.mjs';
+import {appendPillPalm,createPillPalm} from '../web/game/pill-palm.mjs';
+import {createOmertaIntegration} from '../runtime/omerta-integration.mjs';
+import {createEntityCollision} from '../web/game/kino-entity-collision.mjs';
+const tick=async()=>{for(let i=0;i<5;i++)await Promise.resolve();};
+function fixture({fail=false,pill='mint-condition'}={}){
+ const matchId=crypto.randomUUID(),offer_id=crypto.randomUUID(),calls=[];let consumed=0,reject=fail,resolve;
+ const run=createPillRun({matchId,api:async(action,input)=>{calls.push({action,input});if(action==='draw')return {match_id:matchId,offer_id,pill};if(reject)throw Error('offline');return new Promise(r=>resolve=r);},consume:()=>consumed++});
+ return {run,calls,get consumed(){return consumed;},retry(){reject=false;},confirm(){resolve({offer_id,pill,consumed:true});}};
+}
+test('collection costs no inventory and swallowing waits for the animation and server receipt',async()=>{
+ const f=fixture();await f.run.collect();assert.equal(f.calls.length,1);assert.equal(f.consumed,0);f.run.use();f.run.step(.64);assert.equal(f.calls.length,1);f.run.step(.02);assert.equal(f.calls.length,2);assert.equal(f.consumed,0);assert.equal(f.run.animation,1);
+ f.confirm();await tick();assert.equal(f.consumed,1);assert.equal(f.run.damageScale,.65);f.run.step(.5);assert.equal(f.run.busy,false);f.run.step(45);assert.equal(f.run.damageScale,1);
+});
+test('uncertain network outcome keeps the same offer for retry, never grants an unconfirmed effect',async()=>{
+ const f=fixture({fail:true});await f.run.collect();f.run.use();f.run.step(.7);await tick();f.run.step(.6);assert.equal(f.consumed,0);assert.equal(f.run.state.held,'mint-condition');
+ f.retry();f.run.use();f.run.step(.7);f.confirm();await tick();assert.equal(f.consumed,1);assert.equal(f.calls[1].input.offer_id,f.calls[2].input.offer_id);
+});
+test('leaving before the swallow point cannot consume; late confirmations never run effects after exit',async()=>{
+ const a=fixture();await a.run.collect();a.run.use();a.run.dispose();a.run.step(2);assert.equal(a.calls.length,1);
+ const b=fixture();await b.run.collect();b.run.use();b.run.step(.7);b.run.dispose();b.confirm();await tick();assert.equal(b.consumed,0);
+});
+test('downing before hand reaches mouth cancels without spending the held pill',async()=>{
+ let alive=true,calls=0;const matchId=crypto.randomUUID();const p=createPillRun({matchId,canSwallow:()=>alive,api:async()=>{calls++;return {match_id:matchId,offer_id:crypto.randomUUID(),pill:'quick-fix'};}});
+ await p.collect();p.use();alive=false;p.step(1);assert.equal(calls,1);assert.equal(p.state.held,'quick-fix');assert.equal(p.busy,false);
+});
+test('Overtime only doubles this player’s zombie points, never COiNS or team awards',()=>{
+ const e=createKinoEconomy({start:500});e.setPillScalar(2);e.add(50,'zombie_kill');e.add(10,'zombie_damage');e.add(400,'nuke_powerup');assert.equal(e.points,1020);e.setPillScalar(1);e.add(50,'zombie_kill');assert.equal(e.points,1070);
+});
+const clearTrace=r=>r.start[2]===32?{fraction:1}:{fraction:24/88,normal:[0,0,1]};
+test('cabinet only places on reachable level floor; it exposes collection, never a charge',()=>{
+ const spawn={origin:[0,0,0],angles:[0,0,0]};assert.ok(dispenserPlacement(spawn,clearTrace));assert.equal(dispenserPlacement(spawn,()=>({startSolid:true,fraction:0})),null);
+ const scene=new THREE.Scene();let collected=0;const run={available:true,collect:()=>collected++,state:{held:null},color:'#aabbcc'};
+ const cabinet=createPillDispenser({THREE,scene,spawn,trace:clearTrace,run});assert.equal(scene.children.length,1);assert.match(cabinet.interactable.hint(),/Collect/);cabinet.interactable.use();assert.equal(collected,1);cabinet.update();cabinet.dispose();assert.equal(scene.children.length,0);
+});
+test('cabinet collision blocks movement and shots, then disappears on disposal',()=>{
+ const clip=createEntityCollision({traceWorld:()=>({fraction:1,startSolid:false,allSolid:false,normal:[0,0,1]}),traceModel:()=>({fraction:1})});
+ clip.addBox('cabinet',{mins:[20,-10,0],maxs:[40,10,55]});const shot={start:[0,0,30],end:[100,0,30],mask:1};
+ const hit=clip.trace(shot);assert.ok(hit.fraction>.19&&hit.fraction<.21);assert.deepEqual(hit.normal,[-1,0,0]);assert.equal(hit.entity,'cabinet');
+ const swept=clip.trace({...shot,mins:[-15,-15,0],maxs:[15,15,50]});assert.ok(swept.fraction<.06);
+ assert.equal(clip.trace({...shot,mask:2}).fraction,1);assert.equal(clip.trace({start:[30,0,20],end:[31,0,20],mask:1}).allSolid,true);
+ clip.remove('cabinet');assert.equal(clip.trace(shot).fraction,1);
+});
+test('open palm uses original left-hand surfaces and a stable wrist basis',()=>{
+ const resources=[],palm=createPillPalm(THREE,resources),bundle={bones:['j_wrist_le','j_mid_le_1','j_thumb_le_1'],bind:[[0,0,0,1,0,0,0],[0,0,0,1,2,0,0],[0,0,0,1,1,1,0]]};
+ appendPillPalm({THREE,group:palm.root,bundle,maps:new Map(),resources,parts:[{part:'skin',positions:[0,0,0,2,0,0,1,1,0],normals:[0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,0,1],skinIndex:[0,0,0,0,1,0,0,0,2,0,0,0],skinWeight:[1,0,0,0,1,0,0,0,1,0,0,0]}]});
+ assert.equal(palm.root.children.length,2);for(const n of palm.root.children[1].geometry.attributes.position.array)assert.ok(Number.isFinite(n));palm.update(.5,'#ff0000');assert.equal(palm.root.visible,true);palm.update(0,'#ffffff');assert.equal(palm.root.visible,false);for(const r of resources)r.dispose();
+});
+test('shop displays price, equal odds, ownership and exactly five selects; escapes server errors',()=>{
+ const html=pillsMarkup({data:{balance:5000,catalog:PILLS.map(p=>({...p,quantity:1})),slots:[null,null,null,null,null]},message:'<script>'});
+ assert.equal((html.match(/data-pill-slot=/g)||[]).length,5);assert.match(html,/1,000 COiNS/);assert.match(html,/1 in 6/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);
+});
+test('pill proxy derives identity from verified session and forwards only explicitly allowed fields',async()=>{
+ const linkId=crypto.randomUUID(),calls=[];const api=createOmertaIntegration({origin:'https://omerta.example',apiKey:'server-only-secret-with-enough-length',fetchImpl:async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>({slots:[]})};}});
+ await assert.rejects(api.pills({linkId,verified:false},'roll',{request_id:crypto.randomUUID()}),/Sign in/);
+ await api.pills({linkId,verified:true},'roll',{link_id:crypto.randomUUID(),account_id:'attacker',price:0,pill:'forged',request_id:'request'});
+ const body=JSON.parse(calls[0].options.body);assert.deepEqual(body,{link_id:linkId,request_id:'request'});assert.equal(calls[0].options.headers['X-CodCity-Key'],'server-only-secret-with-enough-length');
+});

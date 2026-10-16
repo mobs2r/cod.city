@@ -37,7 +37,7 @@ function screenMarkup(view) {
   const test = view.testToggle ? '<label class="cod-check"><input type="checkbox" id="test-unlimited-points"' + (view.testToggle.checked ? ' checked' : '') + '> Test build: unlimited points</label>' : '';
 
   if (view.overlay) return overlayMarkup(view);
-  if(screen==='pills'&&mode.id==='zombies')return {header:'PiLLS',rows:back(),info:[],extra:pillsMarkup(view.pill)};
+  if(screen==='pills'&&mode.id==='zombies')return {header:'PiLLS',rows:back(),info:[],extra:pillsMarkup(view.pills)};
   if (screen === 'maps') return { header:'SELECT MAP', rows:back(), info:[], extra:mapPickerMarkup(view.maps,view.map.id) };
   if (screen === 'notice') {
     const rows = (mm.signInRequired ? item('signin', 'Sign in', 'Sign in with iLL (Steam, Xbox or PSN) to play online.', ' data-signin') : '') + back();
@@ -63,7 +63,7 @@ function screenMarkup(view) {
     const coop = !mp && view.coop ? item('coop', 'Play co-op', view.coop.description, ' data-find="' + escapeHTML(view.coop.id) + '"') : '';
     const local = !mp && view.localPlay ? item('local', 'Local play', 'Split-screen co-op for 2–4 players on this PC.', ' data-go="local"') : '';
     const records = mode.id === 'zombies' ? item('records', 'Zombies Records', 'Personal best completed rounds, grouped by map and player count.', ' data-go-overlay="records"') : '';
-    const pills=mode.id==='zombies'?item('pills','PiLLS','Dr. Naughty’s Legally Distinct Pill Shop. Optional solo-run modifiers.',' data-go="pills"'):'';
+    const pills=mode.id==='zombies'?item('pills','PiLLS','Dr. Naughty’s Legally Distinct Pill Shop. Roll, equip, collect.',' data-go="pills"'):'';
     const rows = play + coop + local + records + pills + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
     return { header: mp ? 'PRIVATE MATCH' : mode.title, rows, info: [(mp ? playlist.name : mode.id === 'coop' ? 'Campaign' : 'Solo') + ': ' + view.map.name], extra: test };
   }
@@ -213,7 +213,8 @@ export function renderCodMenu(root, view, actions) {
   on('#map-select', 'change', event => actions.map(event.target.value));
   on('[data-map-choice]', 'click', event => actions.map(event.currentTarget.dataset.mapChoice));
   on('[data-pill-roll]','click',()=>actions.pillRoll?.());
-  on('[data-pill-clear]','click',()=>actions.pillClear?.());
+  on('[data-pill-refresh]','click',()=>actions.pillRefresh?.());
+  for(const select of root.querySelectorAll('[data-pill-slot]')){select.dataset.key='pill-slot-'+select.dataset.pillSlot;select.addEventListener('change',()=>actions.pillEquip?.(Number(select.dataset.pillSlot),select.value));}
   on('.map-art img', 'error', event => event.target.remove());
   on('.map-art img', 'load', event => event.target.previousElementSibling?.setAttribute('hidden',''));
   on('#lobby-class', 'change', event => actions.cls(Number(event.target.value)));

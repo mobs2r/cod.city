@@ -24,6 +24,14 @@ export function createKinoAudio({ session, AudioContextImpl = globalThis.AudioCo
     context: ctx, has: alias => available.has(alias),
     get diagnostics() { return { state: ctx.state, voices: voices.size, played: Object.fromEntries(played) }; },
     warm(aliases) { for (const a of aliases) if (a) load(a); },
+    // Short, dry throat cue; no drinking/bottle sample or slurping layer.
+    pillSwallow(){
+      if(disposed)return;if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+      const buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.16),ctx.sampleRate),pcm=buffer.getChannelData(0);
+      for(let i=0;i<pcm.length;i++){const t=i/ctx.sampleRate,e=Math.sin(Math.PI*i/pcm.length)**2;pcm[i]=((random()-.5)*.14+Math.sin(2*Math.PI*(165*t-150*t*t))*.35)*e;}
+      const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();src.buffer=buffer;filter.type='lowpass';filter.frequency.value=650;gain.gain.value=.24;
+      src.connect(filter).connect(gain).connect(master);voices.add(src);src.onended=()=>{voices.delete(src);src.disconnect();filter.disconnect();gain.disconnect();};src.start();
+    },
     resume() { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); },
     // play(alias, { position, volume, minInterval }): one random original variant.
     play(alias, { position = null, volume: v = 1, minInterval = 0, maxDelay = .2 } = {}) {

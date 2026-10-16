@@ -387,7 +387,15 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  if (['/api/account/prestige', '/api/account/equip'].includes(requestUrl.pathname) && request.method === 'POST') {
+  if (requestUrl.pathname === '/api/account/pills' && request.method === 'GET') {
+    const account = omerta.fromRequest(request);
+    if (!account) { json(response, 401, { error: 'Sign in to open your pill collection.' }); return; }
+    try { json(response, 200, await omerta.pills(account)); }
+    catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'PiLLS unavailable.' }); }
+    return;
+  }
+  const pillAction = /^\/api\/account\/pills\/(roll|equip|draw|swallow)$/.exec(requestUrl.pathname)?.[1];
+  if ((pillAction || ['/api/account/prestige', '/api/account/equip'].includes(requestUrl.pathname)) && request.method === 'POST') {
     // Cookie-authenticated inventory mutations must originate on this site.
     let sameOrigin = false;
     try { const origin = new URL(request.headers.origin); sameOrigin = ['http:', 'https:'].includes(origin.protocol) && origin.host === request.headers.host; } catch {}
@@ -396,7 +404,7 @@ const server = createServer(async (request, response) => {
     if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
     try {
       const input = await readJson(request);
-      json(response, 200, requestUrl.pathname.endsWith('/prestige') ? await omerta.prestige(account, input.expected_prestige) : { locker: await omerta.equip(account, input) });
+      json(response, 200, pillAction ? await omerta.pills(account, pillAction, input) : requestUrl.pathname.endsWith('/prestige') ? await omerta.prestige(account, input.expected_prestige) : { locker: await omerta.equip(account, input) });
     } catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'Omerta inventory unavailable.' }); }
     return;
   }

@@ -5,6 +5,7 @@ import { validatePlayerBundle } from '../player-preview.mjs';
 import { loadViewmodelMotion, createMotionSampler, WeaponViewmodel } from './viewmodel-motion.mjs';
 import { loadMpPlayerMotion, createPoseMapper } from './mp-player-anim.mjs';
 import { VIEWMODEL_OFFSET } from './kino-renderer.mjs';
+import { createPillPalm, appendPillPalm } from './pill-palm.mjs';
 
 export function handAimBlend({ action, ads, clipTime }, duration) {
   const fraction = duration > 0 ? Math.max(0, Math.min(1, clipTime / duration)) : Number(ads);
@@ -48,10 +49,11 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   // the T-pose here double-deforms weighted elbow/wrist vertices at rest.
   const target = { bones: pack.boneNames, bind: pack.boneNames.map((_, i) => [...idle.slice(i * 8, i * 8 + 7)]) };
   const root = new THREE.Group(), resources = [], bitmaps = [], meshes = [];
+  const palm=createPillPalm(THREE,resources);
   const matrix = b => new THREE.Matrix4().compose(new THREE.Vector3(...b.slice(4, 7)), new THREE.Quaternion(...b.slice(0, 4)).normalize(), new THREE.Vector3(1, 1, 1));
   const bones = pack.boneNames.map((name, i) => { const b = new THREE.Bone(); b.name = name; b.matrixAutoUpdate = false; b.matrix.copy(matrix(target.bind[i])); root.add(b); return b; });
   const skeleton = new THREE.Skeleton(bones, target.bind.map(b => matrix(b).invert()));
-  const dispose = () => { root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
+  const dispose = () => { root.removeFromParent();palm.root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
   try {
     const playerMotion = await loadMpPlayerMotion();
     for (const [asset, donorGloves] of [[source.outfit, false], ...(source.gloves.id !== source.outfit.id ? [[source.gloves, true]] : [])]) {
@@ -59,6 +61,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       // Retail first-person skeletons omit third-person muscle helper bones.
       const donor = { ...bundle, bind: bundle.bind.map(b => [...b]), bones: bundle.bones.map(n => n.replace('j_shouldertwist_', 'j_shoulder_').replace('j_elbow_bulge_', 'j_elbow_')) };
       const selected = armParts(bundle, { glovesOnly: donorGloves, withoutGloves: !donorGloves && source.gloves.id !== source.outfit.id });
+      const openParts=selected.map(s=>({...s,positions:[...s.positions],normals:[...s.normals],uvs:[...s.uvs],skinIndex:[...s.skinIndex],skinWeight:[...s.skinWeight]}));
       // Third-person gloves have fewer finger joints than the retail viewhands.
       // Bake their authored grip, then follow the original animated wrist.
       // Mapping those incompatible finger chains directly tears the glove mesh.
@@ -98,6 +101,8 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
         if (s.part !== 'skin') configurePlayerColor(THREE, material)(source.appearance.accessoryColors[s.part] ?? source.appearance);
         const mesh = new THREE.SkinnedMesh(geometry, material); mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; root.add(mesh); meshes.push(mesh);
       }
+      appendPillPalm({THREE,group:palm.root,parts:openParts,bundle,maps,resources,
+        tint:(material,part)=>{if(part!=='skin')configurePlayerColor(THREE,material)(source.appearance.accessoryColors[part]??source.appearance);}});
     }
     if (!meshes.length) throw Error('Selected soldier has no decoded arms');
     const weaponTag = pack.boneNames.indexOf('tag_weapon'); if (weaponTag < 0) throw Error('Original weapon attachment missing');
@@ -125,6 +130,6 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
     };
     root.userData = { ...weaponRoot.userData, hands: true, gloveStyle: source.gloves.id, gloveColor: source.appearance.accessoryColors.gloves };
     rig.root = root;
-    return { update, dispose, meshes, gloveStyle: source.gloves.id };
+    return { update, dispose, meshes, palm, gloveStyle: source.gloves.id };
   } catch (error) { dispose(); throw error; }
 }

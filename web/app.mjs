@@ -9,7 +9,6 @@ import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './il
 import { createAccessRefresher } from './access-refresh.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, hasDeveloperAccess, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
-import { rollPill } from './game/zombie-pills.mjs';
 import { createDedicatedAdapter } from './game/dedicated-adapter.mjs';
 import { createDedicatedClient } from './game/dedicated-client.mjs';
 import { loadCompetitiveBoards } from './competitive.mjs';
@@ -196,7 +195,33 @@ function matchConfig(mode) {
 }
 // Each launch gets a fresh adapter; a probe instance only answers capability
 // questions. Zombies picks its adapter by map (Kino der Toten or Asylum).
-const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: ()=>createKinoAdapter({pill:state.zombiePill}), asylum: ()=>createAsylumAdapter({pill:state.zombiePill}) }), multiplayer: () => createMpAdapter(), survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
+const pillApi=(action,input)=>accountRequest('pills/'+action,input);
+const pillShop={data:null,busy:false,message:'',retry:null};
+async function refreshPills(){
+  if(pillShop.busy)return;pillShop.busy=true;renderModeView();
+  try{pillShop.data=await accountRequest('pills',undefined,'GET');pillShop.message='';}
+  catch(error){pillShop.data=null;pillShop.message=error.message;}
+  finally{pillShop.busy=false;renderModeView();}
+}
+async function rollPill(){
+  if(pillShop.busy||!pillShop.data)return;
+  if(!pillShop.retry&&!window.confirm('Spend 1,000 COiNS for one random pill? Each pill has a 1 in 6 chance.'))return;
+  pillShop.retry??=crypto.randomUUID();pillShop.busy=true;renderModeView();
+  let receipt;
+  try{receipt=await pillApi('roll',{request_id:pillShop.retry});pillShop.retry=null;
+    pillShop.data=await accountRequest('pills',undefined,'GET');
+    pillShop.message=`Added ${pillShop.data.catalog.find(p=>p.id===receipt.pill)?.name??'one pill'} to your collection.`;
+  }catch(error){if(receipt){pillShop.data=null;pillShop.message='Roll completed. Refresh your collection to see the pill.';}else{pillShop.message=error.message;if(error.statusCode>=400&&error.statusCode<500&&error.statusCode!==429)pillShop.retry=null;}}
+  finally{pillShop.busy=false;renderModeView();focusCodMenu($('#mode-view'));}
+}
+async function equipPill(slot,id){
+  if(pillShop.busy||!pillShop.data)return;const selection=[...pillShop.data.slots];selection[slot]=id||null;
+  pillShop.busy=true;renderModeView();
+  try{const result=await pillApi('equip',{slots:selection});pillShop.data.slots=result.slots;pillShop.message='Selection saved.';}
+  catch(error){pillShop.message=error.message;}
+  finally{pillShop.busy=false;renderModeView();focusCodMenu($('#mode-view'),'pill-slot-'+slot);}
+}
+const ADAPTERS = { zombies: map => zombiesAdapterFor(map, { kino: ()=>createKinoAdapter({pillApi}), asylum: ()=>createAsylumAdapter({pillApi}) }), multiplayer: () => createMpAdapter(), survival: () => createMpAdapter({ mode: 'survival' }), coop: createCampaignAdapter };
 const adapterProbes = {};
 function adapterFor(mode, fresh = false) {
   if (matchNet()?.dedicated) return createDedicatedAdapter();
@@ -259,6 +284,7 @@ function menuActions(modeId) {
     // Local versus plays the online playlists (TDM / FFA) over the in-memory relay.
     if (screen === 'local' && modeId === 'multiplayer' && !MATCHMAKING_PLAYLISTS.includes(state.playlist)) state.playlist = 'tdm';
     state.menuScreen = screen; clickSound(); renderModeView(); focusCodMenu($('#mode-view'));
+    if(screen==='pills')void refreshPills();
   };
   return {
     play: () => { state.launchError = ''; launchMode(modeId); },
@@ -270,8 +296,9 @@ function menuActions(modeId) {
     cls: index => { if (!unlocks().classes) return; state.profile.selectedClass = index; persistProfile(); renderModeView(); },
     editClass: () => { state.profileTab = 'classes'; state.editingClass = state.profile.selectedClass; openProfile($('#edit-loadout')); },
     testToggle: checked => { state.testUnlimitedPoints = checked; },
-    pillRoll:()=>{if(!state.zombiePill)state.zombiePill=rollPill().id;renderModeView();focusCodMenu($('#mode-view'));},
-    pillClear:()=>{state.zombiePill=null;renderModeView();focusCodMenu($('#mode-view'));},
+    pillRoll:()=>void rollPill(),
+    pillRefresh:()=>void refreshPills(),
+    pillEquip:(slot,id)=>void equipPill(slot,id),
     signIn: () => openProfile($('#mode-view').querySelector('[data-signin]')),
     barracks: () => openProfile($('#mode-view').querySelector('[data-barracks]')),
     inventory: () => { state.profileTab = 'inventory'; openProfile($('#mode-view')); },
@@ -380,7 +407,7 @@ function renderModeView() {
       status: state.launchError || (soon ? map.name.replace(/\s*\(coming soon\)$/i, '') + ' is coming soon. Pick another map to play Survival now.' : state.loading ? 'Checking available matches…' : preview ? (devPreview() ? 'LOCAL DEVELOPMENT BUILD · ' : 'LOCAL ASSET PREVIEW · ') + (launch.stage.summary ?? 'original map, collision, spawn and original weapon stats') + '.' : playable ? 'Ready for a local match.' : 'Not playable in this build yet.') },
     testToggle: preview && devPreview() ? { checked: !!state.testUnlimitedPoints } : null,
     developerHost: hasDeveloperAccess(state.access),
-    pill:state.zombiePill,
+    pills:pillShop,
     coop: coopFor(mode.id),
     localPlay: localPlayOpen(mode.id), local: localView(),
   }, menuActions(mode.id));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createWeaponProjectiles} from '../web/game/weapon-projectiles.mjs';
 import {createInventory} from '../web/game/kino-weapon.mjs';
-import {createPillRun,PILLS,rollPill,pillsMarkup} from '../web/game/zombie-pills.mjs';
+import {createPillRun,PILLS,pillsMarkup} from '../web/game/zombie-pills.mjs';
 import {roundMarkup} from '../web/game/round-ticker.mjs';
 import {viewmodelFov} from '../web/game/viewmodel-framing.mjs';
 import {enemySound,POWERUP_ANNOUNCERS} from '../web/game/kino-sound-events.mjs';
@@ -24,11 +24,11 @@ test('projectiles stay bounded, expire and reject malformed launches',()=>{
   for(let i=0;i<64;i++)assert.ok(p.launch({weapon:'x',stats,origin:[0,0,0],dir:[1,0,0]}));assert.equal(p.launch({weapon:'x',stats,origin:[0,0,0],dir:[1,0,0]}),false);
   for(let i=0;i<170;i++)p.step(1/60);assert.equal(p.count,0);
 });
-test('pills are one-use local modifiers with deterministic expiry and cleanup',()=>{
-  assert.equal(rollPill(()=>0).id,PILLS[0].id);assert.equal(rollPill(()=>.999).id,PILLS.at(-1).id);
-  let used=0,scalar=1;const p=createPillRun('overtime',{consume:()=>used++,points:n=>scalar=n});assert.equal(p.use(),true);assert.equal(p.use(),false);assert.equal(used,1);assert.equal(scalar,2);p.step(46);assert.equal(scalar,1);assert.equal(p.state.active,null);
-  const q=createPillRun('mint-condition');q.use();assert.equal(q.damageScale,.65);q.step(45);assert.equal(q.damageScale,1);
-  assert.equal(createPillRun('bogus').use(),false);assert.match(pillsMarkup('quick-fix'),/Leave behind/);assert.match(pillsMarkup(null),/Roll a pill/);assert.doesNotMatch(pillsMarkup(null),/COiNS|Buy|Price/);
+test('pills require collection and confirmed swallowing before an effect; expiry cleans up',async()=>{
+  let used=0,scalar=1,swallows=0;const matchId=crypto.randomUUID(),offerId=crypto.randomUUID();
+  const p=createPillRun({matchId,api:async(action)=>action==='draw'?{match_id:matchId,offer_id:offerId,pill:'overtime'}:(swallows++,{offer_id:offerId,pill:'overtime',consumed:true}),consume:()=>used++,points:n=>scalar=n});
+  assert.equal(p.use(),false);await p.collect();assert.equal(swallows,0);assert.equal(p.use(),true);assert.equal(p.use(),false);assert.equal(used,0);p.step(.65);await Promise.resolve();assert.equal(used,1);assert.equal(scalar,2);p.step(46);assert.equal(scalar,1);assert.equal(p.state.active,null);
+  assert.equal(createPillRun().use(),false);const html=pillsMarkup({});assert.match(html,/1,000 COiNS/);assert.match(html,/spent only when swallowed/);assert.doesNotMatch(html,/Free ·|Leave behind/);
 });
 test('menu house casing, round tallies, separate enemy cues and compact hip framing',()=>{
   assert.equal(menuCaps('Kino der Toten'),'KiNO DER TOTEN');assert.equal(menuCaps('Zombies Records'),'ZOMBiES RECORDS');

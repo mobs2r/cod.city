@@ -4,8 +4,12 @@ import { createKinoAudio } from '../web/game/kino-audio.mjs';
 import { animationSoundAliases } from '../web/game/kino-sound-events.mjs';
 class Node { constructor() { this.gain = { value: 1 }; } connect() { return this; } disconnect() {} stop() { this.stopped = true; this.onended?.(); } start() { this.started = true; } }
 class Context { constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; this.sources = []; } createGain() { return new Node(); } createBuffer(c, size) { return { getChannelData: () => new Float32Array(size) }; } createBufferSource() { const n = new Node(); this.sources.push(n); return n; } close() { this.state = 'closed'; } }
+class PillContext extends Context {constructor(){super();this.sampleRate=22050;}createBiquadFilter(){const n=new Node();n.frequency={value:0};return n;}}
 const decoded = [{ pcm: new Int16Array([0, 300, -300]), rate: 32000 }];
 const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+test('dry pill cue needs no bottle sample and its voice is stopped on exit',()=>{
+ const audio=createKinoAudio({AudioContextImpl:PillContext,session:{sounds:[],loadSound:async()=>[]}});audio.pillSwallow();assert.equal(audio.context.sources.length,1);assert.equal(audio.context.sources[0].started,true);audio.dispose();assert.equal(audio.context.sources[0].stopped,true);audio.pillSwallow();assert.equal(audio.context.sources.length,1);
+});
 test('original sndnt animation markers resolve to exact sound aliases, not all notifies', () => {
   assert.deepEqual(animationSoundAliases({ clips: [{ notifies: [{ name: 'sndnt#fly_colt45_mag_out' }, { name: 'rmbnt#reload_clipin' }, { name: 'sndnt#fly_colt45_mag_out' }] }] }), ['fly_colt45_mag_out']);
 });

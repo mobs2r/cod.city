@@ -44,6 +44,7 @@ import { createWeaponProjectiles } from './weapon-projectiles.mjs';
 import { roundMarkup } from './round-ticker.mjs';
 import { viewmodelFov } from './viewmodel-framing.mjs';
 import { createPillRun } from './zombie-pills.mjs';
+import { createPillDispenser } from './pill-dispenser.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
 import { createTraps } from './kino-traps.mjs';
@@ -137,12 +138,12 @@ function hudMarkup() {
 
 const STAGES = { executables: 'Verifying original executables', zone: 'Loading original zones', 'm1911-stream': 'Binding original M1911 stream', collision: 'Loading original Kino collision', 'components-loaded-not-gameplay': 'Original components loaded', 'world-stream': 'Streaming original map cells', 'world-geometry-loaded-not-gameplay': 'Original map geometry resolved', 'map-entities': 'Reading original map entities' };
 
-export function createKinoAdapter({pill=null}={}) {
+export function createKinoAdapter({pillApi=null}={}) {
   let session, nativeMovement, pmove, inventory, economy, offhand, renderer, rigs, hud, THREE, stats, disposed = false, lastHudKey = '', lastRender = null, lastShot = null;
   let box = null, power = null, pap = null, props = null, barriers = null, doors = null, perks = null, clip = null, brushes = new Map(), useHeld = 0;
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
-  let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null;
+  let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
   // AI hooks: game events (ai-hooks.mjs) and the player's health.
   // Loopback test hook (fire()): see debug-fire.mjs.
@@ -165,12 +166,12 @@ export function createKinoAdapter({pill=null}={}) {
       if (gameOver && lastStep) { coop?.step(dt, { player: lastStep, packet: {}, w: null, yaw: (lastCamera?.yaw ?? 0) * 180 / Math.PI, pitch: (lastCamera?.pitch ?? 0) * 180 / Math.PI }); return lastStep; }
       packet = debugFire.packet(packet);
       pillRun?.step(dt);
-      if(packet.pressed?.usePill&&!playerHealth.downed&&pmove.getState().dive==='none'&&!inventory.drinking)pillRun?.use();
+      if(packet.pressed?.usePill&&!playerHealth.downed&&pmove.getState().dive==='none'&&!inventory.drinking&&['ready','firing'].includes(inventory.state.phase)&&!grenadeActions?.busy)pillRun?.use();
       inventory.setPerkScales({reload:(perks?.has('specialty_fastreload') ? .5:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof') ? .75:1});
       if (coop) packet = coop.filterPacket(packet);
-      const canThrow = !inventory.drinking && !playerHealth.downed && !coop?.lastStand.out && ['ready', 'firing'].includes(inventory.state.phase) && pmove.getState().dive === 'none' && !pmove.getState().mantling;
+      const canThrow = !pillRun?.busy&&!inventory.drinking && !playerHealth.downed && !coop?.lastStand.out && ['ready', 'firing'].includes(inventory.state.phase) && pmove.getState().dive === 'none' && !pmove.getState().mantling;
       grenadeActions?.step(packet, dt, pmove.getState(), canThrow);
-      const busy = grenadeActions?.busy;
+      const busy = grenadeActions?.busy||pillRun?.busy;
       if (busy) packet = { ...packet, fire: false, reload: false, melee: false, switchWeapon: false, ads: false, sprint: false, diveRequested: false, pressed: { ...packet.pressed, fire: false, reload: false, melee: false, switchWeapon: false } };
       const player = pmove.step(packet, dt), w = inventory.step(packet, dt, player); debugFire.settle(w);
       if (busy) w.adsAllowed = false;
@@ -218,7 +219,7 @@ export function createKinoAdapter({pill=null}={}) {
   }
   function eyeOf(player) { return [player.position[0], player.position[1], player.position[2] + player.eyeHeight]; }
   function useFocus(player, pressed) {
-    if (!focus || !pressed || inventory.drinking) return; // is_drinking() blocks every buy
+    if (!focus || !pressed || inventory.drinking||pillRun?.busy) return; // is_drinking() blocks every buy
     if (coop && (coop.lastStand.downed || coop.lastStand.out)) return; // no buys in last stand
     const result = focus.use({ player, ...ctx() });
     coop?.bought(focus, result);
@@ -612,7 +613,9 @@ export function createKinoAdapter({pill=null}={}) {
       interactables.push(...doors.interactables);
       perks = createPerks({ map: kinoMap, stats, power, solo: !coopNet });
       pillRun?.dispose();
-      pillRun=createPillRun(coopNet?null:pill,{ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>ai?.setPointScalar(n),consume:p=>{recorder?.assist();onAIEvent('notice',{text:p.name});}});
+      pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers.repairAll({origin:pmove.getState().position}),heal:()=>{perks.player.health=perks.player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.assist();audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!playerHealth.downed&&!coop?.lastStand.out});
+      pillDispenser?.dispose();pillDispenser=createPillDispenser({THREE,scene:renderer.scene,spawn,trace:r=>clip.trace(r),run:pillRun,collision:clip});
+      if(pillDispenser)interactables.push(pillDispenser.interactable);
       interactables.push(...perks.interactables);
       // Traps (4 electric + fire), the stage teleporter and thrown offhands.
       traps = createTraps({ map: kinoMap, power, brushModels: world.brushModels });
@@ -756,6 +759,7 @@ export function createKinoAdapter({pill=null}={}) {
       if (!renderer) return;
       const now = performance.now(), dt = lastRender === null ? 0 : Math.min(.25, Math.max(0, (now - lastRender) / 1000)); lastRender = now;
       props?.update();
+      pillDispenser?.update();renderer.setPillPresentation(shown?.hands?.palm,pillRun?.animation??0,pillRun?.color);
       trapFire?.setActive(traps?.view().some(t => t.type === 'fire' && t.phase === 'active'));
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       coop?.render(dt);
@@ -833,7 +837,7 @@ export function createKinoAdapter({pill=null}={}) {
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { coop?.dispose(); } catch (error) { console.error(error); }
       try { audio?.dispose(); } catch (error) { console.error(error); }
-      pillRun?.dispose();projectiles?.clear();
+      pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
       try { effects?.dispose(); } catch (error) { console.error(error); }
       try { actorService?.dispose(); } catch (error) { console.error(error); }
       try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityKino; } } }
