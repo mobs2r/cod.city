@@ -731,7 +731,11 @@ async function onRequest(request, response) {
           ...(asset.headers.get('content-range') ? { 'Content-Range': asset.headers.get('content-range') } : {}) });
         const stream = Readable.fromWeb(asset.body); stream.on('error', () => response.destroy());
         response.on('close', () => stream.destroy()); stream.pipe(response);
-      } catch (error) { json(response, error.statusCode || 503, { error: 'Protected pack is unavailable.' }); }
+      } catch (error) {
+        const code = /^pack_(?:not_configured|index_http_\d{3})$/.test(error.code ?? '') ? error.code : 'pack_unavailable';
+        console.warn('[Protected pack]', code, 'release', bunnyAssets.release);
+        json(response, error.statusCode || 503, { error: 'Protected pack is unavailable.', code, release: bunnyAssets.release });
+      }
       return;
     }
   }

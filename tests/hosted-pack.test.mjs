@@ -8,6 +8,11 @@ function fixture(){
     calls.push({url,options});return url.endsWith('/index')?Response.json({schema:1,product:'cod.city',files}):new Response(options.headers.Range?'234':'0123456789',{status:options.headers.Range?206:200});
   }});return {service,calls};
 }
+
+test('missing protected index reports a safe diagnostic without leaking its signed URL', async () => {
+  const service = createHostedPack({ gateway: { configured: true, manifest: () => 'https://fixed.test/index?token=secret' }, fetchImpl: async () => new Response('missing', { status: 404 }) });
+  await assert.rejects(service.entry('/api/playable-slices'), error => error.code === 'pack_index_http_404' && !error.message.includes('secret'));
+});
 test('host assets resolve exact release entries, cache only index and pass validated ranges',async()=>{
   const {service,calls}=fixture();assert.equal(await (await service.read('/api/playable-slices')).response.text(),'0123456789');
   assert.equal(await (await service.read('/api/slice/files/kino-pak','bytes=2-4')).response.text(),'234');
