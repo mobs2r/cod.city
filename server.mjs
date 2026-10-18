@@ -40,7 +40,7 @@ const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl }
 // Identity/gameplay callbacks intentionally fail closed until the trusted
 // Illicit session and match service are connected. Never trust browser totals.
 const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
-const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, authCookieDomain: config.authCookieDomain });
+const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, apiKeyId: config.codcityApiKeyId, authCookieDomain: config.authCookieDomain });
 const discEntitlements = createDiscEntitlementCache({ load: linkId => omerta.discStatus({ verified: true, linkId }) });
 const allowDiscRate = createRateLimit();
 const BIND_LIMIT = 8, BIND_REVIEW_LIMIT = 4, BIND_WINDOW_MS = 60 * 60 * 1000, UNLINK_LIMIT = 6, UNLINK_WINDOW_MS = 24 * 60 * 60 * 1000;

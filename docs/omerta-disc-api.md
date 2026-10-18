@@ -4,7 +4,7 @@ cod.city does not write Supabase itself. Handlers belong in crabcoin-api, branch
 
 The session cookie carries `link_id` (uuid). The ownership key is `codcity_links.account_id` (text). That value is `players.steam_id`, an Omerta account. Do not trust an `account_id` sent by cod.city, and do not look `account_id` up from the handler. `omerta_app` cannot read `codcity_links` under RLS. `codcity_bind_disc`, `codcity_unlink_disc`, and `codcity_disc_status` take `link_id` and resolve the account themselves.
 
-Writes call the bind and unlink functions. Status calls `codcity_disc_status`. Do not insert, update, or delete these tables from the handler, and do not select `codcity_links` or the disc tables to answer status. `omerta_app` has `SELECT` on the disc tables and `EXECUTE` on `codcity_bind_disc`, `codcity_unlink_disc`, `codcity_disc_status`, and `codcity_purge_disc_events()`. It has no direct DML. `codcity_app` has `SELECT` only. No new grants on `core` are required. The functions are owned by `postgres` so they can write under `FORCE ROW LEVEL SECURITY`.
+Writes call the bind and unlink functions. Status calls `codcity_disc_status`. Do not insert, update, or delete these tables from the handler, and do not select `codcity_links` or the disc tables to answer status. `omerta_app` has `SELECT` on the disc tables and `EXECUTE` on `codcity_bind_disc`, `codcity_unlink_disc`, `codcity_disc_status`, and `codcity_purge_disc_events()`. It has no direct DML. `codcity_app` has no privileges on these tables. No new grants on `core` are required. The functions are owned by `postgres` so they can write under `FORCE ROW LEVEL SECURITY`.
 
 ## Core calls
 
@@ -65,20 +65,24 @@ A repeated bind for the same account and `internal_id` while the row is still li
 
 ## Service auth
 
-Disc handlers must require both of these. Compare in constant time (`crypto.timingSafeEqual` on equal-length buffers; different lengths fail without calling it).
+Disc handlers do not accept `X-CodCity-Key`. That header is the shared secret, and sending it next to the HMAC makes the signature pointless. If `X-CodCity-Key` is present on a disc route, reject the request and do not read the header as a credential.
 
-1. `X-CodCity-Key` matches `CODCITY_API_SECRET`.
-2. `X-CodCity-Signature` is HMAC-SHA256, base64url, over this canonical string, using the same secret:
+Disc routes send two authentication headers. Compare in constant time (`crypto.timingSafeEqual` on equal-length buffers; different lengths fail without calling it).
+
+1. `X-CodCity-Key-Id` is the public key id, `CODCITY_API_KEY_ID`. It is not a secret. Look up `CODCITY_API_SECRET` by that id. An unknown or missing id is rejected.
+2. `X-CodCity-Signature` is HMAC-SHA256, base64url, over this canonical string, using `CODCITY_API_SECRET` for that key id:
 
 ```text
-METHOD || "\n" || PATH || "\n" || TIMESTAMP || "\n" || hex(sha256(raw body))
+METHOD || "\n" || PATH || "\n" || TIMESTAMP || "\n" || KEY_ID || "\n" || hex(sha256(raw body))
 ```
 
-`PATH` is the path only, with the query string removed before signing (`path.split('?')[0]`). No origin. `TIMESTAMP` is `X-CodCity-Timestamp`, unix seconds. Reject the request when that value is missing or more than 60 seconds from the server clock. The raw body is the exact bytes hashed; an empty GET body hashes as the empty string. cod.city sends the same bytes it signs. The verifier strips the query the same way before recomputing the HMAC.
+`PATH` is the path only, with the query string removed before signing (`path.split('?')[0]`). No origin. `TIMESTAMP` is `X-CodCity-Timestamp`, unix seconds. `KEY_ID` is the `X-CodCity-Key-Id` value. Reject the request when the timestamp is missing or more than 60 seconds from the server clock. The raw body is the exact bytes hashed; an empty body hashes as the empty string. cod.city sends the same bytes it signs. The verifier strips the query the same way before recomputing the HMAC.
 
 After the signature matches, treat that signature as a nonce. Remember it for 60 seconds. A second request that presents the same signature inside that window is a replay and is rejected, even though the timestamp is still fresh. Drop cache entries older than 60 seconds.
 
 `link_id` is not a path segment on any disc route. Status is a POST so the id sits in the signed body.
+
+Older Omerta routes (loadout, emotes, pills, connections, licenses, developer, Xbox-licenses) still send `X-CodCity-Key`. Disc routes do not. Those older routes are unchanged.
 
 ## Idempotency
 
@@ -210,4 +214,4 @@ Signed URLs expire in 60 seconds or less and are hashed over the exact file path
 
 When a status read returns `standing: "banned"`, cod.city calls `invalidate()` on the disc entitlement cache so a previously cached completion cannot fail open.
 
-Hosted delivery uses `CODCITY_ASSET_CDN_ORIGIN`, `CODCITY_ASSET_RELEASE`, and `BUNNY_TOKEN_AUTH_KEY`. `BUNNY_TOKEN_IP` is optional. Disc calls use the existing `CODCITY_API_SECRET` / `X-CodCity-Key` and `ILLICIT_API_URL`, plus `X-CodCity-Timestamp` and `X-CodCity-Signature`.
+Hosted delivery uses `CODCITY_ASSET_CDN_ORIGIN`, `CODCITY_ASSET_RELEASE`, and `BUNNY_TOKEN_AUTH_KEY`. `BUNNY_TOKEN_IP` is optional. Disc calls use `ILLICIT_API_URL`, `CODCITY_API_SECRET` as the HMAC key only, and `CODCITY_API_KEY_ID` as `X-CodCity-Key-Id`. They also send `X-CodCity-Timestamp` and `X-CodCity-Signature`. They do not send `X-CodCity-Key`. `CODCITY_API_KEY_ID` is new and is not set by this change.

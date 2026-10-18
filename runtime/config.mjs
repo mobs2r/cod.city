@@ -62,7 +62,10 @@ export function loadConfig(env = process.env, args = []) {
     illicitApiKey: env.ILLICIT_API_KEY || null,
     // Dedicated shared key for the Omerta <-> Cod.City launch, locker and
     // match service. It also seals Cod.City's opaque local session cookie.
+    // Disc calls use it only as the HMAC key. They send codcityApiKeyId, not
+    // this secret.
     codcityApiSecret: env.CODCITY_API_SECRET || null,
+    codcityApiKeyId: env.CODCITY_API_KEY_ID || null,
     authCookieDomain: env.CODCITY_AUTH_COOKIE_DOMAIN || '',
     illicitSiteUrl: originOf(env.ILLICIT_SITE_URL || DEFAULTS.ILLICIT_SITE_URL, 'ILLICIT_SITE_URL'),
     omertaUrl: originOf(env.OMERTA_URL || DEFAULTS.OMERTA_URL, 'OMERTA_URL'),

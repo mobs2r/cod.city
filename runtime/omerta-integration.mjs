@@ -78,7 +78,9 @@ function normalizeLocker(value) {
   };
 }
 
-export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '', fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+const KEY_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function createOmertaIntegration({ origin, apiKey, apiKeyId = '', authCookieDomain = '', fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   const domain = String(authCookieDomain).trim().toLowerCase().replace(/^\./, '');
   if (domain && !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) throw Error('CODCITY_AUTH_COOKIE_DOMAIN must be a bare domain.');
   // Only temporary login cookies cross hostnames. Existing game sessions stay
@@ -117,20 +119,29 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     try { const value = JSON.parse(unb64(payload)), current = Math.floor(now() / 1000); return value.v === 1 && value.purpose === 'match' && UUID.test(value.linkId || '') && Number.isSafeInteger(value.iat) && Number.isSafeInteger(value.exp) && value.iat <= current + 60 && value.exp > current && value.exp - value.iat <= MATCH_TICKET_SECONDS ? { verified: true, linkId: value.linkId, name: safeText(value.name, 80) || 'Omerta player', avatar: safeAvatar(value.avatar) } : null; } catch { return null; }
   }
 
-  async function request(path, { method = 'GET', body, timeout = 7000 } = {}) {
+  async function request(path, { method = 'GET', body, timeout = 7000, disc = false } = {}) {
     if (!configured) throw Object.assign(new Error('Cod.City account integration is not configured.'), { statusCode: 503 });
     const raw = body === undefined ? '' : JSON.stringify(body);
     const timestamp = String(Math.floor(now() / 1000));
+    const keyId = String(apiKeyId || '');
+    // Disc routes name the HMAC key. They never send CODCITY_API_SECRET.
+    if (disc && (!KEY_ID.test(keyId) || secureEqual(keyId, apiKey))) {
+      throw Object.assign(new Error('Disc service key id is not configured.'), { statusCode: 503 });
+    }
     // Query strings are not signed. Omerta strips them the same way, then
     // rejects a timestamp outside 60 seconds and a signature it has already
-    // accepted inside that window.
+    // accepted inside that window. Disc signatures also cover the key id.
     const signedPath = String(path).split('?')[0];
-    const canonical = `${method}\n${signedPath}\n${timestamp}\n${createHash('sha256').update(raw).digest('hex')}`;
+    const bodyHash = createHash('sha256').update(raw).digest('hex');
+    const canonical = disc
+      ? `${method}\n${signedPath}\n${timestamp}\n${keyId}\n${bodyHash}`
+      : `${method}\n${signedPath}\n${timestamp}\n${bodyHash}`;
     const signature = createHmac('sha256', apiKey).update(canonical).digest('base64url');
     const response = await fetchImpl(origin + path, {
       method, redirect: 'manual', signal: AbortSignal.timeout(timeout),
       headers: {
-        Accept: 'application/json', 'X-CodCity-Key': apiKey,
+        Accept: 'application/json',
+        ...(disc ? { 'X-CodCity-Key-Id': keyId } : { 'X-CodCity-Key': apiKey }),
         'X-CodCity-Timestamp': timestamp, 'X-CodCity-Signature': signature,
         ...(raw === '' ? {} : { 'Content-Type': 'application/json' }),
       },
@@ -280,11 +291,11 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     // link_id stays in the signed body. It is not a path segment.
     // The Omerta handler returns select codcity_disc_status(link_id). It does not
     // read codcity_links: omerta_app cannot see that table under RLS.
-    return request('/api/integrations/codcity/discs/status', { method: 'POST', body: { link_id: account.linkId } });
+    return request('/api/integrations/codcity/discs/status', { method: 'POST', disc: true, body: { link_id: account.linkId } });
   }
   async function bindDisc(account, identity, idempotencyKey = null) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
-    return request('/api/integrations/codcity/discs/bind', { method: 'POST', body: {
+    return request('/api/integrations/codcity/discs/bind', { method: 'POST', disc: true, body: {
       link_id: account.linkId, disc_code: identity.discCode, title_id: identity.titleId,
       internal_id: identity.internalId, recipe: identity.recipe, container: identity.container,
       ...idempotencyField(idempotencyKey),
@@ -292,7 +303,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   }
   async function unlinkDisc(account, internalId, idempotencyKey = null) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
-    return request('/api/integrations/codcity/discs/unlink', { method: 'POST', body: {
+    return request('/api/integrations/codcity/discs/unlink', { method: 'POST', disc: true, body: {
       link_id: account.linkId, internal_id: internalId, ...idempotencyField(idempotencyKey),
     } });
   }

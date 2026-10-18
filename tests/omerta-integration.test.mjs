@@ -34,9 +34,10 @@ test('sessions expire and tampering fails closed', () => {
   assert.equal(api.open(token), null);
 });
 
-test('disc calls sign method path body and timestamp and keep the link id out of the path', async () => {
+test('disc calls sign method path body timestamp and key id and keep the secret and link id off the wire', async () => {
   let call;
-  const api = createOmertaIntegration({ origin: 'https://illicit.example', apiKey: secret, now: () => 1_800_000_000_000, fetchImpl: async (url, options) => {
+  const keyId = 'disc-key-1';
+  const api = createOmertaIntegration({ origin: 'https://illicit.example', apiKey: secret, apiKeyId: keyId, now: () => 1_800_000_000_000, fetchImpl: async (url, options) => {
     call = { url, options };
     return response({ standing: 'clear', discs: [], trust: { score: 9, band: 'review', review_status: 'open', overridden: false } });
   } });
@@ -47,14 +48,28 @@ test('disc calls sign method path body and timestamp and keep the link id out of
   assert.doesNotMatch(call.url, /123e4567/);
   const raw = call.options.body;
   assert.equal(JSON.parse(raw).link_id, linkId);
-  const canonical = `POST\n${path}\n1800000000\n${createHash('sha256').update(raw).digest('hex')}`;
+  const canonical = `POST\n${path}\n1800000000\n${keyId}\n${createHash('sha256').update(raw).digest('hex')}`;
   assert.equal(call.options.headers['X-CodCity-Timestamp'], '1800000000');
+  assert.equal(call.options.headers['X-CodCity-Key-Id'], keyId);
+  assert.equal(call.options.headers['X-CodCity-Key'], undefined);
   assert.equal(call.options.headers['X-CodCity-Signature'], createHmac('sha256', secret).update(canonical).digest('base64url'));
-  assert.equal(call.options.headers['X-CodCity-Key'], secret);
+  assert.equal(Object.values(call.options.headers).includes(secret), false);
   await api.bindDisc({ verified: true, linkId }, { discCode: 'RVYE52', titleId: 'waw', internalId: 'ab'.repeat(32), recipe: 'codcity-disc-id/v1', container: 'folder' }, 'retry-key-1');
   assert.equal(call.url, 'https://illicit.example/api/integrations/codcity/discs/bind');
   assert.equal(JSON.parse(call.options.body).idempotency_key, 'retry-key-1');
+  assert.equal(call.options.headers['X-CodCity-Key'], undefined);
+  assert.equal(call.options.headers['X-CodCity-Key-Id'], keyId);
   assert.doesNotMatch(call.url, /link|123e4567/);
+  await api.unlinkDisc({ verified: true, linkId }, 'ab'.repeat(32));
+  assert.equal(call.options.headers['X-CodCity-Key'], undefined);
+  assert.equal(call.options.headers['X-CodCity-Key-Id'], keyId);
+  let fetched = false;
+  const unsigned = createOmertaIntegration({ origin: 'https://illicit.example', apiKey: secret, now: () => 1_800_000_000_000, fetchImpl: async () => { fetched = true; return response({}); } });
+  await assert.rejects(() => unsigned.discStatus({ verified: true, linkId }), /key id/);
+  assert.equal(fetched, false);
+  const same = createOmertaIntegration({ origin: 'https://illicit.example', apiKey: secret, apiKeyId: secret, fetchImpl: async () => { fetched = true; return response({}); } });
+  await assert.rejects(() => same.discStatus({ verified: true, linkId }), /key id/);
+  assert.equal(fetched, false);
 });
 
 test('service signatures drop the query string before signing', async () => {

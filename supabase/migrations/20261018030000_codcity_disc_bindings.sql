@@ -21,8 +21,8 @@
 -- search_path public, pg_temp). Status is codcity_disc_status(link_id), same
 -- definer. omerta_app has EXECUTE on bind, unlink, status, and the purge, plus
 -- SELECT. It has no direct DML, and no EXECUTE on codcity_links_release_discs:
--- that trigger runs as postgres. codcity_app has SELECT only. anon, authenticated,
--- and service_role have nothing.
+-- that trigger runs as postgres. codcity_app has no privileges on these tables.
+-- anon, authenticated, and service_role have nothing.
 --
 -- HOLD for Alyx: codcity_disc_bindings_live_fingerprint is the only global
 -- uniqueness rule. Drop that index alone to let many accounts bind one build
@@ -350,17 +350,17 @@ alter table codcity_disc_requests force row level security;
 drop policy if exists codcity_disc_bindings_app on codcity_disc_bindings;
 drop policy if exists codcity_disc_bindings_read on codcity_disc_bindings;
 create policy codcity_disc_bindings_read on codcity_disc_bindings
-  for select to omerta_app, codcity_app using (true);
+  for select to omerta_app using (true);
 drop policy if exists codcity_disc_events_app on codcity_disc_events;
 drop policy if exists codcity_disc_events_read on codcity_disc_events;
 create policy codcity_disc_events_read on codcity_disc_events
-  for select to omerta_app, codcity_app using (true);
+  for select to omerta_app using (true);
 
-revoke all on table codcity_disc_bindings from public, anon, authenticated, service_role;
-revoke all on table codcity_disc_events from public, anon, authenticated, service_role;
-revoke all on table codcity_disc_requests from public, anon, authenticated, service_role;
-grant select on table codcity_disc_bindings to omerta_app, codcity_app;
-grant select on table codcity_disc_events to omerta_app, codcity_app;
+revoke all on table codcity_disc_bindings from public, anon, authenticated, service_role, codcity_app;
+revoke all on table codcity_disc_events from public, anon, authenticated, service_role, codcity_app;
+revoke all on table codcity_disc_requests from public, anon, authenticated, service_role, codcity_app;
+grant select on table codcity_disc_bindings to omerta_app;
+grant select on table codcity_disc_events to omerta_app;
 
 -- Earlier signatures took account_id from the handler. Drop them so only the
 -- link_id forms remain. Those drops do not lock codcity_links.
