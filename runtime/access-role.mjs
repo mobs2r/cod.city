@@ -1,7 +1,8 @@
 // Omerta role checks for match-server admin. The owner satisfies any role inside
 // core.has_role, so cod.city asks only for the admin role on product cod.city.
-// A 404 or any failed call means that endpoint is not live yet: use the
-// fallback steamid64 list. A successful answer is authoritative.
+// Only a 404 means the endpoint is not live yet. That uses the fallback
+// steamid64 list. Any other error denies the role. A successful answer is
+// authoritative.
 
 const STEAM64 = /^7656119[0-9]{10}$/;
 
@@ -39,8 +40,9 @@ export function roleAllowsAdmin(data) {
   return { allowed, role: role || null };
 }
 
-// lookup(steamId) resolves the Omerta response, or throws when the endpoint
-// is missing or errors. Successful denials must return { allowed: false }.
+// lookup(steamId) resolves the Omerta response. A 404 means the route is not
+// deployed yet, and only then is the fallback steamid64 list used. Any other
+// error denies the role. A successful { allowed: false } is also a denial.
 export function createAccessRole({ lookup, fallbackIds = [], now = () => Date.now(), ttl = 60_000, errorTtl = 15_000 } = {}) {
   const cache = new Map();
   const fallback = new Set(fallbackIds);
@@ -55,9 +57,14 @@ export function createAccessRole({ lookup, fallbackIds = [], now = () => Date.no
         const decision = { allowed: value.allowed, role: value.role, source: 'omerta' };
         cache.set(id, { at: now(), ttl, value: decision });
         return decision;
-      } catch {
-        const allowed = fallback.has(id);
-        const decision = { allowed, role: allowed ? 'fallback' : null, source: 'fallback' };
+      } catch (error) {
+        if (error?.statusCode === 404) {
+          const allowed = fallback.has(id);
+          const decision = { allowed, role: allowed ? 'fallback' : null, source: 'fallback' };
+          cache.set(id, { at: now(), ttl: errorTtl, value: decision });
+          return decision;
+        }
+        const decision = { allowed: false, role: null, source: 'error' };
         cache.set(id, { at: now(), ttl: errorTtl, value: decision });
         return decision;
       }

@@ -219,7 +219,9 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   });
   // One call for the match-admin hook. A missing steamid64 refuses the role.
   // A failed eligibility call does not consult the fallback list. A 404 from
-  // access-role does, inside createAccessRole.
+  // eligibility means that route is not deployed yet, so the steam id may
+  // still come from connections. A 404 from access-role falls back inside
+  // createAccessRole. Any other error denies the role.
   async function adminRole(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) return { allowed: false, role: null, source: 'invalid' };
     let steamId = '';
@@ -228,8 +230,8 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
       if (standing.banned) return { allowed: false, role: null, source: 'banned', error: 'This account is banned.' };
       if (!standing.linked) return { allowed: false, role: null, source: 'unlinked', error: 'This account is not linked.' };
       steamId = standing.steamId || '';
-    } catch {
-      return { allowed: false, role: null, source: 'unavailable' };
+    } catch (error) {
+      if (error?.statusCode !== 404) return { allowed: false, role: null, source: 'unavailable' };
     }
     if (!steamId) {
       try {

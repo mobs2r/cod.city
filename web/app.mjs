@@ -253,39 +253,27 @@ function settleAndReport(result) {
   if (state.account?.verified) { receipt.account = 'saving'; void saveAccountResult(result); }
   return receipt;
 }
-async function beginProgressionTicket(mode, map) {
+async function beginProgressionTicket() {
+  // Local and Combat Training matches are simulated in the browser. They do
+  // not earn account XP, so this client does not ask for a progression ticket.
   state.progressionTicket = null;
   document.dispatchEvent(new CustomEvent('codcity:match-start'));
-  if (!state.account?.verified || state.netMatch) return;
-  try {
-    const response = await fetch('/api/progression/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, map }) });
-    if (response.ok) state.progressionTicket = await response.json();
-  } catch { state.progressionTicket = null; }
 }
-async function saveAccountResult(result) {
-  const match_id = state.netMatch || state.progressionTicket?.matchId;
+async function saveAccountResult() {
+  const match_id = state.netMatch;
   const node = () => document.querySelector('#aar-account');
-  if (!match_id) { const line = node(); if (line) line.textContent = 'Account XP needs a server match id.'; return; }
+  if (!match_id) { const line = node(); if (line) line.textContent = 'Local and training matches do not award account XP.'; return; }
   try {
-    if (state.netMatch && !matchNet()?.dedicated) {
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { off(); reject(Error('The match server did not report this result.')); }, 8000);
-        const off = matchmaking.onRecorded(message => {
-          if (message.match_id && message.match_id !== match_id) return;
-          clearTimeout(timer); off();
-          message.ok ? resolve(message) : reject(Error(message.error || 'The match server rejected this result.'));
-        });
-        matchmaking.send({ type: 'complete', match_id, result });
-      });
-    }
-    const response = await fetch('/api/matches/complete', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match_id, result, ticket: state.netMatch ? null : state.progressionTicket?.token ?? null }) });
+    // The body is only the match id. Stats that award XP come from the match
+    // simulation's signed report, not from this browser.
+    const response = await fetch('/api/matches/complete', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match_id }) });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Account save failed');
+    if (!response.ok) throw new Error('Account XP was not recorded.');
     if (data?.progress && typeof data.progress === 'object') state.accountProgress = { ...state.accountProgress, ...data.progress };
     if (data?.drops?.length) console.info('Omerta awarded ' + data.drops.length + ' Cod.City drop(s).');
     const line = node(); if (line) line.textContent = data.duplicate ? 'Already saved to your account' : 'Saved to your account';
     channels.render(HOME_CHANNELS);
-  } catch (error) { const line = node(); if (line) line.textContent = error.message || 'Account save failed'; console.warn(error.message); }
+  } catch (error) { const line = node(); if (line) line.textContent = 'Account XP was not recorded.'; console.warn(error.message); }
 }
 function currentRank() {
   if (!state.account?.verified) return rankForXP(state.profile.xp);

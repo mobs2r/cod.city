@@ -1,6 +1,6 @@
 // cod.city career rules. Account XP still lands in Omerta; this module is the
 // shared table for match awards, weapon levels, and playercard challenges.
-import { rankForXP } from '../profile.mjs';
+import { rankForXP, MAX_RANK } from '../profile.mjs';
 
 export const MAX_PRESTIGE = 15;
 export const WEAPON_LEVEL_XP = Object.freeze([0, 100, 250, 500, 800, 1200, 1700, 2300, 3000, 4000]);
@@ -62,7 +62,7 @@ export function streakBonus(streak) {
 }
 
 export function prestigeReady(profile) {
-  return rankForXP(profile?.xp).level >= 55 && (profile?.prestige || 0) < MAX_PRESTIGE;
+  return rankForXP(profile?.xp).level >= MAX_RANK && (profile?.prestige || 0) < MAX_PRESTIGE;
 }
 
 function challengeValue(profile, stat) {

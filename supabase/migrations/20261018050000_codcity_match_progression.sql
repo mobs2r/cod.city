@@ -1,41 +1,27 @@
--- cod.city match progression for the Omerta Chat database.
--- Do not apply to production from this repository. Run it on a Supabase branch,
--- or after a snapshot, and confirm the live column names first.
+-- cod.city career tables for the Omerta Chat database.
+-- Do not apply this file from cod.city, and do not push it to the database
+-- from this repository. Other codcity migrations live in crabcoin-api. Vlad
+-- decides the canonical home; this file may be mirrored there.
 --
--- Confirmed against Omerta Chat before this file was written:
---   codcity_links primary key is account_id (text), referencing players(steam_id)
---   on delete cascade. link_id (uuid) is only UNIQUE. It is not the key.
---   codcity_links.unlinked_at is a nullable timestamp on that same row, and there
---   is no trigger that deletes the row. Unlink keeps the row. The row goes away
---   when the player account is deleted. Career rows cascade from codcity_links
---   for that account deletion, and they survive an unlink.
---   codcity_matches primary key is already (account_id, match_id). match_id is text.
---   codcity_progress primary key is account_id.
+-- There is no BEGIN/COMMIT. The Supabase CLI wraps a migration in its own
+-- transaction. SET LOCAL applies inside that transaction. In the SQL editor,
+-- run the file as one transaction so SET LOCAL and LOCK TABLE apply.
 --
--- Unqualified names resolve through search_path. record_codcity_match pins
--- search_path to public, pg_temp. When these tables move into the codcity schema,
--- change those search_path settings instead of rewriting the objects.
+-- Objects stay in public, next to the existing codcity_* tables. recorded_at
+-- is a column on public.codcity_matches. This file does not create a codcity
+-- schema; that move is separate, and splitting one backup table into a new
+-- schema would not match it.
 --
--- cod.city never connects as codcity_app. That role receives no grants and no
--- policies. omerta_app is the only writer. record_codcity_match clamps account
--- XP to 50000 per UTC day by summing recorded_at, the time the row was
--- written, and still stores the match. played_at more than 24 hours in the
--- past, or more than 5 minutes in the future, is rejected. A value inside
--- that window is stored as least(played_at, now()).
+-- Confirmed on Omerta Chat: codcity_links.account_id is the key and references
+-- players(steam_id) on delete cascade. link_id is unique, not the key. Unlink
+-- sets unlinked_at and keeps the row. codcity_matches already has primary key
+-- (account_id, match_id). codcity_progress primary key is account_id.
 --
--- The Supabase CLI wraps this file in a transaction. There is no BEGIN/COMMIT
--- here. SET LOCAL applies inside that transaction. In the SQL editor, run the
--- file as one transaction so SET LOCAL and LOCK TABLE apply.
---
--- If the (account_id, match_id) key is missing, extra rows are copied into
--- codcity_match_dedupe_backup_20261018 before any delete. A 2026-10-18
--- read-only check of Omerta Chat found that primary key already present,
--- 0 rows in codcity_matches, and 0 duplicate rows. max_duplicate_match_rows
--- is 0, so any duplicate aborts before a delete. codcity_progress is not
--- adjusted: there is no duplicate XP to subtract, and progress had 0 rows.
--- Drop the backup by hand with
--- docs/runbooks/codcity-match-dedupe-backup-drop.sql on or after 2027-01-16.
--- That runbook is not a migration.
+-- record_codcity_match is not defined here. Omerta's awardCodcityMatchProgress
+-- is the writer. The daily-cap rules are in docs/omerta-progress-api.md.
+-- codcity_matches.recorded_at and the (account_id, recorded_at) index are
+-- here so that writer can store the award time. The rest of this file is the
+-- career tables, the pill seed, and the duplicate-row backup.
 
 set local lock_timeout = '3s';
 set local statement_timeout = '60s';
@@ -336,200 +322,6 @@ create policy codcity_rw on codcity_weapon_progress for all to omerta_app using 
 create policy codcity_rw on codcity_challenge_progress for all to omerta_app using (true) with check (true);
 create policy codcity_rw on codcity_unlocks for all to omerta_app using (true) with check (true);
 
--- Returns true only when this call inserted the match. Counters move only then.
--- Out-of-range input is rejected. Null counters are stored as 0.
--- The progress row is inserted, or updated when account_id already exists.
--- Account XP is clamped to 50,000 per UTC day of recorded_at. The match is still stored.
-create or replace function record_codcity_match(
-  p_account_id text,
-  p_match_id text,
-  p_mode text,
-  p_map text,
-  p_result text,
-  p_score bigint,
-  p_kills integer,
-  p_deaths integer,
-  p_assists integer,
-  p_headshots integer,
-  p_objectives integer,
-  p_rounds integer,
-  p_killstreak_xp integer,
-  p_xp bigint,
-  p_duration_seconds integer,
-  p_played_at timestamptz,
-  p_training boolean,
-  p_weapon_kills jsonb
-) returns boolean
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  inserted boolean;
-  v_kills integer := coalesce(p_kills, 0);
-  v_deaths integer := coalesce(p_deaths, 0);
-  v_assists integer := coalesce(p_assists, 0);
-  v_headshots integer := coalesce(p_headshots, 0);
-  v_objectives integer := coalesce(p_objectives, 0);
-  v_rounds integer := coalesce(p_rounds, 0);
-  v_streak integer := coalesce(p_killstreak_xp, 0);
-  v_xp bigint := coalesce(p_xp, 0);
-  v_score bigint := coalesce(p_score, 0);
-  v_duration integer := coalesce(p_duration_seconds, 0);
-  v_weapon jsonb := coalesce(p_weapon_kills, '{}'::jsonb);
-  v_round integer;
-  v_win integer;
-  v_earned bigint;
-  v_daily_cap constant bigint := 50000;
-  v_played timestamptz;
-  progress_written boolean;
-begin
-  if p_account_id is null or length(btrim(p_account_id)) = 0 or length(p_account_id) > 64 then
-    raise exception 'account_id is missing or longer than 64 characters';
-  end if;
-  if p_match_id is null or length(btrim(p_match_id)) = 0 or length(p_match_id) > 80 then
-    raise exception 'match_id is missing or longer than 80 characters';
-  end if;
-  if p_mode is null or length(btrim(p_mode)) = 0 or length(p_mode) > 32 then
-    raise exception 'mode is missing or longer than 32 characters';
-  end if;
-  if p_map is not null and length(p_map) > 64 then
-    raise exception 'map is longer than 64 characters';
-  end if;
-  if p_result is null or p_result not in ('win', 'loss', 'draw', 'abandoned') then
-    raise exception 'result must be win, loss, draw, or abandoned';
-  end if;
-  if p_kills is not null and (p_kills < 0 or p_kills > 500) then
-    raise exception 'kills must be from 0 to 500';
-  end if;
-  if p_deaths is not null and (p_deaths < 0 or p_deaths > 500) then
-    raise exception 'deaths must be from 0 to 500';
-  end if;
-  if p_assists is not null and (p_assists < 0 or p_assists > 500) then
-    raise exception 'assists must be from 0 to 500';
-  end if;
-  if p_headshots is not null and (p_headshots < 0 or p_headshots > 500) then
-    raise exception 'headshots must be from 0 to 500';
-  end if;
-  if v_headshots > v_kills then
-    raise exception 'headshots cannot exceed kills';
-  end if;
-  if p_objectives is not null and (p_objectives < 0 or p_objectives > 200) then
-    raise exception 'objectives must be from 0 to 200';
-  end if;
-  if p_rounds is not null and (p_rounds < 0 or p_rounds > 1000) then
-    raise exception 'rounds must be from 0 to 1000';
-  end if;
-  if p_killstreak_xp is not null and (p_killstreak_xp < 0 or p_killstreak_xp > 5000) then
-    raise exception 'killstreak_xp must be from 0 to 5000';
-  end if;
-  if p_xp is not null and (p_xp < 0 or p_xp > 10000) then
-    raise exception 'xp must be from 0 to 10000';
-  end if;
-  if p_score is not null and (p_score < 0 or p_score > 1000000000) then
-    raise exception 'score must be from 0 to 1000000000';
-  end if;
-  if p_duration_seconds is not null and (p_duration_seconds < 0 or p_duration_seconds > 86400) then
-    raise exception 'duration_seconds must be from 0 to 86400';
-  end if;
-  if p_played_at is not null and (p_played_at < now() - interval '24 hours' or p_played_at > now() + interval '5 minutes') then
-    raise exception 'played_at must be within the last 24 hours and no more than 5 minutes in the future';
-  end if;
-  if jsonb_typeof(v_weapon) is distinct from 'object' or pg_column_size(v_weapon) >= 8192
-     or jsonb_path_exists(v_weapon, 'strict $.* ? (@.type() != "number" || @ < 0 || @ > 10000 || @.floor() != @)') then
-    raise exception 'weapon_kills must be an object under 8192 bytes whose values are whole numbers from 0 to 10000';
-  end if;
-
-  -- One account at a time, so two matches cannot both read the same remainder.
-  perform pg_advisory_xact_lock(hashtextextended(p_account_id, 4815162342));
-  select coalesce(sum(match.xp), 0)::bigint into v_earned
-  from codcity_matches as match
-  where match.account_id = p_account_id
-    and match.recorded_at >= (date_trunc('day', now() at time zone 'utc') at time zone 'utc')
-    and match.recorded_at < (date_trunc('day', now() at time zone 'utc') at time zone 'utc') + interval '1 day';
-  if v_earned >= v_daily_cap then
-    v_xp := 0;
-  elsif v_xp > v_daily_cap - v_earned then
-    v_xp := v_daily_cap - v_earned;
-  end if;
-  v_played := least(coalesce(p_played_at, now()), now());
-
-  insert into codcity_matches (
-    account_id, match_id, mode, map, result, score, kills, deaths, assists,
-    headshots, objectives, rounds, killstreak_xp, xp, duration_seconds, played_at,
-    recorded_at, training, weapon_kills
-  ) values (
-    p_account_id, p_match_id, p_mode, coalesce(p_map, ''), p_result,
-    v_score, v_kills, v_deaths, v_assists, v_headshots, v_objectives, v_rounds, v_streak,
-    v_xp, v_duration, v_played, now(), coalesce(p_training, false), v_weapon
-  )
-  on conflict (account_id, match_id) do nothing
-  returning true into inserted;
-
-  if inserted is not true then
-    return false;
-  end if;
-
-  v_round := case when p_mode in ('zombies', 'survival') then v_rounds else 0 end;
-  v_win := case when p_result = 'win' then 1 else 0 end;
-
-  insert into codcity_progress (
-    account_id, matches, kills, deaths, assists, wins, headshots, objectives, best_zombie_round, xp
-  ) values (
-    p_account_id, 1, v_kills, v_deaths, v_assists, v_win, v_headshots, v_objectives, v_round, v_xp
-  )
-  on conflict (account_id) do update
-  set matches = codcity_progress.matches + 1,
-      kills = codcity_progress.kills + excluded.kills,
-      deaths = codcity_progress.deaths + excluded.deaths,
-      assists = codcity_progress.assists + excluded.assists,
-      wins = codcity_progress.wins + excluded.wins,
-      headshots = codcity_progress.headshots + excluded.headshots,
-      objectives = codcity_progress.objectives + excluded.objectives,
-      best_zombie_round = greatest(codcity_progress.best_zombie_round, excluded.best_zombie_round),
-      xp = codcity_progress.xp + excluded.xp,
-      updated_at = now()
-  where codcity_progress.matches < 2147483647
-    and codcity_progress.kills <= 2147483647 - excluded.kills
-    and codcity_progress.deaths <= 2147483647 - excluded.deaths
-    and codcity_progress.assists <= 2147483647 - excluded.assists
-    and codcity_progress.wins <= 2147483647 - excluded.wins
-    and codcity_progress.headshots <= 2147483647 - excluded.headshots
-    and codcity_progress.objectives <= 2147483647 - excluded.objectives
-    and codcity_progress.xp <= 9223372036854775807 - excluded.xp
-  returning true into progress_written;
-
-  if progress_written is not true then
-    raise exception 'codcity_progress counter would overflow';
-  end if;
-
-  return true;
-end;
-$$;
-
-revoke all on function record_codcity_match(
-  text, text, text, text, text, bigint, integer, integer, integer, integer, integer, integer, integer, bigint, integer, timestamptz, boolean, jsonb
-) from public;
-
-do $$
-declare
-  role_name text;
-begin
-  foreach role_name in array array['anon', 'authenticated', 'service_role']
-  loop
-    if exists (select 1 from pg_roles where rolname = role_name) then
-      execute format(
-        'revoke all on function record_codcity_match(text, text, text, text, text, bigint, integer, integer, integer, integer, integer, integer, integer, bigint, integer, timestamptz, boolean, jsonb) from %I',
-        role_name
-      );
-    end if;
-  end loop;
-end $$;
-
-grant execute on function record_codcity_match(
-  text, text, text, text, text, bigint, integer, integer, integer, integer, integer, integer, integer, bigint, integer, timestamptz, boolean, jsonb
-) to omerta_app;
-
 create table if not exists codcity_pills (
   id text primary key
 );
@@ -667,6 +459,7 @@ end $$;
 alter table codcity_pill_offers validate constraint codcity_pill_offers_pill_id_fkey;
 
 alter table codcity_pills enable row level security;
+alter table codcity_pills force row level security;
 
 drop policy if exists codcity_read on codcity_pills;
 create policy codcity_read on codcity_pills for select to omerta_app using (true);
@@ -679,6 +472,5 @@ do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'codcity_app') then
     revoke all on codcity_weapon_progress, codcity_challenge_progress, codcity_unlocks, codcity_pills from codcity_app;
-    revoke all on function record_codcity_match(text, text, text, text, text, bigint, integer, integer, integer, integer, integer, integer, integer, bigint, integer, timestamptz, boolean, jsonb) from codcity_app;
   end if;
 end $$;

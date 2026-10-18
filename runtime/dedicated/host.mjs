@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { createDedicatedMatch } from './match.mjs';
+import { createDedicatedMatch, readDedicatedReceipt } from './match.mjs';
+import { awardsFromDedicatedResult } from './account-award.mjs';
 import { createDedicatedClock } from './clock.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,13 +22,18 @@ export function createDedicatedHost({ loadArena, standings, now = () => performa
   }
   async function finalize() {
     const state = match.snapshot(), receipt = match.receipt();
-    let recorded = false, reason = state.reason;
+    let recorded = false, reason = state.reason, awards = [];
     if (receipt && state.eligible) {
       try { recorded = (await standings.settle(receipt)).accepted; }
       catch { reason = 'standings_unavailable'; }
+      // The receipt never leaves this process. Development coverage is not
+      // eligible, so those matches award no account XP.
+      try { awards = awardsFromDedicatedResult(readDedicatedReceipt(receipt)); }
+      catch { awards = []; }
     } else if (receipt) reason = 'development_coverage';
     send({ type: 'dedicated_end', matchId: match.id, recorded, reason, snapshot: state });
     clock?.stop(); match.dispose(); mounted.arena.dispose(); closed = true;
+    return awards;
   }
   return {
     async start({ mode, mapId, roster }) {

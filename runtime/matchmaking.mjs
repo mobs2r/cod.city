@@ -4,7 +4,6 @@
 // The relay forwards small validated JSON between members of one match; it
 // never carries or serves asset data.
 import { randomUUID } from 'node:crypto';
-import { boundedWeaponKills, durationBounds } from './progression-ticket.mjs';
 import { chatText, ownedTokens, relayNameStyle, sameChatTeam } from '../web/game/chat-protocol.mjs';
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
@@ -203,9 +202,19 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return;
     }
     const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+    // Kill frames are client reports. They are relayed to other players and
+    // are not counted toward account XP.
     for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
   }
 
+  const BAN_MS = 15 * 60 * 1000;
+  const bans = new Map();
+  function banned(linkId) {
+    const until = bans.get(linkId);
+    if (!until) return false;
+    if (until <= now()) { bans.delete(linkId); return false; }
+    return true;
+  }
   function listPlayers() {
     return [...clients.values()].filter(client => !client.bot).map(client => ({
       id: client.id, name: client.profile.name, phase: client.phase,
@@ -228,8 +237,9 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     return { client: matches[0] };
   }
   // Live effect only. The web process checks the role, then calls apply.
-  // Ban drops the current connection and reports persisted:false. A
-  // replacement module records the ban; this process does not.
+  // Ban drops the connection and refuses that account on this process for
+  // 15 minutes. It is not stored past a restart. persisted stays false so a
+  // replacement module can record a real ban.
   const commands = {
     players: listPlayers,
     apply(command = {}) {
@@ -256,7 +266,10 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         const { name } = found.client.profile;
         const linkId = found.client.account.linkId;
         drop(found.client, action === 'ban' ? 'You are banned from this server.' : 'You were kicked from this server.');
-        if (action === 'ban') return { ok: true, action: 'ban', name, linkId, persisted: false, text: `Banned ${name}.` };
+        if (action === 'ban') {
+          bans.set(linkId, now() + BAN_MS);
+          return { ok: true, action: 'ban', name, linkId, persisted: false, ttlMs: BAN_MS, text: `Banned ${name} for 15 minutes.` };
+        }
         return { ok: true, name, linkId, text: `Kicked ${name}.` };
       }
       return { ok: false, error: 'Unknown admin action.' };
@@ -266,6 +279,11 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
   return {
     connect(conn, { local = false, account = null } = {}) {
       const verifiedAccount = account?.verified === true && /^[0-9a-f-]{36}$/i.test(account.linkId || '') ? { linkId: account.linkId, name: clean(account.name, 24) || 'Omerta player' } : null;
+      if (verifiedAccount && banned(verifiedAccount.linkId)) {
+        try { conn.send({ type: 'announce', text: 'You are banned from this server.' }); } catch { /* already closed */ }
+        conn.close(4000);
+        return null;
+      }
       const client = { id: randomUUID(), conn, phase: 'idle', playlist: null, profile: validProfile(account ? { name: account.name, level: account.level } : {}), lobbyId: null, searchStart: 0, team: null, host: false, role: 'player', note: '', local, account: verifiedAccount };
       clients.set(conn, client); push(client); return client;
     },
@@ -309,39 +327,11 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         broadcast(lobby);
       }
     },
-    // A persistent result must belong to an authenticated player in a match ID
-    // this server issued. The browser may describe its score, but duration and
-    // the match identity come from the server and all counters are bounded.
-    verifiedResult(account, matchId, result = {}) {
-      // Membership/duration checks qualify an economy report, not competitive proof.
-      if (result.ranked === true || result.competitive === true) return null;
-      if (!account?.verified || !/^[0-9a-f-]{36}$/i.test(account.linkId || '') || !/^[0-9a-f-]{36}$/i.test(matchId || '')) return null;
-      const lobby = [...lobbies.values()].find(entry => entry.matchId === matchId);
-      // Combat Training bot lobbies are test lobbies. They still earn account XP.
-      if (!lobby || !lobby.startedAt || !lobby.members.some(member => member.account?.linkId === account.linkId)) return null;
-      const duration = Math.max(0, Math.min(86400, Math.floor((now() - lobby.startedAt) / 1000)));
-      if (duration < 10 || result.completed !== true || result.assisted === true) return null;
-      const integer = (value, max) => Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : 0;
-      const bounds = durationBounds(duration);
-      const killCap = bounds.kills;
-      const kills = integer(result.kills, killCap), deaths = integer(result.deaths, killCap), headshots = Math.min(kills, integer(result.headshots, killCap));
-      const assists = integer(result.assists, killCap), objectives = integer(result.objectives, Math.min(200, duration)), rounds = integer(result.rounds, bounds.rounds);
-      const streakXp = integer(result.killstreakXp, 2000);
-      const outcome = ['victory', 'defeat', 'draw'].includes(result.outcome) ? result.outcome : 'defeat';
-      const rate = lobby.playlist.id === 'tdm' || lobby.playlist.id === 'ffa' ? 50 : 10;
-      const xp = Math.min(bounds.xp, kills * rate + headshots * 10 + assists * (rate === 50 ? 50 : 25) + objectives * 150 + rounds * 100 + streakXp + (kills || rounds || objectives ? outcome === 'victory' ? 200 : 100 : 0));
-      return {
-        link_id: account.linkId,
-        match_id: lobby.matchId,
-        mode: lobby.playlist.id,
-        map: lobby.map?.name || lobby.map?.id || '',
-        result: outcome === 'victory' ? 'win' : outcome === 'draw' ? 'draw' : 'loss',
-        score: integer(result.score, 1e9), kills, deaths, assists, headshots, objectives, rounds, killstreak_xp: streakXp,
-        weapon_kills: boundedWeaponKills(result.weaponKills, kills), xp,
-        duration_seconds: duration,
-        played_at: new Date(now()).toISOString(),
-        training: lobby.test === true,
-      };
+    // This process relays client frames. It does not simulate kills, rounds,
+    // or objectives, and bot lobbies are filled here. None of that is account
+    // XP. The arguments are ignored so a browser result cannot award any.
+    verifiedResult() {
+      return null;
     },
     get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
     botNames,

@@ -67,7 +67,7 @@ function normalizeCareer(value) {
 
 export function enterLocalPrestige(value) {
   const profile = normalizeProfile(value);
-  if (rankForXP(profile.xp).level < 55 || profile.prestige >= 15) return profile;
+  if (rankForXP(profile.xp).level < MAX_RANK || profile.prestige >= 15) return profile;
   profile.prestige += 1; profile.xp = 0;
   return normalizeProfile(profile);
 }

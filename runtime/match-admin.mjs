@@ -11,26 +11,45 @@ const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f]/g, ''
 export function createMatchAdmin({ authorize, apply, now = () => Date.now(), paceMs = 1000 } = {}) {
   if (typeof authorize !== 'function' || typeof apply !== 'function') throw Error('Match admin needs authorize and apply.');
   const pace = new Map();
+  const entries = [];
+  function record({ actor, action, target, server, result }) {
+    const row = {
+      actor: actor || null,
+      action: action || '',
+      target: target || null,
+      server: server || '',
+      result: result || 'refused',
+      time: new Date(now()).toISOString(),
+    };
+    entries.push(row);
+    if (entries.length > 200) entries.shift();
+    console.log(JSON.stringify({ audit: 'cod.city.match', ...row }));
+  }
   return {
+    recent() { return entries.map(row => ({ ...row })); },
     async handle(account, input = {}) {
-      if (!account?.verified || !account.linkId) return { status: 401, body: { error: 'Sign in through Omerta Chat first.' } };
-      const decision = await authorize(account);
-      if (!decision?.allowed) return { status: 403, body: { admin: false, error: decision?.error || 'Admin role required.' } };
-      const previous = pace.get(account.linkId) ?? 0;
-      if (now() - previous < paceMs) return { status: 429, body: { admin: true, error: 'Wait a moment before another admin command.' } };
-      pace.set(account.linkId, now());
+      const actor = account?.linkId ? { linkId: account.linkId, name: account.name || '' } : null;
       const action = input?.action;
-      if (!MATCH_ADMIN_ACTIONS.includes(action)) return { status: 400, body: { admin: true, error: 'Unknown admin command.' } };
       const target = clean(input?.target, 80);
+      const server = typeof input?.server === 'string' ? input.server : '';
       const text = clean(input?.text, 200);
-      if ((action === 'kick' || action === 'ban') && !target) return { status: 400, body: { admin: true, error: `${action} needs a player name or id.` } };
-      if (action === 'announce' && !text) return { status: 400, body: { admin: true, error: 'Announcement is empty.' } };
+      const note = result => record({ actor, action, target: target || text || null, server, result });
+      if (!account?.verified || !account.linkId) { note('denied'); return { status: 401, body: { error: 'Sign in through Omerta Chat first.' } }; }
+      const decision = await authorize(account);
+      if (!decision?.allowed) { note('denied'); return { status: 403, body: { admin: false, error: decision?.error || 'Admin role required.' } }; }
+      const previous = pace.get(account.linkId) ?? 0;
+      if (now() - previous < paceMs) { note('refused'); return { status: 429, body: { admin: true, error: 'Wait a moment before another admin command.' } }; }
+      pace.set(account.linkId, now());
+      if (!MATCH_ADMIN_ACTIONS.includes(action)) { note('refused'); return { status: 400, body: { admin: true, error: 'Unknown admin command.' } }; }
+      if ((action === 'kick' || action === 'ban') && !target) { note('refused'); return { status: 400, body: { admin: true, error: `${action} needs a player name or id.` } }; }
+      if (action === 'announce' && !text) { note('refused'); return { status: 400, body: { admin: true, error: 'Announcement is empty.' } }; }
       const result = await apply({
         action, target, text,
         actor: { linkId: account.linkId, name: account.name },
-        server: typeof input?.server === 'string' ? input.server : '',
+        server,
       });
       const safe = result && typeof result === 'object' ? result : { ok: false, error: 'The match server rejected the admin command.' };
+      note(safe.ok === false ? 'refused' : 'ok');
       const { linkId: _linkId, ...publicResult } = safe;
       return { status: safe.ok === false ? 409 : 200, body: { admin: true, ...publicResult } };
     },

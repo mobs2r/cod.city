@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { serverNameOf } from './match-servers.mjs';
 
 const TICKET_SECONDS = 60;
@@ -29,6 +29,57 @@ export function verifyWorkerBody(key, body, signature) {
   const expected = signWorkerBody(key, body);
   const left = Buffer.from(signature), right = Buffer.from(expected);
   return left.length === right.length && left.length > 0 && timingSafeEqual(left, right);
+}
+
+const AUTH_WINDOW_MS = 60_000;
+
+export function workerAuthMaterial({ ts, nonce, server, body }) {
+  const digest = createHash('sha256').update(body).digest('base64url');
+  return `${ts}.${nonce}.${server}.${digest}`;
+}
+
+export function signWorkerRequest(key, { server, body, now = Date.now(), nonce = randomBytes(16).toString('base64url') } = {}) {
+  if (!key || typeof body !== 'string' || typeof server !== 'string' || !server) throw Error('Worker request is missing a key or server.');
+  const ts = String(Math.floor(now / 1000));
+  const signature = createHmac('sha256', key).update(workerAuthMaterial({ ts, nonce, server, body })).digest('base64url');
+  return {
+    body,
+    headers: {
+      'content-type': 'application/json',
+      'x-codcity-ts': ts,
+      'x-codcity-nonce': nonce,
+      'x-codcity-server': server,
+      'x-codcity-signature': signature,
+    },
+  };
+}
+
+// One nonce per server inside the 60 second window. A restart clears it.
+export function createWorkerAuth({ keyFor, now = () => Date.now(), windowMs = AUTH_WINDOW_MS, max = 10000 } = {}) {
+  const seen = new Map();
+  return {
+    verify(headers, body) {
+      const ts = headers?.['x-codcity-ts'];
+      const nonce = headers?.['x-codcity-nonce'];
+      const server = headers?.['x-codcity-server'];
+      const signature = headers?.['x-codcity-signature'];
+      if (typeof body !== 'string' || typeof ts !== 'string' || typeof nonce !== 'string' || typeof server !== 'string' || typeof signature !== 'string') return false;
+      if (!/^[0-9]{10}$/.test(ts) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) || !/^[a-z][a-z0-9-]{0,31}$/.test(server)) return false;
+      const at = Number(ts) * 1000;
+      if (!Number.isFinite(at) || Math.abs(now() - at) > windowMs) return false;
+      const key = keyFor?.(server);
+      if (!key) return false;
+      const expected = createHmac('sha256', key).update(workerAuthMaterial({ ts, nonce, server, body })).digest('base64url');
+      const left = Buffer.from(signature), right = Buffer.from(expected);
+      if (left.length !== right.length || !timingSafeEqual(left, right)) return false;
+      const stamp = `${server}:${nonce}`;
+      for (const [id, exp] of seen) if (exp <= now()) seen.delete(id);
+      if (seen.has(stamp)) return false;
+      if (seen.size >= max) seen.delete(seen.keys().next().value);
+      seen.set(stamp, now() + windowMs);
+      return true;
+    },
+  };
 }
 
 // One open match ticket per account. Issuing another invalidates the previous

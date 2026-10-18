@@ -13,6 +13,24 @@ export function parseOriginList(value) {
   });
 }
 
+export function parseServerKeys(value, name = 'CODCITY_MATCH_SERVER_KEYS') {
+  const keys = new Map();
+  if (typeof value !== 'string' || !value.trim()) return keys;
+  for (const part of value.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq < 1) throw Error(`${name} entries are name=secret.`);
+    const server = trimmed.slice(0, eq);
+    const secret = trimmed.slice(eq + 1);
+    if (!/^[a-z][a-z0-9-]{0,31}$/.test(server)) throw Error(`${name} name is invalid: ${server}`);
+    if (secret.length < 24) throw Error(`${name} secret for ${server} must be at least 24 characters.`);
+    if (keys.has(server)) throw Error(`${name} repeats ${server}.`);
+    keys.set(server, secret);
+  }
+  return keys;
+}
+
 export function privateServiceOrigin(value, name) {
   let url;
   try { url = new URL(value); } catch { throw Error(`${name} must be an absolute URL.`); }
@@ -28,8 +46,15 @@ export function secureKeyEqual(presented, expected) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function matchmakingOriginAllowed({ hostHeader, origin, bindHost, matchService = false, publicHosts = [], matchOrigins = [], onionUrl = null, proxyKey = '', apiSecret = '' }) {
-  if (secureKeyEqual(proxyKey, apiSecret)) return { ok: true, via: 'proxy' };
+// The presented bearer is the proxy key, never the match ticket key.
+// A per-server key wins when this process has one; otherwise the shared key.
+export function proxyBearerAllowed(presented, { shared = '', serverKey = '' } = {}) {
+  if (serverKey && secureKeyEqual(presented, serverKey)) return true;
+  return Boolean(shared) && secureKeyEqual(presented, shared);
+}
+
+export function matchmakingOriginAllowed({ hostHeader, origin, bindHost, matchService = false, publicHosts = [], matchOrigins = [], onionUrl = null, proxyKey = '', proxyBearer = '', serverKey = '' }) {
+  if (proxyBearerAllowed(proxyKey, { shared: proxyBearer, serverKey })) return { ok: true, via: 'proxy' };
   if (typeof hostHeader !== 'string' || typeof origin !== 'string') return { ok: false, reason: 'An Origin header is required for matchmaking.' };
   let parsed;
   try { parsed = new URL(origin); } catch { return { ok: false, reason: 'Matchmaking origin is not a valid URL.' }; }

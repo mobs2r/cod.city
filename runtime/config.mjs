@@ -1,5 +1,5 @@
 import { onionOrigin } from './transport.mjs';
-import { parseOriginList, privateServiceOrigin } from './match-origin.mjs';
+import { parseOriginList, parseServerKeys, privateServiceOrigin } from './match-origin.mjs';
 import { parseMatchServers, serverNameOf } from './match-servers.mjs';
 import { parseAdminAccountIds } from './access-role.mjs';
 
@@ -51,6 +51,11 @@ export function loadConfig(env = process.env, args = []) {
     matchOrigins: parseOriginList(env.CODCITY_MATCH_ORIGINS),
     matchService: env.CODCITY_MATCH_SERVICE === '1',
     matchTicketKey: env.CODCITY_MATCH_TICKET_KEY || null,
+    // Bearer for the web-to-worker proxy and the HMAC on internal
+    // admin, presence, and report calls. Never the ticket key.
+    matchProxyKey: optionalSecret(env.CODCITY_MATCH_PROXY_KEY, 'CODCITY_MATCH_PROXY_KEY'),
+    matchServerKey: optionalSecret(env.CODCITY_MATCH_SERVER_KEY, 'CODCITY_MATCH_SERVER_KEY'),
+    matchServerKeys: parseServerKeys(env.CODCITY_MATCH_SERVER_KEYS),
     progressionSecret: env.CODCITY_PROGRESSION_SECRET || null,
     serverName: serverNameOf(env.CODCITY_SERVER_NAME),
     matchServers: parseMatchServers(env.CODCITY_MATCH_SERVERS),
@@ -85,6 +90,11 @@ export function loadConfig(env = process.env, args = []) {
 function requireSecret(value, name) {
   if (typeof value !== 'string' || value.length < 24) throw Error(`${name} is not set. Use a distinct random value of at least 24 characters.`);
 }
+function optionalSecret(value, name) {
+  if (!value) return null;
+  if (typeof value !== 'string' || value.length < 24) throw Error(`${name} must be at least 24 characters.`);
+  return value;
+}
 
 export function assertDeployable(config) {
   if (!config.hosted) return config;
@@ -94,6 +104,9 @@ export function assertDeployable(config) {
     if (!config.serverName) throw Error('CODCITY_SERVER_NAME is not set. Use the server name, such as alpha.');
     if (!config.webUrl) throw Error('CODCITY_WEB_URL is not set. Point it at the cod.city web service.');
     if (!config.matchOrigins.length) throw Error('CODCITY_MATCH_ORIGINS is not set. Include https://cod.city, https://www.cod.city, and each match hostname.');
+    if (!config.matchProxyKey && !config.matchServerKey) throw Error('Set CODCITY_MATCH_PROXY_KEY, or CODCITY_MATCH_SERVER_KEY for this server. Do not send CODCITY_MATCH_TICKET_KEY as the proxy bearer.');
+    if (config.matchProxyKey && config.matchProxyKey === config.matchTicketKey) throw Error('CODCITY_MATCH_PROXY_KEY must differ from CODCITY_MATCH_TICKET_KEY.');
+    if (config.matchServerKey && config.matchServerKey === config.matchTicketKey) throw Error('CODCITY_MATCH_SERVER_KEY must differ from CODCITY_MATCH_TICKET_KEY.');
     return config;
   }
   if (!config.illicitApiConfigured) {
@@ -101,12 +114,18 @@ export function assertDeployable(config) {
   }
   requireSecret(config.codcityApiSecret, 'CODCITY_API_SECRET');
   requireSecret(config.progressionSecret, 'CODCITY_PROGRESSION_SECRET');
-  if (config.matchServers.length || config.matchServerUrl || config.matchInternalUrl) requireSecret(config.matchTicketKey, 'CODCITY_MATCH_TICKET_KEY');
+  if (config.matchServers.length || config.matchServerUrl || config.matchInternalUrl) {
+    requireSecret(config.matchTicketKey, 'CODCITY_MATCH_TICKET_KEY');
+    requireSecret(config.matchProxyKey, 'CODCITY_MATCH_PROXY_KEY');
+  }
   const seen = new Map();
-  for (const [name, value] of [['CODCITY_API_SECRET', config.codcityApiSecret], ['CODCITY_MATCH_TICKET_KEY', config.matchTicketKey], ['CODCITY_PROGRESSION_SECRET', config.progressionSecret]]) {
+  for (const [name, value] of [['CODCITY_API_SECRET', config.codcityApiSecret], ['CODCITY_MATCH_TICKET_KEY', config.matchTicketKey], ['CODCITY_PROGRESSION_SECRET', config.progressionSecret], ['CODCITY_MATCH_PROXY_KEY', config.matchProxyKey]]) {
     if (!value) continue;
     if (seen.has(value)) throw Error(`${name} must differ from ${seen.get(value)}.`);
     seen.set(value, name);
+  }
+  for (const [server, secret] of config.matchServerKeys) {
+    if (seen.has(secret) && seen.get(secret) !== 'CODCITY_MATCH_PROXY_KEY') throw Error(`CODCITY_MATCH_SERVER_KEYS secret for ${server} must differ from ${seen.get(secret)}.`);
   }
   return config;
 }

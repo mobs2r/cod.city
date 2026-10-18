@@ -17,8 +17,9 @@ const connection = () => {
   return { sent, closed: false, send(message) { sent.push(message); }, close() { this.closed = true; } };
 };
 
-test('a client frame cannot kick, and a ban only drops the live player', () => {
-  const matchmaking = createMatchmaking({ readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }] });
+test('a client frame cannot kick, and a ban blocks the account until it expires', () => {
+  let clock = 1_000;
+  const matchmaking = createMatchmaking({ now: () => clock, readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }] });
   const first = connection(), second = connection();
   matchmaking.connect(first, { account: alyx });
   matchmaking.connect(second, { account: klaus });
@@ -34,12 +35,15 @@ test('a client frame cannot kick, and a ban only drops the live player', () => {
   assert.equal(matchmaking.stats.clients, 2, 'kick does not ban');
   const banned = matchmaking.commands.apply({ action: 'ban', target: klaus.linkId });
   assert.equal(banned.persisted, false);
-  assert.equal(banned.action, 'ban');
+  assert.equal(banned.ttlMs, 15 * 60 * 1000);
   assert.equal(matchmaking.stats.clients, 1);
+  const blocked = connection();
+  assert.equal(matchmaking.connect(blocked, { account: klaus }), null);
+  assert.equal(blocked.closed, true);
+  clock += 15 * 60 * 1000;
   const returns = connection();
   assert.ok(matchmaking.connect(returns, { account: klaus }));
   assert.equal(returns.closed, false);
-  assert.equal(matchmaking.stats.clients, 2);
 });
 
 test('end and announce apply only through the server command path', () => {
@@ -133,7 +137,10 @@ test('Omerta role answers are cached and a missing endpoint uses the fallback li
   const denied = createAccessRole({ lookup: async () => ({ allowed: false }), fallbackIds: [OWNER] });
   assert.equal((await denied.decide(OWNER)).allowed, false);
   assert.equal((await denied.decide(OWNER)).source, 'omerta');
-  const fallback = createAccessRole({ lookup: async () => { throw new Error('404'); }, fallbackIds: [OWNER] });
+  const otherError = createAccessRole({ lookup: async () => { throw new Error('404'); }, fallbackIds: [OWNER] });
+  assert.equal((await otherError.decide(OWNER)).source, 'error');
+  assert.equal((await otherError.decide(OWNER)).allowed, false);
+  const fallback = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); }, fallbackIds: [OWNER] });
   assert.deepEqual(await fallback.decide(OWNER), { allowed: true, role: 'fallback', source: 'fallback' });
   assert.equal((await fallback.decide('76561198000000000')).allowed, false);
 });
@@ -156,7 +163,7 @@ test('console admin commands ask the server instead of acting locally', () => {
 });
 
 test('the progression seed leaves out the six pills Omerta removed', async () => {
-  const sql = await readFile(new URL('../supabase/migrations/20261018023000_codcity_match_progression.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261018050000_codcity_match_progression.sql', import.meta.url), 'utf8');
   for (const id of ['mint-condition', 'quick-fix', 'overtime', 'pocket-reserve', 'board-certified', 'second-wind']) {
     assert.doesNotMatch(sql, new RegExp(`\\('${id}'\\)`));
   }

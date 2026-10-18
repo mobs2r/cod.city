@@ -56,15 +56,17 @@ loadout for old equipped records until that account reaches level 4. Inventory
 ownership is preserved.
 
 `CODCITY_API_SECRET` is the Omerta integration key and session cookie secret.
-It stays on the web service. Match workers use `CODCITY_MATCH_TICKET_KEY`.
-Combat Training tickets use `CODCITY_PROGRESSION_SECRET`. The three values
-must differ. Never place any of them in browser assets, localStorage, or an
-asset pack.
+It stays on the web service. Match workers use `CODCITY_MATCH_TICKET_KEY`
+for tickets and `CODCITY_MATCH_PROXY_KEY` (or `CODCITY_MATCH_SERVER_KEY`)
+for the proxy and for signed admin, presence, and report calls. Those
+values must differ. Never place any of them in browser assets, localStorage,
+or an asset pack.
 
-Before either ticket is issued, cod.city asks Omerta
-`GET /api/integrations/codcity/eligibility/:link_id`. Omerta answers with
-`core.resolve_account('omerta', account_id)` and `core.is_globally_banned`.
-The 30-day session cookie is not revocable, so a failed or banned lookup
-refuses the ticket. Omerta's match handler must call `record_codcity_match`
-and must not add match XP a second time. A missing career row should be a
-404 so the menu keeps the locker level.
+Before a match ticket is issued, cod.city asks Omerta
+`GET /api/integrations/codcity/eligibility/:link_id`. Omerta at `4ebd90e`
+does not serve that route yet. Only an HTTP 404 keeps the previous
+behaviour. Any other error refuses the ticket. Account XP is not awarded
+from Combat Training or from a browser result. Omerta's
+`awardCodcityMatchProgress` is the writer, and the rules are in
+`docs/omerta-progress-api.md`. A missing career row should be a 404 so the
+menu keeps the locker level.

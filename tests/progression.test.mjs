@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { settleMatch, createMatchRecorder, matchXP } from '../web/game/match-results.mjs';
 import { camoUnlocked, weaponRank } from '../web/game/progression.mjs';
 import { enterLocalPrestige, normalizeProfile } from '../web/profile.mjs';
-import { createProgressionTickets, durationBounds, issueProgressionTicket, verifiedTicketResult } from '../runtime/progression-ticket.mjs';
+import { awardFromServerSim, createProgressionTickets, issueProgressionTicket, verifiedTicketResult } from '../runtime/progression-ticket.mjs';
+import { awardsFromDedicatedResult } from '../runtime/dedicated/account-award.mjs';
+import { createWorkerAuth, signWorkerRequest } from '../runtime/match-ticket.mjs';
 import { matchmakingOriginAllowed, privateServiceOrigin } from '../runtime/match-origin.mjs';
 
 const id = 'match-' + 'a'.repeat(16);
@@ -40,41 +42,68 @@ test('local prestige resets rank and keeps weapon progress', () => {
   assert.equal(camoUnlocked(next, 'mp5k_zm', 'camo_gold'), true);
 });
 
-test('a signed combat-training ticket bounds the score the browser reports', () => {
+test('combat training tickets do not award account XP', () => {
   const key = 'test-secret-test-secret-test';
-  let clock = 1_700_000_000_000;
-  const issued = issueProgressionTicket(account, { mode: 'multiplayer', map: 'Nuketown' }, { apiKey: key, now: () => clock });
-  assert.equal(verifiedTicketResult(account, issued.matchId, issued.token, { completed: true, kills: 3 }, { apiKey: key, now: () => clock + 5_000 }), null);
-  const match = verifiedTicketResult(account, issued.matchId, issued.token, { completed: true, kills: 99_999, rounds: 40, outcome: 'victory', weaponKills: { mp5k_zm: 9, '../nope': 4 } }, { apiKey: key, now: () => clock + 20_000 });
-  assert.equal(match.training, true);
-  assert.equal(match.mode, 'multiplayer');
-  assert.equal(match.kills, 60);
-  assert.equal(match.rounds, durationBounds(20).rounds);
-  assert.equal(match.xp, durationBounds(20).xp);
-  assert.deepEqual(match.weapon_kills, { mp5k_zm: 9 });
-  assert.equal(verifiedTicketResult(account, issued.matchId, issued.token + 'x', { completed: true, kills: 1 }, { apiKey: key, now: () => clock + 20_000 }), null);
+  assert.equal(issueProgressionTicket(account, { mode: 'multiplayer', map: 'Nuketown' }, { apiKey: key }), null);
+  assert.equal(issueProgressionTicket(account, { mode: 'zombies', map: 'Kino' }, { apiKey: key }), null);
+  assert.equal(verifiedTicketResult(account, '123e4567-e89b-42d3-a456-426614174099', 'token', { completed: true, kills: 99_999, rounds: 40 }), null);
+  const tickets = createProgressionTickets({ apiKey: key });
+  assert.equal(tickets.issue(account, { mode: 'zombies', map: 'Kino' }), null);
+  assert.equal(tickets.consume(account, '123e4567-e89b-42d3-a456-426614174099', 'token', { completed: true, kills: 9 }), null);
 });
 
-test('one account keeps a single open progression ticket', () => {
-  const key = 'test-secret-test-secret-test';
-  let clock = 1_700_000_000_000;
-  const tickets = createProgressionTickets({ apiKey: key, now: () => clock });
-  const other = { verified: true, linkId: '123e4567-e89b-42d3-a456-426614174099', name: 'Klaus' };
-  const first = tickets.issue(account, { mode: 'zombies', map: 'Kino' });
-  const second = tickets.issue(account, { mode: 'zombies', map: 'Kino' });
-  clock += 20_000;
-  assert.equal(tickets.consume(account, first.matchId, first.token, { completed: true, kills: 1 }), null);
-  const match = tickets.consume(account, second.matchId, second.token, { completed: true, rounds: 9 });
-  assert.equal(match.rounds, 1);
-  assert.equal(tickets.consume(account, second.matchId, second.token, { completed: true, rounds: 9 }), null);
-  assert.ok(tickets.issue(other, { mode: 'zombies', map: 'Kino' }));
+test('a server simulation awards only counters it measured', () => {
+  const matchId = '123e4567-e89b-42d3-a456-426614174111';
+  const sim = awardFromServerSim(account, {
+    authoritative: true, matchId, mode: 'tdm', map: 'Nuketown', durationSeconds: 60, outcome: 'victory',
+    stats: { kills: 2, deaths: 1 },
+  }, () => 1_700_000_000_000);
+  assert.equal(sim.kills, 2);
+  assert.equal(sim.objectives, 0);
+  assert.equal(sim.rounds, 0);
+  assert.equal(sim.assists, 0);
+  assert.equal(sim.killstreak_xp, 0);
+  assert.deepEqual(sim.weapon_kills, {});
+  assert.equal(sim.xp, 2 * 50 + 200);
+  assert.equal(sim.training, false);
+  assert.equal(awardFromServerSim(account, { authoritative: true, training: true, matchId, mode: 'tdm', durationSeconds: 60, stats: { kills: 10 } }), null);
+  assert.equal(awardFromServerSim(account, { matchId, mode: 'tdm', durationSeconds: 60, stats: { kills: 10 } }), null);
+  const player = { id: 'p1', accountId: account.linkId, name: 'Alyx', team: 0, kills: 4, deaths: 1, headshots: 2 };
+  assert.deepEqual(awardsFromDedicatedResult({ authority: 'dedicated', eligible: false, mode: 'tdm', matchId, durationSeconds: 30, players: [player] }), []);
+  const [zombies] = awardsFromDedicatedResult({
+    authority: 'dedicated', eligible: true, mode: 'zombies', matchId, mapId: 'zombie_theater',
+    durationSeconds: 30, completedRounds: 2, winner: null, players: [player],
+  }, () => 1_700_000_000_000);
+  assert.equal(zombies.kills, 4);
+  assert.equal(zombies.rounds, 2);
+  assert.equal(zombies.objectives, 0);
+  assert.equal(zombies.assists, 0);
+});
+
+test('worker signatures bind time, nonce, and server and do not replay', () => {
+  let now = 1_700_000_000_000;
+  const key = 'proxy-secret-proxy-secret-proxy';
+  const auth = createWorkerAuth({ keyFor: server => server === 'alpha' ? key : null, now: () => now });
+  const body = JSON.stringify({ server: 'alpha', sim: true });
+  const signed = signWorkerRequest(key, { server: 'alpha', body, now });
+  assert.equal(auth.verify(signed.headers, body), true);
+  assert.equal(auth.verify(signed.headers, body), false);
+  now += 61_000;
+  const later = signWorkerRequest(key, { server: 'alpha', body, now });
+  assert.equal(auth.verify(later.headers, body), true);
+  const stale = signWorkerRequest(key, { server: 'alpha', body, now: now - 61_000 });
+  assert.equal(auth.verify(stale.headers, body), false);
+  const other = signWorkerRequest(key, { server: 'bravo', body: JSON.stringify({ server: 'bravo' }), now });
+  assert.equal(auth.verify(other.headers, other.body), false);
 });
 
 test('the match service can accept the site origin or the web proxy key', () => {
   const railway = { hostHeader: 'cod-city-match.example.railway.app', origin: 'https://www.cod.city', bindHost: '0.0.0.0', matchService: true, publicHosts: ['cod-city-match.example.railway.app'] };
   assert.equal(matchmakingOriginAllowed(railway).ok, false);
   assert.equal(matchmakingOriginAllowed({ ...railway, matchOrigins: ['https://www.cod.city', 'https://cod.city'] }).ok, true);
-  assert.equal(matchmakingOriginAllowed({ ...railway, matchService: false, proxyKey: 'same-secret', apiSecret: 'same-secret' }).ok, true);
+  assert.equal(matchmakingOriginAllowed({ ...railway, matchService: false, proxyKey: 'proxy-secret', proxyBearer: 'proxy-secret' }).ok, true);
+  assert.equal(matchmakingOriginAllowed({ ...railway, matchService: false, proxyKey: 'ticket-secret', proxyBearer: 'proxy-secret' }).ok, false);
+  assert.equal(matchmakingOriginAllowed({ ...railway, matchService: false, proxyKey: 'server-secret', serverKey: 'server-secret', proxyBearer: 'shared-secret' }).ok, true);
   assert.equal(matchmakingOriginAllowed({ hostHeader: '127.0.0.1:4173', origin: 'http://evil.example', bindHost: '127.0.0.1', publicHosts: [] }).ok, false);
   assert.equal(privateServiceOrigin('http://cod-city-match.railway.internal:8080', 'CODCITY_MATCH_INTERNAL_URL'), 'http://cod-city-match.railway.internal:8080');
   assert.throws(() => privateServiceOrigin('http://cod-city-match.example.railway.app', 'CODCITY_MATCH_INTERNAL_URL'));

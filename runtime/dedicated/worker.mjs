@@ -46,8 +46,11 @@ const timer = setInterval(() => {
   const completion = host.pump();
   if (completion) {
     finishing = true;
-    Promise.resolve(completion).then(() => { host = null; busy = false; finishing = false; send({ type: 'finished' }); },
-      () => { host = null; busy = false; finishing = false; send({ type: 'failed', reason: 'Dedicated simulation failed.' }); });
+    Promise.resolve(completion).then(awards => {
+      host = null; busy = false; finishing = false;
+      if (Array.isArray(awards) && awards.length) send({ type: 'sim-report', awards });
+      send({ type: 'finished' });
+    }, () => { host = null; busy = false; finishing = false; send({ type: 'failed', reason: 'Dedicated simulation failed.' }); });
   }
 }, 1000 / 60);
 send({ type: 'online' });

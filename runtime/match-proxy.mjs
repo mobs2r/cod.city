@@ -13,15 +13,16 @@ export function maskClientTextFrame(text) {
 }
 
 // The browser stays on cod.city. This process opens the match socket, proves it
-// with the shared key, and sends the player's match ticket before any browser frame.
-export function proxyMatchSocket({ request, socket, upstream, apiSecret, authenticate }) {
+// with the proxy key (never the match ticket key), and sends the player's
+// match ticket before any browser frame.
+export function proxyMatchSocket({ request, socket, upstream, proxyKey, authenticate }) {
   const target = new URL('/api/matchmaking', upstream);
   const transport = target.protocol === 'https:' ? httpsRequest : httpRequest;
   const headers = {
     connection: 'Upgrade', upgrade: 'websocket', host: target.host,
     'sec-websocket-version': request.headers['sec-websocket-version'] || '13',
     'sec-websocket-key': request.headers['sec-websocket-key'],
-    'x-codcity-key': apiSecret,
+    'x-codcity-key': proxyKey,
   };
   const fail = message => { if (!socket.destroyed) socket.end(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n${message}\r\n`); };
   const upstreamRequest = transport({ protocol: target.protocol, hostname: target.hostname, port: target.port, path: `${target.pathname}${target.search}`, headers, timeout: 8000 });
