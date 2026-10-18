@@ -31,6 +31,7 @@ import { createBotOperators } from './bot-operators.mjs';
 import { RECON_BODY } from './bot-cosmetics.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
+import { viewmodelFov } from './viewmodel-framing.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { createActorService } from './kino-actors.mjs';
@@ -152,7 +153,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let operatorBody=null,arsenal=null,weaponDrops=null,dropView=null;
   const matchFinishes=new Map();
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, disposed = false, lastHudKey = '', lastRender = null, lastCamera = null;
-  let shown = null, shownWeapon = null, started = false, presenting = null, config = null, spawns = null, loadout = null, rules = null;
+  let shown = null, shownWeapon = null, started = false, presenting = null, config = null, spawns = null, loadout = null, rules = null, viewAds = 0;
   let loading = null, loadingFraction = 0, net = null, localId = 'local', netMatch = null, actorService = null, feed = [], lastPacket = null;
   // Survival / DiRECTOR state.
   let ai = null, sw = null, economy = null, effects = null, shock = null, box = null, offhand = null, focus = null, surv = { health: SURVIVAL_PLAYER.maxHealth, t: 0, lastDamage: -Infinity, downed: false, indicator: null };
@@ -318,7 +319,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   const weaponMovement = createWeaponMovement();
   function stepWeaponPresentation(packet, dt, player, w) {
     if (drink) { drink.t += dt; drink.mesh.position.z = -4 + Math.sin(Math.min(1, drink.t / 2) * Math.PI) * 5; drink.mesh.rotation.y = -Math.sin(Math.min(1, drink.t / 2) * Math.PI) * .65; if (inventory.drinking) return; drink = null; shownWeapon = null; }
-    renderer?.setViewmodelMotion(weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt));
+    const motion = weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt); viewAds = motion.adsBlend; renderer?.setViewmodelMotion(motion);
     const held = inventory.current?.name;
     if (!started) { started = true; if (shown) { const action = shown.viewmodel.supports('first_raise') ? 'first_raise' : 'idle'; shown.viewmodel.play(action, action === 'first_raise' ? { duration: Math.max(.01, (inventory.current?.stats.firstRaiseTime || 500) / 1000) } : {}); shown.raisedBefore = true; } }
     if (!held) { if (shown) { renderer.setViewmodel(null); shown = null; shownWeapon = null; } }
@@ -413,7 +414,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       pmove = createKinoPmove({ trace: sectorTrace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         weaponSpeedScale: ads => { const s = inventory.current?.stats, m = shock?.state().movement ?? 1; if (!s) return m; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * m; } });
       setLoading('Loading original weapons…', .92);
-      rigs = createRigLibrary(THREE, config.player.appearance);
+      rigs = createRigLibrary(THREE, config.player.appearance, { session, stats });
       inventory.give(loadout.secondary); inventory.give(loadout.primary);
       const first = await rigs.load(stats[loadout.primary].rig ?? stats[loadout.primary].rigStandIn);
       setLoading('Building original map renderer…', .96);
@@ -710,7 +711,8 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
       const combatCam = !survEnd && !directorUI ? combat?.camera() : null;
-      const shownCam = survEnd?.camera({ ...frame.camera, viewmodelFov: 65 },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : combatCam ? { ...frame.camera, ...combatCam, viewmodelFov: 65, hideViewmodel: true } : { ...frame.camera, viewmodelFov: 65 });
+      const aimFov = viewmodelFov(shownWeapon, viewAds);
+      const shownCam = survEnd?.camera({ ...frame.camera, viewmodelFov: aimFov },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : combatCam ? { ...frame.camera, ...combatCam, viewmodelFov: aimFov, hideViewmodel: true } : { ...frame.camera, viewmodelFov: aimFov });
       renderer.render(shownCam);
       try { if (combat) combat.render({ camera: shownCam }); else guns.listen(shownCam.position, shownCam.forward); } catch (error) { console.error(error); }
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock?.filter() ?? '';

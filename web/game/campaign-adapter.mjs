@@ -20,6 +20,7 @@ import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
 import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { createRigLibrary, loadKinoWeaponStats } from './kino-adapter.mjs';
+import { viewmodelFov } from './viewmodel-framing.mjs';
 import { createActorService } from './kino-actors.mjs';
 import { createSurvivalWorld, damageIndicatorAngle } from './survival-world.mjs';
 import { createKinoEffects } from './kino-effects.mjs';
@@ -165,7 +166,7 @@ export function createCampaignAdapter() {
       const spawn = { origin: vec(start?.origin), angles: vec(start?.angles) };
       inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); cueGunshot({ gunAudio: guns.get(), weapon: shot.weapon, local: true }); } });
       setLoading('Loading weapons…', .9);
-      rigs = createRigLibrary(THREE);
+      rigs = createRigLibrary(THREE, config.player?.appearance ?? {}, { session, stats });
       inventory.give(CAMPAIGN_LOADOUT.secondary); inventory.give(CAMPAIGN_LOADOUT.primary);
       const first = await rigs.load(CAMPAIGN_LOADOUT.primary);
       setLoading('Building original map renderer…', .94);
@@ -226,7 +227,7 @@ export function createCampaignAdapter() {
       sw?.render(dt);
       effects?.update(ended ? 0 : dt);
       operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:ended||!!ai?.playerSequence,dead:player.health<=0});
-      renderer.render({ ...frame.camera, viewmodelFov: 65 }); guns.listen(frame.camera.position, frame.camera.forward);
+      renderer.render({ ...frame.camera, viewmodelFov: viewmodelFov(shownWeapon, frame.camera.adsBlend) }); guns.listen(frame.camera.position, frame.camera.forward);
       endScreen?.poll({ wii: inputRef?.wiimote?.state, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') });
       if (hud && objectives) {
         const objective = objectives.state;

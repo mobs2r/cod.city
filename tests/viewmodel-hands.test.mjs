@@ -23,15 +23,16 @@ test('gloves are a shell over a solid hand and do not share the same surface', (
   const glove = { part: 'gloves', positions: [0, 0, 1, 1, 0, 1], normals: [0, 0, 1, 0, 0, 1], uvs: [0, 0, 1, 1], skinIndex: [0, 0, 0, 0, 1, 0, 0, 0], skinWeight: [1, 0, 0, 0, 1, 0, 0, 0] };
   const shelled = shellGloves([{ ...glove, positions: glove.positions.slice(), normals: glove.normals.slice(), uvs: glove.uvs.slice(), skinIndex: glove.skinIndex.slice(), skinWeight: glove.skinWeight.slice() }]);
   assert.equal(shelled.length, 2);
-  const shell = shelled.find(part => part.part === 'gloves'), hand = shelled.find(part => part.flatHand);
+  const shell = shelled.find(part => part.part === 'gloves'), hand = shelled.find(part => part.gloveFill);
   assert.ok(hand && hand.part === 'skin');
+  assert.deepEqual(hand.uvs, glove.uvs);
   assert.ok(hand.positions[2] < glove.positions[2], 'the hand sits inside the glove');
   assert.ok(shell.positions[2] > glove.positions[2], 'the glove is pushed out along its normal');
   const skinned = shellGloves([
     { part: 'skin', positions: [0, 0, 0], normals: [0, 0, 1] },
     { ...glove, positions: glove.positions.slice(), normals: glove.normals.slice(), uvs: glove.uvs.slice(), skinIndex: glove.skinIndex.slice(), skinWeight: glove.skinWeight.slice() },
   ]);
-  assert.equal(skinned.filter(part => part.flatHand).length, 0);
+  assert.equal(skinned.filter(part => part.gloveFill).length, 0);
   assert.ok(skinned.find(part => part.part === 'gloves').positions[2] > 1);
 });
 test('every class weapon can be selected at rank one and after prestige', () => {

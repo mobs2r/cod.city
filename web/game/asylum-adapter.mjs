@@ -240,7 +240,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       }});
       inventory = createInventory({ stats, trace: shotTrace,onProjectile:p=>projectiles.launch(p), onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; cueGunshot({ retailAudio: audio, alias: s?.fireSoundPlayer ?? s?.fireSound, gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_zm ? 'knife_zm' : null });
       setLoading('Loading weapons…', .84);
-      rigs = createRigLibrary(THREE, config.player?.appearance);
+      rigs = createRigLibrary(THREE, config.player?.appearance, { session, stats });
       inventory.give(START_WEAPON);
       const first = await rigs.load(START_WEAPON);
       setLoading('Building original map renderer…', .88);

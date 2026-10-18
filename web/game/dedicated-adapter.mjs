@@ -5,6 +5,7 @@ import { createKinoRenderer } from './kino-renderer.mjs';
 import {createOperatorBodies} from './operator-bodies.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
+import { viewmodelFov } from './viewmodel-framing.mjs';
 import { createActorService, loadKinoActorData } from './kino-actors.mjs';
 import { loadMpActorData } from './mp-adapter.mjs';
 import { createKinoSnapshotView, loadKinoCoopMotions, kinoCoopBody } from './kino-coop-view.mjs';
@@ -26,7 +27,7 @@ export function createDedicatedAdapter() {
   let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii;
   const guns = bindGunAudio();
   let operatorBodies=null, identity=null, killFeed=[];
-  let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null;
+  let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null, swayBlend = 0;
   let hudView, weaponEvents, unsubscribe;
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
@@ -121,7 +122,7 @@ export function createDedicatedAdapter() {
       const world = await session.loadWorld(), entities = await session.loadEntities();
       stats = (await get(zombies ? '/build/kino-weapons.json' : '/build/mp-weapons.json')).weapons;
       if (disposed) throw Error('Dedicated launch cancelled.');
-      rigs = createRigLibrary(THREE, config.player.appearance);
+      rigs = createRigLibrary(THREE, config.player.appearance, { session, stats });
       const name = client.player.weapon.weapon, first = await rigs.load(stats[name].rig ?? stats[name].rigStandIn ?? name);
       checkOpen();
       shown = first; shownName = name;
@@ -217,13 +218,14 @@ export function createDedicatedAdapter() {
         for (const e of pose.events) if (e.name.startsWith('sndnt#')) audio?.play(e.name.slice(6));
         shown.rig.root.visible = w.phase !== 'occupied' && (!p.grenade || p.grenade.phase === 'idle');
         const movement = sway.step(command, visual, stats[w.weapon], dt);
+        swayBlend = movement.adsBlend;
         renderer.setViewmodelMotion(movement);
         if (movement.footstep) audio?.play(movement.sprint ? SND.gearSprint : SND.gearRun, { volume: .45 });
         if (movement.landed) audio?.play(SND.gearLand, { volume: .65 });
       }
       // Keep the controller's eased eye height for crouch, dive and mantle.
       const eye = frame.camera.position[2] - frame.state.position[2];
-      const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: 65 };
+      const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: viewmodelFov(shownName, swayBlend) };
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
       operatorBodies?.step(dt,{...visual(p),ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(visual));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
