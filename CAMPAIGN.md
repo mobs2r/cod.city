@@ -55,5 +55,16 @@ Omerta also rejects equip mutations below level 4 and returns the default
 loadout for old equipped records until that account reaches level 4. Inventory
 ownership is preserved.
 
-CODCITY_API_SECRET is a shared **server-only** integration key on cod.city and
-Omerta; never place it in browser assets, localStorage or an asset pack.
+`CODCITY_API_SECRET` is the Omerta integration key and session cookie secret.
+It stays on the web service. Match workers use `CODCITY_MATCH_TICKET_KEY`.
+Combat Training tickets use `CODCITY_PROGRESSION_SECRET`. The three values
+must differ. Never place any of them in browser assets, localStorage, or an
+asset pack.
+
+Before either ticket is issued, cod.city asks Omerta
+`GET /api/integrations/codcity/eligibility/:link_id`. Omerta answers with
+`core.resolve_account('omerta', account_id)` and `core.is_globally_banned`.
+The 30-day session cookie is not revocable, so a failed or banned lookup
+refuses the ticket. Omerta's match handler must call `record_codcity_match`
+and must not add match XP a second time. A missing career row should be a
+404 so the menu keeps the locker level.

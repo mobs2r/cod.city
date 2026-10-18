@@ -4,7 +4,7 @@
 // The relay forwards small validated JSON between members of one match; it
 // never carries or serves asset data.
 import { randomUUID } from 'node:crypto';
-import { boundedWeaponKills } from './progression-ticket.mjs';
+import { boundedWeaponKills, durationBounds } from './progression-ticket.mjs';
 import { chatText, ownedTokens, relayNameStyle, sameChatTeam } from '../web/game/chat-protocol.mjs';
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
@@ -206,9 +206,72 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
   }
 
+  const bans = new Set();
+  function listPlayers() {
+    return [...clients.values()].filter(client => !client.bot).map(client => ({
+      id: client.id, name: client.profile.name, phase: client.phase,
+      matchId: (client.lobbyId && lobbies.get(client.lobbyId)?.matchId) || null,
+    }));
+  }
+  function drop(client, notice) {
+    if (!client) return;
+    if (notice && !client.bot && !client.conn.closed) client.conn.send({ type: 'announce', text: notice });
+    leave(client);
+    clients.delete(client.conn);
+    if (!client.bot && !client.conn.closed) client.conn.close(4000);
+  }
+  function findPlayer(query) {
+    const text = String(query ?? '').trim();
+    const lower = text.toLowerCase();
+    const matches = [...clients.values()].filter(client => !client.bot && client.account?.linkId && (client.id === text || client.account.linkId === text || client.profile.name.toLowerCase() === lower));
+    if (matches.length > 1) return { error: 'That name is not unique. Use the id from players.' };
+    if (!matches.length) return { error: 'That player is not on this server.' };
+    return { client: matches[0] };
+  }
+  // Socket messages cannot grant these. server.mjs calls apply() only after
+  // the web process has checked the Omerta role.
+  const admin = {
+    banned(linkId) { return bans.has(linkId); },
+    players: listPlayers,
+    apply(command = {}) {
+      const action = command.action;
+      if (action === 'players') return { ok: true, players: listPlayers() };
+      if (action === 'say') {
+        const text = String(command.text ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 200);
+        if (!text) return { ok: false, error: 'Announcement is empty.' };
+        for (const client of clients.values()) if (!client.bot && !client.conn.closed) client.conn.send({ type: 'announce', text });
+        return { ok: true, text };
+      }
+      if (action === 'end') {
+        const actor = [...clients.values()].find(client => client.account?.linkId && client.account.linkId === command.actor?.linkId);
+        const lobby = actor?.lobbyId ? lobbies.get(actor.lobbyId) : null;
+        if (!lobby) return { ok: false, error: 'Join a match on this server before ending it.' };
+        const members = [...lobby.members];
+        for (const member of members) if (!member.bot && !member.conn.closed) member.conn.send({ type: 'announce', text: 'An admin ended this match.' });
+        for (const member of members) drop(member);
+        return { ok: true, text: 'Match ended.', matchId: lobby.matchId || null };
+      }
+      if (action === 'kick' || action === 'ban') {
+        const found = findPlayer(command.target);
+        if (found.error) return { ok: false, error: found.error };
+        const { name } = found.client.profile;
+        const linkId = found.client.account.linkId;
+        if (action === 'ban') bans.add(linkId);
+        drop(found.client, action === 'ban' ? 'You are banned from this server.' : 'You were kicked from this server.');
+        return { ok: true, name, linkId, text: action === 'ban' ? `Banned ${name}.` : `Kicked ${name}.` };
+      }
+      return { ok: false, error: 'Unknown admin action.' };
+    },
+  };
+
   return {
     connect(conn, { local = false, account = null } = {}) {
       const verifiedAccount = account?.verified === true && /^[0-9a-f-]{36}$/i.test(account.linkId || '') ? { linkId: account.linkId, name: clean(account.name, 24) || 'Omerta player' } : null;
+      if (verifiedAccount && bans.has(verifiedAccount.linkId)) {
+        try { conn.send({ type: 'announce', text: 'You are banned from this server.' }); } catch { /* already closed */ }
+        conn.close(4000);
+        return null;
+      }
       const client = { id: randomUUID(), conn, phase: 'idle', playlist: null, profile: validProfile(account ? { name: account.name, level: account.level } : {}), lobbyId: null, searchStart: 0, team: null, host: false, role: 'player', note: '', local, account: verifiedAccount };
       clients.set(conn, client); push(client); return client;
     },
@@ -233,6 +296,8 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       } else if (message.type === 'cancel') { if (client.phase === 'searching') { client.phase = 'idle'; push(client); } }
       else if (message.type === 'leave') { leave(client); push(client); }
       else if (message.type === 'relay') relay(client, message);
+      // kick, ban, end, say, and admin are not socket messages. A client frame
+      // cannot apply them; the signed web request is the only path.
     },
     disconnect(conn) { const client = clients.get(conn); if (!client) return; leave(client); clients.delete(conn); },
     // Once per second: search timers, local test fill, lobby countdowns.
@@ -263,13 +328,14 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       const duration = Math.max(0, Math.min(86400, Math.floor((now() - lobby.startedAt) / 1000)));
       if (duration < 10 || result.completed !== true || result.assisted === true) return null;
       const integer = (value, max) => Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : 0;
-      const killCap = Math.min(10000, duration * 2 + 20);
+      const bounds = durationBounds(duration);
+      const killCap = bounds.kills;
       const kills = integer(result.kills, killCap), deaths = integer(result.deaths, killCap), headshots = Math.min(kills, integer(result.headshots, killCap));
-      const assists = integer(result.assists, killCap), objectives = integer(result.objectives, Math.min(200, duration)), rounds = integer(result.rounds, 1000);
+      const assists = integer(result.assists, killCap), objectives = integer(result.objectives, Math.min(200, duration)), rounds = integer(result.rounds, bounds.rounds);
       const streakXp = integer(result.killstreakXp, 2000);
       const outcome = ['victory', 'defeat', 'draw'].includes(result.outcome) ? result.outcome : 'defeat';
       const rate = lobby.playlist.id === 'tdm' || lobby.playlist.id === 'ffa' ? 50 : 10;
-      const xp = Math.min(2500, kills * rate + headshots * 10 + assists * (rate === 50 ? 50 : 25) + objectives * 150 + rounds * 100 + streakXp + (kills || rounds || objectives ? outcome === 'victory' ? 200 : 100 : 0));
+      const xp = Math.min(bounds.xp, kills * rate + headshots * 10 + assists * (rate === 50 ? 50 : 25) + objectives * 150 + rounds * 100 + streakXp + (kills || rounds || objectives ? outcome === 'victory' ? 200 : 100 : 0));
       return {
         link_id: account.linkId,
         match_id: lobby.matchId,
@@ -285,5 +351,6 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     },
     get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
     botNames,
+    admin,
   };
 }

@@ -15,6 +15,11 @@
 -- Unqualified names resolve through search_path. record_codcity_match pins
 -- search_path to public, pg_temp. When these tables move into the codcity schema,
 -- change those search_path settings instead of rewriting the objects.
+--
+-- cod.city never connects as codcity_app. That role receives no grants and no
+-- policies. omerta_app is the only writer. record_codcity_match clamps account
+-- XP to 50000 per UTC day and still stores the match. A played_at in the
+-- future is stored as now() so it cannot skip that day's sum.
 
 begin;
 set local lock_timeout = '3s';
@@ -61,9 +66,8 @@ declare
   i integer;
   actual text;
 begin
-  if not exists (select 1 from pg_roles where rolname = 'omerta_app')
-     or not exists (select 1 from pg_roles where rolname = 'codcity_app') then
-    raise exception 'omerta_app and codcity_app must exist before this migration';
+  if not exists (select 1 from pg_roles where rolname = 'omerta_app') then
+    raise exception 'omerta_app must exist before this migration';
   end if;
   if current_schema() is distinct from 'public' then
     raise exception 'search_path did not resolve to public';
@@ -247,31 +251,18 @@ alter table codcity_weapon_progress force row level security;
 alter table codcity_challenge_progress force row level security;
 alter table codcity_unlocks force row level security;
 
-do $$
-begin
-  if not exists (
-    select 1 from pg_policies
-    where schemaname = current_schema() and tablename = 'codcity_weapon_progress' and policyname = 'codcity_rw'
-  ) then
-    create policy codcity_rw on codcity_weapon_progress for all to omerta_app, codcity_app using (true) with check (true);
-  end if;
-  if not exists (
-    select 1 from pg_policies
-    where schemaname = current_schema() and tablename = 'codcity_challenge_progress' and policyname = 'codcity_rw'
-  ) then
-    create policy codcity_rw on codcity_challenge_progress for all to omerta_app, codcity_app using (true) with check (true);
-  end if;
-  if not exists (
-    select 1 from pg_policies
-    where schemaname = current_schema() and tablename = 'codcity_unlocks' and policyname = 'codcity_rw'
-  ) then
-    create policy codcity_rw on codcity_unlocks for all to omerta_app, codcity_app using (true) with check (true);
-  end if;
-end $$;
+-- cod.city does not connect to this database. codcity_app gets no policy.
+drop policy if exists codcity_rw on codcity_weapon_progress;
+drop policy if exists codcity_rw on codcity_challenge_progress;
+drop policy if exists codcity_rw on codcity_unlocks;
+create policy codcity_rw on codcity_weapon_progress for all to omerta_app using (true) with check (true);
+create policy codcity_rw on codcity_challenge_progress for all to omerta_app using (true) with check (true);
+create policy codcity_rw on codcity_unlocks for all to omerta_app using (true) with check (true);
 
 -- Returns true only when this call inserted the match. Counters move only then.
 -- Out-of-range input is rejected. Null counters are stored as 0.
 -- The progress row is inserted, or updated when account_id already exists.
+-- Account XP is clamped to 50,000 per UTC day. The match is still stored.
 create or replace function record_codcity_match(
   p_account_id text,
   p_match_id text,
@@ -311,6 +302,9 @@ declare
   v_weapon jsonb := coalesce(p_weapon_kills, '{}'::jsonb);
   v_round integer;
   v_win integer;
+  v_earned bigint;
+  v_daily_cap constant bigint := 50000;
+  v_played timestamptz;
   progress_written boolean;
 begin
   if p_account_id is null or length(btrim(p_account_id)) = 0 or length(p_account_id) > 64 then
@@ -369,6 +363,20 @@ begin
     raise exception 'weapon_kills must be an object under 8192 bytes whose values are whole numbers from 0 to 10000';
   end if;
 
+  -- One account at a time, so two matches cannot both read the same remainder.
+  perform pg_advisory_xact_lock(hashtextextended(p_account_id, 4815162342));
+  select coalesce(sum(match.xp), 0)::bigint into v_earned
+  from codcity_matches as match
+  where match.account_id = p_account_id
+    and match.played_at >= (date_trunc('day', now() at time zone 'utc') at time zone 'utc')
+    and match.played_at < (date_trunc('day', now() at time zone 'utc') at time zone 'utc') + interval '1 day';
+  if v_earned >= v_daily_cap then
+    v_xp := 0;
+  elsif v_xp > v_daily_cap - v_earned then
+    v_xp := v_daily_cap - v_earned;
+  end if;
+  v_played := least(coalesce(p_played_at, now()), now());
+
   insert into codcity_matches (
     account_id, match_id, mode, map, result, score, kills, deaths, assists,
     headshots, objectives, rounds, killstreak_xp, xp, duration_seconds, played_at,
@@ -376,7 +384,7 @@ begin
   ) values (
     p_account_id, p_match_id, p_mode, coalesce(p_map, ''), p_result,
     v_score, v_kills, v_deaths, v_assists, v_headshots, v_objectives, v_rounds, v_streak,
-    v_xp, v_duration, coalesce(p_played_at, now()), coalesce(p_training, false), v_weapon
+    v_xp, v_duration, v_played, coalesce(p_training, false), v_weapon
   )
   on conflict (account_id, match_id) do nothing
   returning true into inserted;
@@ -443,19 +451,17 @@ end $$;
 
 grant execute on function record_codcity_match(
   text, text, text, text, text, bigint, integer, integer, integer, integer, integer, integer, integer, bigint, integer, timestamptz, boolean, jsonb
-) to omerta_app, codcity_app;
+) to omerta_app;
 
 create table if not exists codcity_pills (
   id text primary key
 );
 
+-- Omerta PR #167 removed six pill ids. PR #34's cleanup migration
+-- (20261018043000_codcity_pill_cleanup.sql) is the list: mint-condition,
+-- quick-fix, overtime, pocket-reserve, board-certified, second-wind.
+-- Do not seed them again.
 insert into codcity_pills (id) values
-  ('mint-condition'),
-  ('quick-fix'),
-  ('overtime'),
-  ('pocket-reserve'),
-  ('board-certified'),
-  ('second-wind'),
   ('alchemical-antithesis'),
   ('always-done-swiftly'),
   ('armamental-accomplishment'),
@@ -534,7 +540,17 @@ insert into codcity_pills (id)
 select distinct offer.pill_id
 from codcity_pill_offers as offer
 where offer.pill_id is not null
+  and offer.pill_id not in (
+    'mint-condition', 'quick-fix', 'overtime', 'pocket-reserve', 'board-certified', 'second-wind'
+  )
 on conflict (id) do nothing;
+
+-- Offer rows for those six ids cannot reference codcity_pills after the seed
+-- omits them. Drop only those rows so the foreign key can validate.
+delete from codcity_pill_offers as offer
+where offer.pill_id in (
+  'mint-condition', 'quick-fix', 'overtime', 'pocket-reserve', 'board-certified', 'second-wind'
+);
 
 do $$
 declare
@@ -574,18 +590,19 @@ alter table codcity_pill_offers validate constraint codcity_pill_offers_pill_id_
 
 alter table codcity_pills enable row level security;
 
-do $$
-begin
-  if not exists (
-    select 1 from pg_policies
-    where schemaname = current_schema() and tablename = 'codcity_pills' and policyname = 'codcity_read'
-  ) then
-    create policy codcity_read on codcity_pills for select to omerta_app, codcity_app using (true);
-  end if;
-end $$;
+drop policy if exists codcity_read on codcity_pills;
+create policy codcity_read on codcity_pills for select to omerta_app using (true);
 
 revoke all on codcity_weapon_progress, codcity_challenge_progress, codcity_unlocks, codcity_pills from public, anon, authenticated, service_role;
-grant select, insert, update, delete on codcity_weapon_progress, codcity_challenge_progress, codcity_unlocks to omerta_app, codcity_app;
-grant select on codcity_pills to omerta_app, codcity_app;
+grant select, insert, update, delete on codcity_weapon_progress, codcity_challenge_progress, codcity_unlocks to omerta_app;
+grant select on codcity_pills to omerta_app;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'codcity_app') then
+    revoke all on codcity_weapon_progress, codcity_challenge_progress, codcity_unlocks, codcity_pills from codcity_app;
+    revoke all on function record_codcity_match(text, text, text, text, text, bigint, integer, integer, integer, integer, integer, integer, integer, bigint, integer, timestamptz, boolean, jsonb) from codcity_app;
+  end if;
+end $$;
 
 commit;

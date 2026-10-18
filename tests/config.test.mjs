@@ -11,11 +11,30 @@ test('local development runs on the public defaults without any variables', () =
 });
 
 test('a hosted instance refuses to start without ILLICIT_API_URL', () => {
+  const api = 'a-secure-test-key-that-is-long';
+  const progression = 'b-secure-test-key-that-is-long';
+  const ticket = 'c-secure-test-key-that-is-long';
   assert.throws(() => assertDeployable(loadConfig({ PORT: '8080' })), /ILLICIT_API_URL/);
   assert.throws(() => assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/' })), /CODCITY_API_SECRET/);
-  const config = assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', CODCITY_API_SECRET: 'a-secure-test-key-that-is-long', RAILWAY_PUBLIC_DOMAIN: 'a.up.railway.app,b.example.test' }));
+  assert.throws(() => assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', CODCITY_API_SECRET: api })), /CODCITY_PROGRESSION_SECRET/);
+  assert.throws(() => assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', CODCITY_API_SECRET: api, CODCITY_PROGRESSION_SECRET: api })), /must differ/);
+  const config = assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', CODCITY_API_SECRET: api, CODCITY_PROGRESSION_SECRET: progression, RAILWAY_PUBLIC_DOMAIN: 'a.up.railway.app,b.example.test' }));
   assert.equal(config.host, '0.0.0.0'); assert.equal(config.illicitApiUrl, 'https://api.example.test');
   assert.deepEqual(config.publicHosts, ['a.up.railway.app', 'b.example.test']);
+  assert.throws(() => assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', CODCITY_API_SECRET: api, CODCITY_PROGRESSION_SECRET: progression, CODCITY_MATCH_SERVERS: 'alpha=https://alpha.cod.city' })), /CODCITY_MATCH_TICKET_KEY/);
+  const named = assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', CODCITY_API_SECRET: api, CODCITY_PROGRESSION_SECRET: progression, CODCITY_MATCH_TICKET_KEY: ticket, CODCITY_MATCH_SERVERS: 'alpha=https://alpha.cod.city' }));
+  assert.equal(named.matchServers[0].host, 'alpha.cod.city');
+  assert.equal(publicConfig(named).matchServers[0].origin, 'https://alpha.cod.city');
+  assert.doesNotMatch(JSON.stringify(publicConfig(named)), new RegExp(ticket));
+});
+
+test('a hosted match worker keeps the Omerta secret off the process', () => {
+  const ticket = 'c-secure-test-key-that-is-long';
+  const worker = { PORT: '8080', CODCITY_MATCH_SERVICE: '1', CODCITY_MATCH_TICKET_KEY: ticket, CODCITY_SERVER_NAME: 'alpha', CODCITY_WEB_URL: 'https://cod.city', CODCITY_MATCH_ORIGINS: 'https://cod.city,https://www.cod.city,https://alpha.cod.city' };
+  assert.throws(() => assertDeployable(loadConfig({ ...worker, CODCITY_API_SECRET: 'a-secure-test-key-that-is-long' })), /must not set CODCITY_API_SECRET/);
+  assert.throws(() => assertDeployable(loadConfig({ ...worker, CODCITY_SERVER_NAME: '' })), /CODCITY_SERVER_NAME/);
+  assert.equal(assertDeployable(loadConfig(worker)).serverName, 'alpha');
+  assert.deepEqual(assertDeployable(loadConfig(worker)).matchOrigins, ['https://cod.city', 'https://www.cod.city', 'https://alpha.cod.city']);
 });
 
 test('URLs must be https origins and keys never reach the browser', () => {

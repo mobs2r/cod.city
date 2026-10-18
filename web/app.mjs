@@ -34,7 +34,9 @@ import { launchAvailability, launchMatch } from './game/match-runtime.mjs';
 import { launchLocalMatch } from './game/local-match.mjs';
 import { mountLocalJoin } from './local-join.mjs';
 import { renderCodMenu, focusCodMenu } from './cod-menu.mjs';
-import { autoTransport, createMatchmaking } from './matchmaking.mjs';
+import { autoTransport, createMatchmaking, socketTransport } from './matchmaking.mjs';
+import { setMatchDirectory } from './game/server-directory.mjs';
+import { setMatchAdmin } from './game/match-admin-client.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { settleMatch } from './game/match-results.mjs';
@@ -265,6 +267,17 @@ async function saveAccountResult(result) {
   const node = () => document.querySelector('#aar-account');
   if (!match_id) { const line = node(); if (line) line.textContent = 'Account XP needs a server match id.'; return; }
   try {
+    if (state.netMatch && !matchNet()?.dedicated) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { off(); reject(Error('The match server did not report this result.')); }, 8000);
+        const off = matchmaking.onRecorded(message => {
+          if (message.match_id && message.match_id !== match_id) return;
+          clearTimeout(timer); off();
+          message.ok ? resolve(message) : reject(Error(message.error || 'The match server rejected this result.'));
+        });
+        matchmaking.send({ type: 'complete', match_id, result });
+      });
+    }
     const response = await fetch('/api/matches/complete', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match_id, result, ticket: state.netMatch ? null : state.progressionTicket?.token ?? null }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Account save failed');
@@ -492,8 +505,47 @@ function menuBack() {
 // The lobby follows matchmaking: found players move it from searching to lobby, and a
 // finished countdown starts the match when this build can run multiplayer.
 const matchmaking = createMatchmaking();
+let joinedServer = '';
+function noteConsole(cls, text) {
+  for (const line of String(text ?? '').split('\n')) document.dispatchEvent(new CustomEvent('codcity:console', { detail: { cls, text: line } }));
+}
+function formatAdminResult(data) {
+  if (Array.isArray(data?.players)) return data.players.length ? data.players.map(player => `${player.id}  ${player.name}${player.matchId ? '  in match' : ''}`).join('\n') : 'No players on this server.';
+  return data?.text || data?.error || 'Done.';
+}
+setMatchAdmin((action, arg) => {
+  const server = joinedServer;
+  void (async () => {
+    const response = await fetch('/api/match/admin', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, server, target: action === 'say' ? '' : arg, text: action === 'say' ? arg : '' }) });
+    const data = await response.json().catch(() => ({}));
+    if (typeof data.admin === 'boolean') document.dispatchEvent(new CustomEvent('codcity:admin', { detail: { admin: data.admin } }));
+    noteConsole(response.ok ? 'echo' : 'error', response.ok ? formatAdminResult(data) : (data.error || 'Admin command refused.'));
+  })().catch(() => noteConsole('error', 'Admin command failed.'));
+  return { text: 'Asking the server.' };
+});
+matchmaking.onAnnounce(message => noteConsole('echo', `Server: ${message.text}`));
 fetch('/api/instance', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(instance => {
-  if (!instance?.matchServerUrl) return;
+  const servers = Array.isArray(instance?.matchServers) ? instance.matchServers : [];
+  setMatchDirectory(servers, query => {
+    const text = String(query || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const server = servers.find(item => item.name === text || item.host === text || String(item.host).split(':')[0] === text);
+    if (!server?.origin) return { ok: false, text: `Unknown server "${query}". Type servers.` };
+    if (!state.account?.verified) return { ok: false, text: 'Sign in through Omerta Chat before connecting.' };
+    joinedServer = server.name;
+    void (async () => {
+      matchmaking.leave();
+      const response = await fetch('/api/match/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ server: server.name }) });
+      const issued = await response.json().catch(() => ({}));
+      const note = text => document.dispatchEvent(new CustomEvent('codcity:console', { detail: { cls: text.cls, text: text.text } }));
+      if (!response.ok || typeof issued.ticket !== 'string') { note({ cls: 'error', text: issued.error || `Could not connect to ${server.name}.` }); return; }
+      const url = server.origin.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:') + '/api/matchmaking';
+      matchmaking.setTransport(socketTransport({ url, authenticate: async () => issued.ticket }));
+      note({ cls: 'echo', text: `Ready on ${server.name}. Search for a match.` });
+    })();
+    return { ok: true, text: `Connecting to ${server.name} (${server.host}).` };
+  });
+  if (!joinedServer && (instance?.matchServerUrl || instance?.matchProxied)) joinedServer = instance.serverName || 'match';
+  if (!instance?.matchServerUrl && !instance?.matchProxied) return;
   matchmaking.setTransport(autoTransport({ matchServerUrl: instance.matchServerUrl, ticket: async () => {
     const response = await fetch('/api/match/ticket', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
     if (!response.ok) throw Error('Match authentication is unavailable.'); const value = await response.json(); return typeof value?.ticket === 'string' ? value.ticket : null;
@@ -844,6 +896,7 @@ async function connectOmertaAccount() {
     state.accountProgress = data.locker?.progress ?? null;
     void fetch('/api/progression/status', { cache: 'no-store', credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(status => { if (status?.progress) state.accountProgress = { ...state.accountProgress, ...status.progress }; }).catch(() => {});
     state.profile = normalizeProfile({ ...state.profile, name: data.account.name || state.profile.name });
+    void fetch('/api/match/admin', { cache: 'no-store', credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(role => { if (role) document.dispatchEvent(new CustomEvent('codcity:admin', { detail: { admin: role.admin === true } })); }).catch(() => {});
     persistProfile();
     const remote = data.locker?.customization;
     if (remote) {

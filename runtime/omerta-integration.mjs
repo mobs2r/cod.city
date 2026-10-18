@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
 import { normalizeDeveloperAccess } from './developer-access.mjs';
+import { steamIdFromPayload, steamIdOf } from './access-role.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -195,6 +196,29 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return request('/api/integrations/codcity/status', { method: 'POST', body: status });
   }
 
+  // The 30-day session cookie cannot be revoked. Omerta resolves the link and
+  // answers with core.resolve_account('omerta', account_id) plus
+  // core.is_globally_banned. A failed lookup refuses the ticket.
+  async function eligibility(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) return { linked: false, banned: false };
+    const data = await request(`/api/integrations/codcity/eligibility/${encodeURIComponent(account.linkId)}`);
+    return { linked: data?.linked === true, banned: data?.banned === true, steamId: steamIdFromPayload(data) };
+  }
+
+  // core.has_role(product, account_id, role). The owner satisfies every role,
+  // so the admin role is enough. Throws when Omerta has not shipped the route.
+  async function accessRole(steamId) {
+    const id = steamIdOf(steamId);
+    if (!id) throw Object.assign(new Error('Steam id required.'), { statusCode: 400 });
+    return request(`/api/private/access-role/${encodeURIComponent(id)}?product=cod.city&role=admin`);
+  }
+
+  // Preferred audit sink. Throws until Omerta adds POST /api/private/audit,
+  // which should call core.audit(product, account_id, action, detail).
+  async function audit(entry) {
+    return request('/api/private/audit', { method: 'POST', body: entry });
+  }
+
   async function prestige(account, expectedPrestige) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(new Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
     return request('/api/integrations/codcity/prestige', { method: 'POST', body: { link_id: account.linkId, expected_prestige: expectedPrestige } });
@@ -285,7 +309,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { url: url.href };
   }
 
-  return { configured, redeem, locker, emotes, reportMatch, career, prestige, equip, pills, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+  return { configured, redeem, locker, emotes, reportMatch, career, prestige, equip, pills, heartbeat, eligibility, accessRole, audit, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
     licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }

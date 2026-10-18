@@ -12,9 +12,9 @@ export const IDLE = Object.freeze({ phase: 'idle', playlist: null, players: [], 
 
 export function createMatchmaking({ transport = autoTransport() } = {}) {
   let state = IDLE;
-  const listeners = new Set(), relays = new Set(), dedicated = new Set();
+  const listeners = new Set(), relays = new Set(), dedicated = new Set(), recorded = new Set(), announced = new Set();
   const emit = next => { state = Object.freeze({ ...IDLE, ...next }); listeners.forEach(fn => fn(state)); };
-  const connect = current => current.connect(emit, message => relays.forEach(fn => fn(message)), message => dedicated.forEach(fn => fn(message)));
+  const connect = current => current.connect(emit, message => relays.forEach(fn => fn(message)), message => dedicated.forEach(fn => fn(message)), message => recorded.forEach(fn => fn(message)), message => announced.forEach(fn => fn(message)));
   connect(transport);
   return {
     get state() { return state; },
@@ -22,12 +22,15 @@ export function createMatchmaking({ transport = autoTransport() } = {}) {
     // In-match relay (MATCHMAKING.md): the game sends and receives its own messages here.
     onRelay(fn) { relays.add(fn); return () => relays.delete(fn); },
     onDedicated(fn) { dedicated.add(fn); return () => dedicated.delete(fn); },
+    onRecorded(fn) { recorded.add(fn); return () => recorded.delete(fn); },
+    onAnnounce(fn) { announced.add(fn); return () => announced.delete(fn); },
     dedicated: message => transport.send(message),
     search: request => transport.send({ type: 'search', ...request }),
     cancel: () => transport.send({ type: 'cancel' }),
     leave: () => transport.send({ type: 'leave' }),
     hold: note => transport.send({ type: 'hold', note }),
     relay: (kind, data) => transport.send({ type: 'relay', kind, data }),
+    send: message => transport.send(message),
     setTransport(next) { if (!next || next === transport) return; transport.close(); transport = next; connect(transport); emit(IDLE); },
     dispose: () => transport.close(),
   };
@@ -88,7 +91,7 @@ export function stubTransport({ maps = STUB_MAPS, setTimer = globalThis.setInter
 // Game server lobby (MATCHMAKING.md): JSON over a WebSocket at /api/matchmaking.
 // `hold` is local only: it parks the lobby with a note when this build can't launch.
 export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onUnavailable = null, authenticate = null } = {}) {
-  let emit = () => {}, relay = () => {}, dedicated = () => {}, socket = null, last = IDLE, opened = false;
+  let emit = () => {}, relay = () => {}, dedicated = () => {}, recorded = () => {}, announce = () => {}, socket = null, last = IDLE, opened = false;
   const queue = [];
   function open() {
     socket = new WebSocketImpl(url);
@@ -97,6 +100,8 @@ export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onU
       let message; try { message = JSON.parse(event.data); } catch { return; }
       if (message?.type === 'state') { const { type, ...state } = message; last = state; emit(state); }
       else if (message?.type === 'relay') relay(message);
+      else if (message?.type === 'recorded') recorded(message);
+      else if (message?.type === 'announce' && typeof message.text === 'string') announce(message);
       else if (['dedicated_ready', 'dedicated_start', 'dedicated_snapshot', 'dedicated_end', 'dedicated_status', 'dedicated_disconnected'].includes(message?.type)) dedicated(message);
     });
     socket.addEventListener('close', () => {
@@ -107,7 +112,7 @@ export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onU
     });
   }
   return {
-    connect(fn, onRelay = () => {}, onDedicated = () => {}) { emit = fn; relay = onRelay; dedicated = onDedicated; },
+    connect(fn, onRelay = () => {}, onDedicated = () => {}, onRecorded = () => {}, onAnnounce = () => {}) { emit = fn; relay = onRelay; dedicated = onDedicated; recorded = onRecorded; announce = onAnnounce; },
     send(message) {
       if (message.type === 'hold') { last = { ...last, phase: 'lobby', countdown: null, note: message.note ?? '' }; emit(last); return; }
       if (!socket) open();
@@ -123,11 +128,11 @@ export function socketTransport({ url, WebSocketImpl = globalThis.WebSocket, onU
 const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]', '::1'];
 export function autoTransport({ location: loc = globalThis.location, WebSocketImpl = globalThis.WebSocket, matchServerUrl = null, ticket = null } = {}) {
   if (!loc || typeof WebSocketImpl !== 'function') return stubTransport();
-  let emit = () => {}, relay = () => {}, dedicated = () => {}, active;
+  let emit = () => {}, relay = () => {}, dedicated = () => {}, recorded = () => {}, announce = () => {}, active;
   const fallback = pending => {
     const local = LOOPBACK.includes(loc.hostname);
     active = local ? stubTransport() : socketTransport({ url, WebSocketImpl, authenticate: ticket, onUnavailable: () => emit({ phase: 'idle', unavailable: true, note: 'The matchmaking server isn\u2019t answering. Try again later.' }) });
-    active.connect(emit, relay, dedicated);
+    active.connect(emit, relay, dedicated, recorded, announce);
     if (local) pending.forEach(message => active.send(message));
     else if (pending.some(message => message.type === 'search')) emit({ phase: 'idle', unavailable: true, note: 'The matchmaking server isn\u2019t answering. Try again later.' });
   };
@@ -135,7 +140,7 @@ export function autoTransport({ location: loc = globalThis.location, WebSocketIm
   const url = remote ? matchServerUrl.replace(/^https:/i, 'wss:') + '/api/matchmaking' : (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + '/api/matchmaking';
   active = socketTransport({ url, WebSocketImpl, authenticate: remote ? ticket : null, onUnavailable: fallback });
   return {
-    connect(fn, onRelay = () => {}, onDedicated = () => {}) { emit = fn; relay = onRelay; dedicated = onDedicated; active.connect(fn, onRelay, onDedicated); },
+    connect(fn, onRelay = () => {}, onDedicated = () => {}, onRecorded = () => {}, onAnnounce = () => {}) { emit = fn; relay = onRelay; dedicated = onDedicated; recorded = onRecorded; announce = onAnnounce; active.connect(fn, onRelay, onDedicated, onRecorded, onAnnounce); },
     send: message => active.send(message),
     close: () => active.close(),
   };

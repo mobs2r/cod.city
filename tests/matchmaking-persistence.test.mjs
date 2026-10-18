@@ -29,12 +29,13 @@ test('only authenticated members of a server-issued online match can persist a b
 
   clock += 12_000;
   const result = matchmaking.verifiedResult(alyx, matchId, {
-    completed: true, outcome: 'victory', kills: 99_999, deaths: 4, assists: 8, headshots: 99_999, score: 3_000,
+    completed: true, outcome: 'victory', kills: 99_999, deaths: 4, assists: 8, headshots: 99_999, rounds: 100, score: 3_000,
   });
   assert.equal(result.link_id, alyx.linkId);
   assert.equal(result.duration_seconds, 12);
   assert.equal(result.kills, 44, 'kills are capped by server-known match duration');
-  assert.equal(result.xp, 2_500, 'the server-side award is capped');
+  assert.equal(result.rounds, 0, 'a 12 second match cannot contain a 15 second round');
+  assert.equal(result.xp, 96, '12 seconds allows 96 account XP');
   assert.equal(result.result, 'win');
   assert.equal(result.mode, 'tdm');
 
@@ -63,6 +64,6 @@ test('combat training bot lobbies earn bounded account XP', () => {
   const result = matchmaking.verifiedResult(alyx, matchId, { completed: true, kills: 10, outcome: 'victory' });
   assert.equal(result.training, true);
   assert.equal(result.kills, 10);
-  assert.equal(result.xp, 700);
+  assert.equal(result.xp, 96, 'the duration cap is tighter than the 700 point formula');
   assert.equal(matchmaking.verifiedResult({ verified: false, linkId: alyx.linkId }, matchId, { completed: true, kills: 10 }), null);
 });

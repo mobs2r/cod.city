@@ -1,5 +1,7 @@
 import { onionOrigin } from './transport.mjs';
 import { parseOriginList, privateServiceOrigin } from './match-origin.mjs';
+import { parseMatchServers, serverNameOf } from './match-servers.mjs';
+import { parseAdminAccountIds } from './access-role.mjs';
 
 // Instance configuration. Every deployment-specific value is read here from the
 // environment so another server admin can run their own cod.city instance by
@@ -48,6 +50,13 @@ export function loadConfig(env = process.env, args = []) {
     matchInternalUrl: env.CODCITY_MATCH_INTERNAL_URL ? privateServiceOrigin(env.CODCITY_MATCH_INTERNAL_URL, 'CODCITY_MATCH_INTERNAL_URL') : null,
     matchOrigins: parseOriginList(env.CODCITY_MATCH_ORIGINS),
     matchService: env.CODCITY_MATCH_SERVICE === '1',
+    matchTicketKey: env.CODCITY_MATCH_TICKET_KEY || null,
+    progressionSecret: env.CODCITY_PROGRESSION_SECRET || null,
+    serverName: serverNameOf(env.CODCITY_SERVER_NAME),
+    matchServers: parseMatchServers(env.CODCITY_MATCH_SERVERS),
+    webUrl: env.CODCITY_WEB_URL ? originOf(env.CODCITY_WEB_URL, 'CODCITY_WEB_URL') : null,
+    // Used only when Omerta's access-role endpoint is not live yet. Empty by default.
+    adminAccountIds: parseAdminAccountIds(env.CODCITY_ADMIN_ACCOUNT_IDS),
     assetCdnOrigin: env.CODCITY_ASSET_CDN_ORIGIN ? originOf(env.CODCITY_ASSET_CDN_ORIGIN, 'CODCITY_ASSET_CDN_ORIGIN') : null,
     assetRelease: String(env.CODCITY_ASSET_RELEASE || '').replace(/^\/+|\/+$/g, ''),
     bunnyTokenAuthKey: env.BUNNY_TOKEN_AUTH_KEY || null,
@@ -61,8 +70,8 @@ export function loadConfig(env = process.env, args = []) {
     illicitApiConfigured: Boolean(env.ILLICIT_API_URL),
     // Server-only key for read-only coin balances. Never sent to the browser.
     illicitApiKey: env.ILLICIT_API_KEY || null,
-    // Dedicated shared key for the Omerta <-> Cod.City launch, locker and
-    // match service. It also seals Cod.City's opaque local session cookie.
+    // Omerta Chat only: X-CodCity-Key and the session cookie. A match worker
+    // must not set this. Match tickets use CODCITY_MATCH_TICKET_KEY.
     codcityApiSecret: env.CODCITY_API_SECRET || null,
     authCookieDomain: env.CODCITY_AUTH_COOKIE_DOMAIN || '',
     illicitSiteUrl: originOf(env.ILLICIT_SITE_URL || DEFAULTS.ILLICIT_SITE_URL, 'ILLICIT_SITE_URL'),
@@ -73,12 +82,31 @@ export function loadConfig(env = process.env, args = []) {
 
 // Hosted instances must name their Illicit API explicitly: sign-in, access and
 // coins all depend on it. Local development falls back to the public default.
+function requireSecret(value, name) {
+  if (typeof value !== 'string' || value.length < 24) throw Error(`${name} is not set. Use a distinct random value of at least 24 characters.`);
+}
+
 export function assertDeployable(config) {
-  if (config.hosted && !config.illicitApiConfigured) {
+  if (!config.hosted) return config;
+  if (config.matchService) {
+    if (config.codcityApiSecret) throw Error('A match worker must not set CODCITY_API_SECRET. Set CODCITY_MATCH_TICKET_KEY instead.');
+    requireSecret(config.matchTicketKey, 'CODCITY_MATCH_TICKET_KEY');
+    if (!config.serverName) throw Error('CODCITY_SERVER_NAME is not set. Use the server name, such as alpha.');
+    if (!config.webUrl) throw Error('CODCITY_WEB_URL is not set. Point it at the cod.city web service.');
+    if (!config.matchOrigins.length) throw Error('CODCITY_MATCH_ORIGINS is not set. Include https://cod.city, https://www.cod.city, and each match hostname.');
+    return config;
+  }
+  if (!config.illicitApiConfigured) {
     throw Error('ILLICIT_API_URL is not set. cod.city needs the Illicit API for sign-in and access; set ILLICIT_API_URL (see .env.example).');
   }
-  if (config.hosted && (!config.codcityApiSecret || config.codcityApiSecret.length < 24)) {
-    throw Error('CODCITY_API_SECRET is not set. cod.city needs the same dedicated secret configured on Omerta Chat.');
+  requireSecret(config.codcityApiSecret, 'CODCITY_API_SECRET');
+  requireSecret(config.progressionSecret, 'CODCITY_PROGRESSION_SECRET');
+  if (config.matchServers.length || config.matchServerUrl || config.matchInternalUrl) requireSecret(config.matchTicketKey, 'CODCITY_MATCH_TICKET_KEY');
+  const seen = new Map();
+  for (const [name, value] of [['CODCITY_API_SECRET', config.codcityApiSecret], ['CODCITY_MATCH_TICKET_KEY', config.matchTicketKey], ['CODCITY_PROGRESSION_SECRET', config.progressionSecret]]) {
+    if (!value) continue;
+    if (seen.has(value)) throw Error(`${name} must differ from ${seen.get(value)}.`);
+    seen.set(value, name);
   }
   return config;
 }
@@ -87,5 +115,9 @@ export function assertDeployable(config) {
 export function publicConfig(config) {
   // When this process proxies to a match service, the browser stays on this origin.
   const matchProxied = !config.matchService && Boolean(config.matchInternalUrl || config.matchServerUrl);
-  return { instanceName: config.instanceName, illicitApiUrl: config.illicitApiUrl, illicitSiteUrl: config.illicitSiteUrl, omertaUrl: config.omertaUrl, matchServerUrl: matchProxied ? null : config.matchServerUrl, matchProxied };
+  return {
+    instanceName: config.instanceName, illicitApiUrl: config.illicitApiUrl, illicitSiteUrl: config.illicitSiteUrl, omertaUrl: config.omertaUrl,
+    matchServerUrl: matchProxied ? null : config.matchServerUrl, matchProxied, serverName: config.serverName,
+    matchServers: config.matchServers.map(server => ({ name: server.name, host: server.host, origin: server.origin })),
+  };
 }

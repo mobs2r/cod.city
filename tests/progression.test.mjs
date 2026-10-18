@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { settleMatch, createMatchRecorder, matchXP } from '../web/game/match-results.mjs';
 import { camoUnlocked, weaponRank } from '../web/game/progression.mjs';
 import { enterLocalPrestige, normalizeProfile } from '../web/profile.mjs';
-import { issueProgressionTicket, verifiedTicketResult } from '../runtime/progression-ticket.mjs';
+import { createProgressionTickets, durationBounds, issueProgressionTicket, verifiedTicketResult } from '../runtime/progression-ticket.mjs';
 import { matchmakingOriginAllowed, privateServiceOrigin } from '../runtime/match-origin.mjs';
 
 const id = 'match-' + 'a'.repeat(16);
@@ -45,12 +45,29 @@ test('a signed combat-training ticket bounds the score the browser reports', () 
   let clock = 1_700_000_000_000;
   const issued = issueProgressionTicket(account, { mode: 'multiplayer', map: 'Nuketown' }, { apiKey: key, now: () => clock });
   assert.equal(verifiedTicketResult(account, issued.matchId, issued.token, { completed: true, kills: 3 }, { apiKey: key, now: () => clock + 5_000 }), null);
-  const match = verifiedTicketResult(account, issued.matchId, issued.token, { completed: true, kills: 99_999, outcome: 'victory', weaponKills: { mp5k_zm: 9, '../nope': 4 } }, { apiKey: key, now: () => clock + 20_000 });
+  const match = verifiedTicketResult(account, issued.matchId, issued.token, { completed: true, kills: 99_999, rounds: 40, outcome: 'victory', weaponKills: { mp5k_zm: 9, '../nope': 4 } }, { apiKey: key, now: () => clock + 20_000 });
   assert.equal(match.training, true);
   assert.equal(match.mode, 'multiplayer');
   assert.equal(match.kills, 60);
+  assert.equal(match.rounds, durationBounds(20).rounds);
+  assert.equal(match.xp, durationBounds(20).xp);
   assert.deepEqual(match.weapon_kills, { mp5k_zm: 9 });
   assert.equal(verifiedTicketResult(account, issued.matchId, issued.token + 'x', { completed: true, kills: 1 }, { apiKey: key, now: () => clock + 20_000 }), null);
+});
+
+test('one account keeps a single open progression ticket', () => {
+  const key = 'test-secret-test-secret-test';
+  let clock = 1_700_000_000_000;
+  const tickets = createProgressionTickets({ apiKey: key, now: () => clock });
+  const other = { verified: true, linkId: '123e4567-e89b-42d3-a456-426614174099', name: 'Klaus' };
+  const first = tickets.issue(account, { mode: 'zombies', map: 'Kino' });
+  const second = tickets.issue(account, { mode: 'zombies', map: 'Kino' });
+  clock += 20_000;
+  assert.equal(tickets.consume(account, first.matchId, first.token, { completed: true, kills: 1 }), null);
+  const match = tickets.consume(account, second.matchId, second.token, { completed: true, rounds: 9 });
+  assert.equal(match.rounds, 1);
+  assert.equal(tickets.consume(account, second.matchId, second.token, { completed: true, rounds: 9 }), null);
+  assert.ok(tickets.issue(other, { mode: 'zombies', map: 'Kino' }));
 });
 
 test('the match service can accept the site origin or the web proxy key', () => {
