@@ -206,7 +206,6 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
   }
 
-  const bans = new Set();
   function listPlayers() {
     return [...clients.values()].filter(client => !client.bot).map(client => ({
       id: client.id, name: client.profile.name, phase: client.phase,
@@ -228,15 +227,15 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     if (!matches.length) return { error: 'That player is not on this server.' };
     return { client: matches[0] };
   }
-  // Socket messages cannot grant these. server.mjs calls apply() only after
-  // the web process has checked the Omerta role.
-  const admin = {
-    banned(linkId) { return bans.has(linkId); },
+  // Live effect only. The web process checks the role, then calls apply.
+  // Ban drops the current connection and reports persisted:false. A
+  // replacement module records the ban; this process does not.
+  const commands = {
     players: listPlayers,
     apply(command = {}) {
       const action = command.action;
       if (action === 'players') return { ok: true, players: listPlayers() };
-      if (action === 'say') {
+      if (action === 'announce') {
         const text = String(command.text ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 200);
         if (!text) return { ok: false, error: 'Announcement is empty.' };
         for (const client of clients.values()) if (!client.bot && !client.conn.closed) client.conn.send({ type: 'announce', text });
@@ -256,9 +255,9 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         if (found.error) return { ok: false, error: found.error };
         const { name } = found.client.profile;
         const linkId = found.client.account.linkId;
-        if (action === 'ban') bans.add(linkId);
         drop(found.client, action === 'ban' ? 'You are banned from this server.' : 'You were kicked from this server.');
-        return { ok: true, name, linkId, text: action === 'ban' ? `Banned ${name}.` : `Kicked ${name}.` };
+        if (action === 'ban') return { ok: true, action: 'ban', name, linkId, persisted: false, text: `Banned ${name}.` };
+        return { ok: true, name, linkId, text: `Kicked ${name}.` };
       }
       return { ok: false, error: 'Unknown admin action.' };
     },
@@ -267,11 +266,6 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
   return {
     connect(conn, { local = false, account = null } = {}) {
       const verifiedAccount = account?.verified === true && /^[0-9a-f-]{36}$/i.test(account.linkId || '') ? { linkId: account.linkId, name: clean(account.name, 24) || 'Omerta player' } : null;
-      if (verifiedAccount && bans.has(verifiedAccount.linkId)) {
-        try { conn.send({ type: 'announce', text: 'You are banned from this server.' }); } catch { /* already closed */ }
-        conn.close(4000);
-        return null;
-      }
       const client = { id: randomUUID(), conn, phase: 'idle', playlist: null, profile: validProfile(account ? { name: account.name, level: account.level } : {}), lobbyId: null, searchStart: 0, team: null, host: false, role: 'player', note: '', local, account: verifiedAccount };
       clients.set(conn, client); push(client); return client;
     },
@@ -296,8 +290,8 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       } else if (message.type === 'cancel') { if (client.phase === 'searching') { client.phase = 'idle'; push(client); } }
       else if (message.type === 'leave') { leave(client); push(client); }
       else if (message.type === 'relay') relay(client, message);
-      // kick, ban, end, say, and admin are not socket messages. A client frame
-      // cannot apply them; the signed web request is the only path.
+      // players, kick, ban, end, and announce are not socket messages. A client
+      // frame cannot apply them; the signed web request is the only path.
     },
     disconnect(conn) { const client = clients.get(conn); if (!client) return; leave(client); clients.delete(conn); },
     // Once per second: search timers, local test fill, lobby countdowns.
@@ -351,6 +345,6 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     },
     get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
     botNames,
-    admin,
+    commands,
   };
 }

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createMatchmaking } from '../runtime/matchmaking.mjs';
+import { createMatchAdmin, installMatchAdmin, installMatchCommand, matchAdmin, matchCommand } from '../runtime/match-admin.mjs';
 import { createAccessRole, parseAdminAccountIds, roleAllowsAdmin } from '../runtime/access-role.mjs';
+import { createOmertaIntegration } from '../runtime/omerta-integration.mjs';
 import { execCvarLine } from '../web/game/client-cvars.mjs';
 import { requestMatchAdmin, setMatchAdmin } from '../web/game/match-admin-client.mjs';
 import { loadConfig, publicConfig } from '../runtime/config.mjs';
@@ -15,7 +17,7 @@ const connection = () => {
   return { sent, closed: false, send(message) { sent.push(message); }, close() { this.closed = true; } };
 };
 
-test('a client frame cannot kick, and a server ban blocks the next connection', () => {
+test('a client frame cannot kick, and a ban only drops the live player', () => {
   const matchmaking = createMatchmaking({ readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }] });
   const first = connection(), second = connection();
   matchmaking.connect(first, { account: alyx });
@@ -23,36 +25,93 @@ test('a client frame cannot kick, and a server ban blocks the next connection', 
   matchmaking.message(first, { type: 'kick', target: 'Klaus' });
   matchmaking.message(first, { type: 'admin', action: 'ban', target: klaus.linkId });
   assert.equal(matchmaking.stats.clients, 2);
-  const kicked = matchmaking.admin.apply({ action: 'kick', target: 'Klaus' });
+  const kicked = matchmaking.commands.apply({ action: 'kick', target: 'Klaus' });
   assert.equal(kicked.ok, true);
   assert.equal(matchmaking.stats.clients, 1);
-  assert.equal(matchmaking.admin.apply({ action: 'kick', target: 'missing' }).ok, false);
+  assert.equal(matchmaking.commands.apply({ action: 'kick', target: 'missing' }).ok, false);
   const again = connection();
   matchmaking.connect(again, { account: klaus });
   assert.equal(matchmaking.stats.clients, 2, 'kick does not ban');
-  matchmaking.admin.apply({ action: 'ban', target: klaus.linkId });
-  const banned = connection();
-  assert.equal(matchmaking.connect(banned, { account: klaus }), null);
-  assert.equal(banned.closed, true);
+  const banned = matchmaking.commands.apply({ action: 'ban', target: klaus.linkId });
+  assert.equal(banned.persisted, false);
+  assert.equal(banned.action, 'ban');
   assert.equal(matchmaking.stats.clients, 1);
+  const returns = connection();
+  assert.ok(matchmaking.connect(returns, { account: klaus }));
+  assert.equal(returns.closed, false);
+  assert.equal(matchmaking.stats.clients, 2);
 });
 
-test('end and say apply only through the server admin path', () => {
+test('end and announce apply only through the server command path', () => {
   let clock = 1_000;
   const matchmaking = createMatchmaking({ now: () => clock, readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }] });
   const first = connection(), second = connection();
   matchmaking.connect(first, { account: alyx });
   matchmaking.connect(second, { account: klaus });
-  assert.match(matchmaking.admin.apply({ action: 'end', actor: { linkId: alyx.linkId } }).error, /Join a match/);
+  assert.match(matchmaking.commands.apply({ action: 'end', actor: { linkId: alyx.linkId } }).error, /Join a match/);
   matchmaking.message(first, { type: 'search', playlist: { id: 'tdm' } });
   matchmaking.message(second, { type: 'search', playlist: { id: 'tdm' } });
   clock += 16_000;
   matchmaking.tick();
-  assert.equal(matchmaking.admin.apply({ action: 'say', text: '  hello\nserver  ' }).text, 'helloserver');
+  assert.equal(matchmaking.commands.apply({ action: 'announce', text: '  hello\nserver  ' }).text, 'helloserver');
   assert.equal(second.sent.at(-1).type, 'announce');
-  const ended = matchmaking.admin.apply({ action: 'end', actor: { linkId: alyx.linkId } });
+  const ended = matchmaking.commands.apply({ action: 'end', actor: { linkId: alyx.linkId } });
   assert.equal(ended.ok, true);
   assert.equal(matchmaking.stats.clients, 0);
+});
+
+test('a replacement module owns the admin hook and a denied role does not apply', async () => {
+  const previousAdmin = matchAdmin();
+  const previousCommand = matchCommand();
+  let applied = 0;
+  installMatchAdmin(createMatchAdmin({
+    authorize: async () => ({ allowed: false }),
+    apply: async () => { applied += 1; return { ok: true }; },
+  }));
+  const refused = await matchAdmin().handle(alyx, { action: 'kick', target: 'Klaus' });
+  assert.equal(refused.status, 403);
+  assert.equal(applied, 0);
+  installMatchAdmin(createMatchAdmin({
+    authorize: async () => ({ allowed: true }),
+    apply: async command => ({ ok: true, action: command.action, text: command.text, linkId: klaus.linkId, persisted: false }),
+    paceMs: 0,
+  }));
+  const announced = await matchAdmin().handle(alyx, { action: 'announce', text: 'hello' });
+  assert.equal(announced.status, 200);
+  assert.equal(announced.body.text, 'hello');
+  assert.equal(announced.body.linkId, undefined);
+  const banned = await matchAdmin().handle(alyx, { action: 'ban', target: 'Klaus' });
+  assert.equal(banned.body.persisted, false);
+  assert.equal(banned.body.linkId, undefined);
+  assert.equal((await matchAdmin().handle(alyx, { action: 'say', text: 'hello' })).status, 400);
+  installMatchCommand(() => ({ ok: true, action: 'players' }));
+  assert.equal(matchCommand()().action, 'players');
+  installMatchAdmin(previousAdmin);
+  installMatchCommand(previousCommand);
+});
+
+test('the role check stays on the Omerta adapter', async () => {
+  const calls = [];
+  const api = createOmertaIntegration({
+    origin: 'https://omerta.example',
+    apiKey: 'x'.repeat(32),
+    adminAccountIds: [OWNER],
+    fetchImpl: async url => {
+      calls.push(String(url));
+      if (String(url).includes('/eligibility/')) return { ok: true, status: 200, json: async () => ({ linked: true, banned: false, account_id: OWNER }) };
+      return { ok: false, status: 404, json: async () => ({ error: 'missing' }) };
+    },
+  });
+  const decision = await api.adminRole(alyx);
+  assert.equal(decision.allowed, true);
+  assert.equal(decision.source, 'fallback');
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /eligibility/);
+  assert.match(calls[1], /access-role/);
+  assert.equal(api.audit, undefined);
+  assert.equal(api.accessRole, undefined);
+  const cold = createOmertaIntegration({ adminAccountIds: [OWNER] });
+  assert.deepEqual(await cold.adminRole(alyx), { allowed: false, role: null, source: 'unavailable' });
 });
 
 test('Omerta role answers are cached and a missing endpoint uses the fallback list', async () => {
@@ -91,7 +150,8 @@ test('console admin commands ask the server instead of acting locally', () => {
   assert.match(execCvarLine({}, 'kick').lines[0].text, /kick <name/);
   assert.equal(execCvarLine({}, 'ban Klaus').lines[0].text, 'Asking the server.');
   assert.deepEqual(calls, [['ban', 'Klaus']]);
-  assert.equal(requestMatchAdmin('say', 'hello').text, 'Asking the server.');
+  assert.equal(requestMatchAdmin('announce', 'hello').text, 'Asking the server.');
+  assert.match(execCvarLine({}, 'announce').lines[0].text, /announce <text>/);
   setMatchAdmin(() => ({ text: 'Admin commands are unavailable until the menu loads.' }));
 });
 

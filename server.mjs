@@ -11,7 +11,7 @@ import { proxyMatchSocket } from './runtime/match-proxy.mjs';
 import { createProgressionTickets } from './runtime/progression-ticket.mjs';
 import { createMatchTickets, signWorkerBody, verifyWorkerBody, readMatchTicket } from './runtime/match-ticket.mjs';
 import { resolveMatchServer } from './runtime/match-servers.mjs';
-import { createAccessRole, steamIdFromPayload, steamIdOf } from './runtime/access-role.mjs';
+import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
@@ -44,18 +44,11 @@ const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl }
 // Identity/gameplay callbacks intentionally fail closed until the trusted
 // Illicit session and match service are connected. Never trust browser totals.
 const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
-const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, authCookieDomain: config.authCookieDomain });
+const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, authCookieDomain: config.authCookieDomain, adminAccountIds: config.adminAccountIds });
 const matchTickets = createMatchTickets({ key: config.matchTicketKey });
 const progressionTickets = createProgressionTickets({ apiKey: config.progressionSecret });
 const workerPresence = new Map();
 const recentReports = new Map();
-const serverBans = new Set();
-const steamIdCache = new Map();
-const adminPace = new Map();
-const accessRole = createAccessRole({
-  lookup: steamId => omerta.accessRole(steamId),
-  fallbackIds: config.adminAccountIds,
-});
 async function authenticatedAccess(request) {
   const status = await illicitStatus(), account = omerta.fromRequest(request);
   if (!account) return status;
@@ -364,37 +357,11 @@ function onlinePlayers() {
   }
   return total;
 }
-function banToken(server, id) { return id ? `${server}:${id}` : ''; }
-function serverBanned(server, account, steamId = '') {
-  return serverBans.has(banToken(server, account?.linkId)) || serverBans.has(banToken(server, steamId));
-}
-function rememberServerBan(server, ids) {
-  for (const id of ids) if (id) serverBans.add(banToken(server, id));
-}
-async function accountStanding(account) {
-  const cached = steamIdCache.get(account.linkId);
+async function requireEligible(account) {
   const standing = await omerta.eligibility(account);
   if (standing.banned) return { error: 'This account is banned.', status: 403 };
   if (!standing.linked) return { error: 'This account is not linked.', status: 403 };
-  let steamId = standing.steamId || (cached && Date.now() - cached.at < 60_000 ? cached.id : '');
-  if (!steamId) {
-    try {
-      const data = await omerta.connections(account);
-      const steam = (data?.providers ?? []).find(entry => entry?.provider === 'steam');
-      steamId = steamIdOf(steam?.id) || steamIdOf(steam?.account_id) || steamIdOf(steam?.steam_id) || steamIdOf(steam?.steamId) || steamIdFromPayload(steam);
-    } catch { /* Eligibility is the primary source of the steamid64. */ }
-  }
-  if (steamId) steamIdCache.set(account.linkId, { id: steamId, at: Date.now() });
-  return { steamId };
-}
-async function requireEligible(account) {
-  const standing = await accountStanding(account);
-  return standing.error ? standing : null;
-}
-async function writeAdminAudit(entry) {
-  const record = { product: 'cod.city', ...entry, at: new Date().toISOString() };
-  try { await omerta.audit(record); }
-  catch { console.log(JSON.stringify({ audit: 'cod.city.match', ...record, omerta: 'unavailable' })); }
+  return null;
 }
 function adminServer(name) {
   const named = resolveMatchServer(config.matchServers, name);
@@ -404,8 +371,11 @@ function adminServer(name) {
   if (!config.matchServers.length && !matchUpstream() && (!name || name === fallback)) return { name: fallback, origin: null };
   return null;
 }
-async function applyAdminCommand(server, command) {
-  if (!server.origin) return matchmaking.admin.apply(command);
+async function applyMatchCommand(command) {
+  const server = adminServer(command?.server);
+  if (!server) return { ok: false, error: 'Unknown match server. Type servers.' };
+  if ((server.origin || config.matchServers.length) && !config.matchTicketKey) throw Object.assign(new Error('Match admin forwarding is not configured.'), { statusCode: 503 });
+  if (!server.origin) return matchmaking.commands.apply(command);
   const body = JSON.stringify({ ...command, server: server.name });
   const response = await fetch(new URL('/api/internal/admin', server.origin), {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-codcity-signature': signWorkerBody(config.matchTicketKey, body) },
@@ -415,6 +385,11 @@ async function applyAdminCommand(server, command) {
   if (!response.ok) return { ok: false, error: data.error || 'The match server rejected the admin command.' };
   return data;
 }
+installMatchAdmin(createMatchAdmin({
+  authorize: account => omerta.adminRole(account),
+  apply: command => applyMatchCommand(command),
+}));
+installMatchCommand(command => matchmaking.commands.apply(command));
 
 const server = createServer(async (request, response) => {
   const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -650,9 +625,8 @@ const server = createServer(async (request, response) => {
       const fallback = !named && config.matchServerUrl ? { name: config.serverName || 'match', origin: config.matchServerUrl, host: '' } : null;
       const server = named || fallback;
       if (!server) { json(response, 400, { error: 'Unknown match server. Type servers in the console.' }); return; }
-      const standing = await accountStanding(account);
-      if (standing.error) { json(response, standing.status, { error: standing.error }); return; }
-      if (serverBanned(server.name, account, standing.steamId)) { json(response, 403, { error: 'You are banned from this server.' }); return; }
+      const refused = await requireEligible(account);
+      if (refused) { json(response, refused.status, { error: refused.error }); return; }
       const issued = matchTickets.issue(account, server.name);
       if (!issued) { json(response, 400, { error: 'Could not issue a match ticket.' }); return; }
       json(response, 200, issued);
@@ -729,41 +703,22 @@ const server = createServer(async (request, response) => {
       if (!verifyWorkerBody(config.matchTicketKey, raw, request.headers['x-codcity-signature'])) { json(response, 401, { error: 'Match ticket key required.' }); return; }
       const body = JSON.parse(raw || '{}');
       if (body?.server !== config.serverName) { json(response, 400, { error: 'This admin command is for a different server.' }); return; }
-      json(response, 200, matchmaking.admin.apply(body));
+      const apply = matchCommand();
+      if (!apply) { json(response, 503, { error: 'Match admin is not configured.' }); return; }
+      json(response, 200, apply(body));
     } catch { json(response, 400, { error: 'Invalid admin command.' }); }
     return;
   }
-  if (requestUrl.pathname === '/api/match/admin' && (request.method === 'GET' || request.method === 'POST')) {
+  if (requestUrl.pathname === '/api/match/admin' && request.method === 'POST') {
     if (config.matchService) { json(response, 404, { error: 'Match admin commands are issued by the web service.' }); return; }
     const account = omerta.fromRequest(request);
     if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
+    const admin = matchAdmin();
+    if (!admin) { json(response, 503, { error: 'Match admin is not configured.' }); return; }
     try {
-      const standing = await accountStanding(account);
-      if (standing.error) { json(response, standing.status, { error: standing.error }); return; }
-      if (!standing.steamId) { json(response, 403, { admin: false, error: 'Omerta did not return a Steam id for this account.' }); return; }
-      const decision = await accessRole.decide(standing.steamId);
-      if (request.method === 'GET') { json(response, 200, { admin: decision.allowed === true }); return; }
-      if (!decision.allowed) { json(response, 403, { admin: false, error: 'Admin role required.' }); return; }
-      const previous = adminPace.get(account.linkId) ?? 0;
-      if (Date.now() - previous < 1000) { json(response, 429, { admin: true, error: 'Wait a moment before another admin command.' }); return; }
-      adminPace.set(account.linkId, Date.now());
-      const input = await readJson(request);
-      const action = input?.action;
-      if (!['players', 'kick', 'ban', 'end', 'say'].includes(action)) { json(response, 400, { admin: true, error: 'Unknown admin command.' }); return; }
-      const server = adminServer(typeof input?.server === 'string' ? input.server : '');
-      if (!server) { json(response, 400, { admin: true, error: 'Unknown match server. Type servers.' }); return; }
-      const target = String(input?.target ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80);
-      const text = String(input?.text ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 200);
-      if ((action === 'kick' || action === 'ban') && !target) { json(response, 400, { admin: true, error: `${action} needs a player name or id.` }); return; }
-      if (action === 'say' && !text) { json(response, 400, { admin: true, error: 'Announcement is empty.' }); return; }
-      if ((server.origin || config.matchServers.length) && !config.matchTicketKey) { json(response, 503, { admin: true, error: 'Match admin forwarding is not configured.' }); return; }
-      const result = await applyAdminCommand(server, { action, target, text, actor: { linkId: account.linkId, name: account.name } });
-      if (action === 'ban' && result?.ok && result.linkId) rememberServerBan(server.name, [result.linkId]);
-      await writeAdminAudit({ action, server: server.name, actor: standing.steamId, actor_link: account.linkId, target: target || null, ok: result?.ok === true, detail: String(result?.text || result?.error || '').slice(0, 200) });
-      const safe = result && typeof result === 'object' ? result : { ok: false, error: 'The match server rejected the admin command.' };
-      const { linkId: _linkId, ...publicResult } = safe;
-      json(response, safe.ok === false ? 409 : 200, { admin: true, ...publicResult });
-    } catch (error) { json(response, error?.statusCode || 503, { error: 'Account role could not be checked.' }); }
+      const result = await admin.handle(account, await readJson(request));
+      json(response, result.status, result.body);
+    } catch (error) { json(response, error?.statusCode || 503, { error: error?.message || 'Account role could not be checked.' }); }
     return;
   }
 
@@ -1058,10 +1013,9 @@ server.on('upgrade', (request, socket) => {
   if (upstream && signedIn && config.matchTicketKey) {
     void (async () => {
       try {
-        const standing = await accountStanding(signedIn);
-        if (standing.error) throw Error(standing.error);
+        const refused = await requireEligible(signedIn);
+        if (refused) throw Error(refused.error);
         const proxyName = config.serverName || 'match';
-        if (serverBanned(proxyName, signedIn, standing.steamId)) throw Error('banned');
         const issued = matchTickets.issue(signedIn, proxyName);
         if (!issued) throw Error('ticket');
         proxyMatchSocket({ request, socket, upstream, apiSecret: config.matchTicketKey, authenticate: issued.ticket });

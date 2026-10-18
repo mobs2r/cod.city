@@ -2,16 +2,9 @@ export function mountDevConsole(parent, cvars, { onOpen } = {}) {
   const doc = parent.ownerDocument, win = doc.defaultView;
   const root = doc.createElement('section');
   root.className = 'dev-console'; root.hidden = true; root.setAttribute('aria-label', 'Developer console');
-  root.innerHTML = '<div class="dev-console-log" role="log" aria-live="polite"></div><div class="dev-admin" hidden><button type="button" data-admin="players">Players</button><button type="button" data-admin="kick">Kick</button><button type="button" data-admin="ban">Ban</button><button type="button" data-admin="end">End</button><button type="button" data-admin="say">Say</button></div><form><span>]</span><input aria-label="Console command" autocomplete="off" spellcheck="false" placeholder="help"></form>';
+  root.innerHTML = '<div class="dev-console-log" role="log" aria-live="polite"></div><form><span>]</span><input aria-label="Console command" autocomplete="off" spellcheck="false" placeholder="help"></form>';
   parent.append(root);
-  const log = root.querySelector('.dev-console-log'), form = root.querySelector('form'), field = form.querySelector('input'), adminBar = root.querySelector('.dev-admin');
-  adminBar.onclick = event => {
-    const action = event.target?.dataset?.admin;
-    if (!action) return;
-    const typed = field.value.trim();
-    field.value = '';
-    run(action === 'say' || action === 'kick' || action === 'ban' ? `${action} ${typed}`.trim() : action);
-  };
+  const log = root.querySelector('.dev-console-log'), form = root.querySelector('form'), field = form.querySelector('input');
   const history = [], lines = [];
   let open = false, cursor = -1;
   function write(entry) {
@@ -57,11 +50,9 @@ export function mountDevConsole(parent, cvars, { onOpen } = {}) {
     const text = String(event.detail?.text ?? '');
     for (const line of text.split('\n')) write({ cls: event.detail?.cls, text: line });
   };
-  const onAdmin = event => { adminBar.hidden = event.detail?.admin !== true; };
   win?.addEventListener('keydown', onKey, true);
   doc.addEventListener('codcity:console', onConsole);
-  doc.addEventListener('codcity:admin', onAdmin);
   root.addEventListener('pointerdown', event => event.stopPropagation());
   run('echo Ready. Type help.');
-  return { element: root, get open() { return open; }, exec: run, dispose() { win?.removeEventListener('keydown', onKey, true); doc.removeEventListener('codcity:console', onConsole); doc.removeEventListener('codcity:admin', onAdmin); root.remove(); } };
+  return { element: root, get open() { return open; }, exec: run, dispose() { win?.removeEventListener('keydown', onKey, true); doc.removeEventListener('codcity:console', onConsole); root.remove(); } };
 }

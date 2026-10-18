@@ -516,9 +516,8 @@ function formatAdminResult(data) {
 setMatchAdmin((action, arg) => {
   const server = joinedServer;
   void (async () => {
-    const response = await fetch('/api/match/admin', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, server, target: action === 'say' ? '' : arg, text: action === 'say' ? arg : '' }) });
+    const response = await fetch('/api/match/admin', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, server, target: action === 'announce' ? '' : arg, text: action === 'announce' ? arg : '' }) });
     const data = await response.json().catch(() => ({}));
-    if (typeof data.admin === 'boolean') document.dispatchEvent(new CustomEvent('codcity:admin', { detail: { admin: data.admin } }));
     noteConsole(response.ok ? 'echo' : 'error', response.ok ? formatAdminResult(data) : (data.error || 'Admin command refused.'));
   })().catch(() => noteConsole('error', 'Admin command failed.'));
   return { text: 'Asking the server.' };
@@ -896,7 +895,6 @@ async function connectOmertaAccount() {
     state.accountProgress = data.locker?.progress ?? null;
     void fetch('/api/progression/status', { cache: 'no-store', credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(status => { if (status?.progress) state.accountProgress = { ...state.accountProgress, ...status.progress }; }).catch(() => {});
     state.profile = normalizeProfile({ ...state.profile, name: data.account.name || state.profile.name });
-    void fetch('/api/match/admin', { cache: 'no-store', credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(role => { if (role) document.dispatchEvent(new CustomEvent('codcity:admin', { detail: { admin: role.admin === true } })); }).catch(() => {});
     persistProfile();
     const remote = data.locker?.customization;
     if (remote) {

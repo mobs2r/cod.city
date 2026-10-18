@@ -42,9 +42,6 @@
 .dev-console-log{flex:1;overflow:auto;padding:8px 12px}
 .dev-console-log p{margin:0}
 .dev-console-log .error{color:#ff8d7a}
-.dev-admin{display:flex;flex-wrap:wrap;gap:6px;padding:6px 10px;border-top:1px solid #ffffff22}
-.dev-admin[hidden]{display:none}
-.dev-admin button{background:#123228;color:#e9fff4;border:1px solid #b7ffd655;font:inherit;padding:2px 8px;cursor:pointer}
 .dev-console form{display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff22;padding:6px 10px}
 .dev-console form span{color:#f0d78a}
 .dev-console input{flex:1;background:transparent;border:0;outline:0;color:#fff;font:inherit}

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
 import { normalizeDeveloperAccess } from './developer-access.mjs';
-import { steamIdFromPayload, steamIdOf } from './access-role.mjs';
+import { createAccessRole, steamIdFromPayload, steamIdOf } from './access-role.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -79,7 +79,7 @@ function normalizeLocker(value) {
   };
 }
 
-export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '', fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '', adminAccountIds = [], fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   const domain = String(authCookieDomain).trim().toLowerCase().replace(/^\./, '');
   if (domain && !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) throw Error('CODCITY_AUTH_COOKIE_DOMAIN must be a bare domain.');
   // Only temporary login cookies cross hostnames. Existing game sessions stay
@@ -212,11 +212,34 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     if (!id) throw Object.assign(new Error('Steam id required.'), { statusCode: 400 });
     return request(`/api/private/access-role/${encodeURIComponent(id)}?product=cod.city&role=admin`);
   }
-
-  // Preferred audit sink. Throws until Omerta adds POST /api/private/audit,
-  // which should call core.audit(product, account_id, action, detail).
-  async function audit(entry) {
-    return request('/api/private/audit', { method: 'POST', body: entry });
+  const accessRoles = createAccessRole({
+    lookup: steamId => accessRole(steamId),
+    fallbackIds: adminAccountIds,
+    now,
+  });
+  // One call for the match-admin hook. A missing steamid64 refuses the role.
+  // A failed eligibility call does not consult the fallback list. A 404 from
+  // access-role does, inside createAccessRole.
+  async function adminRole(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) return { allowed: false, role: null, source: 'invalid' };
+    let steamId = '';
+    try {
+      const standing = await eligibility(account);
+      if (standing.banned) return { allowed: false, role: null, source: 'banned', error: 'This account is banned.' };
+      if (!standing.linked) return { allowed: false, role: null, source: 'unlinked', error: 'This account is not linked.' };
+      steamId = standing.steamId || '';
+    } catch {
+      return { allowed: false, role: null, source: 'unavailable' };
+    }
+    if (!steamId) {
+      try {
+        const data = await connections(account);
+        const steam = (data?.providers ?? []).find(entry => entry?.provider === 'steam');
+        steamId = steamIdOf(steam?.id) || steamIdOf(steam?.account_id) || steamIdOf(steam?.steam_id) || steamIdOf(steam?.steamId) || steamIdFromPayload(steam);
+      } catch { /* Eligibility is the primary source of the steamid64. */ }
+    }
+    if (!steamId) return { allowed: false, role: null, source: 'unavailable' };
+    return accessRoles.decide(steamId);
   }
 
   async function prestige(account, expectedPrestige) {
@@ -309,7 +332,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { url: url.href };
   }
 
-  return { configured, redeem, locker, emotes, reportMatch, career, prestige, equip, pills, heartbeat, eligibility, accessRole, audit, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+  return { configured, redeem, locker, emotes, reportMatch, career, prestige, equip, pills, heartbeat, eligibility, adminRole, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
     licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }

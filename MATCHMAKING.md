@@ -353,33 +353,40 @@ match handler must call `record_codcity_match` and must not add match XP
 again. The function clamps account XP to 50000 per UTC day and still stores
 the match.
 
-## Owner and admin controls
+## Match admin hook
 
-Kick, ban, end, announcements, and the player list are decided on the web
-service. The browser can type `players`, `kick <name or id>`, `ban <name or id>`,
-`end`, and `say <text>`, and an admin sees those as buttons on the console.
-A client frame is not an admin command. The web process checks
+Console commands `players`, `kick <name or id>`, `ban <name or id>`, `end`,
+and `announce <text>` post to `POST /api/match/admin`. There is no admin
+panel and no ban table in this repo. A client frame is not an admin command.
+
+`server.mjs` installs the default handler with `installMatchAdmin`. That
+handler is the integration point: another module replaces it by calling
+`installMatchAdmin` with its own object whose `handle(account, input)`
+returns `{status, body}`. The default handler asks `omerta.adminRole(account)`
+and then `apply`. Role lookup, the access-role request, and the steamid64
+fallback all stay inside that one adapter method. A build that does not call
+Illicit replaces the handler; it does not need the access-role route.
+
+`adminRole` reads eligibility, then
 `GET /api/private/access-role/:steamid64?product=cod.city&role=admin` with
 `X-CodCity-Key`. Omerta implements that with `core.has_role('cod.city', account_id, 'admin')`.
-The owner satisfies every role, so a separate owner check is unnecessary.
-Answers are cached for 60 seconds. A successful denial is final. A 404 or any
-error uses `CODCITY_ADMIN_ACCOUNT_IDS` (comma-separated steamid64s) until the
-route exists. Leave that variable unset. The intended owner id, if a fallback
-is required, is `76561199041513241`.
+The owner satisfies every role. Answers are cached for 60 seconds. A
+successful denial is final. A 404 or any error from that route uses
+`CODCITY_ADMIN_ACCOUNT_IDS` (comma-separated steamid64s). Leave that variable
+unset. The intended owner id, if a fallback is required, is
+`76561199041513241`. Eligibility should include `account_id` as the steamid64
+(`codcity_links.account_id`). Without a steamid64, or when eligibility itself
+fails, the role is refused and the fallback list is not consulted.
 
-Eligibility should include `account_id` as the steamid64 (`codcity_links.account_id`).
-Without a steamid64 the command is refused. The web process then sends a signed
-body to the named worker's `POST /api/internal/admin`. The worker applies it
-to the authenticated lobby and does not trust the player's socket. `ban`
-refuses that account's next ticket for that server and drops the live
-connection. Bans live in the web process memory, same as the one-open ticket
-map. `end` closes the match the admin is in on that server.
-
-Every authorized action is posted to `POST /api/private/audit`. Omerta should
-add that route and call `core.audit(p_product, p_account_id, p_action, p_detail)`
-with product `cod.city`, the actor steamid64, the action (`players`, `kick`,
-`ban`, `end`, `say`), and the server name. Until the route exists, cod.city
-writes one JSON line to the server log: `{"audit":"cod.city.match",...}`.
+The default `apply` sends a signed body to the named worker's
+`POST /api/internal/admin`, or calls `matchmaking.commands.apply` when this
+process holds the lobby. The worker route trusts the signature and calls
+`matchCommand()`. Replace that effect with `installMatchCommand` when the
+live action must change. `ban` drops the player who is connected now and
+returns `persisted: false`. It does not store a ban and does not refuse the
+next ticket. `end` closes the match the admin is in on that server.
+`announce` is the server message. Groups, persistent bans, the panel, and
+audit belong to the module that replaces this hook.
 
 There is no boot-time DDL. The only schema change is
 `supabase/migrations/20261018023000_codcity_match_progression.sql`. Apply it

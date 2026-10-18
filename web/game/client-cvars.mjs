@@ -56,7 +56,7 @@ export function execCvarLine(state, line) {
   if (command === 'clear') return { lines: [{ cls: 'echo', text: '' }], changed: false, clear: true };
   if (command === 'echo') return { lines: [{ cls: 'echo', text: arg }], changed: false };
   if (command === 'help' || command === 'cvarlist' || command === 'list') {
-    const lines = [{ cls: 'echo', text: 'Client commands — help, connect <host>, servers, players, kick, ban, end, say, find <text>, toggle <cvar>, clear, echo <text>' }];
+    const lines = [{ cls: 'echo', text: 'Client commands — help, connect <host>, servers, players, kick, ban, end, announce, find <text>, toggle <cvar>, clear, echo <text>' }];
     for (const def of CVAR_DEFS) lines.push({ cls: 'echo', text: `${def.name.padEnd(16)} ${formatValue(def, state[def.name])}   default ${def.fallback}   ${def.help}` });
     return { lines, changed: false };
   }
@@ -74,10 +74,10 @@ export function execCvarLine(state, line) {
     const result = connectMatchServer(arg);
     return { lines: [{ cls: result.ok === false ? 'error' : 'echo', text: result.text }], changed: false };
   }
-  if (command === 'players' || command === 'kick' || command === 'ban' || command === 'end' || command === 'say' || command === 'admin') {
+  if (command === 'players' || command === 'kick' || command === 'ban' || command === 'end' || command === 'announce') {
     if ((command === 'kick' || command === 'ban') && !arg) return { lines: [{ cls: 'error', text: `${command} <name or id>. Type players.` }], changed: false };
-    if (command === 'say' && !arg) return { lines: [{ cls: 'error', text: 'say <announcement>' }], changed: false };
-    const result = requestMatchAdmin(command === 'admin' ? 'players' : command, arg);
+    if (command === 'announce' && !arg) return { lines: [{ cls: 'error', text: 'announce <text>' }], changed: false };
+    const result = requestMatchAdmin(command, arg);
     return { lines: [{ cls: 'echo', text: result.text }], changed: false };
   }
   if (command === 'toggle') {

@@ -460,7 +460,8 @@ create table if not exists codcity_pills (
 -- Omerta PR #167 removed six pill ids. PR #34's cleanup migration
 -- (20261018043000_codcity_pill_cleanup.sql) is the list: mint-condition,
 -- quick-fix, overtime, pocket-reserve, board-certified, second-wind.
--- Do not seed them again.
+-- They stay out of this seed, and any offer rows that still name them are
+-- deleted below, so this file is valid before or after #34.
 insert into codcity_pills (id) values
   ('alchemical-antithesis'),
   ('always-done-swiftly'),
