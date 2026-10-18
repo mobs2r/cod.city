@@ -467,6 +467,11 @@ Omerta is sent two audit rows for that case, both with the target link:
 sent when a lifted owner or protected target already dropped the player.
 Omerta accepts only `ok`, `refused`, and `denied`. A local log line may say
 `partial`. A rejected audit post is logged with `console.warn`.
+The audit server is the server the command resolved to, not the client's
+`server` field. An empty server is not posted. `/api/match/admin` returns
+that admin body when `admin` is true, including the 15-minute ban message,
+Omerta's lift text, and an owner refusal. An unauthenticated or unauthorized
+caller still gets `{"error":"Rejected."}`.
 cod.city requires crabcoin-api #193 at `54afddf` or later for these
 ban codes. A 503 is retried once. A 403 and a 422 are not
 retried. The body is `event_id`,

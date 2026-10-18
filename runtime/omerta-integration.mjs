@@ -3,6 +3,7 @@ import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
 import { normalizeDeveloperAccess } from './developer-access.mjs';
 import { createAccessRole, steamIdFromPayload, steamIdOf } from './access-role.mjs';
+import { serverNameOf } from './match-servers.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -221,6 +222,8 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   }
   async function reportAudit(row) {
     if (!configured || !row) return null;
+    const server = serverNameOf(row.server);
+    if (!server) return null;
     const eventId = UUID.test(row.eventId || '') ? row.eventId : randomUUID();
     const targetLink = UUID.test(row.targetLinkId || '') ? row.targetLinkId : null;
     const result = await postIdempotent('/api/integrations/codcity/audit', {
@@ -229,7 +232,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
       target_link_id: targetLink,
       action: row.action || '',
       target: row.target ?? null,
-      server: row.server || '',
+      server,
       result: row.result || '',
     });
     if (result?.ok === false) console.warn(`Omerta audit was not recorded (${row.action || ''} ${row.result || ''}): ${result.status || 'no status'} ${result.error || 'rejected'}`);

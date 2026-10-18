@@ -5,12 +5,13 @@
 // installMatchCommand when the effect itself must change.
 
 import { randomUUID } from 'node:crypto';
+import { serverNameOf } from './match-servers.mjs';
 
 export const MATCH_ADMIN_ACTIONS = Object.freeze(['players', 'kick', 'ban', 'end', 'announce']);
 
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
 
-export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now(), paceMs = 1000 } = {}) {
+export function createMatchAdmin({ authorize, apply, audit, resolveServer, now = () => Date.now(), paceMs = 1000 } = {}) {
   if (typeof authorize !== 'function' || typeof apply !== 'function') throw Error('Match admin needs authorize and apply.');
   const pace = new Map();
   const entries = [];
@@ -28,7 +29,7 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
     entries.push(row);
     if (entries.length > 200) entries.shift();
     console.log(JSON.stringify({ audit: 'cod.city.match', ...row }));
-    if (report && typeof audit === 'function') Promise.resolve(audit(row)).catch(error => console.error(`Match admin audit failed: ${error?.message || 'rejected'}`));
+    if (report && server && typeof audit === 'function') Promise.resolve(audit(row)).catch(error => console.error(`Match admin audit failed: ${error?.message || 'rejected'}`));
   }
   return {
     recent() { return entries.map(row => ({ ...row })); },
@@ -36,7 +37,9 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
       const actor = account?.linkId ? { linkId: account.linkId, name: account.name || '' } : null;
       const action = input?.action;
       const target = clean(input?.target, 80);
-      const server = typeof input?.server === 'string' ? input.server : '';
+      const requested = typeof input?.server === 'string' ? input.server : '';
+      const named = typeof resolveServer === 'function' ? resolveServer(requested) : '';
+      const server = serverNameOf(named && typeof named === 'object' ? named.name : named);
       const text = clean(input?.text, 200);
       const note = (result, targetLinkId = null) => record({ actor, action, target: target || text || null, targetLinkId, server, result });
       if (!account?.verified || !account.linkId) { note('denied'); return { status: 401, body: { error: 'Sign in through Omerta Chat first.' } }; }
@@ -53,7 +56,7 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
       const result = await apply({
         action, target, text,
         actor: { linkId: account.linkId, name: account.name, role: decision.role || '', immunity: decision.immunity },
-        server,
+        server: requested,
         scope: input?.scope,
         reason_id: input?.reason_id,
         reason: input?.reason,
@@ -70,6 +73,16 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
       return { status: safe.ok === false ? 409 : 200, body: { admin: true, ...publicResult } };
     },
   };
+}
+
+// The web route hides auth failures. An authorized admin (body.admin === true)
+// sees the real error: a kept 15-minute ban, Omerta's lift text, or an owner
+// refusal. An unauthenticated or unauthorized caller, and any other non-admin
+// error body, stays {error:'Rejected.'}.
+export function matchAdminRouteResult(result) {
+  if (result?.body?.admin === true) return { status: Number.isInteger(result.status) ? result.status : 400, body: result.body };
+  if (!result || result.status >= 400) return { status: Number.isInteger(result?.status) ? result.status : 400, body: { error: 'Rejected.' } };
+  return { status: result.status, body: result.body };
 }
 
 let installed = null;

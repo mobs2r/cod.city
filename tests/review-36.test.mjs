@@ -13,7 +13,7 @@ import { createAdminSuite } from '../runtime/admin/index.mjs';
 import { openAdminStore } from '../runtime/admin/store.mjs';
 import { createOmertaIntegration } from '../runtime/omerta-integration.mjs';
 import { createMatchmaking } from '../runtime/matchmaking.mjs';
-import { createMatchAdmin, runMatchAdminAction } from '../runtime/match-admin.mjs';
+import { createMatchAdmin, matchAdminRouteResult, runMatchAdminAction } from '../runtime/match-admin.mjs';
 import { createServerBans } from '../runtime/match-ticket.mjs';
 import { REQUIRED_DISCS } from '../web/public-channels.mjs';
 
@@ -647,7 +647,8 @@ test('a kept local ban logs partial locally and sends Omerta kick/ok plus ban/re
   const admin = createMatchAdmin({
     authorize: async () => ({ allowed: true, role: 'admin', immunity: 80 }),
     paceMs: 0,
-    audit: row => { sent.push({ action: row.action, result: row.result, targetLinkId: row.targetLinkId }); },
+    resolveServer: () => 'match',
+    audit: row => { sent.push({ action: row.action, result: row.result, targetLinkId: row.targetLinkId, server: row.server }); },
     apply: command => runMatchAdminAction({
       command,
       resolveLocal: () => matchmaking.findAccount(command.target),
@@ -659,7 +660,7 @@ test('a kept local ban logs partial locally and sends Omerta kick/ok plus ban/re
     }),
   });
   const actor = { verified: true, linkId: ADMIN_LINK, name: 'adm' };
-  const kept = await admin.handle(actor, { action: 'ban', target: 'guest' });
+  const kept = await admin.handle(actor, { action: 'ban', target: 'guest', server: 'NOT-THE-SERVER' });
   assert.equal(kept.status, 409);
   assert.equal(kept.body.ok, false);
   assert.equal(kept.body.localBan, true);
@@ -672,8 +673,8 @@ test('a kept local ban logs partial locally and sends Omerta kick/ok plus ban/re
   assert.equal(partial.result, 'partial');
   assert.equal(partial.targetLinkId, PLAYER_LINK);
   assert.deepEqual(sent, [
-    { action: 'kick', result: 'ok', targetLinkId: PLAYER_LINK },
-    { action: 'ban', result: 'refused', targetLinkId: PLAYER_LINK },
+    { action: 'kick', result: 'ok', targetLinkId: PLAYER_LINK, server: 'match' },
+    { action: 'ban', result: 'refused', targetLinkId: PLAYER_LINK, server: 'match' },
   ]);
   serverBans.lift('match', PLAYER_LINK);
   matchmaking.unban(PLAYER_LINK);
@@ -699,7 +700,80 @@ test('a kept local ban logs partial locally and sends Omerta kick/ok plus ban/re
   assert.equal(sent.length, 5);
   assert.equal(sent.every(row => allowed.has(row.result)), true);
   assert.equal(sent.some(row => row.result === 'partial'), false);
-  assert.deepEqual(sent.at(-1), { action: 'kick', result: 'denied', targetLinkId: null });
+  assert.deepEqual(sent.at(-1), { action: 'kick', result: 'denied', targetLinkId: null, server: 'match' });
+  assert.equal(sent.every(row => row.server === 'match'), true);
+});
+
+test('an authorized admin sees the ban, lift, and owner errors', async () => {
+  const replies = [];
+  const admin = createMatchAdmin({
+    authorize: async () => ({ allowed: true, role: 'admin', immunity: 80 }),
+    paceMs: 0,
+    resolveServer: () => 'match',
+    apply: async () => replies.shift(),
+  });
+  const actor = { verified: true, linkId: ADMIN_LINK, name: 'adm' };
+  replies.push({ ok: false, localBan: true, linkId: PLAYER_LINK, error: 'Banned guest here for 15 minutes. Could not record Cod.City ban. Omerta did not record this ban.' });
+  const kept = matchAdminRouteResult(await admin.handle(actor, { action: 'ban', target: 'guest' }));
+  assert.equal(kept.status, 409);
+  assert.equal(kept.body.admin, true);
+  assert.equal(kept.body.error, 'Banned guest here for 15 minutes. Could not record Cod.City ban. Omerta did not record this ban.');
+  replies.push({ ok: false, lifted: true, linkId: PLAYER_LINK, error: 'The Omerta owner cannot be banned' });
+  const lifted = matchAdminRouteResult(await admin.handle(actor, { action: 'ban', target: 'guest' }));
+  assert.equal(lifted.status, 409);
+  assert.equal(lifted.body.error, 'The Omerta owner cannot be banned');
+  replies.push({ ok: false, error: 'Nobody can kick or ban the owner.' });
+  const owner = matchAdminRouteResult(await admin.handle(actor, { action: 'kick', target: 'guest' }));
+  assert.equal(owner.status, 409);
+  assert.equal(owner.body.error, 'Nobody can kick or ban the owner.');
+  const signedOut = matchAdminRouteResult(await admin.handle({ verified: false }, { action: 'kick', target: 'guest' }));
+  assert.equal(signedOut.status, 401);
+  assert.deepEqual(signedOut.body, { error: 'Rejected.' });
+  const locked = createMatchAdmin({
+    authorize: async () => ({ allowed: false, error: 'Admin role required.' }),
+    apply: async () => ({ ok: true }),
+    paceMs: 0,
+  });
+  const unauthorized = matchAdminRouteResult(await locked.handle(actor, { action: 'kick', target: 'guest' }));
+  assert.equal(unauthorized.status, 403);
+  assert.deepEqual(unauthorized.body, { error: 'Rejected.' });
+  assert.deepEqual(matchAdminRouteResult({ status: 400, body: { error: 'Unknown admin command.' } }), { status: 400, body: { error: 'Rejected.' } });
+});
+
+test('match admin audits the resolved server and does not post an empty one', async () => {
+  const sent = [];
+  const applied = [];
+  const admin = createMatchAdmin({
+    authorize: async () => ({ allowed: true, role: 'admin', immunity: 80 }),
+    paceMs: 0,
+    resolveServer: name => {
+      const text = String(name || '').trim().toLowerCase();
+      if (!text || text === 'match') return 'match';
+      if (text === 'alpha.example' || text === 'alpha') return 'alpha';
+      return '';
+    },
+    audit: row => { sent.push({ action: row.action, server: row.server, result: row.result }); },
+    apply: async command => { applied.push(command.server); return { ok: true }; },
+  });
+  const actor = { verified: true, linkId: ADMIN_LINK, name: 'adm' };
+  await admin.handle(actor, { action: 'announce', text: 'hi', server: 'alpha.example' });
+  await admin.handle(actor, { action: 'announce', text: 'hi' });
+  await admin.handle(actor, { action: 'announce', text: 'hi', server: 'not-a-server' });
+  assert.deepEqual(applied, ['alpha.example', '', 'not-a-server']);
+  assert.deepEqual(sent, [
+    { action: 'announce', server: 'alpha', result: 'ok' },
+    { action: 'announce', server: 'match', result: 'ok' },
+  ]);
+  assert.equal(admin.recent().at(-1).server, '');
+  let calls = 0;
+  const api = createOmertaIntegration({
+    origin: 'https://omerta.example',
+    apiKey: 'k'.repeat(32),
+    fetchImpl: async () => { calls += 1; return { ok: true, status: 200, json: async () => ({}) }; },
+  });
+  assert.equal(await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'announce', server: '', result: 'ok' }), null);
+  assert.equal(await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'announce', server: 'not a server', result: 'ok' }), null);
+  assert.equal(calls, 0);
 });
 
 test('reportAudit warns when Omerta rejects the row', async () => {
@@ -740,7 +814,9 @@ test('an admin stored with an uppercase link keeps immunity to kick and ban', as
     log: quiet,
   });
   try {
-    assert.equal(suite.store.kind, 'sqlite');
+    let sqliteReady = false;
+    try { await import('node:sqlite'); sqliteReady = true; } catch { sqliteReady = false; }
+    if (sqliteReady) assert.equal(suite.store.kind, 'sqlite');
     const memory = await openAdminStore({ databaseUrl: 'memory', standalone: true, rootDir });
     await memory.addMember({ id: 'mem-admin', account_id: upper, steamid64: null, display_name: 'Upper', group_id: 'admin', server_scope: '*', created_at: '2023-11-14T22:13:20Z' });
     const remembered = await memory.membersFor({ accountId: upper.toLowerCase() });
