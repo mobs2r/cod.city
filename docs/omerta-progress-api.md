@@ -47,7 +47,7 @@ select another cap.
 | Browser, local, bot, or Combat Training | not submitted | 0 |
 
 The 50,000 cap is defense in depth on top of the simulation. Sum it over the
-UTC day of `recorded_at`, not `played_at`. The match is still stored when
+UTC day of `codcity_matches.recorded_at`, not `played_at`. The match is still stored when
 the cap is already spent; `xp` on that row is clamped to the remainder,
 including 0. Clamp under an advisory lock on the account so two awards
 cannot both read the same remainder.
