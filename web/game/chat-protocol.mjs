@@ -93,6 +93,34 @@ export function relayNameStyle(value) {
   if (font && font.toLowerCase() !== 'arial') style.font = font;
   return style.color || style.font ? style : null;
 }
+const CHAT_COLOR_KEYS = ['color', 'profileNameColor', 'profile_name_color', 'nameColor', 'name_color', 'chatColor', 'chat_color'];
+const CHAT_FONT_KEYS = ['font', 'profileNameFont', 'profile_name_font', 'nameFont', 'name_font', 'chatFont', 'chat_font'];
+const pick = (node, keys) => keys.map(key => node?.[key]).find(value => value != null && value !== '');
+// Omerta's existing cod.city payloads (ticket redeem identity/locker, and
+// GET /api/integrations/codcity/loadout/:id) do not currently include a chat
+// name color or font. This reads them when they show up on those same objects.
+// Until a field is present, callers keep the local profile and then team
+// color + Arial. #e4ebdb and Arial are the unset defaults and are not treated
+// as a custom Omerta style.
+//
+// Omerta would need to add, on the loadout body and on ticket redeem
+// `identity` or `locker`:
+//   chat: { color: "#rrggbb", font: "Font Name" }
+// Aliases accepted on chat, profile, settings, nameStyle, or the object itself:
+//   color / profileNameColor / profile_name_color / nameColor / name_color / chatColor / chat_color
+//   font / profileNameFont / profile_name_font / nameFont / name_font / chatFont / chat_font
+// Fonts are one CSS family name (letters, digits, spaces, hyphens). Colors are
+// #rrggbb. Bold, glow, gradient, and per-message colors are not applied; Omerta
+// would need explicit fields for those before the feed can use them.
+export function readOmertaChatStyle(source) {
+  if (!source || typeof source !== 'object') return null;
+  const nodes = [source.chat, source.profile, source.settings, source.nameStyle, source.name_style, source.identity, source.locker, source.customization, source].filter(node => node && typeof node === 'object');
+  for (const node of nodes) {
+    const style = relayNameStyle({ color: pick(node, CHAT_COLOR_KEYS), font: pick(node, CHAT_FONT_KEYS) });
+    if (style) return style;
+  }
+  return null;
+}
 export function sameChatTeam(playlist, a, b) {
   if (playlist === 'director') return a.role === b.role;
   if (playlist === 'zombies' || playlist === 'survival_coop') return true;
