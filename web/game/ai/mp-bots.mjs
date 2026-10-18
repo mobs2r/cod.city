@@ -12,7 +12,7 @@ import { createInfantry, stepInfantry, killInfantry, stepGrenades, separateInfan
 import { infantryAnimState } from './infantry-visual.mjs';
 import { originalMultiplayerSpawns } from '../../runtime/native-mp-ents.mjs';
 import { createObjective, OBJECTIVE_RULES } from './mp-objectives.mjs';
-import { slideBotMove, strafeWish, pickCoverNode, pickDetourNode } from './mp-bot-combat.mjs';
+import { slideBotMove, strafeWish, clampToDisc, pickCoverNode, pickDetourNode } from './mp-bot-combat.mjs';
 import { botAppearance } from '../bot-cosmetics.mjs';
 
 export const BOT_DIFFICULTY = Object.freeze({
@@ -238,16 +238,28 @@ export async function createMpBots(world, options = {}) {
       if (b.botTarget) { const live = combatants().find(c => c.id === b.botTarget.id); if (!live || live.downed) { b.botTarget = null; b.seen = false; } else b.botTarget = live; }
       const goal = objective ? objectiveGoal(b) : null;
       if (goal && !b.path && b.node !== goal.node && b.fixedGoal === goal.node && time < (b.noPathUntil ?? 0)) (b.badObjective ??= new Set()).add(goal.node);
-      b.atObjective = !!goal && (goal.hold || (!b.path && b.node === goal.node)); // holding / waiting on its objective (not stuck)
+      const zone = goal?.zone ?? null;
+      const inZone = zone && d2(b.pos, zone.origin) <= zone.radius && Math.abs(b.pos[2] - zone.origin[2]) <= (zone.height ?? 120);
+      b._role = goal?.role ?? null;
+      b._leash = goal?.leash === 'hard' && zone ? zone : null;
+      b.atObjective = !!goal && (goal.hold || inZone || (!b.path && b.node === goal.node)); // holding / waiting on its objective (not stuck)
       // Shot bots duck behind a blocked node. Hardened bots only stay there briefly, then push.
       const coverFor = b.difficulty === 'hardened' ? 1.1 : b.difficulty === 'recruit' ? 3 : 2;
-      // Cover, strafe and the short reposition are for deathmatch fights. On a
-      // flag, a bomb or a hardpoint they pull the bot off the point before it captures.
-      const cover = !goal && !b.atObjective && b.botTarget && time - b.lastHurt < coverFor ? pickCoverNode(graph, world.trace, b.pos, b.botTarget.position, { stance: b.stance }) : -1;
+      // A committed capturer, planter or defuser does not take cover off the point.
+      // Everyone else may, but an objective leash rejects a node outside that disc.
+      const mayCover = !!b.botTarget && time - b.lastHurt < coverFor && !(goal && (goal.commit || goal.hold));
+      let cover = -1;
+      if (mayCover) {
+        cover = pickCoverNode(graph, world.trace, b.pos, b.botTarget.position, { stance: b.stance });
+        if (cover >= 0 && zone && d2(nodes[cover].origin, zone.origin) > zone.radius) cover = -1;
+      }
       b.takingCover = cover >= 0;
-      // On an objective (capturing / planting / defusing / holding) a bot keeps its spot and fights from it.
-      if (goal && (goal.hold || !b.botTarget)) { if (b.fixedGoal !== goal.node) { b.fixedGoal = goal.node; b.goalNode = -1; b.path = null; b.state = 'move'; b.roam = -1; } }
-      else if (b.takingCover) { if (b.fixedGoal !== cover) { b.fixedGoal = cover; b.goalNode = -1; b.path = null; b.state = 'move'; b.roam = -1; } }
+      const goNode = node => { if (node >= 0 && b.fixedGoal !== node) { b.fixedGoal = node; b.goalNode = -1; b.path = null; b.state = 'move'; b.roam = -1; } };
+      // Commit and "on the point" keep the objective node. Cover and fight roles
+      // stay on their flank instead of hunting a firing spot across the map.
+      if (goal && (goal.commit || goal.hold || !b.botTarget)) goNode(goal.node);
+      else if (goal && b.botTarget) goNode(b.takingCover ? cover : goal.node);
+      else if (b.takingCover) goNode(cover);
       else if (b.botTarget) { if (b.fixedGoal >= 0) { b.fixedGoal = -1; b.goalNode = -1; b.path = null; b.state = 'move'; } }
       else {
         // Roam: the infantry brain follows fixedGoal while it has no target.
@@ -261,8 +273,13 @@ export async function createMpBots(world, options = {}) {
       // the longer infantry hold so a capturer is not walked off the point.
       if (before === 'move' && b.state === 'engage' && b.tier.reposition && !goal) { const [lo, hi] = b.tier.reposition; b.positionUntil = time + lo + (hi - lo) * ((b.id * 17 + Math.floor(time * 5)) % 100) / 100; }
       if (b.takingCover && b.state === 'engage') { b.stance = 'crouch'; b.anim.stance = 'crouch'; }
-      // Strafe on a firing spot. Objective paths stay straight.
-      if (!goal && b.seen && b.state === 'engage' && !b.atObjective && !b.anim.reload && b.botTarget) {
+      // Strafe on a firing spot, and inside a capture disc even with nobody to shoot.
+      // The disc clamp is what HQ capture needs: the sidestep cannot leave the zone.
+      const fighting = b.seen && b.state === 'engage' && !b.anim.reload && !!b.botTarget;
+      const onPoint = !!(inZone && goal && (goal.commit || goal.hold || goal.role === 'cover' || goal.role === 'fight' || goal.role === 'defend'));
+      // Commit bots weave on the way in. `fighting` is only true once they have stopped to shoot.
+      const weave = !!(goal?.commit && !inZone && b.seen && !!b.botTarget && b.state === 'move' && !b.anim.reload);
+      if (b.state !== 'dead' && !b.anim.reload && (onPoint || weave || (!goal && fighting && !b.atObjective))) {
         if (time >= (b.strafeUntil ?? 0)) {
           b.strafeSide = -(b.strafeSide || 1);
           const [lo, hi] = b.tier.strafeEvery ?? [1, 2];
@@ -271,13 +288,15 @@ export async function createMpBots(world, options = {}) {
         const pausing = b.difficulty === 'recruit' && (b.strafeUntil - time) < (b.tier.strafeEvery?.[0] ?? 1) * .55;
         const wish = pausing ? null : strafeWish(b, dt);
         if (wish) {
-          const slid = world.trace ? slideBotMove(world.trace, b.pos, wish, b.stance) : wish;
+          let slid = world.trace ? slideBotMove(world.trace, b.pos, wish, b.stance) : wish;
+          if (onPoint && zone) slid = clampToDisc(slid, zone.origin, zone.radius);
           if (Math.hypot(slid[0] - b.pos[0], slid[1] - b.pos[1]) < (b.tier.strafe ?? 0) * dt * .3) b.strafeSide = -(b.strafeSide || 1);
           b.pos = slid;
         }
       }
       // Point objectives (the dropped bomb, a plant / defuse spot) sit off the path nodes: walk the last stretch from the nearest node.
-      if (goal && goal.radius <= 32 && !b.path && b.node === goal.node && b.state !== 'dead') { const dx = goal.origin[0] - b.pos[0], dy = goal.origin[1] - b.pos[1], d = Math.hypot(dx, dy); if (d > 10 && d < 160) { const s = Math.min(d, INFANTRY.walkSpeed * 1.6 * dt) / d; const wish = [b.pos[0] + dx * s, b.pos[1] + dy * s, b.pos[2] + (goal.origin[2] - b.pos[2]) * s]; b.pos = world.trace ? slideBotMove(world.trace, b.pos, wish, b.stance) : wish; b.anim.move = 'walk'; } }
+      // Once the bot is inside the leash, strafing takes over so the magnet does not cancel it.
+      if (goal && !inZone && goal.radius <= 32 && !b.path && b.node === goal.node && b.state !== 'dead') { const dx = goal.origin[0] - b.pos[0], dy = goal.origin[1] - b.pos[1], d = Math.hypot(dx, dy); if (d > 10 && d < 160) { const s = Math.min(d, INFANTRY.walkSpeed * 1.6 * dt) / d; const wish = [b.pos[0] + dx * s, b.pos[1] + dy * s, b.pos[2] + (goal.origin[2] - b.pos[2]) * s]; b.pos = world.trace ? slideBotMove(world.trace, b.pos, wish, b.stance) : wish; b.anim.move = 'walk'; } }
       b.stuckFor = b.moveBlocked && b.path ? (b.stuckFor ?? 0) + dt : 0;
       if (b.stuckFor > .4) {
         b.stuckFor = 0;
@@ -294,6 +313,15 @@ export async function createMpBots(world, options = {}) {
     }
     separateInfantry([...bots.values()], dt);
     if (world.trace) for (const b of bots.values()) if (b.state !== 'dead') b.pos = slideBotMove(world.trace, b.prevPos, b.pos, b.stance);
+    // Separation can shove a capturer out of a hardpoint. Pull a hard leash back
+    // in, and only when they are already on it, so a bot across the map is not dragged.
+    for (const b of bots.values()) {
+      const leash = b._leash;
+      if (!leash || b.state === 'dead') continue;
+      if (d2(b.pos, leash.origin) > leash.radius + 12 || Math.abs(b.pos[2] - leash.origin[2]) > (leash.height ?? 120)) continue;
+      const clamped = clampToDisc(b.pos, leash.origin, leash.radius);
+      b.pos = world.trace ? slideBotMove(world.trace, b.pos, clamped, b.stance) : clamped;
+    }
     objective?.step(dt);
     stepGrenades(env, grenades);
   }

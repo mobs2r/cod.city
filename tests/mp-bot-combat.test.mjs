@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { slideBotMove, pickCoverNode, pickDetourNode, strafeWish } from '../web/game/ai/mp-bot-combat.mjs';
+import { slideBotMove, pickCoverNode, pickDetourNode, strafeWish, clampToDisc } from '../web/game/ai/mp-bot-combat.mjs';
 import { createMpBots, BOT_DIFFICULTY } from '../web/game/ai/mp-bots.mjs';
 import { createPathGraph } from '../web/game/ai/path-graph.mjs';
 
@@ -41,6 +41,14 @@ function crateTrace(request) {
   return { fraction: Math.max(0, enter - 0.001), startSolid: false, normal };
 }
 const insideCrate = p => p[0] > CRATE.min[0] && p[0] < CRATE.max[0] && p[1] > CRATE.min[1] && p[1] < CRATE.max[1] && p[2] < CRATE.max[2];
+
+test('an objective leash preserves height and its correction cannot cross a prop', () => {
+  assert.deepEqual(clampToDisc([200, 0, 7], [0, 0, 50], 100), [100, 0, 7]);
+  const from = [600, 500, 0], goal = clampToDisc(from, [400, 500, 0], 20);
+  const corrected = slideBotMove(crateTrace, from, goal, 'stand');
+  assert.ok(corrected[0] >= CRATE.max[0] + 14, JSON.stringify(corrected));
+  assert.equal(insideCrate(corrected), false);
+});
 
 test('bot slides stop on a prop and continue along the wall', () => {
   const from = [400, 500, 0], to = [700, 620, 0];

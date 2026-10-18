@@ -71,6 +71,16 @@ export function strafeWish(bot, dt) {
   return [bot.pos[0] - Math.sin(yaw) * dir * speed * dt, bot.pos[1] + Math.cos(yaw) * dir * speed * dt, bot.pos[2]];
 }
 
+// Keep a strafe inside a capture radius. Hardened bots sidestep fast enough to
+// walk off a hardpoint; clamping the wish is what lets them strafe on the point.
+export function clampToDisc(pos, origin, radius) {
+  if (!pos || !origin || !(radius > 0)) return pos ? pos.slice() : pos;
+  const dx = pos[0] - origin[0], dy = pos[1] - origin[1], dist = Math.hypot(dx, dy);
+  if (dist <= radius || dist < 1e-4) return pos.slice();
+  const scale = radius / dist;
+  return [origin[0] + dx * scale, origin[1] + dy * scale, pos[2]];
+}
+
 // A node counts as cover when a chest-height trace toward the enemy is blocked.
 export function pickCoverNode(graph, trace, from, enemy, { stance = 'stand', maxDist = 520 } = {}) {
   if (!graph || !trace || !from || !enemy) return -1;

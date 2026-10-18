@@ -46,6 +46,26 @@ export function createObjective(mode, entities, ctx, overrides = {}) {
   const events = [];
   const event = (type, extra = {}) => { const e = { t: Math.round(ctx.time() * 10) / 10, type, ...extra }; events.push(e); if (events.length > 200) events.shift(); ctx.emit('mp_objective', e); };
   const pick = (list, i) => list[((i % list.length) + list.length) % list.length];
+  const livingTeam = team => ctx.bots().filter(o => o.team === team && o.state !== 'dead');
+  // APPROXIMATED: Combat Training defuse commitment, by tier name. The reaction /
+  // accuracy / strafe tables stay in BOT_DIFFICULTY. Recruits leave a watched bomb;
+  // hardened bots stay on the defuse unless an attacker is standing on it.
+  const DEFUSE_THREAT = { recruit: 460, regular: 270, hardened: 150 };
+  const wantsDefuse = (difficulty, enemyDist, coverNear) => {
+    const threat = DEFUSE_THREAT[difficulty] ?? DEFUSE_THREAT.regular;
+    if (coverNear && difficulty !== 'recruit') return enemyDist > threat * 0.45;
+    return enemyDist > threat;
+  };
+  // A flank around an objective so the bot covering the plant is not standing on it.
+  const flankOf = (origin, slot, dist) => {
+    const ang = ((slot + 1) * 2.399963) % (Math.PI * 2);
+    return [origin[0] + Math.cos(ang) * dist, origin[1] + Math.sin(ang) * dist, origin[2]];
+  };
+  const goal = spec => ({
+    origin: spec.origin, radius: spec.radius, hold: !!spec.hold, key: spec.key,
+    role: spec.role, commit: !!spec.commit, leash: spec.leash ?? 'soft',
+    zone: spec.zone ? { origin: spec.zone.origin, radius: spec.zone.radius, height: spec.zone.height ?? 120 } : null,
+  });
 
   // ---------------------------------------------------------------- dom
   if (mode === 'dom') {
@@ -72,18 +92,63 @@ export function createObjective(mode, entities, ctx, overrides = {}) {
       // (not yet owned first, nearest first); with every flag owned, a third defend each.
       // The choice sticks for 8 s (or until that flag is taken): two flags at about the same distance
       // must not swap the goal every tick.
+      // A contested friendly flag pulls the nearest free bots immediately. Bots already
+      // standing on a contested flag stay there and finish it.
       goalFor(b, index) {
-        const now = ctx.time(), held = b.domFlag && flags.find(f => f.label === b.domFlag);
-        const valid = held && (b.domDefend ? held.owner === b.team : held.owner !== b.team);
-        let f = valid && now < (b.domUntil ?? 0) ? held : null;
-        if (!f) {
-          const mine = flags.filter(g => g.owner !== b.team).sort((x, y) => d2(x.origin, b.pos) - d2(y.origin, b.pos)), owned = flags.filter(g => g.owner === b.team);
-          b.domDefend = !mine.length || (index % 3 === 2 && owned.length > 0);
-          f = b.domDefend ? pick(owned.length ? owned : flags, index) : pick(mine, index);
-          b.domFlag = f.label; b.domUntil = now + 8;
+        const now = ctx.time(), enemy = other(b.team);
+        const presence = f => {
+          const n = { allies: 0, axis: 0 };
+          for (const c of live()) if (inside(c.position, f.origin, f.radius, f.height)) n[c.team] = (n[c.team] ?? 0) + 1;
+          return n;
+        };
+        const contested = flags.filter(f => {
+          const n = presence(f), enemies = n[enemy] > 0;
+          if (!enemies && f.capturing !== enemy) return false;
+          if (f.owner === b.team || f.capturing === b.team) return true;
+          return n[b.team] > 0 && enemies;
+        });
+        const standing = f => inside(b.pos, f.origin, f.radius, f.height);
+        const quiet = flags.filter(f => f.owner === b.team && !contested.some(g => g.label === f.label));
+        const anchor = index % 3 === 2 && quiet.length > 0;
+        let f = contested.find(standing) ?? null;
+        let role = f ? (f.owner === b.team ? 'defend' : 'rotate') : null;
+        // Every third bot stays on a friendly flag that is not under attack, so a
+        // rotate to a fight does not empty a point the team already holds.
+        if (!f && anchor) {
+          f = pick(quiet, index); role = 'defend';
+          b.domDefend = true; b.domFlag = f.label; b.domUntil = now + 8;
         }
-        const here = inside(b.pos, f.origin, f.radius, f.height);
-        return { origin: f.origin, radius: Math.min(f.radius, 120), hold: here, key: 'flag_' + f.label };
+        if (!f && b.domHot && now < (b.domHotUntil ?? 0)) {
+          const hot = contested.find(g => g.label === b.domHot);
+          if (hot) { f = hot; role = hot.owner === b.team ? 'defend' : 'rotate'; }
+        }
+        if (!f && contested.length) {
+          const hot = contested.slice().sort((x, y) => d2(x.origin, b.pos) - d2(y.origin, b.pos))[0];
+          const busy = o => contested.some(g => g.label !== hot.label && inside(o.pos, g.origin, g.radius, g.height)) || ((o.teamSlot ?? 0) % 3 === 2 && quiet.length > 0);
+          const ranked = livingTeam(b.team).filter(o => !busy(o)).sort((x, y) => d2(x.pos, hot.origin) - d2(y.pos, hot.origin));
+          const need = Math.min(3, (presence(hot)[enemy] || 1) + 1);
+          if (ranked.slice(0, need).some(o => o.id === b.id)) { f = hot; role = hot.owner === b.team ? 'defend' : 'rotate'; }
+        }
+        if (f && role === 'rotate') { b.domHot = f.label; b.domHotUntil = now + 2; }
+        if (!f) {
+          const held = b.domFlag && flags.find(g => g.label === b.domFlag);
+          const valid = held && (b.domDefend ? held.owner === b.team : held.owner !== b.team);
+          if (valid && now < (b.domUntil ?? 0)) { f = held; role = b.domDefend ? 'defend' : 'capture'; }
+          else {
+            const mine = flags.filter(g => g.owner !== b.team).sort((x, y) => d2(x.origin, b.pos) - d2(y.origin, b.pos)), owned = flags.filter(g => g.owner === b.team);
+            b.domDefend = !mine.length || (index % 3 === 2 && owned.length > 0);
+            f = b.domDefend ? pick(owned.length ? owned : flags, index) : pick(mine, index);
+            role = b.domDefend ? 'defend' : 'capture';
+            b.domFlag = f.label; b.domUntil = now + 8;
+          }
+        }
+        const here = standing(f);
+        const leash = Math.max(64, f.radius - 36);
+        return goal({
+          origin: f.origin, radius: Math.min(f.radius, 120), hold: here, key: 'flag_' + f.label,
+          role, commit: role !== 'defend', leash: 'hard',
+          zone: { origin: f.origin, radius: leash, height: f.height },
+        });
       },
       get state() { return { flags: flags.map(f => ({ label: f.label, owner: f.owner, capturing: f.capturing, progress: Math.round(f.progress * 100) / 100 })) }; },
     };
@@ -127,25 +192,77 @@ export function createObjective(mode, entities, ctx, overrides = {}) {
           if (defuser) { bomb.defuseProgress += dt / R.defuseTime; if (bomb.defuseProgress >= 1) { event('sd_defused', { site: bomb.site.label, by: defuser.id }); return endRound(other(attackers), 'defused'); } } else bomb.defuseProgress = 0;
         }
       },
+      // One living attacker stays the bomb runner until they are dead or a long way
+      // behind. The carrier, once they have it, is never handed off. Teammates take
+      // flanks around the site instead of stacking on the plant.
+      planBomb() {
+        const token = Math.round(ctx.time() * 1000);
+        if (bomb.planToken === token) return;
+        bomb.planToken = token;
+        const atk = livingTeam(attackers).sort((x, y) => d2(x.pos, bomb.at) - d2(y.pos, bomb.at));
+        if (bomb.carrier || bomb.planted || !atk.length) bomb.seeker = null;
+        else {
+          const lead = atk[0], held = atk.find(o => o.id === bomb.seeker);
+          const runner = held && d2(held.pos, bomb.at) <= d2(lead.pos, bomb.at) + 240 ? held : lead;
+          bomb.seeker = runner.id;
+        }
+        if (!bomb.planted) { bomb.defuser = null; return; }
+        const site = bomb.site.origin;
+        const defs = livingTeam(other(attackers)).sort((x, y) => d2(x.pos, site) - d2(y.pos, site));
+        const lead = defs[0], held = defs.find(o => o.id === bomb.defuser);
+        const runner = held && lead && d2(held.pos, site) <= d2(lead.pos, site) + 200 ? held : lead;
+        bomb.defuser = runner?.id ?? null;
+      },
       goalFor(b, index) {
         if (over) return null;
+        this.planBomb();
+        const siteOf = bomb.planted ? bomb.site.origin : bomb.target.origin;
+        const coverAt = (focus, key) => {
+          const origin = flankOf(focus, index, 220);
+          return goal({
+            origin, radius: 100, hold: false, key, role: 'cover', commit: false, leash: 'hard',
+            zone: { origin, radius: 130, height: 120 },
+          });
+        };
         if (b.team === attackers) {
-          if (bomb.planted) return { origin: bomb.site.origin, radius: 260, hold: d2(b.pos, bomb.site.origin) < 300, key: 'guard' }; // guard the planted bomb
-          if (bomb.carrier === 'bot' + b.id) return { origin: bomb.target.origin, radius: 24, hold: inside(b.pos, bomb.target.origin, R.siteRadius, 96), key: 'plant' };
-          if (!bomb.carrier) {
-            // One attacker keeps the pickup. Swapping the nearest bot every tick makes
-            // two paths that cross the bomb walk back and forth and never pick it up.
-            const near = ctx.bots().filter(o => o.team === attackers && o.state !== 'dead').sort((x, y) => d2(x.pos, bomb.at) - d2(y.pos, bomb.at));
-            const lead = near[0];
-            const held = near.find(o => o.id === bomb.seeker);
-            const runner = held && lead && d2(held.pos, bomb.at) <= d2(lead.pos, bomb.at) + 64 ? held : lead;
-            bomb.seeker = runner?.id ?? null;
-            if (runner === b) return { origin: bomb.at, radius: 8, hold: false, key: 'bomb' };
-          }
-          return { origin: bomb.target.origin, radius: 300, hold: false, key: 'escort' };
+          if (bomb.planted) return coverAt(bomb.site.origin, 'guard');
+          if (bomb.carrier === 'bot' + b.id) return goal({
+            origin: bomb.target.origin, radius: 24, hold: inside(b.pos, bomb.target.origin, R.siteRadius, 96),
+            key: 'plant', role: 'plant', commit: true, leash: 'hard',
+            zone: { origin: bomb.target.origin, radius: Math.max(36, R.siteRadius - 18), height: 96 },
+          });
+          if (!bomb.carrier && bomb.seeker === b.id) return goal({
+            origin: bomb.at, radius: 8, hold: false, key: 'bomb', role: 'pickup', commit: true, leash: 'hard',
+            zone: { origin: bomb.at, radius: 36, height: 80 },
+          });
+          return coverAt(siteOf, 'escort');
         }
-        if (bomb.planted) return { origin: bomb.site.origin, radius: 24, hold: inside(b.pos, bomb.site.origin, R.siteRadius, 96), key: 'defuse' };
-        const site = pick(data.sites, index); return { origin: site.origin, radius: 320, hold: d2(b.pos, site.origin) < 360, key: 'defend_' + site.label };
+        if (!bomb.planted) {
+          const site = pick(data.sites, index);
+          return goal({
+            origin: site.origin, radius: 320, hold: d2(b.pos, site.origin) < 360, key: 'defend_' + site.label,
+            role: 'defend', commit: false, leash: 'soft',
+            zone: { origin: site.origin, radius: 300, height: 120 },
+          });
+        }
+        const site = bomb.site, people = live();
+        const enemies = people.filter(c => c.team === attackers);
+        const enemyDist = enemies.reduce((m, c) => Math.min(m, d2(c.position, site.origin)), 1e9);
+        const mates = people.filter(c => c.team === b.team && c.id !== 'bot' + b.id);
+        const coverNear = mates.some(c => { const d = d2(c.position, site.origin); return d > R.siteRadius && d < 340; });
+        if (bomb.defuser === b.id && wantsDefuse(b.difficulty, enemyDist, coverNear)) return goal({
+          origin: site.origin, radius: 24, hold: inside(b.pos, site.origin, R.siteRadius, 96),
+          key: 'defuse', role: 'defuse', commit: true, leash: 'hard',
+          zone: { origin: site.origin, radius: Math.max(36, R.siteRadius - 18), height: 96 },
+        });
+        if (bomb.defuser === b.id) {
+          const origin = flankOf(site.origin, index + 3, 200);
+          return goal({
+            origin, radius: 90, hold: false, key: 'fight', role: 'fight', commit: false, leash: 'hard',
+            zone: { origin, radius: 120, height: 120 },
+          });
+        }
+        return coverAt(site.origin, 'watch');
       },
       get state() { return { round, attackers, roundWins: { ...roundWins }, bomb: { carrier: bomb.carrier, planted: !!bomb.planted, site: bomb.site?.label ?? null, target: bomb.target.label, plant: Math.round(bomb.plantProgress * 100) / 100, defuse: Math.round(bomb.defuseProgress * 100) / 100 }, over }; },
     };
@@ -179,10 +296,23 @@ export function createObjective(mode, entities, ctx, overrides = {}) {
       if (n[enemy] && !n[hq.owner]) { hq.progress += dt / R.destroyTime; if (hq.progress >= 1) { event('hq_destroyed', { by: enemy, owner: hq.owner }); ctx.releaseRespawns?.(); nextHq(); return; } } else hq.progress = 0;
       if (now - hq.ownedAt > R.lifetime) { event('hq_expired', { owner: hq.owner }); ctx.releaseRespawns?.(); nextHq(); }
     },
+    // Hold radii match the capture step (radius, and radius - 24). The strafe leash
+    // is smaller than both, so sidestepping cannot walk a capturer off the hardpoint.
     goalFor(b, index) {
       const here = inside(b.pos, hq.origin, R.radius - 24, 96);
-      if (hq.owner === b.team) return { origin: hq.origin, radius: 360, hold: d2(b.pos, hq.origin) < 400, key: 'hq_defend' };
-      return { origin: hq.origin, radius: R.radius - 32, hold: here, key: 'hq_take' };
+      if (hq.owner === b.team) {
+        const onPoint = d2(b.pos, hq.origin) <= R.radius;
+        return goal({
+          origin: hq.origin, radius: 360, hold: d2(b.pos, hq.origin) < 400, key: 'hq_defend',
+          role: 'defend', commit: false, leash: onPoint ? 'hard' : 'soft',
+          zone: { origin: hq.origin, radius: onPoint ? R.radius - 30 : 370, height: 96 },
+        });
+      }
+      return goal({
+        origin: hq.origin, radius: R.radius - 32, hold: here, key: 'hq_take',
+        role: hq.owner ? 'rotate' : 'capture', commit: true, leash: 'hard',
+        zone: { origin: hq.origin, radius: R.radius - 30, height: 96 },
+      });
     },
     get state() { return { hq: hqIndex, owner: hq.owner, capturing: hq.capturing, progress: Math.round(hq.progress * 100) / 100, active: ctx.time() >= hq.activeAt }; },
   };
