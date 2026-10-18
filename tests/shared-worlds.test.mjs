@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {MAP_DIRECTORY,sharedMapChoices} from '../web/map-catalog.mjs';
 import {buildNuketownZombies,fitNuketownStations,withNuketownZombies} from '../web/game/nuketown-zombies.mjs';
+import {createPathGraph} from '../web/game/ai/path-graph.mjs';
+import {applyBlockers} from '../web/game/ai/kino-navigation.mjs';
+import {createZoneManager} from '../web/game/ai/zone-manager.mjs';
+import {createBarriers} from '../web/game/kino-barriers.mjs';
+import {createAsylumDoors} from '../web/game/asylum-doors.mjs';
+import {createKinoPower,createPackAPunch} from '../web/game/kino-pap.mjs';
+import {createWallBuys} from '../web/game/kino-buyables.mjs';
+import {createKinoEconomy} from '../web/game/kino-economy.mjs';
 import {bindWeaponRigs,sharedBoxMap} from '../web/game/shared-weapons.mjs';
 import {createAI} from '../web/game/ai/zombies-ai.mjs';
 import {createMotionLibrary} from '../web/game/ai/zombie-motion.mjs';
@@ -32,12 +40,60 @@ test('actual exported rigs supersede stale flags; box drops deduplicate guns and
  const map=sharedBoxMap({weapons:{m14_zm:{inBox:false,upgrade:'m14_upgraded_zm'}},box:{limited:{m14_zm:0}}},stats);
  assert.equal(map.weapons.m14_zm.inBox,true);assert.equal(map.weapons.m14_zm.upgrade,'m14_upgraded_zm');assert.equal(map.weapons.ak47_mp.inBox,true);assert.deepEqual(map.box.limited,{});assert.ok(!map.weapons.missing);
 });
+function houseGraph(){
+ const nodes=[];
+ const add=(x,y)=>nodes.push({origin:[x,y,0],links:[]});
+ for(const x of [-400,-200,0,200,400])for(const y of [0,200,400,600,800])add(x,y);
+ for(const y of [0,200,400,600,800])add(680,y);
+ for(const x of [960,1160,1360,1560,1760])for(const y of [0,200,400,600,800])add(x,y);
+ for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){
+  const d=Math.hypot(nodes[i].origin[0]-nodes[j].origin[0],nodes[i].origin[1]-nodes[j].origin[1]);
+  if(d>0&&d<=280){nodes[i].links.push([j,d,0]);nodes[j].links.push([i,d,0]);}
+ }
+ return {map:'mp_nuked',status:'survival-pack',paths:{count:nodes.length,nodes},nodeGround:nodes.map(()=>0),spawns:nodes.filter((_,i)=>i%2===0).map(n=>({origin:n.origin.slice(),angles:[0,90,0]}))};
+}
+test('Nuketown zones board the spawn house, sell the street, and keep power off the perks',()=>{
+ const pack=houseGraph(),out=buildNuketownZombies(pack,{zombieVars:{}}),floor=r=>({fraction:r.start[2]===r.end[2]?1:(r.start[2]-0)/(r.start[2]-r.end[2]),normal:[0,0,1]});
+ assert.equal(out.sources.layout.id,'bo2-zones');assert.equal(out.sources.gameplayReady,false);assert.equal(out.map.gameplayReady,false);
+ assert.equal(out.sources.initialZones[0],'green_house');
+ assert.ok(out.sources.windows.some(w=>w.zone==='green_house'&&w.mantle.animscript==='zombie_mantle_over_40'));
+ assert.ok(out.map.windows.every(w=>w.chunks.length===6&&w.cost===10));
+ assert.ok(out.sources.doors.some(d=>d.flag==='enter_street'&&d.cost===1000));
+ assert.ok(out.sources.doors.some(d=>d.kind==='debris'));
+ assert.ok(out.map.power.origin.every(Number.isFinite));assert.equal(out.map.packAPunch.cost,5000);
+ assert.ok(out.map.wallBuys.some(b=>b.weapon==='m14_zm'&&b.zone==='green_house'));
+ assert.equal(new Set([out.spawn.origin,...out.map.perks.map(p=>p.machine.origin),out.sources.box[0].origin].map(p=>p.join(','))).size,6);
+ const before=out.sources.windows.length;fitNuketownStations(out,floor);assert.equal(out.sources.windows.length,before);
+ assert.equal(out.blockers.blockers.filter(b=>String(b.id).startsWith('perk-machine')).length,4);
+ const graph=createPathGraph(out.paths,{ground:out.blockers.nodeGround}),nav=applyBlockers(graph,out.blockers,out.sources);
+ const zones=createZoneManager(out.sources),flags=new Set();
+ nav.update(flags);zones.applyFlags(flags);
+ const active=()=>zones.update([out.spawn.origin]).enemy.map(s=>s.zone);
+ assert.ok(active().every(z=>z==='green_house'));
+ const street=out.sources.doors.find(d=>d.flag==='enter_street');
+ const doors=createAsylumDoors({doors:out.sources.doors,blockers:out.blockers,nodes:out.paths.nodes,flags});
+ const economy=createKinoEconomy({start:5000});
+ assert.equal(doors.interactables.find(i=>i.hint().includes('1000')).use({economy}).bought,true);
+ nav.update(flags);zones.applyFlags(flags);
+ assert.ok(active().includes('street'));
+ assert.equal(street.flag,'enter_street');
+ const power=createKinoPower(out.map),perksBlocked=power.perkOn(1)===false;
+ assert.equal(perksBlocked,true);assert.equal(power.interactable.use().kind,'power');power.step(1);assert.equal(power.packAPunchOn,true);
+ const buys=createWallBuys({weapons:{m14_zm:{upgrade:'m14_upgraded_zm'}},wallBuys:out.map.wallBuys.filter(b=>b.weapon==='m14_zm')},{equippable:()=>true});
+ const spent=economy.points;assert.equal(buys[0].use({economy,inventory:{has:()=>false,give(){}}}).bought,true);assert.ok(economy.points<spent);
+ const barriers=createBarriers({windows:out.map.windows,random:()=>.2});
+ assert.equal(barriers.tear(0,1),1);assert.equal(barriers.windows[0].chunks.filter(c=>c.state!=='repaired').length,1);
+ const pap=createPackAPunch({map:{weapons:{m14_zm:{upgrade:'m14_upgraded_zm'}},packAPunch:out.map.packAPunch},stats:{m14_upgraded_zm:{raiseTime:100},zombie_knuckle_crack:{raiseTime:100}},power,equippable:()=>true});
+ assert.equal(pap.interactable.hint({inventory:{current:{name:'m14_zm'},state:{phase:'ready'}}}),'Press E to Pack-a-Punch [Cost: 5000]');
+});
 test('native Nuketown path graph builds distinct connected stations with Kino rules',async context=>{
  const base=process.env.CODCITY_TEST_BUILD;if(!base)return context.skip('Set CODCITY_TEST_BUILD to prepared build metadata');
  const [pack,kino]=await Promise.all(['ai-survival-pack-mp_nuked.json','ai-kino-sources.json'].map(async f=>JSON.parse(await readFile(base+'/'+f))));
- const before=JSON.stringify(pack),out=buildNuketownZombies(pack,kino);assert.equal(out.paths.count,316);assert.equal(out.map.perks.length,4);assert.equal(out.sources.spawners.length>4,true);assert.equal(out.sources.level,'mp_nuked');assert.equal(out.sources.windows.length,0);assert.equal(JSON.stringify(pack),before);
+ const before=JSON.stringify(pack),out=buildNuketownZombies(pack,kino);assert.equal(out.paths.count,316);assert.equal(out.map.perks.length,4);assert.equal(out.sources.spawners.length>4,true);assert.equal(out.sources.level,'mp_nuked');assert.equal(out.sources.gameplayReady,false);assert.equal(JSON.stringify(pack),before);
  assert.equal(new Set([out.spawn.origin,...out.map.perks.map(p=>p.machine.origin),out.sources.box[0].origin].map(p=>p.join(','))).size,6);
- assert.ok(out.sources.spawners.every(s=>s.scriptString==='zombie_chaser'));assert.throws(()=>buildNuketownZombies({...pack,map:'mp_asylum'},kino));
+ if(out.sources.layout?.id==='bo2-zones'){assert.ok(out.sources.windows.length>=4);assert.ok(out.sources.doors.length>=2);assert.ok(out.map.power?.origin);assert.equal(out.sources.initialZones[0],'green_house');assert.ok(out.sources.spawners.some(s=>s.zone==='green_house'&&s.scriptString==null));}
+ else{assert.equal(out.sources.windows.length,0);assert.ok(out.sources.spawners.every(s=>s.scriptString==='zombie_chaser'));}
+ assert.throws(()=>buildNuketownZombies({...pack,map:'mp_asylum'},kino));
 });
 test('Nuketown chasers reach the player and a completed wave advances without Kino window assumptions',async context=>{
  const base=process.env.CODCITY_TEST_BUILD;if(!base)return context.skip('Prepared native paths/motion required');
