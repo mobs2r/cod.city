@@ -348,13 +348,14 @@ must use `core.resolve_account('omerta', account_id)` and
 Omerta at `4ebd90e` does not serve this route, or
 `GET /api/integrations/codcity/progress/:link`, or
 `GET /api/integrations/codcity/access-role/:link`. Only an HTTP 404 means
-the route is not deployed yet: career stays on the locker level, and the
-admin role uses the fallback steamid64 list. Public match tickets are a
+the route is not deployed yet: career stays on the locker level. A 404,
+error, or timeout from access-role denies admin for everyone, including the
+owner. Public match tickets are a
 separate switch. `CODCITY_PUBLIC_MATCH` unset refuses them. Set to `1`, an
 eligibility 404 denies that account, and the server still refuses public
 match tickets until a probe of the eligibility route answers 200 or 403.
 Any other error keeps the current failure.
-A 500 does not consult the fallback list. The session cookie lasts 30 days
+The session cookie lasts 30 days
 and cannot be revoked on its own. The in-memory ban set is still checked
 at ticket issue.
 
@@ -383,8 +384,9 @@ and a worker HMAC on `x-codcity-relay-ts`, `x-codcity-relay-nonce`, and
 `x-codcity-relay-signature` before it touches ticket rows. It then relays
 the exact bytes and the four `X-Codcity-*` headers to
 `/api/integrations/codcity/match-reports`. The spend's match id is committed
-only after Omerta returns 2xx (409 counts as the same report). Any other
-result releases the claim. Objectives and assists are not on that
+only after Omerta returns 2xx. A definite 400, 401, or 422 releases that
+server's reservation. A timeout, a 5xx, or any other non-2xx leaves the rows
+pending, so the same match id can be retried. Objectives and assists are not on that
 simulation, so they are omitted. Development coverage (`eligible` false),
 training, and bot matches are not reported. A signing key without
 `CODCITY_SERVER_NAME` disables reporting. The key must be Ed25519.
@@ -414,8 +416,8 @@ panel and no ban table in this repo. A client frame is not an admin command.
 handler is the integration point: another module replaces it by calling
 `installMatchAdmin` with its own object whose `handle(account, input)`
 returns `{status, body}`. The default handler asks `omerta.adminRole(account)`
-and then `apply`. Role lookup, the access-role request, and the steamid64
-fallback all stay inside that one adapter method. A build that does not call
+and then `apply`. Role lookup and the access-role request stay inside that
+one adapter method. A build that does not call
 Illicit replaces the handler; it does not need the access-role route.
 
 `adminRole` reads eligibility, then
@@ -425,17 +427,15 @@ and returns `{allowed, role}`. cod.city grants only when `allowed === true`
 and `role` is `owner` or `admin`. That role is the rank: owner outranks
 admin. Any other body denies. Match admin never calls `/api/private/*`. An
 allow is cached for at most 60 seconds. A denial drops the cache immediately
-and is not stored. Only a 404 from that route uses the temporary owner
-steamid64 `76561199041513241` plus `CODCITY_ADMIN_ACCOUNT_IDS`. Remove that
-hardcoded id once Omerta's access-role route is live. No other status uses
-that list. Leave the variable unset. Any other error denies the role.
-A moderator role, a missing role, and `{allowed:true}` without `owner` or
-`admin` all deny. Eligibility should include
+and is not stored. A 404, an error, a timeout, or any other non-200 denies
+everyone, including the owner. There is no steamid64 fallback. A moderator
+role, a missing role, and `{allowed:true}` without `owner` or `admin` all
+deny. Eligibility should include
 `account_id` as the steamid64 (`codcity_links.account_id`). A 404 from
 eligibility continues on to connections, because that route is not deployed
 yet, and it also lets unmatched players through. Public servers stay off
-until eligibility ships. Any other eligibility error refuses the role and
-does not consult the fallback list. The handler keeps an in-memory audit of
+until eligibility ships. Any other eligibility error refuses the role.
+The handler keeps an in-memory audit of
 actor, action, target, server, result, and time, writes the same row to the
 console, and posts it to `POST /api/integrations/codcity/audit` so Omerta can
 call `core.audit('codcity', ...)`. `POST /api/match/admin` requires a

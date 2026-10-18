@@ -31,9 +31,9 @@ Omerta does not yet serve
 `CODCITY_PUBLIC_MATCH=1`. With that set, an eligibility 404 denies the
 account, and tickets stay refused until the route answers 200 or 403.
 Any other error stays fail-closed. Match admin never calls `/api/private/*`.
-A 404 from access-role still falls back to the temporary owner steamid64
-plus `CODCITY_ADMIN_ACCOUNT_IDS`. Grant only `allowed === true` with role
-`owner` or `admin`.
+Grant only `allowed === true` with role `owner` or `admin` from that route.
+A 404, an error, a timeout, or any other non-200 denies everyone, including
+the owner. There is no steamid64 fallback.
 
 ## Award time
 
@@ -108,7 +108,8 @@ winner's `link_id`. The web verifies the signature with
 `CODCITY_MATCH_SIGNING_PUBKEYS` and the worker HMAC
 (`x-codcity-relay-ts`, `x-codcity-relay-nonce`, `x-codcity-relay-signature`)
 before it reads ticket rows. It commits the match id only after Omerta
-returns 2xx, and releases the claim otherwise. It then relays those bytes
+returns 2xx. A 400, 401, or 422 releases that server's reservation. A
+timeout, a 5xx, or any other non-2xx leaves the rows pending. It then relays those bytes
 and the four headers (`X-Codcity-Key-Id`, `X-Codcity-Timestamp`,
 `X-Codcity-Nonce`, `X-Codcity-Signature`) unchanged. The signing key is
 never a header. `CODCITY_SERVER_NAME` is required when a signing key is set.

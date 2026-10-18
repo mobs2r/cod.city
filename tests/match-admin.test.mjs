@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createMatchmaking } from '../runtime/matchmaking.mjs';
 import { createMatchAdmin, installMatchAdmin, installMatchCommand, matchAdmin, matchCommand } from '../runtime/match-admin.mjs';
-import { createAccessRole, parseAdminAccountIds, roleAllowsAdmin } from '../runtime/access-role.mjs';
+import { createAccessRole, roleAllowsAdmin } from '../runtime/access-role.mjs';
 import { createOmertaIntegration } from '../runtime/omerta-integration.mjs';
 import { execCvarLine } from '../web/game/client-cvars.mjs';
 import { requestMatchAdmin, setMatchAdmin } from '../web/game/match-admin-client.mjs';
@@ -99,7 +99,6 @@ test('the role check stays on the Omerta adapter', async () => {
   const api = createOmertaIntegration({
     origin: 'https://omerta.example',
     apiKey: 'x'.repeat(32),
-    adminAccountIds: [OWNER],
     fetchImpl: async url => {
       calls.push(String(url));
       if (String(url).includes('/eligibility/')) return { ok: true, status: 200, json: async () => ({ linked: true, banned: false, account_id: OWNER }) };
@@ -107,21 +106,18 @@ test('the role check stays on the Omerta adapter', async () => {
     },
   });
   const decision = await api.adminRole(alyx);
-  assert.equal(decision.allowed, true);
-  assert.equal(decision.source, 'fallback');
+  assert.equal(decision.allowed, false);
+  assert.equal(decision.source, 'error');
   assert.equal(calls.length, 2);
   assert.match(calls[0], /eligibility/);
   assert.match(calls[1], /\/api\/integrations\/codcity\/access-role\//);
   assert.doesNotMatch(calls.join('\n'), /\/api\/private\//);
   assert.equal(api.accessRole, undefined);
-  const cold = createOmertaIntegration({ adminAccountIds: [OWNER] });
+  const cold = createOmertaIntegration({});
   assert.deepEqual(await cold.adminRole(alyx), { allowed: false, role: null, source: 'unavailable' });
 });
 
-test('Omerta role answers are cached and a missing endpoint uses the fallback list', async () => {
-  assert.deepEqual(parseAdminAccountIds(''), []);
-  assert.deepEqual(parseAdminAccountIds(OWNER), [OWNER]);
-  assert.throws(() => parseAdminAccountIds('not-a-steam-id'), /steamid64/);
+test('Omerta role answers are cached and a missing endpoint denies the owner', async () => {
   assert.equal(roleAllowsAdmin({ role: 'owner' }).allowed, false);
   assert.equal(roleAllowsAdmin({ allowed: false, role: 'admin' }).allowed, false);
   assert.equal(roleAllowsAdmin({ allowed: true, role: 'staff' }).allowed, false);
@@ -140,18 +136,18 @@ test('Omerta role answers are cached and a missing endpoint uses the fallback li
   const roles = createAccessRole({
     now: () => clock,
     ttl: 120_000,
-    fallbackIds: [OWNER],
     lookup: async () => { calls += 1; if (calls === 1) return { allowed: true, role: 'owner' }; throw Object.assign(new Error('missing'), { statusCode: 404 }); },
   });
   assert.equal((await roles.decide(OWNER)).source, 'omerta');
   assert.equal((await roles.decide(OWNER)).rank, 'owner');
   assert.equal(calls, 1);
   clock += 60_000;
-  assert.equal((await roles.decide(OWNER)).source, 'fallback');
-  assert.equal((await roles.decide(OWNER)).rank, 'admin');
+  const missingRoute = await roles.decide(OWNER);
+  assert.equal(missingRoute.allowed, false);
+  assert.equal(missingRoute.source, 'error');
   assert.equal(calls, 2);
   let denials = 0;
-  const denied = createAccessRole({ lookup: async () => { denials += 1; return { allowed: false, role: 'admin' }; }, fallbackIds: [OWNER] });
+  const denied = createAccessRole({ lookup: async () => { denials += 1; return { allowed: false, role: 'admin' }; } });
   assert.equal((await denied.decide(OWNER)).allowed, false);
   assert.equal((await denied.decide(OWNER)).source, 'omerta');
   assert.equal(denials, 2);
@@ -160,25 +156,24 @@ test('Omerta role answers are cached and a missing endpoint uses the fallback li
   assert.equal((await staff.decide(OWNER)).allowed, false);
   assert.equal((await staff.decide(OWNER)).allowed, false);
   assert.equal(staffCalls, 2);
-  const otherError = createAccessRole({ lookup: async () => { throw new Error('404'); }, fallbackIds: [OWNER] });
+  const otherError = createAccessRole({ lookup: async () => { throw new Error('404'); } });
   assert.equal((await otherError.decide(OWNER)).source, 'error');
   assert.equal((await otherError.decide(OWNER)).allowed, false);
-  const forbidden = createAccessRole({ lookup: async () => { throw Object.assign(new Error('no'), { statusCode: 403 }); }, fallbackIds: [OWNER] });
+  const forbidden = createAccessRole({ lookup: async () => { throw Object.assign(new Error('no'), { statusCode: 403 }); } });
   assert.equal((await forbidden.decide(OWNER)).source, 'error');
   assert.equal((await forbidden.decide(OWNER)).allowed, false);
-  const fallback = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); }, fallbackIds: [OWNER] });
-  assert.deepEqual(await fallback.decide(OWNER), { allowed: true, role: 'admin', rank: 'admin', immunity: 80, source: 'fallback' });
-  assert.equal((await fallback.decide('76561198000000000')).allowed, false);
-  const unset = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); } });
-  assert.equal((await unset.decide(OWNER)).allowed, true);
-  assert.equal((await unset.decide(OWNER)).source, 'fallback');
-  assert.equal((await unset.decide('76561198000000000')).allowed, false);
+  const missing = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); } });
+  assert.equal((await missing.decide(OWNER)).allowed, false);
+  assert.equal((await missing.decide(OWNER)).source, 'error');
+  const timedOut = createAccessRole({ lookup: async () => { throw Object.assign(new Error('timeout'), { statusCode: undefined }); } });
+  assert.equal((await timedOut.decide(OWNER)).allowed, false);
+  assert.equal((await timedOut.decide(OWNER)).source, 'error');
 });
 
-test('the admin id list never reaches the browser config', () => {
+test('a steam id in the environment is not an admin grant', () => {
   const shown = publicConfig(loadConfig({ CODCITY_ADMIN_ACCOUNT_IDS: OWNER }));
   assert.doesNotMatch(JSON.stringify(shown), /7656119/);
-  assert.equal(loadConfig({ CODCITY_ADMIN_ACCOUNT_IDS: `${OWNER}, ${OWNER}` }).adminAccountIds.length, 1);
+  assert.equal(loadConfig({ CODCITY_ADMIN_ACCOUNT_IDS: OWNER }).adminAccountIds, undefined);
 });
 
 test('console admin commands ask the server instead of acting locally', () => {

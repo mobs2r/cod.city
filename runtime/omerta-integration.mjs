@@ -79,7 +79,7 @@ function normalizeLocker(value) {
   };
 }
 
-export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '', adminAccountIds = [], fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '', fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   const domain = String(authCookieDomain).trim().toLowerCase().replace(/^\./, '');
   if (domain && !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) throw Error('CODCITY_AUTH_COOKIE_DOMAIN must be a bare domain.');
   // Only temporary login cookies cross hostnames. Existing game sessions stay
@@ -281,14 +281,12 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   }
   const accessRoles = createAccessRole({
     lookup: linkId => accessRole(linkId),
-    fallbackIds: adminAccountIds,
     now,
   });
-  // One call for the match-admin hook. A failed eligibility call does not
-  // consult the fallback list. A 404 from eligibility means that route is
-  // not deployed yet, so the steam id may still come from connections. The
-  // access-role route is by link id. A 404 there falls back inside
-  // createAccessRole. Any other error denies the role.
+  // One call for the match-admin hook. A 404 from eligibility means that
+  // route is not deployed yet, so the steam id may still come from
+  // connections. The access-role route is the only admin grant. A 404, an
+  // error, or a timeout there denies everyone.
   async function adminRole(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) return { allowed: false, role: null, source: 'invalid' };
     let steamId = '';

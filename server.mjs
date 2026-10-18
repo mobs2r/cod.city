@@ -9,7 +9,7 @@ import { acceptWebSocket } from './runtime/websocket.mjs';
 import { matchmakingOriginAllowed } from './runtime/match-origin.mjs';
 import { proxyMatchSocket } from './runtime/match-proxy.mjs';
 import { createProgressionTickets } from './runtime/progression-ticket.mjs';
-import { createMatchTickets, readMatchTicket, signWorkerRequest, signRelayHeaders, createWorkerAuth, createServerBans } from './runtime/match-ticket.mjs';
+import { createMatchTickets, readMatchTicket, signWorkerRequest, signRelayHeaders, createWorkerAuth, createServerBans, rosterAfterRelay } from './runtime/match-ticket.mjs';
 import { signMatchReport, verifyMatchReport, rosterWithinLimit } from './runtime/match-report.mjs';
 import { resolveMatchServer } from './runtime/match-servers.mjs';
 import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand } from './runtime/match-admin.mjs';
@@ -45,7 +45,7 @@ const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl }
 // Identity/gameplay callbacks intentionally fail closed until the trusted
 // Illicit session and match service are connected. Never trust browser totals.
 const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
-const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, authCookieDomain: config.authCookieDomain, adminAccountIds: config.adminAccountIds });
+const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, authCookieDomain: config.authCookieDomain });
 const matchTickets = createMatchTickets({ key: config.matchTicketKey });
 const serverBans = createServerBans();
 const progressionTickets = createProgressionTickets({ apiKey: config.progressionSecret });
@@ -1065,20 +1065,21 @@ async function acceptMatchReport(headers, raw) {
   }
   if (!omerta.configured) return { status: 503, body: { error: 'Rejected.' } };
   if (!matchTickets.claimRoster(report)) return { status: 400, body: { error: 'Rejected.' } };
-  try {
-    const relayed = await omerta.relayMatchReport(raw, headers);
-    if (!(relayed?.ok || relayed?.status === 409)) {
-      matchTickets.releaseRoster(report);
-      return { status: relayed?.status >= 400 ? relayed.status : 502, body: { error: 'Rejected.' } };
-    }
+  let relayed;
+  try { relayed = await omerta.relayMatchReport(raw, headers); }
+  catch { return { status: 502, body: { error: 'Rejected.' } }; }
+  const action = rosterAfterRelay(relayed?.status);
+  if (action === 'commit' && relayed?.ok) {
     matchTickets.commitRoster(report);
     const ack = { ok: true, match_id: report.match_id };
     for (const player of report.players) rememberReport({ link_id: player.link_id, match_id: report.match_id }, ack);
     return { status: 200, body: ack };
-  } catch {
-    matchTickets.releaseRoster(report);
-    return { status: 502, body: { error: 'Rejected.' } };
   }
+  if (action === 'release') {
+    matchTickets.releaseRoster(report);
+    return { status: relayed.status, body: { error: 'Rejected.' } };
+  }
+  return { status: relayed?.status >= 400 ? relayed.status : 502, body: { error: 'Rejected.' } };
 }
 reportSimAwards = async function (report) {
   if (!report || report.v !== 1 || report.training === true || report.bot_fill === true || report.eligible !== true || Object.hasOwn(report, 'xp')) return;

@@ -2,7 +2,6 @@ import { onionOrigin } from './transport.mjs';
 import { parseOriginList, parseServerKeys, privateServiceOrigin } from './match-origin.mjs';
 import { parseMatchServers, serverNameOf } from './match-servers.mjs';
 import { createPrivateKey } from 'node:crypto';
-import { parseAdminAccountIds } from './access-role.mjs';
 
 // Instance configuration. Every deployment-specific value is read here from the
 // environment so another server admin can run their own cod.city instance by
@@ -64,8 +63,6 @@ export function loadConfig(env = process.env, args = []) {
     serverName: serverNameOf(env.CODCITY_SERVER_NAME),
     matchServers: parseMatchServers(env.CODCITY_MATCH_SERVERS),
     webUrl: env.CODCITY_WEB_URL ? originOf(env.CODCITY_WEB_URL, 'CODCITY_WEB_URL') : null,
-    // Used only when Omerta's access-role endpoint is not live yet. Empty by default.
-    adminAccountIds: parseAdminAccountIds(env.CODCITY_ADMIN_ACCOUNT_IDS),
     // Unset keeps public match servers off. 1 waits for eligibility 200 or 403.
     publicMatch: env.CODCITY_PUBLIC_MATCH === '1',
     // Public Ed25519 keys, keyid=base64. Not a secret. Empty until set.

@@ -2,6 +2,15 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { serverNameOf } from './match-servers.mjs';
 
 const TICKET_SECONDS = 60;
+
+// 2xx commits the reservation. A definite 400, 401, or 422 releases it.
+// A timeout, a 5xx, or any other non-2xx leaves the rows pending.
+export function rosterAfterRelay(status) {
+  const code = Number(status);
+  if (code >= 200 && code < 300) return 'commit';
+  if (code === 400 || code === 401 || code === 422) return 'release';
+  return 'keep';
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const b64url = value => Buffer.from(value).toString('base64url');
 
@@ -155,26 +164,37 @@ export function createMatchTickets({ key, now = () => Date.now(), maxOpen = 1000
       for (const row of chosen) if (row.matchId !== matchId) row.pending = matchId;
       return true;
     },
-    // matchId sticks only after the caller has a 2xx from Omerta.
+    // Bind rows reserved for this match, including a spend that was released
+    // on a definite 400/401/422 and then claimed again. A released row that
+    // was not claimed again stays free.
     commitRoster(report) {
       const server = serverNameOf(report?.server);
       const matchId = String(report?.match_id || '').toLowerCase();
-      if (!server || !UUID.test(matchId)) return false;
-      for (const rows of spent.values()) {
-        for (const row of rows) {
-          if (row.server === server && row.pending === matchId) {
-            row.matchId = matchId;
-            row.pending = null;
-          }
-        }
+      const players = Array.isArray(report?.players) ? report.players : [];
+      if (!server || !UUID.test(matchId) || !players.length) return false;
+      const chosen = [];
+      const seen = new Set();
+      for (const player of players) {
+        const linkId = String(player?.link_id || '').toLowerCase();
+        if (!UUID.test(linkId) || seen.has(linkId)) return false;
+        seen.add(linkId);
+        const row = (spent.get(linkId) || []).find(item => item.server === server && (item.pending === matchId || item.matchId === matchId));
+        if (!row) return false;
+        chosen.push(row);
+      }
+      for (const row of chosen) {
+        row.matchId = matchId;
+        row.pending = null;
       }
       return true;
     },
+    // Drops the reservation for this server only. A committed match id stays.
     releaseRoster(report) {
+      const server = serverNameOf(report?.server);
       const matchId = String(report?.match_id || '').toLowerCase();
-      if (!UUID.test(matchId)) return;
+      if (!server || !UUID.test(matchId)) return;
       for (const rows of spent.values()) {
-        for (const row of rows) if (row.pending === matchId) row.pending = null;
+        for (const row of rows) if (row.server === server && row.pending === matchId && row.matchId !== matchId) row.pending = null;
       }
     },
   };
