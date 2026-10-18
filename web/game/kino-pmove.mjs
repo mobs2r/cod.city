@@ -12,10 +12,12 @@
 // trace = CM_BoxTrace 0x80A1CB5C on Kino's real clipMap. This file only owns
 // the orchestration that the Wii frame loop would normally run.
 //
-// Deliberate limits (not claimed as parity): no ladders, water, melee
-// charge, lean, shellshock, prone pitch/yaw clamps, sprint stamina, entity
-// collision; footstep/landing events and view bob are omitted. Dive uses a
+// Deliberate limits (not claimed as parity): no water, melee charge, lean,
+// shellshock, prone pitch/yaw clamps, sprint stamina, entity collision;
+// footstep/landing events and view bob are omitted. Dive uses a
 // collision-swept preview trajectory, not the full retail Dtp animation solver.
+// Ladders are look-vector climbs on CONTENTS_LADDER (and ladder surfaces).
+// Slides are a grounded crouch boost, separate from the dolphin dive.
 // Dvar defaults: stopspeed=100 is confirmed by original Wii BG registration;
 // the others are KisakBlack registration defaults, not yet Wii-recovered.
 // PMOVE_RETAIL keeps those values; the default PMOVE_ARCADE profile retunes
@@ -67,11 +69,22 @@ export const PMOVE_ARCADE = Object.freeze({
   diveSlideMs: 260, diveRecoverMs: 60,
   diveSlideFriction: 1.8,     // belly slide keeps momentum after touchdown
   diveSprintOutMs: 80,        // sprint or jump this long after landing to pop up
+  slideDurationMs: 720,       // grounded sprint-crouch slide, then stay crouched
+  slideBoost: 70,
+  slideFriction: 1.35,
+  slideSteer: 2.6,
+  slideMinSpeed: 100,
+  ladderSpeed: 210,           // units/s at a full look into the climb
 });
 
 export const PMOVE_DEFAULTS = PMOVE_ARCADE;
 export const STANCE_HULL = Object.freeze({ stand: { maxsZ: 70, view: 60, scale: 1 }, crouch: { maxsZ: 50, view: 40, scale: .65 }, prone: { maxsZ: 30, view: 11, scale: .15 } });
 const MINS = Object.freeze([-15, -15, 0]);
+// Airborne dive hull: narrower and flatter than prone so a dive carries
+// through a window a crouched player could enter.
+const DIVE_MINS = Object.freeze([-10, -10, 0]);
+const DIVE_MAXS = Object.freeze([10, 10, 22]);
+const LADDER_CONTENTS = 0x8; // CONTENTS_LADDER, not part of MASK_PLAYERSOLID
 const MIN_WALK_NORMAL = .7, OVERCLIP_PLANES = 8, BUMPS = 4;
 const f32 = Math.fround;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -99,12 +112,16 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   const ps = { origin: spawn.origin.slice(), velocity: [0, 0, 0], stance: 'stand', groundEntity: false, jumping: false, pmTime: 0, jumpOriginZ: 0, jumpTime: -1e9, sprint: false, time: 0, traces: 0 };
   let pml = null, maxsZ = STANCE_HULL.stand.maxsZ;
   let dive = 'none', diveAt = 0, landedAt = 0, lastDiveEnd = -Infinity, sprintMs = 0, lastJumpPress = -Infinity;
+  let slide = 'none', slideAt = 0, ladderGrace = 0, onLadder = false, squeeze = false;
   let mantle = null;
   const maxs = () => [15, 15, maxsZ];
-  const playerTrace = (start, end, hullMaxs = maxs()) => {
+  // The dive hull stays on through the belly slide, and afterwards until the
+  // stance hull fits, so a window the dive entered does not expand into the frame.
+  const tight = () => squeeze || dive === 'start' || dive === 'airborne' || dive === 'recover';
+  const playerTrace = (start, end, hullMaxs, hullMins) => {
     ps.traces++;
-    const r = trace({ start, end, mins: MINS, maxs: hullMaxs, mask: c.mask });
-    return { ...r, walkable: r.normal[2] >= MIN_WALK_NORMAL };
+    const r = trace({ start, end, mins: hullMins ?? (tight() ? DIVE_MINS : MINS), maxs: hullMaxs ?? (tight() ? DIVE_MAXS : maxs()), mask: c.mask });
+    return { ...r, walkable: (r.normal?.[2] ?? 0) >= MIN_WALK_NORMAL };
   };
   const clip = (v, n) => clipVelocity(v, n);
   const jumpClear = () => { ps.jumping = false; ps.jumpOriginZ = 0; };
@@ -334,7 +351,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   function checkStance(desired) {
     if (!STANCE_HULL[desired] || desired === ps.stance) return;
     const rising = STANCE_HULL[desired].maxsZ > maxsZ;
-    if (rising) { const t = playerTrace(ps.origin, ps.origin, [15, 15, STANCE_HULL[desired].maxsZ]); if (t.startSolid || t.allSolid) return; }
+    if (rising) { const t = playerTrace(ps.origin, ps.origin, [15, 15, STANCE_HULL[desired].maxsZ], MINS); if (t.startSolid || t.allSolid) return; }
     ps.stance = desired; maxsZ = STANCE_HULL[desired].maxsZ;
   }
 
@@ -359,14 +376,70 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     ps.velocity[2] = c.diveUpSpeed > 0 ? c.diveUpSpeed : Math.sqrt(2 * c.gravity * c.jumpHeight);
     ps.groundEntity = false; pml.walking = pml.groundPlane = false; jumpClear(); ps.pmTime = 0;
   }
-  function steerDive() {
+  function steerDive(rate = c.diveSteer) {
     // Mid-air the dive bends a little toward where the player looks.
     const speed = Math.hypot(ps.velocity[0], ps.velocity[1]);
-    if (!(c.diveSteer > 0) || speed < 1) return;
+    if (!(rate > 0) || speed < 1) return;
     const have = Math.atan2(ps.velocity[1], ps.velocity[0]), want = Math.atan2(pml.forward[1], pml.forward[0]);
-    const delta = Math.atan2(Math.sin(want - have), Math.cos(want - have)), limit = c.diveSteer * pml.frametime;
+    const delta = Math.atan2(Math.sin(want - have), Math.cos(want - have)), limit = rate * pml.frametime;
     const turned = have + Math.max(-limit, Math.min(limit, delta));
     ps.velocity[0] = Math.cos(turned) * speed; ps.velocity[1] = Math.sin(turned) * speed;
+  }
+  function launchSlide() {
+    slide = 'slide'; slideAt = ps.time; checkStance('crouch');
+    const f = [pml.forward[0], pml.forward[1], 0]; normalizeTo(f, f);
+    const speed = Math.min(c.diveMaxSpeed || 460, Math.hypot(ps.velocity[0], ps.velocity[1]) + (c.slideBoost ?? 70));
+    ps.velocity[0] = f[0] * speed; ps.velocity[1] = f[1] * speed;
+  }
+  function pointInLadder(point) {
+    const hit = trace({ start: point, end: point, mins: [0, 0, 0], maxs: [0, 0, 0], mask: LADDER_CONTENTS });
+    return !!(hit?.startSolid || hit?.allSolid || (hit?.contents & LADDER_CONTENTS));
+  }
+  // Outward normal of a CONTENTS_LADDER volume, or a ladder-flagged face.
+  function findLadder(origin) {
+    const center = [origin[0], origin[1], origin[2] + 32];
+    if (pointInLadder(center)) {
+      for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]]) {
+        for (let d = 4; d <= 72; d += 4) {
+          const p = [center[0] + x * d, center[1] + y * d, center[2]];
+          if (!pointInLadder(p)) { const n = Math.hypot(x, y); return [x / n, y / n, 0]; }
+        }
+      }
+    }
+    const eye = [origin[0], origin[1], origin[2] + 40];
+    const end = [eye[0] + pml.forward[0] * 28, eye[1] + pml.forward[1] * 28, eye[2]];
+    const face = playerTrace(eye, end, [4, 4, 4], [-4, -4, -4]);
+    if (face.fraction < 1 && (face.surfaceFlags & LADDER_CONTENTS) && Math.abs(face.normal?.[2] ?? 0) < .35) return [face.normal[0], face.normal[1], 0];
+    return null;
+  }
+  function ladderMove(cmd, normal) {
+    // CS-style: climb speed and direction follow the look vector. Forward
+    // while looking up goes up; forward while looking down goes down.
+    const pitch = pml.pitch ?? 0, cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const look = [pml.forward[0] * cp, pml.forward[1] * cp, -sp];
+    const wishF = cmd.forwardmove / 127, wishR = cmd.rightmove / 127;
+    const right = [-normal[1], normal[0], 0];
+    const wish = [look[0] * wishF + right[0] * wishR, look[1] * wishF + right[1] * wishR, look[2] * wishF];
+    const into = wish[0] * normal[0] + wish[1] * normal[1];
+    let vx = wish[0], vy = wish[1], vz = wish[2];
+    if (into < 0) { vx -= normal[0] * into; vy -= normal[1] * into; }
+    const scale = Math.min(1, Math.hypot(wishF, wishR));
+    const mag = Math.hypot(vx, vy, vz);
+    const speed = (c.ladderSpeed ?? 210) * scale;
+    ps.velocity = mag > 1e-4 && scale > 0 ? [vx / mag * speed, vy / mag * speed, vz / mag * speed] : [0, 0, 0];
+    ps.velocity[0] -= normal[0] * 24; ps.velocity[1] -= normal[1] * 24;
+    ps.groundEntity = false; pml.walking = pml.groundPlane = false;
+    slideMove(false);
+    onLadder = true;
+    if (ps.velocity[2] > 40 && !pointInLadder([ps.origin[0], ps.origin[1], ps.origin[2] + 68])) {
+      const ahead = [ps.origin[0] - normal[0] * 20, ps.origin[1] - normal[1] * 20, ps.origin[2] + 16];
+      const floor = playerTrace(ahead, [ahead[0], ahead[1], ahead[2] - 36], [12, 12, 42], [-12, -12, 0]);
+      if (!floor.startSolid && floor.fraction < 1 && floor.normal[2] > .7) {
+        const land = [ahead[0], ahead[1], ahead[2] - 36 * floor.fraction];
+        const step = playerTrace(ps.origin, land, [12, 12, 42], [-12, -12, 0]);
+        if (!step.startSolid && step.fraction > .9) { ps.origin = land; ps.velocity = [0, 0, 0]; onLadder = false; }
+      }
+    }
   }
 
   return {
@@ -376,7 +449,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       if (!(dt > 0 && dt <= .066)) throw new Error('Kino Pmove expects a command slice of at most 66 ms.');
       ps.time += dt * 1000;
       if (ps.pmTime) { ps.pmTime = Math.max(0, ps.pmTime - dt * 1000); if (!ps.pmTime && ps.groundEntity) jumpClear(); }
-      pml = { frametime: dt, forward: packet.forward ?? [Math.cos(packet.yaw), Math.sin(packet.yaw), 0], right: packet.right ?? [Math.sin(packet.yaw), -Math.cos(packet.yaw), 0], groundPlane: false, walking: false, groundTrace: null };
+      pml = { frametime: dt, pitch: packet.pitch ?? 0, forward: packet.forward ?? [Math.cos(packet.yaw), Math.sin(packet.yaw), 0], right: packet.right ?? [Math.sin(packet.yaw), -Math.cos(packet.yaw), 0], groundPlane: false, walking: false, groundTrace: null };
       const jumpPressed = !!(packet.jumpRequested ?? packet.jump);
       if (jumpPressed) lastJumpPress = ps.time;
       // Arcade: a buffered press or a held jump (packet.jump) also counts.
@@ -389,29 +462,53 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       }
       if (mantle) {
         mantle.elapsed += dt;
-        const next = mantlePosition(mantle, mantle.elapsed), t = playerTrace(ps.origin, next);
+        const next = mantlePosition(mantle, mantle.elapsed), t = playerTrace(ps.origin, next, mantle.hull, mantle.hullMins);
         if (t.startSolid || t.allSolid || t.fraction < .999) mantle = null;
         else { ps.origin = next; if (mantle.elapsed >= mantle.duration) mantle = null; }
-        ps.velocity = [0, 0, 0]; ps.sprint = false;
+        ps.velocity = [0, 0, 0]; ps.sprint = false; onLadder = false;
         groundTrace();
         return this.getState();
       }
-      if (dive === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) launchDive();
-      checkStance(dive === 'none' ? packet.stance ?? ps.stance : 'prone');
+      if (packet.jumpRequested) ladderGrace = ps.time + 280;
+      onLadder = false;
+      const ladder = ps.time < ladderGrace || dive !== 'none' || slide !== 'none' ? null : findLadder(ps.origin);
+      if (ladder) {
+        ps.sprint = false; sprintMs = 0;
+        ladderMove(cmd, ladder);
+        groundTrace();
+        return this.getState();
+      }
+      if (dive === 'none' && slide === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) launchDive();
+      if (slide === 'none' && dive === 'none' && packet.slideRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= (c.diveStartupMs ?? 0) && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .75) launchSlide();
+      checkStance(dive !== 'none' ? 'prone' : slide !== 'none' ? 'crouch' : packet.stance ?? ps.stance);
+      if (squeeze && dive === 'none') {
+        const fit = playerTrace(ps.origin, ps.origin, maxs(), MINS);
+        if (!fit.startSolid && !fit.allSolid) squeeze = false;
+      }
       // Arcade: sprint (or jump) out of the belly slide straight to standing,
       // keeping the slide's momentum, so the next dive can chain right away.
       if (dive === 'recover' && c.diveSprintOutMs >= 0 && ps.time - landedAt >= c.diveSprintOutMs && cmd.forwardmove > 0 && ((packet.sprintHeld ?? packet.sprint) || cmd.jump)) {
         checkStance('stand');
-        if (ps.stance === 'stand') { dive = 'none'; lastDiveEnd = ps.time - c.diveCooldownMs; sprintMs = c.diveStartupMs; }
+        if (ps.stance === 'stand') { dive = 'none'; squeeze = false; lastDiveEnd = ps.time - c.diveCooldownMs; sprintMs = c.diveStartupMs; }
       }
-      ps.sprint = dive === 'none' && !cmd.ads && !!packet.sprint && pml.walking && cmd.forwardmove > 0 && ps.stance === 'stand';
+      ps.sprint = dive === 'none' && slide === 'none' && !cmd.ads && !!packet.sprint && pml.walking && cmd.forwardmove > 0 && ps.stance === 'stand';
       sprintMs = ps.sprint ? sprintMs + dt * 1000 : 0;
       if (dive === 'start' || dive === 'airborne') {
         if (ps.time - diveAt >= 60) dive = 'airborne';
         steerDive(); slideMove(true);
+      } else if (slide === 'slide') {
+        steerDive(c.slideSteer ?? 2.6);
+        friction(c.slideFriction ?? 1.35);
+        slideMove(!pml.walking);
+        const slow = Math.hypot(ps.velocity[0], ps.velocity[1]) < (c.slideMinSpeed ?? 100);
+        if (slow || ps.time - slideAt >= (c.slideDurationMs ?? 720)) slide = 'none';
       } else if (dive === 'recover') {
         friction(c.diveSlideFriction > 0 ? c.diveSlideFriction : c.friction); slideMove(!pml.walking);
-        if (ps.time - landedAt >= c.diveSlideMs + c.diveRecoverMs) { dive = 'none'; lastDiveEnd = ps.time; }
+        if (ps.time - landedAt >= c.diveSlideMs + c.diveRecoverMs) {
+          dive = 'none'; lastDiveEnd = ps.time;
+          const fit = playerTrace(ps.origin, ps.origin, [15, 15, STANCE_HULL.prone.maxsZ], MINS);
+          squeeze = !!(fit.startSolid || fit.allSolid);
+        }
       } else if (pml.walking) walkMove(cmd); else airMove(cmd);
       groundTrace();
       if ((dive === 'start' || dive === 'airborne') && pml.walking) { dive = 'recover'; landedAt = ps.time; }
@@ -423,7 +520,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       // follows the launch arc before settling into the low landing pose.
       const diveAir = dive === 'start' || dive === 'airborne';
       const eyeHeight = diveAir ? STANCE_HULL.prone.view + (STANCE_HULL.stand.view - STANCE_HULL.prone.view) * Math.max(0, 1 - (ps.time - diveAt) / 420) : STANCE_HULL[ps.stance].view;
-      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && !mantle, eyeHeight };
+      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, slide, ladder: onLadder, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && slide === 'none' && !mantle, eyeHeight };
     },
     resetInput() { ps.sprint = false; sprintMs = 0; },
     // Test/debug only (loopback preview hook): drop the hull at an origin.
@@ -435,7 +532,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         const start = [origin[0], origin[1], origin[2] + lift], end = [origin[0], origin[1], origin[2] - 512], t = playerTrace(start, end);
         if (t.startSolid || t.allSolid || t.fraction === 1) continue;
         ps.origin = lerp(start, end, t.fraction); ps.velocity = [0, 0, 0]; ps.groundEntity = false;
-        dive = 'none'; mantle = null; sprintMs = 0;
+        dive = 'none'; slide = 'none'; onLadder = false; mantle = null; squeeze = false; sprintMs = 0;
         return ps.origin.slice();
       }
       throw new Error('No collision floor within 512 units of the teleport spot.');

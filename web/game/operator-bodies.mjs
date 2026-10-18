@@ -8,6 +8,8 @@ import {PERKS} from './kino-perks.mjs';
 import {OPERATOR_BODY,visualPerks,operatorAppearance} from './operator-state.mjs';
 import {createEmotePlayback} from '../operator-emotes.mjs';
 import {canonicalWeaponId} from './armory-catalog.mjs';
+// First-person legs sit well behind the viewmodel so the gun and hands stay clear.
+export const FIRST_PERSON_LEG_SETBACK = 18;
 import {resolveWeaponCosmetic} from '../weapon-cosmetics.mjs';
 // Purely visual. It never grants a perk, item, weapon or entitlement.
 export async function createOperatorBodies({THREE,scene,appearance={},fetchImpl=fetch,onError=()=>{},onEmoteState=()=>{}}){
@@ -44,13 +46,20 @@ export async function createOperatorBodies({THREE,scene,appearance={},fetchImpl=
  function update(id,state,value,perks,dt,local){
   if(!live.has(id)){void ensure(id,value,local);return false;}const r=live.get(id);
   r.rig.root.visible=!state.out;r.rig.root.position.fromArray(state.pos??state.position);r.rig.root.rotation.z=(state.yaw??0)*Math.PI/180;
-  if(local){r.rig.root.position.x-=4*Math.cos(r.rig.root.rotation.z);r.rig.root.position.y-=4*Math.sin(r.rig.root.rotation.z);}
+  if(local){const dead=state.dead===true||state.alive===false;if(dead&&!r.frozen){const at=state.pos??state.position??[0,0,0],vel=state.vel??state.velocity??[0,0,0];r.frozen={pos:at.slice(),yaw:state.yaw??0,stance:state.stance==='crouch'||state.stance==='prone'?state.stance:'stand',speed:Math.hypot(vel[0]??0,vel[1]??0),deathIndex:Math.abs(Math.round((at[0]??0)*3))%8};}if(!dead)r.frozen=null;r.rig.root.visible=!state.out&&!dead;r.rig.root.position.x-=FIRST_PERSON_LEG_SETBACK*Math.cos(r.rig.root.rotation.z);r.rig.root.position.y-=FIRST_PERSON_LEG_SETBACK*Math.sin(r.rig.root.rotation.z);}
   r.rig.animate({...state,vel:state.vel??state.velocity},dt);r.cape?.update(time);
   if(!local){const weapon=catalog.weapons.find(w=>w.id===state.weapon)??catalog.weapons.find(w=>canonicalWeaponId(w)===canonicalWeaponId({id:state.weapon??''})),look=weapon?resolveWeaponCosmetic(catalog,weapon.id,{weaponSkins:{[weapon.id]:state.weaponFinish??'standard'}}):null,key=weapon?weapon.id+':'+look.finishId:'';if(key!==r.weaponKey){r.weaponKey=key;void r.rig.setWeapon(weapon,look?.finish).catch(onError);}}
   r.rig.attachmentMatrix('j_mainroot',matrix);r.belt.matrix.copy(matrix);r.belt.matrixWorldNeedsUpdate=true;
   void beltFor(r,perks);return true;
  }
- return {get emote(){return playback.state;},playEmote:id=>live.get('local')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local);if(!!emote!==hidden){hidden=!!emote;onEmoteState(hidden);}update('local',{...local,emote},appearance,local.perks,dt,true);for(const remote of remotes)update(remote.id,remote,remote.appearance??{},remote.perks,dt,false);const ids=new Set(['local',...remotes.map(r=>r.id)]);for(const [id,r]of live)if(!ids.has(id)){r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();live.delete(id);}},dispose(){disposed=true;events.abort();clearTimeout(toastTimer);toast?.remove();onEmoteState(false);for(const r of live.values()){r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();}live.clear();}};
+ function poseRagdoll(dt){
+  const host=live.get('local'),rag=live.get('local-ragdoll');
+  if(!host?.frozen){if(rag)rag.rig.root.visible=false;return;}
+  if(!rag){void ensure('local-ragdoll',appearance,false);return;}
+  rag.rig.root.visible=true;rag.rig.root.position.fromArray(host.frozen.pos);rag.rig.root.rotation.z=host.frozen.yaw*Math.PI/180;
+  rag.rig.animate({vel:[host.frozen.speed,0,0],yaw:host.frozen.yaw,stance:host.frozen.stance,dead:true,deathIndex:host.frozen.deathIndex},dt);
+ }
+ return {get emote(){return playback.state;},playEmote:id=>live.get('local')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local);if(!!emote!==hidden){hidden=!!emote;onEmoteState(hidden);}update('local',{...local,emote},appearance,local.perks,dt,true);poseRagdoll(dt);for(const remote of remotes)update(remote.id,remote,remote.appearance??{},remote.perks,dt,false);const ids=new Set(['local',...remotes.map(r=>r.id)]);if(live.has('local-ragdoll'))ids.add('local-ragdoll');for(const [id,r]of live)if(!ids.has(id)){r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();live.delete(id);}},dispose(){disposed=true;events.abort();clearTimeout(toastTimer);toast?.remove();onEmoteState(false);for(const r of live.values()){r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();}live.clear();}};
 }
 export function mountLocalOperator(options){
  let current=null,disposed=false;

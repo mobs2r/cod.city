@@ -40,7 +40,8 @@ export function createWeaponMovement() {
       if (landed) landingDip = Math.min(2.4, Math.max(0, -previousZSpeed) / 150);
       previousZSpeed = player.velocity[2]; landingDip *= Math.exp(-12 * dt);
       mantleLower += ((player.mantling ? 1 : 0) - mantleLower) * -Math.expm1(-24 * dt);
-      diveLift += ((player.dive && player.dive !== 'none' ? 1 : 0) - diveLift) * -Math.expm1(-DIVE_VIEWMODEL_RESPONSE * dt);
+      const viewShift = player.dive && player.dive !== 'none' || player.slide && player.slide !== 'none';
+      diveLift += ((viewShift ? 1 : 0) - diveLift) * -Math.expm1(-DIVE_VIEWMODEL_RESPONSE * dt);
       // The dive's own landing is absorbed by the raise instead of dipping.
       const dip = landingDip * (1 - diveLift);
       return { offset: [-2 * mantleLower, sway[2], sway[3] - 18 * mantleLower - dip + DIVE_VIEWMODEL_RAISE * diveLift], angles: [roll * RAD, (sway[0] - v) * RAD + .18 * mantleLower - DIVE_VIEWMODEL_PITCH * RAD * diveLift, (sway[1] - h) * RAD], footstep, landed, sprint: player.sprint, adsBlend: ads };

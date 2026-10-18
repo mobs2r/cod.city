@@ -199,7 +199,7 @@ export function createDedicatedAdapter() {
       // Keep the controller's eased eye height for crouch, dive and mantle.
       const eye = frame.camera.position[2] - frame.state.position[2];
       const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: 65 };
-      const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false});
+      const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
       operatorBodies?.step(dt,{...visual(p),ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(visual));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       renderer.render(camera); audio?.listen(camera.position, camera.forward);

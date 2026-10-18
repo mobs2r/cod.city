@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handSource, handAimBlend, attachViewmodelHands } from '../web/game/viewmodel-hands.mjs';
+import { handSource, handAimBlend, attachViewmodelHands, shellGloves } from '../web/game/viewmodel-hands.mjs';
 import { CLASS_WEAPONS, loadoutForMode } from '../web/profile.mjs';
 
 test('hands use the selected donor glove and preserve its color independently of the soldier', () => {
@@ -18,6 +18,21 @@ test('hand framing transitions continuously into the original centered ADS origi
   assert.equal(handAimBlend({ action:'ads_down', ads:false, clipTime:.25 }, 1), .75);
   assert.equal(handAimBlend({ action:'fire', ads:true, clipTime:0 }, 1), 1);
   assert.equal(handAimBlend({ action:'idle', ads:false, clipTime:0 }, 1), 0);
+});
+test('gloves are a shell over a solid hand and do not share the same surface', () => {
+  const glove = { part: 'gloves', positions: [0, 0, 1, 1, 0, 1], normals: [0, 0, 1, 0, 0, 1], uvs: [0, 0, 1, 1], skinIndex: [0, 0, 0, 0, 1, 0, 0, 0], skinWeight: [1, 0, 0, 0, 1, 0, 0, 0] };
+  const shelled = shellGloves([{ ...glove, positions: glove.positions.slice(), normals: glove.normals.slice(), uvs: glove.uvs.slice(), skinIndex: glove.skinIndex.slice(), skinWeight: glove.skinWeight.slice() }]);
+  assert.equal(shelled.length, 2);
+  const shell = shelled.find(part => part.part === 'gloves'), hand = shelled.find(part => part.flatHand);
+  assert.ok(hand && hand.part === 'skin');
+  assert.ok(hand.positions[2] < glove.positions[2], 'the hand sits inside the glove');
+  assert.ok(shell.positions[2] > glove.positions[2], 'the glove is pushed out along its normal');
+  const skinned = shellGloves([
+    { part: 'skin', positions: [0, 0, 0], normals: [0, 0, 1] },
+    { ...glove, positions: glove.positions.slice(), normals: glove.normals.slice(), uvs: glove.uvs.slice(), skinIndex: glove.skinIndex.slice(), skinWeight: glove.skinWeight.slice() },
+  ]);
+  assert.equal(skinned.filter(part => part.flatHand).length, 0);
+  assert.ok(skinned.find(part => part.part === 'gloves').positions[2] > 1);
 });
 test('every class weapon can be selected at rank one and after prestige', () => {
   assert.ok(CLASS_WEAPONS.length > 20);

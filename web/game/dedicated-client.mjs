@@ -7,7 +7,7 @@ export function dedicatedCommand(command, seq) {
   const yaw = Number.isFinite(command.yaw) ? Math.atan2(Math.sin(command.yaw), Math.cos(command.yaw)) : 0;
   return { seq, yaw, pitch: clamp(command.pitch, Math.PI / 2), aimYaw: clamp(command.aimYaw, Math.PI / 3), aimPitch: clamp(command.aimPitch, Math.PI / 3),
     moveX: clamp(command.moveX, 1), moveY: clamp(command.moveY, 1), stance: ['stand', 'crouch', 'prone'].includes(command.stance) ? command.stance : 'stand',
-    ...Object.fromEntries(BUTTONS.map(k => [k, !!(command[k] || command.pressed?.[k])])), jump: !!(command.jumpRequested || command.jump), dive: !!command.diveRequested };
+    ...Object.fromEntries(BUTTONS.map(k => [k, !!(command[k] || command.pressed?.[k])])), jump: !!(command.jumpRequested || command.jump), dive: !!command.diveRequested, slide: !!command.slideRequested };
 }
 export function createDedicatedClient({ initial, send, subscribe, now = () => performance.now() }) {
   if (initial?.type !== 'dedicated_ready' || !initial.you || !validSnapshot(initial.snapshot, initial.matchId, initial.you)) throw Error('Invalid dedicated welcome.');

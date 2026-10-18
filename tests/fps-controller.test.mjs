@@ -17,12 +17,28 @@ test('scripted camera handoff restores authored yaw and pitch to the controller'
   const bad = new FPSController({ movement:adapter(() => ({ viewAngles:[NaN,0] })) });
   assert.throws(() => bad.advance({}, 1/120), /camera handoff/);
 });
-test('PC Shift + Control requests a dolphin dive once without overriding prone with hold-crouch',()=>{
-  const movement=adapter((command,state)=>command.diveRequested?{stance:'prone',dive:'start',sprint:false}:{}),controller=new FPSController({movement});
+test('PC Shift + Control holds crouch and does not dolphin dive',()=>{
+  const movement=adapter((command)=>command.slideRequested?{stance:'crouch',slide:'slide',sprint:false}:{stance:command.stance,sprint:command.sprint}),controller=new FPSController({movement});
+  controller.advance({moveY:1,sprint:true},1/120);
   controller.advance({moveY:1,sprint:true,crouchHold:true,pressed:{crouchHold:true}},1/120);
-  assert.equal(movement.calls[0].command.diveRequested,true);assert.equal(movement.calls[0].command.stance,'prone');
-  controller.advance({moveY:1,sprint:true,crouchHold:true,pressed:{}},.05);
-  assert.equal(movement.calls.filter(c=>c.command.diveRequested).length,1);assert.ok(movement.calls.every(c=>c.command.stance==='prone'));assert.equal(controller.ads,false);
+  assert.equal(movement.calls[1].command.diveRequested,false);
+  assert.equal(movement.calls[1].command.slideRequested,false);
+  assert.equal(movement.calls[1].command.stance,'crouch');
+});
+test('sprint + C requests one slide and stays crouched; sprint + Z still dives',()=>{
+  const movement=adapter((command,state)=>command.slideRequested?{stance:'crouch',slide:'slide',sprint:false,dive:'none'}:command.diveRequested?{stance:'prone',dive:'start',slide:'none',sprint:false}:{stance:command.stance,slide:state.slide??'none',dive:state.dive,sprint:command.sprint}),controller=new FPSController({movement});
+  controller.advance({moveY:1,sprint:true},1/120);
+  let frame=controller.advance({moveY:1,sprint:true,crouch:true,pressed:{crouch:true}},1/120);
+  assert.equal(movement.calls[1].command.slideRequested,true);
+  assert.equal(movement.calls[1].command.diveRequested,false);
+  assert.equal(frame.state.slide,'slide');
+  frame=controller.advance({moveY:1,sprint:true},.05);
+  assert.equal(movement.calls.filter(c=>c.command.slideRequested).length,1);
+  assert.equal(frame.state.stance,'crouch');
+  const dive=new FPSController({movement:adapter((command)=>command.diveRequested?{dive:'start',stance:'prone',slide:'none',sprint:false}:{})});
+  dive.advance({moveY:1,sprint:true},1/120);
+  dive.advance({moveY:1,sprint:true,prone:true,pressed:{prone:true}},1/120);
+  assert.equal(dive.state.dive,'start');
 });
 
 test('an actual movement adapter is mandatory; input never integrates free-flight position', () => {
