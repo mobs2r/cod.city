@@ -80,7 +80,7 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
   if (adminStore === 'not_configured') {
     log.warn?.('[cod.city] CODCITY_DATABASE_URL is not set. Admin writes return 503 admin_store_not_configured. Bans and groups are not stored.');
   }
-  const roles = createRoleLookup({ client, omerta, serverName: adminEnv.serverName, now, log });
+  const roles = createRoleLookup({ client, omerta, serverName: adminEnv.serverName, gates: adminEnv.gates, now, log });
   const age = createAgeCheck({ client, mode: config.mode, setting: adminEnv.ageCheck, gates: adminEnv.gates, maxAgeSeconds: adminEnv.ageMax, now, log });
   await age.probe();
   if (config.mode === 'illicit' && client.operatorReady && !client.legacyReady) {

@@ -132,7 +132,8 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     if (!response.ok || response.redirected) {
       const upstream = response.status;
       const statusCode = upstream >= 400 && upstream < 500 ? upstream : upstream >= 500 ? upstream : 502;
-      throw Object.assign(new Error(safeText(data?.error, 180) || `Omerta returned ${response.status}`), { statusCode });
+      const code = typeof data?.code === 'string' ? data.code.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 64) : '';
+      throw Object.assign(new Error(safeText(data?.error, 180) || `Omerta returned ${response.status}`), { statusCode, code });
     }
     return data;
   }
@@ -196,8 +197,8 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   }
   const BAN_REASONS = new Set(['cheating', 'exploiting', 'griefing', 'harassment', 'hate_speech', 'impersonation', 'ban_evasion', 'underage', 'spam', 'other']);
   // A 409 is success. A 5xx, or a call that never got a status, is retried once.
-  // A 403 and a 422 are not retried. The error text is returned for the admin.
-  // Only a 403 that says the target is the owner or protected lifts a local ban.
+  // A 403 and a 422 are not retried. The error text and code are returned for
+  // the admin. A local ban is lifted only for 403 owner_target or protected_target.
   async function postIdempotent(path, body) {
     let last = null;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -215,6 +216,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
       ok: false,
       status: Number.isInteger(last?.statusCode) ? last.statusCode : null,
       error: String(last?.message || ''),
+      code: typeof last?.code === 'string' ? last.code : '',
     };
   }
   async function reportAudit(row) {

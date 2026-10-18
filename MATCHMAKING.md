@@ -454,10 +454,14 @@ failed lookup are refused before the player is dropped and before the
 15-minute local ban. A ban that passes that check drops the player and
 refuses that account on this process for 15 minutes, including at the next
 ticket issue. The same ban is posted to `POST /api/integrations/codcity/bans`.
-That local ban is lifted only when the post is a 403 whose error says the
-target is the owner or is protected. Any other 403, a 422, and a 503 keep
-the 15-minute ban. The admin sees Omerta's error text. A 503 also says Omerta
-did not record the ban. A 503 is retried once. A 403 and a 422 are not
+That local ban is lifted only when the post is a 403 with code `owner_target`
+or `protected_target`. The match is on that code, not the error text.
+`protected_target` is a staff target when the actor is not the owner, and it
+lifts. Any other code or status keeps the 15-minute ban, including 403
+`permanent_requires_staff`, 403 `all_scope_requires_staff`, 422 `stale_target`,
+and 503 `target_lookup_failed`. The admin sees Omerta's error and is not told
+the ban succeeded. A 503 note ends the Omerta error with a period and says
+Omerta did not record the ban. A 503 is retried once. A 403 and a 422 are not
 retried. The body is `event_id`,
 `actor_link_id`, `target_link_id`, `server`, `scope` (`server` or `all`),
 `reason_id`, `reason`, and `duration_seconds`. Audit posts `event_id`,

@@ -14,7 +14,7 @@ export function roleAddition(data) {
   return null;
 }
 
-export function createRoleLookup({ omerta, serverName = '', now = Date.now, log = console } = {}) {
+export function createRoleLookup({ omerta, serverName = '', gates = false, now = Date.now, log = console } = {}) {
   const cache = new Map();
 
   async function fetchRole(linkId) {
@@ -26,8 +26,9 @@ export function createRoleLookup({ omerta, serverName = '', now = Date.now, log 
     }
   }
 
-  // A grant also requires the account to be linked and not banned. HTTP 404
-  // means the eligibility route is not deployed yet, so the role route still answers.
+  // A grant also requires the account to be linked and not banned. With the
+  // gates off, HTTP 404 means the eligibility route is not deployed yet, so
+  // the role route still answers. With the gates on, a 404 is not eligible.
   // Any other eligibility error grants nothing.
   async function eligible(linkId) {
     if (typeof omerta?.eligibility !== 'function') return true;
@@ -36,7 +37,7 @@ export function createRoleLookup({ omerta, serverName = '', now = Date.now, log 
       if (!standing || standing.banned === true || standing.linked === false) return false;
       return true;
     } catch (error) {
-      if (error?.statusCode === 404) return true;
+      if (!gates && error?.statusCode === 404) return true;
       log.warn?.(`[cod.city] Eligibility refused a role grant for ${linkId}: ${error?.message || 'unavailable'}`);
       return false;
     }

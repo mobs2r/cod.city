@@ -91,13 +91,15 @@ export function matchCommand() {
 
 const UNCHECKED = 'That account could not be checked. The action was refused.';
 
-// Lift only when Omerta says this target is the owner or is protected.
-// "the actor isn't the owner" is a different 403 and keeps the local ban.
+// Lift only a 403 whose code is owner_target or protected_target.
+// protected_target is "Only an owner can ban an owner or admin": a staff
+// target when the actor is not the owner. That case lifts. The error text
+// is not consulted. Other codes keep the local ban.
+const BAN_LIFT_CODES = new Set(['owner_target', 'protected_target']);
+
 export function banReportLiftsLocal(report) {
   if (report?.status !== 403) return false;
-  const text = String(report.error || '').toLowerCase().replace(/\s+/g, ' ');
-  if (text.includes('protected')) return true;
-  return text.includes('target is the owner') || text.includes('target is an owner');
+  return BAN_LIFT_CODES.has(String(report.code || ''));
 }
 
 // Kick and ban resolve the target and run guard before apply. apply is what
@@ -169,9 +171,9 @@ export async function runMatchAdminAction({ command, resolveLocal, guard, apply,
     return { ok: false, lifted: true, error: detail || 'Omerta refused this ban.' };
   }
   const missed = reported.status >= 500 || reported.status == null;
+  const recorded = detail ? (detail.endsWith('.') ? detail : `${detail}.`) : '';
   const note = missed
-    ? (detail ? `${detail} Omerta did not record this ban.` : 'Omerta did not record this ban.')
+    ? (recorded ? `${recorded} Omerta did not record this ban.` : 'Omerta did not record this ban.')
     : (detail || 'Omerta refused this ban.');
-  const text = data.text ? `${data.text} ${note}` : note;
-  return { ...data, text };
+  return { ok: false, error: note };
 }

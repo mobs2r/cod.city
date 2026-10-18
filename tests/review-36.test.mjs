@@ -372,10 +372,10 @@ test('C1 match admin checks the target before kick or the local ban, and an owne
 
     const lifted = await act(
       { action: 'ban', target: 'guest', actor: { role: 'admin', immunity: 80 } },
-      { reportBan: async () => ({ ok: false, status: 403, error: 'The target is the owner.' }) },
+      { reportBan: async () => ({ ok: false, status: 403, error: 'The Omerta owner cannot be banned', code: 'owner_target' }) },
     );
     assert.equal(lifted.lifted, true);
-    assert.equal(lifted.error, 'The target is the owner.');
+    assert.equal(lifted.error, 'The Omerta owner cannot be banned');
     assert.ok(guest.closed);
     assert.equal(matchmaking.banned(PLAYER_LINK), false);
     assert.equal(serverBans.banned('match', PLAYER_LINK), false);
@@ -431,26 +431,25 @@ test('reportBan retries a 503 once and does not retry a 403', async () => {
   assert.equal(seen.length, 3);
 });
 
-// A stale actor is a null actor on Omerta's side, so it comes back as one of
-// the staff 403s. Those keep the local ban. Only an owner or protected target lifts it.
+// Omerta #193 (54afddf) POST /bans bodies. Lift only 403 owner_target or protected_target.
 const BAN_REPORTS = [
-  { name: 'a perm ban where the actor is not staff keeps the local ban', status: 403, error: 'A permanent ban requires staff.', lift: false, calls: 1 },
-  { name: "scope 'all' where the actor is not staff keeps the local ban", status: 403, error: "Scope 'all' requires staff.", lift: false, calls: 1 },
-  { name: 'a 403 that says the target is the owner lifts the local ban', status: 403, error: 'The target is the owner.', lift: true, calls: 1 },
-  { name: 'a protected target 403 lifts the local ban', status: 403, error: 'The target is protected.', lift: true, calls: 1 },
-  { name: "a 403 that the target is an admin and the actor isn't the owner keeps the local ban", status: 403, error: "The target is an admin and the actor isn't the owner.", lift: false, calls: 1 },
-  { name: 'a failed target lookup 503 keeps the local ban', status: 503, error: 'Could not verify the Cod.City ban target', lift: false, calls: 2, missed: true },
-  { name: 'a stale target 422 keeps the local ban', status: 422, error: 'The ban target is stale.', lift: false, calls: 1 },
+  { name: '403 owner_target lifts the local ban', status: 403, body: { error: 'The Omerta owner cannot be banned', code: 'owner_target' }, lift: true },
+  { name: '403 protected_target lifts the local ban', status: 403, body: { error: 'Only an owner can ban an owner or admin', code: 'protected_target' }, lift: true },
+  { name: '403 permanent_requires_staff keeps the local ban', status: 403, body: { error: 'A permanent Cod.City ban requires an owner or admin', code: 'permanent_requires_staff' }, lift: false },
+  { name: '403 all_scope_requires_staff keeps the local ban', status: 403, body: { error: 'A Cod.City ban for every server requires an owner or admin', code: 'all_scope_requires_staff' }, lift: false },
+  { name: '503 target_lookup_failed keeps the local ban', status: 503, body: { error: 'Could not record Cod.City ban', code: 'target_lookup_failed' }, lift: false, calls: 2 },
+  { name: '422 stale_target keeps the local ban', status: 422, body: { error: 'This Cod.City link is no longer active', code: 'stale_target' }, lift: false },
+  { name: 'a 400 with only an error and no code keeps the local ban', status: 400, body: { error: 'The Omerta owner cannot be banned' }, lift: false },
 ];
 
-async function refusedLocalBan(status, error) {
+async function refusedLocalBan({ status, body }) {
   let calls = 0;
   const api = createOmertaIntegration({
     origin: 'https://omerta.example',
     apiKey: 'k'.repeat(32),
     fetchImpl: async () => {
       calls += 1;
-      return { ok: false, status, json: async () => ({ error }) };
+      return { ok: false, status, json: async () => body };
     },
   });
   const reported = await api.reportBan({ linkId: PLAYER_LINK, server: 'match', actor: ADMIN_LINK, scope: 'server', reason: 'r' });
@@ -472,24 +471,24 @@ async function refusedLocalBan(status, error) {
 
 for (const item of BAN_REPORTS) {
   test(item.name, async () => {
-    const outcome = await refusedLocalBan(item.status, item.error);
-    assert.equal(outcome.calls, item.calls);
+    const outcome = await refusedLocalBan(item);
+    assert.equal(outcome.calls, item.calls || 1);
     assert.equal(outcome.reported.status, item.status);
-    assert.equal(outcome.reported.error, item.error);
+    assert.equal(outcome.reported.error, item.body.error);
+    assert.equal(outcome.reported.code, item.body.code || '');
+    assert.equal('code' in item.body, item.body.code != null);
     assert.ok(outcome.guest.closed);
+    assert.equal(outcome.result.ok, false);
     if (item.lift) {
-      assert.equal(outcome.result.ok, false);
       assert.equal(outcome.result.lifted, true);
-      assert.equal(outcome.result.error, item.error);
+      assert.equal(outcome.result.error, item.body.error);
       assert.equal(outcome.local, false);
       assert.equal(outcome.lobby, false);
       return;
     }
-    assert.equal(outcome.result.ok, true);
     assert.equal(outcome.result.lifted, undefined);
-    assert.match(outcome.result.text, new RegExp(item.error.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-    if (item.missed) assert.match(outcome.result.text, /Omerta did not record this ban/);
-    else assert.equal(outcome.result.text.includes('Omerta did not record this ban'), false);
+    if (item.status >= 500) assert.equal(outcome.result.error, `${item.body.error}. Omerta did not record this ban.`);
+    else assert.equal(outcome.result.error, item.body.error);
     assert.equal(outcome.local, true);
     assert.equal(outcome.lobby, true);
   });
@@ -619,15 +618,14 @@ test('gates-on eligibility 404 fails closed and beforeTicket passes the server',
     assert.equal(ticket.body.reason, 'ban-unavailable');
     assert.equal(ticket.body.error, 'Ban list unavailable.');
     assert.equal(seen.includes('alpha'), true);
-    const roles = createRoleLookup({
-      omerta: {
-        async eligibility() { throw Object.assign(Error('missing'), { statusCode: 404 }); },
-        async accessRole() { return { allowed: true, role: 'admin' }; },
-      },
-      serverName: 'match',
-      log: quiet,
-    });
-    assert.equal(await roles.addition(ADMIN_LINK), 'admin');
+    const roleOmerta = {
+      async eligibility() { throw Object.assign(Error('missing'), { statusCode: 404 }); },
+      async accessRole() { return { allowed: true, role: 'admin' }; },
+    };
+    const closed = createRoleLookup({ omerta: roleOmerta, serverName: 'match', gates: true, log: quiet });
+    assert.equal(await closed.addition(ADMIN_LINK), null);
+    const open = createRoleLookup({ omerta: roleOmerta, serverName: 'match', gates: false, log: quiet });
+    assert.equal(await open.addition(ADMIN_LINK), 'admin');
   } finally {
     await suite.close();
     await rm(rootDir, { recursive: true, force: true });
@@ -636,4 +634,41 @@ test('gates-on eligibility 404 fails closed and beforeTicket passes the server',
 
 test('the CoD 3 disc label is the player-facing title', () => {
   assert.equal(REQUIRED_DISCS.find(disc => disc.id === 'cod3').title, 'CoD 3');
+});
+
+test('a kick or ban by link closes every socket of that account', async () => {
+  const matchmaking = createMatchmaking();
+  const socket = () => ({ closed: false, sent: [], send() {}, close(code) { this.closed = code || true; } });
+  const first = socket();
+  const second = socket();
+  const other = socket();
+  matchmaking.connect(first, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+  matchmaking.connect(second, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+  matchmaking.connect(other, { account: { verified: true, linkId: ADMIN_LINK, name: 'guest' } });
+  const ambiguous = await matchmaking.commands.apply({ action: 'kick', target: 'guest', actor: { role: 'admin', immunity: 80 }, checkTargetRank: false });
+  assert.equal(ambiguous.ok, false);
+  assert.match(ambiguous.error, /not unique/);
+  assert.equal(first.closed, false);
+  assert.equal(second.closed, false);
+  assert.equal(other.closed, false);
+  const kicked = await matchmaking.commands.apply({ action: 'kick', target: PLAYER_LINK, actor: { role: 'admin', immunity: 80 }, checkTargetRank: false });
+  assert.equal(kicked.ok, true);
+  assert.equal(kicked.linkId, PLAYER_LINK);
+  assert.ok(first.closed);
+  assert.ok(second.closed);
+  assert.equal(other.closed, false);
+  const again = socket();
+  const twin = socket();
+  matchmaking.connect(again, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+  matchmaking.connect(twin, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+  const banned = await matchmaking.commands.apply({ action: 'ban', target: PLAYER_LINK, actor: { role: 'admin', immunity: 80 }, checkTargetRank: false });
+  assert.equal(banned.ok, true);
+  assert.equal(banned.linkId, PLAYER_LINK);
+  assert.ok(again.closed);
+  assert.ok(twin.closed);
+  assert.equal(matchmaking.banned(PLAYER_LINK), true);
+  assert.equal(other.closed, false);
+  const returning = socket();
+  assert.equal(matchmaking.connect(returning, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } }), null);
+  assert.ok(returning.closed);
 });

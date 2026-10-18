@@ -239,10 +239,13 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
   function findPlayer(query) {
     const text = String(query ?? '').trim();
     const lower = text.toLowerCase();
-    const matches = [...clients.values()].filter(client => !client.bot && client.account?.linkId && (client.id === text || client.account.linkId === text || client.profile.name.toLowerCase() === lower));
-    if (matches.length > 1) return { error: 'That name is not unique. Use the id from players.' };
+    const matches = [...clients.values()].filter(client => !client.bot && client.account?.linkId && (client.id === text || client.account.linkId.toLowerCase() === lower || client.profile.name.toLowerCase() === lower));
     if (!matches.length) return { error: 'That player is not on this server.' };
-    return { client: matches[0] };
+    const accounts = new Set(matches.map(client => client.account.linkId.toLowerCase()));
+    if (accounts.size > 1) return { error: 'That name is not unique. Use the id from players.' };
+    const linkId = matches[0].account.linkId.toLowerCase();
+    const sockets = [...clients.values()].filter(client => !client.bot && client.account?.linkId && client.account.linkId.toLowerCase() === linkId);
+    return { client: sockets[0], clients: sockets };
   }
   // Live effect only. The web process checks the role, then calls apply.
   // Ban drops the connection and refuses that account on this process for
@@ -282,18 +285,20 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       if (action === 'kick' || action === 'ban') {
         const found = findPlayer(command.target);
         if (found.error) return { ok: false, error: found.error };
-        const { name } = found.client.profile;
-        const linkId = found.client.account.linkId;
+        const targets = found.clients?.length ? found.clients : [found.client];
+        const { name } = targets[0].profile;
+        const linkId = targets[0].account.linkId;
         if (typeof targetRank === 'function' && command.checkTargetRank !== false) {
           let verdict = null;
           try {
-            verdict = await targetRank({ linkId, name, steamId: found.client.account?.steamId || found.client.account?.steamid64 || '', actor: command.actor || null, action });
+            verdict = await targetRank({ linkId, name, steamId: targets[0].account?.steamId || targets[0].account?.steamid64 || '', actor: command.actor || null, action });
           } catch {
             return { ok: false, error: 'That account could not be checked. The action was refused.' };
           }
           if (!verdict?.ok) return { ok: false, error: verdict?.error || 'That rank is equal or higher.' };
         }
-        drop(found.client, action === 'ban' ? 'You are banned from this server.' : 'You were kicked from this server.');
+        const notice = action === 'ban' ? 'You are banned from this server.' : 'You were kicked from this server.';
+        for (const client of targets) drop(client, notice);
         if (action === 'ban') {
           bans.set(linkId, now() + BAN_MS);
           return { ok: true, action: 'ban', name, linkId, persisted: false, ttlMs: BAN_MS, text: `Banned ${name} for 15 minutes.` };
