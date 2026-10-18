@@ -269,8 +269,9 @@ export function createAdminHttp({ rootDir, access, commands, bans, store, live, 
         json(response, 403, { error: 'That server is outside your scope.' });
         return true;
       }
-      if (server === '*' && existing?.server_scope !== '*' && person.rank !== 'owner') {
-        json(response, 403, { error: 'Only the owner can widen a scope to every server.' });
+      // Holding '*' does not let an admin give it away. Only the owner can write that scope.
+      if (server === '*' && person.rank !== 'owner') {
+        json(response, 403, { error: 'Only the owner can grant a scope of every server.' });
         return true;
       }
       if (existing && (existing.id === 'owner' || existing.rank === 'owner' || !rankBelow(person.rank, existing.rank) || effectiveImmunity(existing.rank, existing.immunity) >= person.immunity)) {
@@ -305,7 +306,7 @@ export function createAdminHttp({ rootDir, access, commands, bans, store, live, 
       }
       const memberScope = text(body.server || group.server_scope, 32) || '*';
       if (!scopeWithin(person, memberScope) || !scopeWithin(person, group.server_scope || '*')) { json(response, 403, { error: 'That server is outside your scope.' }); return true; }
-      if (memberScope === '*' && person.rank !== 'owner') { json(response, 403, { error: 'Only the owner can widen a scope to every server.' }); return true; }
+      if (memberScope === '*' && person.rank !== 'owner') { json(response, 403, { error: 'Only the owner can grant a scope of every server.' }); return true; }
       if (mode === 'illicit' && (group.rank === 'admin' || group.rank === 'owner')) { json(response, 403, { error: 'Illicit mode takes admin and owner from Omerta, not a local group.' }); return true; }
       try {
         await store.addMember({ id: randomUUID(), account_id: text(body.accountId, 80) || null, steamid64: text(body.steamId, 20) || null, display_name: text(body.name, 40), group_id: group.id, server_scope: memberScope, created_at: new Date().toISOString() });

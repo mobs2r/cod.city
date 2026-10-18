@@ -12,7 +12,7 @@ import { createProgressionTickets } from './runtime/progression-ticket.mjs';
 import { createMatchTickets, readMatchTicket, signWorkerRequest, signRelayHeaders, createWorkerAuth, createServerBans, rosterAfterRelay } from './runtime/match-ticket.mjs';
 import { signMatchReport, verifyMatchReport, rosterWithinLimit } from './runtime/match-report.mjs';
 import { resolveMatchServer } from './runtime/match-servers.mjs';
-import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand } from './runtime/match-admin.mjs';
+import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
@@ -348,10 +348,9 @@ const matchmaking = createMatchmaking({
   readyMaps: readyMultiplayerMaps,
   testFill: client => client.local,
   chatEmotes: account => omerta.emotes(account),
-  targetRank: ({ linkId, actor }) => {
-    if (config.mode !== 'illicit') return { ok: true };
-    return adminSuite.guardMatchTarget({ linkId, actorRole: actor?.role });
-  },
+  targetRank: ({ linkId, steamId, name, actor, action }) => adminSuite.guardMatchTarget({
+    linkId, steamId, name, actorRole: actor?.role, actorImmunity: actor?.immunity, action,
+  }),
 });
 adminSuite = await createAdminSuite({
   config, omerta, rootDir: root,
@@ -460,46 +459,48 @@ function adminServer(name) {
   return null;
 }
 const MATCH_LINK = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+async function forwardMatchAdmin(server, body) {
+  const key = keyForServer(server.name);
+  if (!key) throw Object.assign(new Error('Match admin forwarding is not configured.'), { statusCode: 503 });
+  const raw = Buffer.from(JSON.stringify({ ...body, server: server.name }));
+  const signed = signWorkerRequest(key, { method: 'POST', path: '/api/internal/admin', server: server.name, body: raw });
+  const response = await fetch(new URL('/api/internal/admin', server.origin), {
+    method: 'POST', headers: signed.headers,
+    body: signed.body, signal: AbortSignal.timeout(8000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return { ok: false, error: 'The match server rejected the admin command.' };
+  return data;
+}
+async function liftMatchBan(server, linkId) {
+  serverBans.lift(server.name, linkId);
+  if (!server.origin) { matchmaking.unban(linkId); return; }
+  await forwardMatchAdmin(server, { action: 'unban', target: linkId }).catch(error => {
+    console.error(`[cod.city] Could not lift the match ban for ${linkId}: ${error?.message || 'rejected'}`);
+  });
+}
 async function applyMatchCommand(command) {
   const server = adminServer(command?.server);
   if (!server) return { ok: false, error: 'Unknown match server. Type servers.' };
-  let next = command;
-  if (config.mode === 'illicit' && (command?.action === 'kick' || command?.action === 'ban')) {
-    let linkId = '';
-    if (!server.origin) {
-      const found = matchmaking.findAccount(command.target);
-      if (found.error) return { ok: false, error: found.error };
-      linkId = found.linkId || '';
-    } else if (MATCH_LINK.test(String(command.target || ''))) linkId = command.target;
-    if (linkId) {
-      const verdict = await adminSuite.guardMatchTarget({ linkId, actorRole: command.actor?.role });
-      if (!verdict.ok) return { ok: false, error: verdict.error };
-      next = { ...command, checkTargetRank: false };
-    }
-  }
-  let data;
-  if (!server.origin) data = await matchmaking.commands.apply(next);
-  else {
-    const key = keyForServer(server.name);
-    if (!key) throw Object.assign(new Error('Match admin forwarding is not configured.'), { statusCode: 503 });
-    const raw = Buffer.from(JSON.stringify({ ...next, server: server.name }));
-    const signed = signWorkerRequest(key, { method: 'POST', path: '/api/internal/admin', server: server.name, body: raw });
-    const response = await fetch(new URL('/api/internal/admin', server.origin), {
-      method: 'POST', headers: signed.headers,
-      body: signed.body, signal: AbortSignal.timeout(8000),
-    });
-    data = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: 'The match server rejected the admin command.' };
-  }
-  if (command?.action === 'ban' && data?.linkId) {
-    serverBans.ban(server.name, data.linkId);
-    let scope = command.scope === 'all' ? 'all' : 'server';
-    if (scope === 'all') {
-      const described = await adminSuite.access.describe({ accountId: command.actor?.linkId || '', name: command.actor?.name || '' });
-      if (described.rank !== 'owner') scope = null;
-    }
-    if (scope) {
-      void omerta.reportBan({
+  const punitive = command?.action === 'kick' || command?.action === 'ban';
+  return runMatchAdminAction({
+    command,
+    resolveLocal: () => {
+      if (!punitive) return null;
+      if (!server.origin) return matchmaking.findAccount(command.target);
+      if (MATCH_LINK.test(String(command.target || ''))) return { linkId: command.target };
+      return { defer: true };
+    },
+    guard: target => adminSuite.guardMatchTarget(target),
+    apply: next => server.origin ? forwardMatchAdmin(server, next) : matchmaking.commands.apply(next),
+    rememberBan: linkId => { serverBans.ban(server.name, linkId); },
+    reportBan: async data => {
+      let scope = command.scope === 'all' ? 'all' : 'server';
+      if (scope === 'all') {
+        const described = await adminSuite.access.describe({ accountId: command.actor?.linkId || '', name: command.actor?.name || '' });
+        if (described.rank !== 'owner') return null;
+      }
+      return omerta.reportBan({
         linkId: data.linkId,
         server: server.name,
         actor: command.actor?.linkId,
@@ -508,9 +509,9 @@ async function applyMatchCommand(command) {
         reason: command.reason || command.text,
         durationSeconds: Number.isInteger(data.ttlMs) ? Math.floor(data.ttlMs / 1000) : 900,
       });
-    }
-  }
-  return data;
+    },
+    liftBan: linkId => liftMatchBan(server, linkId),
+  });
 }
 installMatchAdmin(createMatchAdmin({
   authorize: async account => {
@@ -518,7 +519,7 @@ installMatchAdmin(createMatchAdmin({
       const decision = await omerta.adminRole({ ...account, verified: account.verified === true, server: config.serverName || '' });
       const role = decision?.role;
       if (!decision?.allowed || (role !== 'owner' && role !== 'admin')) return { allowed: false, role: null, error: decision?.error || 'Admin role required.' };
-      return { allowed: true, role };
+      return { allowed: true, role, immunity: decision.immunity };
     }
     const described = await adminSuite.access.describe({
       accountId: account.linkId,
@@ -527,7 +528,7 @@ installMatchAdmin(createMatchAdmin({
       platformVerified: true,
     });
     if (described.rank !== 'owner' && described.rank !== 'admin') return { allowed: false, role: null, error: 'Admin role required.' };
-    return { allowed: true, role: described.rank };
+    return { allowed: true, role: described.rank, immunity: described.immunity };
   },
   apply: command => applyMatchCommand(command),
   audit: row => omerta.reportAudit(row),

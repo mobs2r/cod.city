@@ -50,8 +50,11 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
       if (action === 'announce' && !text) { note('refused'); return { status: 400, body: { admin: true, error: 'Announcement is empty.' } }; }
       const result = await apply({
         action, target, text,
-        actor: { linkId: account.linkId, name: account.name, role: decision.role || '' },
+        actor: { linkId: account.linkId, name: account.name, role: decision.role || '', immunity: decision.immunity },
         server,
+        scope: input?.scope,
+        reason_id: input?.reason_id,
+        reason: input?.reason,
       });
       const safe = result && typeof result === 'object' ? result : { ok: false, error: 'The match server rejected the admin command.' };
       note(safe.ok === false ? 'refused' : 'ok', safe.linkId || null);
@@ -82,4 +85,65 @@ export function installMatchCommand(apply) {
 
 export function matchCommand() {
   return command;
+}
+
+const UNCHECKED = 'That account could not be checked. The action was refused.';
+
+// Kick and ban resolve the target and run guard before apply. apply is what
+// drops the connection. rememberBan runs only after that guard passes.
+// A 403 from reportBan lifts the local ban; the caller undoes both stores.
+export async function runMatchAdminAction({ command, resolveLocal, guard, apply, rememberBan, reportBan, liftBan } = {}) {
+  const action = command?.action;
+  const punitive = action === 'kick' || action === 'ban';
+  let checked = '';
+  if (punitive) {
+    let found = null;
+    try { found = typeof resolveLocal === 'function' ? await resolveLocal(command) : null; }
+    catch { return { ok: false, error: UNCHECKED }; }
+    if (found?.error) return { ok: false, error: found.error };
+    if (found?.defer !== true) {
+      const linkId = String(found?.linkId || '');
+      if (!linkId) return { ok: false, error: UNCHECKED };
+      let verdict = null;
+      try {
+        verdict = await guard({
+          linkId,
+          steamId: found.steamId || '',
+          name: found.name || '',
+          actorRole: command.actor?.role,
+          actorImmunity: command.actor?.immunity,
+          action,
+        });
+      } catch { return { ok: false, error: UNCHECKED }; }
+      if (!verdict?.ok) return { ok: false, error: verdict?.error || UNCHECKED };
+      checked = linkId.toLowerCase();
+    }
+  }
+  const data = await apply(command);
+  if (!data || data.ok === false) return data || { ok: false, error: 'The match server rejected the admin command.' };
+  if (punitive && data.linkId && String(data.linkId).toLowerCase() !== checked) {
+    let verdict = null;
+    try {
+      verdict = await guard({
+        linkId: data.linkId,
+        actorRole: command.actor?.role,
+        actorImmunity: command.actor?.immunity,
+        action,
+      });
+    } catch { verdict = null; }
+    if (!verdict?.ok) {
+      await liftBan?.(data.linkId);
+      return { ok: false, error: verdict?.error || UNCHECKED };
+    }
+  }
+  if (action !== 'ban' || !data.linkId) return data;
+  rememberBan?.(data.linkId);
+  let reported = null;
+  try { reported = typeof reportBan === 'function' ? await reportBan(data) : null; }
+  catch { reported = null; }
+  if (reported?.status === 403) {
+    await liftBan?.(data.linkId);
+    return { ok: false, lifted: true, error: 'Nobody can kick or ban the owner.' };
+  }
+  return data;
 }

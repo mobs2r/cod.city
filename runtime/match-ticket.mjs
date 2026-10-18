@@ -221,5 +221,11 @@ export function createServerBans({ now = () => Date.now(), ttlMs = 15 * 60 * 100
       if (until <= now()) { bans.delete(key); return false; }
       return true;
     },
+    lift(server, linkId) {
+      const name = serverNameOf(server);
+      const id = String(linkId || '').toLowerCase();
+      if (!name || !UUID.test(id)) return false;
+      return bans.delete(`${name}\0${id}`);
+    },
   };
 }

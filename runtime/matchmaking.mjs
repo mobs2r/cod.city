@@ -268,6 +268,11 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         for (const member of members) drop(member);
         return { ok: true, text: 'Match ended.', matchId: lobby.matchId || null };
       }
+      if (action === 'unban') {
+        const id = String(command.target || '');
+        if (id) bans.delete(id);
+        return { ok: true, action: 'unban', linkId: id };
+      }
       if (action === 'kick' || action === 'ban') {
         const found = findPlayer(command.target);
         if (found.error) return { ok: false, error: found.error };
@@ -276,7 +281,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         if (typeof targetRank === 'function' && command.checkTargetRank !== false) {
           let verdict = null;
           try {
-            verdict = await targetRank({ linkId, name, actor: command.actor || null, action });
+            verdict = await targetRank({ linkId, name, steamId: found.client.account?.steamId || found.client.account?.steamid64 || '', actor: command.actor || null, action });
           } catch {
             return { ok: false, error: 'That account could not be checked. The action was refused.' };
           }
@@ -295,7 +300,12 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
 
   return {
     connect(conn, { local = false, account = null } = {}) {
-      const verifiedAccount = account?.verified === true && /^[0-9a-f-]{36}$/i.test(account.linkId || '') ? { linkId: account.linkId, name: clean(account.name, 24) || 'Omerta player' } : null;
+      const steam = String(account?.steamId || account?.steamid64 || '');
+      const verifiedAccount = account?.verified === true && /^[0-9a-f-]{36}$/i.test(account.linkId || '') ? {
+        linkId: account.linkId,
+        name: clean(account.name, 24) || 'Omerta player',
+        steamId: /^7656119[0-9]{10}$/.test(steam) ? steam : '',
+      } : null;
       if (verifiedAccount && banned(verifiedAccount.linkId)) {
         try { conn.send({ type: 'announce', text: 'You are banned from this server.' }); } catch { /* already closed */ }
         conn.close(4000);
@@ -356,8 +366,10 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     findAccount(query) {
       const found = findPlayer(query);
       if (found.error) return found;
-      return { linkId: found.client.account?.linkId || '', name: found.client.profile.name };
+      const account = found.client.account || {};
+      return { linkId: account.linkId || '', steamId: account.steamId || account.steamid64 || '', name: found.client.profile.name };
     },
+    unban(linkId) { return bans.delete(linkId); },
     commands,
   };
 }

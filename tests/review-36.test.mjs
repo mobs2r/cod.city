@@ -11,6 +11,8 @@ import { createRoleLookup } from '../runtime/admin/roles.mjs';
 import { createAdminSuite } from '../runtime/admin/index.mjs';
 import { createOmertaIntegration } from '../runtime/omerta-integration.mjs';
 import { createMatchmaking } from '../runtime/matchmaking.mjs';
+import { runMatchAdminAction } from '../runtime/match-admin.mjs';
+import { createServerBans } from '../runtime/match-ticket.mjs';
 
 const quiet = { warn() {}, info() {}, error() {}, log() {} };
 const OWNER_LINK = '11111111-1111-4111-8111-111111111111';
@@ -256,6 +258,13 @@ test('group edit and member removal stay inside scope, and only the owner widens
     assert.equal(removed.status, 403);
     const globalMember = await call(adminHeaders, '/api/admin/members', { groupId: 'moderator', steamId: '76561198000000005', name: 'seat' });
     assert.equal(globalMember.status, 403);
+    const granted = await call(adminHeaders, '/api/admin/groups', { name: 'global', rank: 'operator', flags: 'k', immunity: 10, server: '*' });
+    assert.equal(granted.status, 403);
+    assert.match(granted.json.error, /owner/);
+    const kept = await call(adminHeaders, '/api/admin/groups', { id: 'moderator', name: 'moderator', rank: 'moderator', flags: 'kmsfely', immunity: 40, server: '*' });
+    assert.equal(kept.status, 403);
+    const assigned = await call(adminHeaders, '/api/admin/members', { groupId: made.json.id, steamId: '76561198000000005', name: 'seat', server: '*' });
+    assert.equal(assigned.status, 403);
   } finally {
     await suite.close();
     await rm(rootDir, { recursive: true, force: true });
@@ -283,4 +292,134 @@ test('operator keys without an API secret log that sign-in is missing', async ()
     await suite.close();
     await rm(rootDir, { recursive: true, force: true });
   }
+});
+
+test('C1 match admin checks the target before kick or the local ban, and a 403 lifts that ban', async () => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'codcity-c1-'));
+  const MARKED = '44444444-4444-4444-8444-444444444444';
+  let failLookup = false;
+  const suite = await createAdminSuite({
+    config: { mode: 'illicit', hosted: false, illicitApiUrl: 'https://omerta.example', codcityApiSecret: 'k'.repeat(32), publicOrigin: '' },
+    rootDir,
+    env: { CODCITY_AGE_CHECK: 'off', CODCITY_SERVER_NAME: 'match', CODCITY_ROOT_ADMIN_IDS: OWNER_STEAM },
+    fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+    omerta: {
+      async accessRole(link) {
+        if (failLookup) throw Object.assign(Error('down'), { statusCode: 504 });
+        if (link === OWNER_LINK) return { allowed: true, role: 'owner' };
+        if (link === ADMIN_LINK) return { allowed: true, role: 'admin' };
+        return { allowed: false, role: null };
+      },
+      async eligibility({ linkId }) {
+        if (linkId === MARKED) return { linked: true, banned: false, steamId: OWNER_STEAM };
+        return { linked: true, banned: false, steamId: steamOf[linkId] || '' };
+      },
+      async reportBan() { return { ok: true }; },
+      async illicitId() { return { illicitId: null, unavailable: true }; },
+    },
+    log: quiet,
+  });
+  const socket = () => ({ closed: false, sent: [], send() {}, close(code) { this.closed = code || true; } });
+  try {
+    const events = [];
+    const matchmaking = createMatchmaking();
+    const serverBans = createServerBans();
+    const act = (command, extra = {}) => runMatchAdminAction({
+      command,
+      resolveLocal: () => matchmaking.findAccount(command.target),
+      guard: target => suite.guardMatchTarget(target),
+      apply: next => { events.push('apply'); return matchmaking.commands.apply(next); },
+      rememberBan: id => { events.push('remember'); serverBans.ban('match', id); },
+      reportBan: async () => { events.push('report'); return { ok: true }; },
+      liftBan: id => { events.push('lift'); serverBans.lift('match', id); matchmaking.unban(id); },
+      ...extra,
+    });
+    const owner = socket();
+    matchmaking.connect(owner, { account: { verified: true, linkId: OWNER_LINK, name: 'harbor', steamId: OWNER_STEAM } });
+    const refused = await act({ action: 'ban', target: 'harbor', actor: { linkId: ADMIN_LINK, role: 'admin', immunity: 80 } });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /owner/);
+    assert.equal(owner.closed, false);
+    assert.equal(matchmaking.banned(OWNER_LINK), false);
+    assert.equal(serverBans.banned('match', OWNER_LINK), false);
+    assert.deepEqual(events, []);
+
+    const peer = socket();
+    matchmaking.connect(peer, { account: { verified: true, linkId: ADMIN_LINK, name: 'peer' } });
+    const equal = await act({ action: 'kick', target: 'peer', actor: { linkId: ADMIN_LINK, role: 'admin', immunity: 80 } });
+    assert.equal(equal.ok, false);
+    assert.match(equal.error, /equal or higher/);
+    assert.equal(peer.closed, false);
+
+    const marked = socket();
+    matchmaking.connect(marked, { account: { verified: true, linkId: MARKED, name: 'marked' } });
+    const marker = await act({ action: 'kick', target: 'marked', actor: { role: 'admin', immunity: 80 } });
+    assert.equal(marker.ok, false);
+    assert.match(marker.error, /owner/);
+    assert.equal(marked.closed, false);
+
+    const guest = socket();
+    matchmaking.connect(guest, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+    failLookup = true;
+    const missed = await act({ action: 'kick', target: 'guest', actor: { role: 'admin', immunity: 80 } });
+    assert.equal(missed.ok, false);
+    assert.match(missed.error, /could not be checked/);
+    assert.equal(guest.closed, false);
+    assert.deepEqual(events, []);
+    failLookup = false;
+
+    const lifted = await act(
+      { action: 'ban', target: 'guest', actor: { role: 'admin', immunity: 80 } },
+      { reportBan: async () => ({ ok: false, status: 403 }) },
+    );
+    assert.equal(lifted.lifted, true);
+    assert.ok(guest.closed);
+    assert.equal(matchmaking.banned(PLAYER_LINK), false);
+    assert.equal(serverBans.banned('match', PLAYER_LINK), false);
+    assert.deepEqual(events, ['apply', 'remember', 'lift']);
+
+    const again = socket();
+    matchmaking.connect(again, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+    const stayed = await act({ action: 'ban', target: 'guest', actor: { role: 'admin', immunity: 80 } });
+    assert.equal(stayed.ok, true);
+    assert.equal(serverBans.banned('match', PLAYER_LINK), true);
+    assert.equal(matchmaking.banned(PLAYER_LINK), true);
+
+    const remembered = [];
+    const deferred = await runMatchAdminAction({
+      command: { action: 'ban', target: 'harbor', actor: { role: 'admin', immunity: 80 } },
+      resolveLocal: () => ({ defer: true }),
+      guard: target => suite.guardMatchTarget(target),
+      apply: async () => ({ ok: true, linkId: OWNER_LINK }),
+      rememberBan: id => remembered.push(id),
+      liftBan: async () => {},
+    });
+    assert.equal(deferred.ok, false);
+    assert.match(deferred.error, /owner/);
+    assert.deepEqual(remembered, []);
+  } finally {
+    await suite.close();
+    await rm(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('reportBan retries a 503 once and does not retry a 403', async () => {
+  const seen = [];
+  const api = createOmertaIntegration({
+    origin: 'https://omerta.example',
+    apiKey: 'k'.repeat(32),
+    fetchImpl: async () => {
+      seen.push(seen.length);
+      const status = seen.length < 3 ? 503 : 403;
+      return { ok: false, status, json: async () => ({ error: status === 403 ? 'owner' : 'unavailable' }) };
+    },
+  });
+  const unavailable = await api.reportBan({ linkId: PLAYER_LINK, server: 'match', actor: ADMIN_LINK, scope: 'server', reason: 'r' });
+  assert.equal(unavailable.ok, false);
+  assert.equal(unavailable.status, 503);
+  assert.equal(seen.length, 2);
+  const forbidden = await api.reportBan({ linkId: PLAYER_LINK, server: 'match', actor: ADMIN_LINK, scope: 'server', reason: 'r' });
+  assert.equal(forbidden.ok, false);
+  assert.equal(forbidden.status, 403);
+  assert.equal(seen.length, 3);
 });

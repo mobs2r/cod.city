@@ -40,11 +40,16 @@ export function mayActOn(actor, target, action) {
 // Match-admin kick and ban. The inspected role is the one roles.inspect
 // already returned. A failed or skipped lookup refuses. Owner refuses.
 // Equal or higher immunity refuses.
-export function matchTargetAllowed(actorRole, looked) {
+export function matchTargetAllowed(actorRole, looked, action = 'kick') {
   if (!looked?.ok || looked.skipped) return { ok: false, error: 'That account could not be checked. The action was refused.' };
   const targetRole = looked.role || 'player';
-  if (targetRole === 'owner') return { ok: false, error: 'Nobody can kick or ban the owner.' };
-  if ((RANK_IMMUNITY[targetRole] ?? 0) >= (RANK_IMMUNITY[actorRole] ?? 0)) return { ok: false, error: 'That rank is equal or higher.' };
+  const punitive = action === 'ban' ? 'ban' : 'kick';
+  const verdict = mayActOn(
+    { rank: actorRole || 'player', immunity: RANK_IMMUNITY[actorRole] ?? 0 },
+    { rank: targetRole, immunity: RANK_IMMUNITY[targetRole] ?? 0, ownerMarker: targetRole === 'owner' },
+    punitive,
+  );
+  if (!verdict.ok) return { ok: false, error: verdict.reason };
   return { ok: true, role: looked.role };
 }
 

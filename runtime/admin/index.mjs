@@ -1,10 +1,11 @@
 import { REQUIRED_TITLES } from '../../web/access-policy.mjs';
 import { createLicenseProviders } from '../providers/index.mjs';
-import { createAccess, matchTargetAllowed } from './access.mjs';
+import { createAccess, mayActOn } from './access.mjs';
 import { createAgeCheck } from './age.mjs';
 import { createBanList } from './bans.mjs';
 import { createCommands } from './commands.mjs';
 import { createAdminHttp } from './http.mjs';
+import { RANK_IMMUNITY } from './flags.mjs';
 import { parseSteamIdList, steamIdFromPayload, steamIdOf } from './ids.mjs';
 import { createLivePlayers } from './live.mjs';
 import { createOperatorClient } from './operator-key.mjs';
@@ -376,8 +377,44 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
     },
     // Exposed so the named-servers web route can delegate after its own parse.
     execute: (actor, input) => paced.execute(actor, input),
-    async guardMatchTarget({ linkId, actorRole }) {
-      return matchTargetAllowed(actorRole, await roles.inspect(linkId));
+    // Owner lock and rank lock for match-admin kick and ban. Illicit mode
+    // inspects access-role first and refuses when that lookup fails. The
+    // decision itself is mayActOn, so an owner marker and an equal immunity
+    // refuse before anyone is dropped.
+    async guardMatchTarget({ linkId, steamId = '', name = '', actorRole, actorImmunity, action = 'kick' } = {}) {
+      const id = String(linkId || '').trim();
+      if (!id) return { ok: false, error: 'That account could not be checked. The action was refused.' };
+      const punitive = action === 'ban' ? 'ban' : 'kick';
+      let roleChecked = false;
+      let checkedRole = null;
+      if (illicitMode) {
+        const looked = await roles.inspect(id);
+        if (!looked?.ok || looked.skipped) return { ok: false, error: 'That account could not be checked. The action was refused.' };
+        roleChecked = true;
+        checkedRole = looked.role || null;
+      }
+      let steam = steamIdOf(steamId);
+      if (!steam && illicitMode && typeof omerta?.eligibility === 'function') {
+        try {
+          const standing = await omerta.eligibility({ verified: true, linkId: id, server: adminEnv.serverName });
+          steam = steamIdOf(standing?.steamId);
+        } catch (error) {
+          if (error?.statusCode !== 404) return { ok: false, error: 'That account could not be checked. The action was refused.' };
+        }
+      }
+      const target = await access.describe({
+        accountId: id,
+        steamId: steam,
+        name: name || '',
+        verified: true,
+        platformVerified: Boolean(steam),
+        roleChecked,
+        checkedRole,
+      });
+      const immunity = Number.isInteger(actorImmunity) ? actorImmunity : (RANK_IMMUNITY[actorRole] ?? 0);
+      const verdict = mayActOn({ rank: actorRole || 'player', immunity }, target, punitive);
+      if (!verdict.ok) return { ok: false, error: verdict.reason };
+      return { ok: true, role: target.rank };
     },
     async close() { await store.close(); },
   };

@@ -25,6 +25,8 @@ export function roleAllowsAdmin(data) {
   return { allowed: true, role: data.role, rank: data.role, immunity: RANK_IMMUNITY[data.role] };
 }
 
+// Cache for omerta.adminRole only. That method is the Illicit match-admin
+// authorizer. This factory is not a second adminRole.
 // lookup(linkId) resolves GET /api/integrations/codcity/access-role/:link.
 // Only a 200 with allowed === true and role owner or admin grants. Anything
 // else, including a 404, denies and is not cached. Allows cache for at most 60s.

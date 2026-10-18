@@ -446,9 +446,13 @@ The default `apply` sends a signed body to the named worker's
 `POST /api/internal/admin`, or calls `matchmaking.commands.apply` when this
 process holds the lobby. The worker route trusts the signature and calls
 `matchCommand()`. Replace that effect with `installMatchCommand` when the
-live action must change. `ban` drops the player and refuses that account on
-this process for 15 minutes, including at the next ticket issue. The same
-ban is posted to `POST /api/integrations/codcity/bans` with `event_id`,
+live action must change. `ban` resolves the target first. The owner, an equal or higher rank, and a
+failed lookup are refused before the player is dropped and before the
+15-minute local ban. A ban that passes that check drops the player and
+refuses that account on this process for 15 minutes, including at the next
+ticket issue. The same ban is posted to `POST /api/integrations/codcity/bans`.
+A 403 from that post lifts the local ban. A 503 is retried once. A 403 is
+not retried. The body is `event_id`,
 `actor_link_id`, `target_link_id`, `server`, `scope` (`server` or `all`),
 `reason_id`, `reason`, and `duration_seconds`. Audit posts `event_id`,
 `actor_link_id`, `target_link_id`, `action`, `target`, `server`, and
