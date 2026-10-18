@@ -9,6 +9,7 @@
 import { loadNativeKinoSession, verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createMatchRecorder } from './match-results.mjs';
 import { createMatchPresentation } from './match-presentation.mjs';
+import { postGamePlayers } from './lineup-cosmetics.mjs';
 import { resolveWeaponCosmetic, applyWeaponFinish } from '../weapon-cosmetics.mjs';
 import { createCombatFeedback } from './combat-feedback.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
@@ -480,8 +481,23 @@ export function createKinoAdapter({pillApi=null}={}) {
     // Co-op: only the host restarts (relayed; every peer resets in place); the others wait.
     const result = recorder?.finish({ reached }), receipt = result ? finishResult(result) : null;
     parent.classList.add('is-ended');
-    endScreen = createEndScreen(parent, { round: reached, result, receipt, players: presentation?.players() ?? [], stage:{renderer,origin:spawnPoint.origin,angles:spawnPoint.angles,trace:r=>clip.trace(r)}, restart: coop ? (coop.isHost ? 'host' : 'waiting') : 'solo',
+    endScreen = createEndScreen(parent, { round: reached, result, receipt, players: endPlayers(), stage:{renderer,origin:spawnPoint.origin,angles:spawnPoint.angles,trace:r=>clip.trace(r)}, restart: coop ? (coop.isHost ? 'host' : 'waiting') : 'solo',
       onAction: action => { if (action === 'restart' && coop?.isHost) { coop.restartRequest(); resetMatch?.(); return; } (canvasEl ?? parent).dispatchEvent(new CustomEvent('codcity:match-exit', { bubbles: true, detail: { action } })); } });
+  }
+  function endPlayers() {
+    const presented = presentation?.players?.() ?? [];
+    const live = new Map();
+    for (const remote of coop?.session?.remotes?.values?.() ?? []) if (remote.state?.appearance) live.set(remote.id, remote.state.appearance);
+    const me = identity ?? {};
+    const local = coop?.localId ?? 'local';
+    const people = presented.map(player => ({
+      ...player,
+      appearance: player.appearance ?? live.get(player.id) ?? (player.id === local ? me.appearance : null),
+    }));
+    if (!people.some(player => player.id === local) && (me.name || me.appearance)) {
+      people.unshift({ id: local, name: me.name, clan: me.clan, nameStyle: me.nameStyle, appearance: me.appearance });
+    }
+    return postGamePlayers(people);
   }
   const bannerIcons = new Map();
   function bannerIcon(shader) {

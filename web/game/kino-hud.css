@@ -140,6 +140,7 @@
 .aar-operator{min-width:0;text-align:center;background:linear-gradient(180deg,#24332d33,#080e0de6);border-bottom:2px solid #a78448;padding:8px}
 .aar-operator canvas{display:block;width:100%;height:240px;touch-action:none}
 .aar-operator-badge{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px}
+.aar-operator-badge .custom-playercard,.aar-map-player .custom-playercard{width:100%;min-height:58px;background-color:#243929;background-size:cover;background-position:center}
 .aar-operator-badge strong{font-size:17px;overflow-wrap:anywhere;font-weight:600}
 .aar-operator-emblem{width:36px;height:36px;flex-shrink:0}.aar-operator-emblem svg{width:100%;height:100%}
 .aar-operator>small{display:block;margin:5px 0;color:#bba684;font-size:10px;letter-spacing:.12em}

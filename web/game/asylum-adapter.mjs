@@ -33,6 +33,7 @@ import { loadDirectorActors } from './director-actors.mjs';
 import { createAsylumDoors } from './asylum-doors.mjs';
 import { createHudEventState } from './kino-hud-events.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
+import { postGamePlayers } from './lineup-cosmetics.mjs';
 import { createMatchRecorder } from './match-results.mjs';
 import { createCombatFeedback } from './combat-feedback.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
@@ -98,7 +99,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   let disposed = false, gameOver = false, shown = null, shownWeapon = null, presenting = null, started = false, lastCamera = null, lastRender = null, lastHudKey = '', round = 0, useHeld = 0, focus = null;
   let props = null, looseProps = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
   const guns = bindGunAudio();
-  let operatorBody=null;
+  let operatorBody=null, localPlayer=null;
   let perks=null,bottleView=null;
   const player = { health: 100, maxHealth: 100, downed: false, lastDamage: -Infinity, t: 0 };
   const flags = new Set(), interactables = [], pendingActorHits = [], hudEvents = createHudEventState(), weaponMovement = createWeaponMovement(), debugFire = createDebugFire();
@@ -147,7 +148,8 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     hud.querySelector('[data-capture]')?.setAttribute('hidden', '');
     const result = recorder?.finish({ reached }), receipt = result ? finishResult(result) : null;
     parent.classList.add('is-ended');
-    endScreen = createEndScreen(parent, { round: reached, result, receipt, stage: { renderer, origin: spawn.origin, angles: spawn.angles, trace: r => clip.trace(r) }, restart: 'solo',
+    const you = localPlayer ?? {};
+    endScreen = createEndScreen(parent, { round: reached, result, receipt, players: postGamePlayers([{ id: 'local', name: you.name, clan: you.clan, nameStyle: you.nameStyle, appearance: you.appearance }]), stage: { renderer, origin: spawn.origin, angles: spawn.angles, trace: r => clip.trace(r) }, restart: 'solo',
       onAction: action => (canvasEl ?? parent).dispatchEvent(new CustomEvent('codcity:match-exit', { bubbles: true, detail: { action } })) });
   }
   function updateFocus(position, eyeHeight, camera) {
@@ -205,6 +207,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     movement,
     async initialize(config, slice, { canvas, preview = false, test = {}, onResult = () => null } = {}) {
       if (config.mode !== 'zombies' || config.mapId !== mapId || config.source !== (nuketown?'SC7E52':'RVYE52')) throw new Error('This adapter does not run the selected Zombies map.');
+      localPlayer = config.player ?? null;
       finishResult = onResult; recorder = createMatchRecorder({ mode: 'zombies', map: title, assisted: test.unlimitedPoints === true });
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
       if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup(stage,title)); hud = canvas.parentElement.querySelector('.kino-hud'); }

@@ -32,6 +32,7 @@ import { weaponDisplayName } from './armory-catalog.mjs';
 import { createCampaignObjectives } from './campaign-objectives.mjs';
 import { createCampaignBrushes } from './campaign-brushes.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
+import { postGamePlayers } from './lineup-cosmetics.mjs';
 import { createMatchRecorder } from './match-results.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 
@@ -63,7 +64,7 @@ function hudMarkup() {
 }
 
 export function createCampaignAdapter() {
-  let operatorBody=null;
+  let operatorBody=null, localPlayer=null;
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, actorService, sw, ai = null, loading = null, loadingFraction = 0;
   let disposed = false, shown = null, shownWeapon = null, presenting = null, lastCamera = null, lastRender = null, lastHudKey = '', started = false, inputRef = null;
   let objectives, brushes, effects, indicator, root, endScreen, onResult, ended = false, interaction = {}, markerUntil = 0;
@@ -82,7 +83,8 @@ export function createCampaignAdapter() {
     if (!root) return;
     root.classList.add('is-ended'); inputRef?.clear();
     if (root.ownerDocument.pointerLockElement) root.ownerDocument.exitPointerLock();
-    endScreen = createEndScreen(root, { result, receipt, onAction: action => root.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action } })) });
+    const you = localPlayer ?? {};
+    endScreen = createEndScreen(root, { result, receipt, players: postGamePlayers(you.appearance || you.name ? [{ id: 'local', name: you.name, clan: you.clan, nameStyle: you.nameStyle, appearance: you.appearance }] : []), onAction: action => root.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action } })) });
   }
   function missionEvent(event, data) {
     brushes?.event(event, data);
@@ -145,6 +147,7 @@ export function createCampaignAdapter() {
     movement,
     async initialize(config, slice, { canvas, onResult: receiveResult } = {}) {
       if (config.mode !== 'coop' || config.source !== 'RVYE52') throw new Error('This adapter runs the World at War campaign preview only.');
+      localPlayer = config.player ?? null;
       root = canvas?.parentElement; onResult = receiveResult;
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
       if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup()); hud = canvas.parentElement.querySelector('.mp-hud'); }

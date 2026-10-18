@@ -65,33 +65,36 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       if (roundSurvival && !isDirector(msg.from)) return;
       // The host runs the multiplayer bots: its hits may name the bot that fired (mp-bot-match.mjs).
       const byBot = typeof d.by === 'string' && /^bot\d{1,3}$/.test(d.by) && net?.players.find(p => p.id === msg.from)?.host;
-      takeDamage(Number(d.damage) || 0, byBot ? d.by : msg.from, d.weapon, d.location);
+      takeDamage(Number(d.damage) || 0, byBot ? d.by : msg.from, d.weapon, d.location, { penetrated: d.penetrated === true, mod: typeof d.mod === 'string' ? d.mod.slice(0, 24) : '' });
     }
     else if (msg.kind === 'kill') {
       const victim = String(d.victim ?? ''), killer = d.killer == null ? null : String(d.killer);
       if (roundSurvival && (victim !== msg.from || isDirector(victim))) return;
       const rr = rules(); if (rr?.players.has(victim)) rr.kill(killer && rr.players.has(killer) ? killer : null, victim);
       if (remotes.has(victim)) { const v = remotes.get(victim); v.alive = false; const list = DEATHS[v.state?.stance === 'crouch' ? 'crouch' : v.state?.stance === 'prone' ? 'prone' : 'stand']; v.death = { clip: list[Math.floor(random() * list.length)], time: 0 }; }
-      onFeed({ killer, victim, weapon: typeof d.weapon === 'string' ? d.weapon : '', location: typeof d.location === 'string' ? d.location : '' });
+      onFeed({ killer, victim, weapon: typeof d.weapon === 'string' ? d.weapon : '', location: typeof d.location === 'string' ? d.location : '', penetrated: d.penetrated === true, mod: typeof d.mod === 'string' ? d.mod.slice(0, 24) : '', kind: typeof d.kind === 'string' ? d.kind.slice(0, 24) : '' });
       if (Array.isArray(d.assists) && d.assists.includes(localId)) onAssist();
     }
     else if (msg.kind === 'respawn') { rules()?.respawn(msg.from); r.alive = true; r.death = null; }
   }
-  function takeDamage(amount, from, weapon, location) {
+  function takeDamage(amount, from, weapon, location, meta = {}) {
     const damage = Math.max(0, Math.min(1000, amount));
     sinceDamage = 0;
     if (typeof from === 'string' && from && from !== localId) damagedBy.set(from, Date.now());
     health -= damage; onDamage({ amount: damage, from, location, health: Math.max(0, health) });
-    if (health <= 0) die(from, weapon, location);
+    if (health <= 0) die(from, weapon, location, meta);
   }
-  function die(killer, weapon, location = '') {
+  function die(killer, weapon, location = '', meta = {}) {
     alive = false; deadFor = 0; health = 0;
     const now = Date.now();
     const assists = [...damagedBy].filter(([id, at]) => id !== killer && now - at < 10000).map(([id]) => id).slice(0, 8);
     damagedBy.clear();
     rules()?.kill(killer && rules().players.has(killer) ? killer : null, localId);
-    net?.relay('kill', { victim: localId, killer, weapon: String(weapon ?? '').slice(0, 32), location: String(location ?? '').slice(0, 24), assists });
-    onFeed({ killer, victim: localId, weapon: weapon ?? '', location: location ?? '' });
+    const kill = { victim: localId, killer, weapon: String(weapon ?? '').slice(0, 32), location: String(location ?? '').slice(0, 24), assists };
+    if (meta.penetrated) kill.penetrated = true;
+    if (meta.mod) kill.mod = String(meta.mod).slice(0, 24);
+    net?.relay('kill', kill);
+    onFeed({ killer, victim: localId, weapon: weapon ?? '', location: location ?? '', penetrated: !!meta.penetrated, mod: meta.mod ?? '' });
     onLocalDeath({ killer, weapon: weapon ?? '', location: location ?? '' });
   }
   if (net) unsubscribe = net.onRelay(onRelay) ?? (() => {});
@@ -111,7 +114,10 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       const t = team(target), me = team(localId);
       if (rules()?.definition.teams && t !== undefined && t === me) return null; // no friendly fire
       const damage = Math.round(hit.damage * locationMultiplier(stats[hit.weapon], hit.actor.hitLocation));
-      net?.relay('hit', { target, weapon: hit.weapon, damage, location: hit.actor.hitLocation });
+      const hitRelay = { target, weapon: hit.weapon, damage, location: hit.actor.hitLocation };
+      if (hit.penetrated) hitRelay.penetrated = true;
+      if (typeof hit.mod === 'string' && hit.mod) hitRelay.mod = hit.mod.slice(0, 24);
+      net?.relay('hit', hitRelay);
       return { target, damage, location: hit.actor.hitLocation };
     },
     step(dt, local) {

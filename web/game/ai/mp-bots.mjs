@@ -167,17 +167,20 @@ export async function createMpBots(world, options = {}) {
     if (info.killer || info.playerId) b.hurtBy = info.killer ?? (info.playerId === 'local' ? 'local' : info.playerId);
     if (b.health > 0) return { killed: false };
     killInfantry(env, b, info); b.respawnAt = time + rules.respawnDelay; b.diedAt = time; combatantCache = null;
-    scoreKill(info.killer ?? (info.playerId ? info.playerId : null), 'bot' + b.id, b.team);
+    scoreKill(info.killer ?? (info.playerId ? info.playerId : null), 'bot' + b.id, b.team, info);
     return { killed: true };
   }
   function teamOf(key) { if (!key) return null; if (key.startsWith('bot')) return bots.get(Number(key.slice(3)))?.team ?? null; return humans().find(h => h.id === key)?.team ?? null; }
-  function scoreKill(killer, victim, victimTeam) {
+  function scoreKill(killer, victim, victimTeam, info = {}) {
     stat(victim).deaths++;
     if (killer && killer !== victim) {
       stat(killer).kills++;
       if (ffa) scores[killer] = (scores[killer] ?? 0) + 1; else if (!objectiveMode) { const t = teamOf(killer); if (t && t !== victimTeam) scores[t]++; } // objective modes score objectives
     }
-    emit('mp_kill', { killer, victim, scores: { ...scores } });
+    const weapon = typeof info.weapon === 'string' ? info.weapon.slice(0, 32) : '';
+    const location = String(info.hitLocation || info.location || '').slice(0, 24);
+    const mod = typeof info.mod === 'string' ? info.mod.slice(0, 24) : '';
+    emit('mp_kill', { killer, victim, scores: { ...scores }, weapon, location, mod, penetrated: info.penetrated === true });
     const top = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
     if (top && top[1] >= rules.scoreLimit) endMatch(top[0]);
   }

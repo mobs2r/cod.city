@@ -16,11 +16,18 @@ export function killerCard({ name = 'Player', clan = '', appearance = null, seed
   return normalizeCustomization({ ...base, emblem, playercard: { ...base.playercard, name: name || base.playercard.name, clan: clan || '' } });
 }
 
-export function playercardMarkup(card, { prefix = 'killcam' } = {}) {
+const safeRoute = route => typeof route === 'string' && /^\/[a-z0-9_./-]+$/i.test(route) ? route : '';
+
+export function playercardMarkup(card, { prefix = 'killcam', background = '', nameStyle = null } = {}) {
   const value = normalizeCustomization(card);
   const name = value.playercard.name || 'Player';
   const clan = value.playercard.clan;
-  return `<div class="custom-playercard" data-playercard><div class="playercard-emblem">${emblemSVG(value, [], prefix)}</div><div><b>${escape(name)}</b><small>${clan ? '[' + escape(clan) + ']' : 'cod.city'}</small></div></div>`;
+  const route = safeRoute(background);
+  const nameColor = typeof nameStyle?.color === 'string' && /^#[0-9a-f]{6}$/i.test(nameStyle.color) ? nameStyle.color : '';
+  const nameFont = typeof nameStyle?.font === 'string' && /^[a-z][a-z0-9 -]{0,49}$/i.test(nameStyle.font) ? nameStyle.font : '';
+  const nameCss = nameColor || nameFont ? ` style="${nameColor ? 'color:' + nameColor + ';' : ''}${nameFont ? 'font-family:&quot;' + escape(nameFont) + '&quot;, Arial, sans-serif;' : ''}"` : '';
+  const cardCss = route ? ` style="background-image:url(&quot;${escape(route)}&quot;)"` : '';
+  return `<div class="custom-playercard"${cardCss} data-playercard${route ? ' data-calling-card="true"' : ''}><div class="playercard-emblem">${emblemSVG(value, [], prefix)}</div><div><b${nameCss}>${escape(name)}</b><small>${clan ? '[' + escape(clan) + ']' : 'cod.city'}</small></div></div>`;
 }
 
 export function mountKillcam(parent) {
@@ -35,11 +42,11 @@ export function mountKillcam(parent) {
     element: root,
     get active() { return active; },
     get weapon() { return weapon; },
-    show({ card, weapon: used = '', headline = 'KILLCAM' } = {}) {
+    show({ card, weapon: used = '', headline = 'KILLCAM', background = '' } = {}) {
       active = true; weapon = used || '';
       root.hidden = false;
       root.querySelector('[data-killcam-kicker]').textContent = headline;
-      root.querySelector('[data-killcam-card]').innerHTML = playercardMarkup(card ?? killerCard({}), { prefix: 'killcam' + Math.floor(Math.random() * 999) });
+      root.querySelector('[data-killcam-card]').innerHTML = playercardMarkup(card ?? killerCard({}), { prefix: 'killcam' + Math.floor(Math.random() * 999), background });
       root.querySelector('[data-killcam-weapon]').textContent = weapon ? used.replace(/_(zm|mp)$/i, '').replaceAll('_', ' ').toUpperCase() : '';
     },
     hide() { active = false; root.hidden = true; },
