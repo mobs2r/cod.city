@@ -223,7 +223,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     if (!configured || !row) return null;
     const eventId = UUID.test(row.eventId || '') ? row.eventId : randomUUID();
     const targetLink = UUID.test(row.targetLinkId || '') ? row.targetLinkId : null;
-    return postIdempotent('/api/integrations/codcity/audit', {
+    const result = await postIdempotent('/api/integrations/codcity/audit', {
       event_id: eventId,
       actor_link_id: UUID.test(row.actor?.linkId || '') ? row.actor.linkId : null,
       target_link_id: targetLink,
@@ -232,6 +232,8 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
       server: row.server || '',
       result: row.result || '',
     });
+    if (result?.ok === false) console.warn(`Omerta audit was not recorded (${row.action || ''} ${row.result || ''}): ${result.status || 'no status'} ${result.error || 'rejected'}`);
+    return result;
   }
   async function reportBan({ linkId, server, actor, scope, reasonId, reason, durationSeconds } = {}) {
     if (!configured || !UUID.test(linkId || '')) return null;

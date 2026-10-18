@@ -164,6 +164,17 @@ async function seed(db) {
   if (!applied) await db.run('INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)', ['admin-v1', new Date().toISOString()]);
 }
 
+function memberView(row, group) {
+  return {
+    ...row,
+    account_id: row.account_id ? String(row.account_id).toLowerCase() : row.account_id,
+    group_name: group?.name || row.group_id,
+    rank: group?.rank || 'player',
+    flags: group?.flags || '',
+    immunity: group?.immunity ?? 0,
+  };
+}
+
 function createMemoryStore() {
   const groups = new Map();
   const members = [];
@@ -179,10 +190,7 @@ function createMemoryStore() {
     async saveGroup(row) { groups.set(row.id, row); },
     async removeGroup(id) { if (DEFAULT_GROUPS.some(group => group.id === id)) return false; groups.delete(id); return true; },
     async members() {
-      return members.map(row => {
-        const group = groups.get(row.group_id);
-        return { ...row, group_name: group?.name || row.group_id, rank: group?.rank || 'player', flags: group?.flags || '', immunity: group?.immunity ?? 0 };
-      });
+      return members.map(row => memberView(row, groups.get(row.group_id)));
     },
     async addMember(row) { members.push(row); },
     async removeMember(id) {
@@ -192,10 +200,8 @@ function createMemoryStore() {
       return true;
     },
     async membersFor({ accountId, steamId }) {
-      return members.filter(row => (accountId && row.account_id === accountId) || (steamId && row.steamid64 === steamId)).map(row => {
-        const group = groups.get(row.group_id);
-        return { ...row, group_name: group?.name || row.group_id, rank: group?.rank || 'player', flags: group?.flags || '', immunity: group?.immunity ?? 0 };
-      });
+      const wanted = String(accountId || '').toLowerCase();
+      return members.filter(row => (wanted && String(row.account_id || '').toLowerCase() === wanted) || (steamId && row.steamid64 === steamId)).map(row => memberView(row, groups.get(row.group_id)));
     },
     async addBan(row) { bans.push(row); },
     async bans(nowIso) {
@@ -302,7 +308,7 @@ function repository(db) {
       return true;
     },
     async members() {
-      return db.all(`SELECT m.id, m.account_id, m.steamid64, m.display_name, m.group_id, m.server_scope, m.created_at, g.name AS group_name, g.rank, g.flags, g.immunity
+      return db.all(`SELECT m.id, lower(m.account_id) AS account_id, m.steamid64, m.display_name, m.group_id, m.server_scope, m.created_at, g.name AS group_name, g.rank, g.flags, g.immunity
         FROM admin_members m JOIN admin_groups g ON g.id = m.group_id ORDER BY m.created_at DESC`);
     },
     async addMember(row) {
@@ -316,9 +322,9 @@ function repository(db) {
       return true;
     },
     async membersFor({ accountId, steamId }) {
-      return db.all(`SELECT m.id, m.account_id, m.steamid64, m.group_id, m.server_scope, g.name AS group_name, g.rank, g.flags, g.immunity
+      return db.all(`SELECT m.id, lower(m.account_id) AS account_id, m.steamid64, m.group_id, m.server_scope, g.name AS group_name, g.rank, g.flags, g.immunity
         FROM admin_members m JOIN admin_groups g ON g.id = m.group_id
-        WHERE (? <> '' AND m.account_id = ?) OR (? <> '' AND m.steamid64 = ?)`, [accountId || '', accountId || '', steamId || '', steamId || '']);
+        WHERE (? <> '' AND lower(m.account_id) = lower(?)) OR (? <> '' AND m.steamid64 = ?)`, [accountId || '', accountId || '', steamId || '', steamId || '']);
     },
     async addBan(row) {
       await db.run(`INSERT INTO bans (id, account_id, steamid64, player_name, scope, server_name, reason, notes, appeal, expires_at, created_by, created_at, lifted_at, lifted_by)

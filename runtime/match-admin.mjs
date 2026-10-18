@@ -14,7 +14,7 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
   if (typeof authorize !== 'function' || typeof apply !== 'function') throw Error('Match admin needs authorize and apply.');
   const pace = new Map();
   const entries = [];
-  function record({ actor, action, target, targetLinkId, server, result }) {
+  function record({ actor, action, target, targetLinkId, server, result }, { report = true } = {}) {
     const row = {
       eventId: randomUUID(),
       actor: actor || null,
@@ -28,7 +28,7 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
     entries.push(row);
     if (entries.length > 200) entries.shift();
     console.log(JSON.stringify({ audit: 'cod.city.match', ...row }));
-    if (typeof audit === 'function') Promise.resolve(audit(row)).catch(error => console.error(`Match admin audit failed: ${error?.message || 'rejected'}`));
+    if (report && typeof audit === 'function') Promise.resolve(audit(row)).catch(error => console.error(`Match admin audit failed: ${error?.message || 'rejected'}`));
   }
   return {
     recent() { return entries.map(row => ({ ...row })); },
@@ -60,8 +60,12 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
       });
       const safe = result && typeof result === 'object' ? result : { ok: false, error: 'The match server rejected the admin command.' };
       const targetLinkId = safe.linkId ? String(safe.linkId).toLowerCase() : null;
-      if (safe.lifted === true && targetLinkId) record({ actor, action: 'kick', target: target || null, targetLinkId, server, result: 'ok' });
-      note(safe.localBan === true ? 'partial' : (safe.ok === false ? 'refused' : 'ok'), targetLinkId);
+      const dropped = (safe.lifted === true || safe.localBan === true) && targetLinkId;
+      if (dropped) record({ actor, action: 'kick', target: target || null, targetLinkId, server, result: 'ok' });
+      if (safe.localBan === true) {
+        record({ actor, action, target: target || text || null, targetLinkId, server, result: 'refused' });
+        record({ actor, action, target: target || text || null, targetLinkId, server, result: 'partial' }, { report: false });
+      } else note(safe.ok === false ? 'refused' : 'ok', targetLinkId);
       const { linkId: _linkId, ...publicResult } = safe;
       return { status: safe.ok === false ? 409 : 200, body: { admin: true, ...publicResult } };
     },

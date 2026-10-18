@@ -10,6 +10,7 @@ import { createCommands, parseDuration } from '../runtime/admin/commands.mjs';
 import { createLivePlayers } from '../runtime/admin/live.mjs';
 import { createRoleLookup } from '../runtime/admin/roles.mjs';
 import { createAdminSuite } from '../runtime/admin/index.mjs';
+import { openAdminStore } from '../runtime/admin/store.mjs';
 import { createOmertaIntegration } from '../runtime/omerta-integration.mjs';
 import { createMatchmaking } from '../runtime/matchmaking.mjs';
 import { createMatchAdmin, runMatchAdminAction } from '../runtime/match-admin.mjs';
@@ -635,16 +636,18 @@ test('gates-on eligibility 404 fails closed and beforeTicket passes the server',
   }
 });
 
-test('a kept local ban is audited as partial, and a lifted ban still audits the kick', async () => {
+test('a kept local ban logs partial locally and sends Omerta kick/ok plus ban/refused', async () => {
   const matchmaking = createMatchmaking();
   const serverBans = createServerBans();
   const socket = () => ({ closed: false, sent: [], send() {}, close(code) { this.closed = code || true; } });
   const guest = socket();
   matchmaking.connect(guest, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
   let report = { ok: false, status: 503, error: 'Could not record Cod.City ban', code: 'target_lookup_failed' };
+  const sent = [];
   const admin = createMatchAdmin({
     authorize: async () => ({ allowed: true, role: 'admin', immunity: 80 }),
     paceMs: 0,
+    audit: row => { sent.push({ action: row.action, result: row.result, targetLinkId: row.targetLinkId }); },
     apply: command => runMatchAdminAction({
       command,
       resolveLocal: () => matchmaking.findAccount(command.target),
@@ -668,6 +671,10 @@ test('a kept local ban is audited as partial, and a lifted ban still audits the 
   assert.equal(partial.action, 'ban');
   assert.equal(partial.result, 'partial');
   assert.equal(partial.targetLinkId, PLAYER_LINK);
+  assert.deepEqual(sent, [
+    { action: 'kick', result: 'ok', targetLinkId: PLAYER_LINK },
+    { action: 'ban', result: 'refused', targetLinkId: PLAYER_LINK },
+  ]);
   serverBans.lift('match', PLAYER_LINK);
   matchmaking.unban(PLAYER_LINK);
   const again = socket();
@@ -686,6 +693,103 @@ test('a kept local ban is audited as partial, and a lifted ban still audits the 
   assert.equal(rows.at(-1).action, 'ban');
   assert.equal(rows.at(-1).result, 'refused');
   assert.equal(rows.at(-1).targetLinkId, PLAYER_LINK);
+  const denied = await admin.handle({ verified: false }, { action: 'kick', target: 'guest' });
+  assert.equal(denied.status, 401);
+  const allowed = new Set(['ok', 'refused', 'denied']);
+  assert.equal(sent.length, 5);
+  assert.equal(sent.every(row => allowed.has(row.result)), true);
+  assert.equal(sent.some(row => row.result === 'partial'), false);
+  assert.deepEqual(sent.at(-1), { action: 'kick', result: 'denied', targetLinkId: null });
+});
+
+test('reportAudit warns when Omerta rejects the row', async () => {
+  const warnings = [];
+  const originalWarn = console.warn;
+  const originalError = console.error;
+  console.warn = (...args) => warnings.push(args.map(String).join(' '));
+  console.error = () => {};
+  try {
+    const api = createOmertaIntegration({
+      origin: 'https://omerta.example',
+      apiKey: 'k'.repeat(32),
+      fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: 'invalid result' }) }),
+    });
+    const result = await api.reportAudit({ actor: { linkId: ADMIN_LINK }, targetLinkId: PLAYER_LINK, action: 'ban', target: 'guest', server: 'match', result: 'partial' });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 400);
+    assert.match(warnings.join('\n'), /Omerta audit was not recorded \(ban partial\): 400 invalid result/);
+  } finally {
+    console.warn = originalWarn;
+    console.error = originalError;
+  }
+});
+
+test('an admin stored with an uppercase link keeps immunity to kick and ban', async () => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'codcity-upper-'));
+  const upper = 'ABCDEFAB-CDEF-4ABC-8DEF-ABCDEFABCDEF';
+  const suite = await createAdminSuite({
+    config: { mode: 'standalone', hosted: false, illicitApiUrl: null, publicOrigin: 'https://cod.test', codcityApiSecret: '' },
+    rootDir,
+    env: {
+      CODCITY_DATABASE_URL: 'sqlite:' + join(rootDir, 'admin.sqlite'),
+      CODCITY_AGE_CHECK: 'off',
+      CODCITY_SESSION_SECRET: 's'.repeat(32),
+      CODCITY_ROOT_ADMIN_IDS: OWNER_STEAM,
+      CODCITY_SERVER_NAME: 'match',
+    },
+    log: quiet,
+  });
+  try {
+    assert.equal(suite.store.kind, 'sqlite');
+    const memory = await openAdminStore({ databaseUrl: 'memory', standalone: true, rootDir });
+    await memory.addMember({ id: 'mem-admin', account_id: upper, steamid64: null, display_name: 'Upper', group_id: 'admin', server_scope: '*', created_at: '2023-11-14T22:13:20Z' });
+    const remembered = await memory.membersFor({ accountId: upper.toLowerCase() });
+    assert.equal(remembered[0].rank, 'admin');
+    assert.equal(remembered[0].account_id, upper.toLowerCase());
+    await suite.store.addMember({
+      id: 'upper-admin',
+      account_id: upper,
+      steamid64: null,
+      display_name: 'Upper',
+      group_id: 'admin',
+      server_scope: '*',
+      created_at: '2023-11-14T22:13:20Z',
+    });
+    const listed = await suite.store.members();
+    assert.equal(listed.find(row => row.id === 'upper-admin').account_id, upper.toLowerCase());
+    const ownerHeaders = { cookie: suite.session.setCookie({ steamId: OWNER_STEAM, name: 'owner' }).split(';')[0], origin: 'https://cod.test', host: 'cod.test', 'content-type': 'application/json' };
+    const response = { statusCode: 0, body: '', writeHead(status) { this.statusCode = status; }, end(value = '') { this.body = String(value || ''); } };
+    const saved = 'ABCDEFAB-CDEF-4ABC-8DEF-000000000001';
+    const request = { method: 'POST', headers: ownerHeaders, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ groupId: 'moderator', accountId: saved, name: 'saved' })); } };
+    await suite.handleRequest(request, response, new URL('/api/admin/members', 'https://cod.test'));
+    assert.equal(response.statusCode, 200);
+    const afterSave = await suite.store.members();
+    assert.equal(afterSave.find(row => row.display_name === 'saved').account_id, saved.toLowerCase());
+    const matchmaking = createMatchmaking();
+    const socket = () => ({ closed: false, sent: [], send() {}, close(code) { this.closed = code || true; } });
+    const target = socket();
+    matchmaking.connect(target, { account: { verified: true, linkId: upper, name: 'Upper' } });
+    const act = action => runMatchAdminAction({
+      command: { action, target: 'Upper', actor: { role: 'admin', immunity: 80 } },
+      resolveLocal: () => matchmaking.findAccount('Upper'),
+      guard: found => suite.guardMatchTarget({ ...found, actorRole: 'admin', actorImmunity: 80, action }),
+      apply: next => matchmaking.commands.apply(next),
+      rememberBan: () => {},
+      reportBan: async () => ({ ok: true }),
+    });
+    const kicked = await act('kick');
+    assert.equal(kicked.ok, false);
+    assert.match(kicked.error, /equal or higher/);
+    assert.equal(target.closed, false);
+    const banned = await act('ban');
+    assert.equal(banned.ok, false);
+    assert.match(banned.error, /equal or higher/);
+    assert.equal(target.closed, false);
+    assert.equal(matchmaking.banned(upper), false);
+  } finally {
+    await suite.close();
+    await rm(rootDir, { recursive: true, force: true });
+  }
 });
 
 test('guardMatchTarget lowercases the link before the role lookup', async () => {

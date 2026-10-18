@@ -462,9 +462,12 @@ lifts. Any other code or status keeps the 15-minute ban, including 403
 and 503 `target_lookup_failed`. The admin sees Omerta's error and is not told
 the ban succeeded. When that 15-minute ban stays because Omerta did not
 record it, the message is `Banned <name> here for 15 minutes. <Omerta error>. Omerta did not record this ban.`
-The audit result is `partial`, with the target link. A lifted owner or
-protected target still audits the kick that already dropped the player, with
-that link. cod.city requires crabcoin-api #193 at `54afddf` or later for these
+Omerta is sent two audit rows for that case, both with the target link:
+`kick` with result `ok`, and `ban` with result `refused`. The same pair is
+sent when a lifted owner or protected target already dropped the player.
+Omerta accepts only `ok`, `refused`, and `denied`. A local log line may say
+`partial`. A rejected audit post is logged with `console.warn`.
+cod.city requires crabcoin-api #193 at `54afddf` or later for these
 ban codes. A 503 is retried once. A 403 and a 422 are not
 retried. The body is `event_id`,
 `actor_link_id`, `target_link_id`, `server`, `scope` (`server` or `all`),
