@@ -34,7 +34,7 @@ import { anglesToAxis } from './kino-renderer.mjs';
 import { AI_HOOK_VERSION, loadAIModule, validateAIInstance } from './ai-hooks.mjs';
 import { createActorService, loadKinoActorData } from './kino-actors.mjs';
 import { MASK_SHOT } from './kino-weapon.mjs';
-import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
+import { bindGunAudio, cueGunshot, cueReload, cueStep } from './gun-audio.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { matchNet } from './match-net.mjs';
 import { createKinoCoop, isKinoCoopNet, TEAM_POWERUP_REASONS } from './kino-coop.mjs';
@@ -211,7 +211,7 @@ export function createKinoAdapter({pillApi=null}={}) {
     const motion = weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt);
     viewAds=motion.adsBlend;
     renderer?.setViewmodelMotion(motion);
-    if (motion.footstep) audio?.play(motion.sprint ? SND.gearSprint : SND.gearRun, { volume: .45 });
+    if (motion.ladderStep || motion.footstep) cueStep({ retailAudio: audio, alias: motion.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint });
     if (motion.landed) audio?.play(SND.gearLand, { volume: .65 });
     const bottle = inventory.bottle;
     if (bottle) {

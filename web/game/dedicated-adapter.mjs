@@ -12,7 +12,7 @@ import { loadMpPlayerMotion, createPoseMapper, selectPlayerClip } from './mp-pla
 import { TEAM_BODIES } from './mp-net-match.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 import { createKinoAudio } from './kino-audio.mjs';
-import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
+import { bindGunAudio, cueGunshot, cueReload, cueStep } from './gun-audio.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';
@@ -218,7 +218,7 @@ export function createDedicatedAdapter() {
         shown.rig.root.visible = w.phase !== 'occupied' && (!p.grenade || p.grenade.phase === 'idle');
         const movement = sway.step(command, visual, stats[w.weapon], dt);
         renderer.setViewmodelMotion(movement);
-        if (movement.footstep) audio?.play(movement.sprint ? SND.gearSprint : SND.gearRun, { volume: .45 });
+        if (movement.ladderStep || movement.footstep) cueStep({ retailAudio: audio, alias: movement.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: movement.ladderStep ? 'ladder' : 'foot', sprint: !!movement.sprint });
         if (movement.landed) audio?.play(SND.gearLand, { volume: .65 });
       }
       // Keep the controller's eased eye height for crouch, dive and mantle.

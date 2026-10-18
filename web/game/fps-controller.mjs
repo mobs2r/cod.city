@@ -134,7 +134,7 @@ export class FPSController {
       state: { ...this.state, position: this.state.position.slice(), velocity: this.state.velocity.slice() },
       camera: { yaw: this.yaw, pitch: this.pitch, position: [this.state.position[0], this.state.position[1], this.state.position[2] + this.eyeHeight],
         forward: [c * Math.cos(this.yaw), c * Math.sin(this.yaw), -s], fov: this.hipFov + this.fovKick * (1 - this.adsBlend) + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
-      viewmodel: { command: { ads: this.ads }, state: { empty: !!this.state.empty, sprint: this.state.sprint, dive: this.state.dive,
+      viewmodel: { command: { ads: this.ads }, state: { empty: !!this.state.empty, sprint: this.state.sprint && !this.state.ladder, dive: this.state.dive, ladder: !!this.state.ladder,
         fireAccepted: actions.some(a => a.fireAccepted), reloadAccepted: actions.some(a => a.reloadAccepted) }, adsBlend: this.adsBlend }, actions };
   }
 }
