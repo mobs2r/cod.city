@@ -1,8 +1,9 @@
 // GET /api/integrations/codcity/access-role/:link returns {allowed, role}.
 // Grant only when allowed === true and role is owner or admin. The role is
 // the rank: owner outranks admin. Anything else denies. Never call
-// /api/private/*. Only a 404 uses CODCITY_ADMIN_ACCOUNT_IDS. No other status
-// uses that list. A denial is not cached.
+// /api/private/*. Only a 404 uses the temporary owner steamid64 plus
+// CODCITY_ADMIN_ACCOUNT_IDS. No other status uses that list. A denial is
+// not cached.
 
 const STEAM64 = /^7656119[0-9]{10}$/;
 // TODO: remove OWNER_STEAM_ID from the 404 fallback once Omerta's access-role route is live.
