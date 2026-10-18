@@ -274,7 +274,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         mode: lobby.playlist.id,
         map: lobby.map?.name || lobby.map?.id || '',
         result: outcome === 'victory' ? 'win' : outcome === 'draw' ? 'draw' : 'loss',
-        score: integer(result.score, 1e9), kills, deaths, assists, headshots, objectives, killstreak_xp: streakXp,
+        score: integer(result.score, 1e9), kills, deaths, assists, headshots, objectives, rounds, killstreak_xp: streakXp,
         weapon_kills: boundedWeaponKills(result.weaponKills, kills), xp,
         duration_seconds: duration,
         played_at: new Date(now()).toISOString(),
