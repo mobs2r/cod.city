@@ -41,6 +41,7 @@ const TEST_OPERATOR_RAW = Buffer.from('2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312
 const TEST_OPERATOR_SEED = 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100';
 const TEST_WEBHOOK_KID = 'codcity-webhook-test-2026';
 const TEST_WEBHOOK_SECRET = 'TEST-ONLY-pastport-webhook-secret-do-not-use-in-prod';
+const TEST_K_REF = 'TEST-ONLY-pastport-kref-do-not-use-in-prod';
 const WEBHOOK_TYPES = new Set(['license.released', 'license.revoked', 'license.transferred', 'license.disputed', 'license.verified']);
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 const RESPONSE_DOMAIN = Buffer.from('pastport/license-response/v1\0', 'utf8');
@@ -258,25 +259,30 @@ function header(headers, name) {
   return Array.isArray(value) ? String(value[0] || '') : String(value || '');
 }
 
-// A plain secret is bound to fallbackKeyId. A JSON object is keyed by X-PastPort-Key-Id.
+// A plain secret binds only to CODCITY_PASTPORT_WEBHOOK_KEY_ID. That id has one
+// purpose and is never the request-signing key id. A JSON object is keyed by
+// X-PastPort-Key-Id. An unset webhook key id leaves a plain secret unused.
 function testWebhook(id, secret) {
   if (testKeysAllowed()) return false;
-  return id === TEST_WEBHOOK_KID || secret === TEST_WEBHOOK_SECRET;
+  return id === TEST_WEBHOOK_KID || secret === TEST_WEBHOOK_SECRET || secret === TEST_K_REF;
 }
 
-export function parsePastPortWebhookSecrets(value, fallbackKeyId = '', { allowTestKeys = false } = {}) {
+export function parsePastPortWebhookSecrets(value, webhookKeyId = '', { allowTestKeys = false, requestKeyId = '' } = {}) {
   const text = String(value || '').trim();
   const secrets = new Map();
+  const blocked = String(requestKeyId || '');
+  const own = String(webhookKeyId || '');
   if (!text) return secrets;
   if (text.startsWith('{')) {
     const data = JSON.parse(text);
     if (!data || typeof data !== 'object' || Array.isArray(data)) return secrets;
     for (const [id, secret] of Object.entries(data)) {
-      if (id && typeof secret === 'string' && secret.length >= 24 && !testWebhook(id, secret)) secrets.set(id, secret);
+      if (!id || id === blocked) continue;
+      if (typeof secret === 'string' && secret.length >= 24 && !testWebhook(id, secret)) secrets.set(id, secret);
     }
     return secrets;
   }
-  if (text.length >= 24 && fallbackKeyId && !testWebhook(String(fallbackKeyId), text)) secrets.set(String(fallbackKeyId), text);
+  if (text.length >= 24 && own && own !== blocked && !testWebhook(own, text)) secrets.set(own, text);
   return secrets;
 }
 
@@ -330,7 +336,7 @@ function resultFromSigned(payload, current, issuedAt) {
   };
 }
 
-export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = '', privateKey = '', verifyKeys = '', clientId = '', webhookSecret = '', webhookSecrets = null, allowTestKeys = false, fetchImpl = globalThis.fetch, now = Date.now, log = console, random = randomBytes } = {}) {
+export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = '', privateKey = '', verifyKeys = '', clientId = '', webhookKeyId = '', webhookSecret = '', webhookSecrets = null, allowTestKeys = false, fetchImpl = globalThis.fetch, now = Date.now, log = console, random = randomBytes } = {}) {
   const parsed = pastPortBaseUrl(baseUrl);
   if (baseUrl && !parsed.ok) log.error?.(`[cod.city] CODCITY_PASTPORT_URL is set but invalid (${parsed.reason}). PastPort stays off and disc stays not-licensed.`);
   const allowTest = testKeysAllowed(allowTestKeys);
@@ -351,12 +357,14 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
   }
   if (verifyKeys && keys.size === 0) log.error?.('[cod.city] CODCITY_PASTPORT_VERIFY_KEYS has no pinned Ed25519 keys. PastPort stays off.');
   let secrets = new Map();
+  const requestKeyId = String(keyId || '');
   if (webhookSecrets && typeof webhookSecrets === 'object' && !Array.isArray(webhookSecrets)) {
     for (const [id, secret] of Object.entries(webhookSecrets)) {
-      if (id && typeof secret === 'string' && secret.length >= 24 && !testWebhook(id, secret)) secrets.set(id, secret);
+      if (!id || id === requestKeyId) continue;
+      if (typeof secret === 'string' && secret.length >= 24 && !testWebhook(id, secret)) secrets.set(id, secret);
     }
   } else if (webhookSecret) {
-    try { secrets = parsePastPortWebhookSecrets(webhookSecret, keyId, { allowTestKeys }); }
+    try { secrets = parsePastPortWebhookSecrets(webhookSecret, webhookKeyId, { allowTestKeys, requestKeyId }); }
     catch (error) { log.error?.(`[cod.city] CODCITY_PASTPORT_WEBHOOK_SECRET is set but invalid. Webhooks stay off. ${error?.message || ''}`); }
   }
   const ready = enabled === true && parsed.ok && Boolean(keyId) && Boolean(key) && keys.size > 0 && Boolean(client);

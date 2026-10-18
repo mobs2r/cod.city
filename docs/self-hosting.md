@@ -51,7 +51,7 @@ Owning `cod3`, `cod4`, `waw`, `black-ops`, and `mw3` is the only hard play requi
 | `CODCITY_PROVIDER_STEAM` | `STEAM_WEB_API_KEY`. Optional `CODCITY_STEAM_APP_IDS`. |
 | `CODCITY_PROVIDER_XBOX` | `CODCITY_XBOX_LICENSE_URL`. Optional `CODCITY_XBOX_LICENSE_TOKEN`. |
 | `CODCITY_PROVIDER_PSN` | `CODCITY_PSN_LICENSE_URL`. Optional `CODCITY_PSN_LICENSE_TOKEN`. |
-| `CODCITY_PROVIDER_PASTPORT` | `CODCITY_PASTPORT_URL`, `CODCITY_PASTPORT_KEY_ID`, `CODCITY_PASTPORT_KEY`, `CODCITY_PASTPORT_CLIENT_ID`, and `CODCITY_PASTPORT_VERIFY_KEYS`. Optional `CODCITY_PASTPORT_WEBHOOK_SECRET`. |
+| `CODCITY_PROVIDER_PASTPORT` | `CODCITY_PASTPORT_URL`, `CODCITY_PASTPORT_KEY_ID`, `CODCITY_PASTPORT_KEY`, `CODCITY_PASTPORT_CLIENT_ID`, and `CODCITY_PASTPORT_VERIFY_KEYS`. Optional `CODCITY_PASTPORT_WEBHOOK_KEY_ID` and `CODCITY_PASTPORT_WEBHOOK_SECRET`. The webhook key id does not fall back to the request key id. |
 
 PastPort is a separate Wii homebrew channel. Disc access comes only from `license_for_illicit` or `license_for_subject`, signed with the PastPort key. It does not read client disc data. Until the URL, client id, and key are set, `disc` is not-licensed. A 503 keeps the last verified response for at most 15 minutes and never past `expires_at`. See [license-providers.md](./license-providers.md).
 
