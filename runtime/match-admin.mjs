@@ -48,6 +48,8 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
       if (!MATCH_ADMIN_ACTIONS.includes(action)) { note('refused'); return { status: 400, body: { admin: true, error: 'Unknown admin command.' } }; }
       if ((action === 'kick' || action === 'ban') && !target) { note('refused'); return { status: 400, body: { admin: true, error: `${action} needs a player name or id.` } }; }
       if (action === 'announce' && !text) { note('refused'); return { status: 400, body: { admin: true, error: 'Announcement is empty.' } }; }
+      // checkTargetRank is set only after this process has already guarded the
+      // target. A client field of that name is not copied onto the command.
       const result = await apply({
         action, target, text,
         actor: { linkId: account.linkId, name: account.name, role: decision.role || '', immunity: decision.immunity },
@@ -89,37 +91,56 @@ export function matchCommand() {
 
 const UNCHECKED = 'That account could not be checked. The action was refused.';
 
+// Lift only when Omerta says this target is the owner or is protected.
+// "the actor isn't the owner" is a different 403 and keeps the local ban.
+export function banReportLiftsLocal(report) {
+  if (report?.status !== 403) return false;
+  const text = String(report.error || '').toLowerCase().replace(/\s+/g, ' ');
+  if (text.includes('protected')) return true;
+  return text.includes('target is the owner') || text.includes('target is an owner');
+}
+
 // Kick and ban resolve the target and run guard before apply. apply is what
-// drops the connection. rememberBan runs only after that guard passes.
-// A 403 from reportBan lifts the local ban; the caller undoes both stores.
+// drops the connection. The forwarded command names the link id and sets
+// checkTargetRank false so the worker does not repeat the lookup. A name is
+// never deferred. rememberBan runs only after that guard passes.
 export async function runMatchAdminAction({ command, resolveLocal, guard, apply, rememberBan, reportBan, liftBan } = {}) {
   const action = command?.action;
   const punitive = action === 'kick' || action === 'ban';
   let checked = '';
+  let next = {
+    action: command?.action,
+    target: command?.target,
+    text: command?.text,
+    actor: command?.actor,
+    server: command?.server,
+    scope: command?.scope,
+    reason_id: command?.reason_id,
+    reason: command?.reason,
+  };
   if (punitive) {
     let found = null;
     try { found = typeof resolveLocal === 'function' ? await resolveLocal(command) : null; }
     catch { return { ok: false, error: UNCHECKED }; }
     if (found?.error) return { ok: false, error: found.error };
-    if (found?.defer !== true) {
-      const linkId = String(found?.linkId || '');
-      if (!linkId) return { ok: false, error: UNCHECKED };
-      let verdict = null;
-      try {
-        verdict = await guard({
-          linkId,
-          steamId: found.steamId || '',
-          name: found.name || '',
-          actorRole: command.actor?.role,
-          actorImmunity: command.actor?.immunity,
-          action,
-        });
-      } catch { return { ok: false, error: UNCHECKED }; }
-      if (!verdict?.ok) return { ok: false, error: verdict?.error || UNCHECKED };
-      checked = linkId.toLowerCase();
-    }
+    const linkId = String(found?.linkId || '');
+    if (!linkId) return { ok: false, error: UNCHECKED };
+    let verdict = null;
+    try {
+      verdict = await guard({
+        linkId,
+        steamId: found.steamId || '',
+        name: found.name || '',
+        actorRole: command.actor?.role,
+        actorImmunity: command.actor?.immunity,
+        action,
+      });
+    } catch { return { ok: false, error: UNCHECKED }; }
+    if (!verdict?.ok) return { ok: false, error: verdict?.error || UNCHECKED };
+    checked = linkId.toLowerCase();
+    next = { ...next, target: linkId, checkTargetRank: false };
   }
-  const data = await apply(command);
+  const data = await apply(next);
   if (!data || data.ok === false) return data || { ok: false, error: 'The match server rejected the admin command.' };
   if (punitive && data.linkId && String(data.linkId).toLowerCase() !== checked) {
     let verdict = null;
@@ -141,9 +162,16 @@ export async function runMatchAdminAction({ command, resolveLocal, guard, apply,
   let reported = null;
   try { reported = typeof reportBan === 'function' ? await reportBan(data) : null; }
   catch { reported = null; }
-  if (reported?.status === 403) {
+  if (!reported || reported.ok === true) return data;
+  const detail = String(reported.error || '').replace(/[\u0000-\u001f]/g, '').trim();
+  if (banReportLiftsLocal(reported)) {
     await liftBan?.(data.linkId);
-    return { ok: false, lifted: true, error: 'Nobody can kick or ban the owner.' };
+    return { ok: false, lifted: true, error: detail || 'Omerta refused this ban.' };
   }
-  return data;
+  const missed = reported.status >= 500 || reported.status == null;
+  const note = missed
+    ? (detail ? `${detail} Omerta did not record this ban.` : 'Omerta did not record this ban.')
+    : (detail || 'Omerta refused this ban.');
+  const text = data.text ? `${data.text} ${note}` : note;
+  return { ...data, text };
 }

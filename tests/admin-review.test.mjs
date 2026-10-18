@@ -310,8 +310,11 @@ test('a startup 404 on the age probe is route-missing and is not decided again p
   try {
     assert.match(logs.join('\n'), /AGE ROUTE MISSING/);
     const account = { verified: true, linkId: LINK, accountId: LINK, name: 'harbor' };
-    assert.equal((await suite.beforeJoin(account)).ok, true);
-    assert.equal(await suite.contentBlock(account), null);
+    const joined = await suite.beforeJoin(account);
+    assert.equal(joined.ok, false);
+    assert.equal(joined.body.reason, 'ban-unavailable');
+    assert.deepEqual(await suite.contentBlock(account), { licensed: false, reason: 'banned' });
+    assert.equal(logs.filter(line => line.includes('AGE ROUTE MISSING')).length, 1);
   } finally {
     await suite.close();
     await rm(rootDir, { recursive: true, force: true });

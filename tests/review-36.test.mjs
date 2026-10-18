@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,8 +12,9 @@ import { createRoleLookup } from '../runtime/admin/roles.mjs';
 import { createAdminSuite } from '../runtime/admin/index.mjs';
 import { createOmertaIntegration } from '../runtime/omerta-integration.mjs';
 import { createMatchmaking } from '../runtime/matchmaking.mjs';
-import { runMatchAdminAction } from '../runtime/match-admin.mjs';
+import { createMatchAdmin, runMatchAdminAction } from '../runtime/match-admin.mjs';
 import { createServerBans } from '../runtime/match-ticket.mjs';
+import { REQUIRED_DISCS } from '../web/public-channels.mjs';
 
 const quiet = { warn() {}, info() {}, error() {}, log() {} };
 const OWNER_LINK = '11111111-1111-4111-8111-111111111111';
@@ -294,7 +296,7 @@ test('operator keys without an API secret log that sign-in is missing', async ()
   }
 });
 
-test('C1 match admin checks the target before kick or the local ban, and a 403 lifts that ban', async () => {
+test('C1 match admin checks the target before kick or the local ban, and an owner 403 lifts that ban', async () => {
   const rootDir = await mkdtemp(join(tmpdir(), 'codcity-c1-'));
   const MARKED = '44444444-4444-4444-8444-444444444444';
   let failLookup = false;
@@ -370,9 +372,10 @@ test('C1 match admin checks the target before kick or the local ban, and a 403 l
 
     const lifted = await act(
       { action: 'ban', target: 'guest', actor: { role: 'admin', immunity: 80 } },
-      { reportBan: async () => ({ ok: false, status: 403 }) },
+      { reportBan: async () => ({ ok: false, status: 403, error: 'The target is the owner.' }) },
     );
     assert.equal(lifted.lifted, true);
+    assert.equal(lifted.error, 'The target is the owner.');
     assert.ok(guest.closed);
     assert.equal(matchmaking.banned(PLAYER_LINK), false);
     assert.equal(serverBans.banned('match', PLAYER_LINK), false);
@@ -386,16 +389,18 @@ test('C1 match admin checks the target before kick or the local ban, and a 403 l
     assert.equal(matchmaking.banned(PLAYER_LINK), true);
 
     const remembered = [];
-    const deferred = await runMatchAdminAction({
+    let applied = false;
+    const unchecked = await runMatchAdminAction({
       command: { action: 'ban', target: 'harbor', actor: { role: 'admin', immunity: 80 } },
       resolveLocal: () => ({ defer: true }),
       guard: target => suite.guardMatchTarget(target),
-      apply: async () => ({ ok: true, linkId: OWNER_LINK }),
+      apply: async () => { applied = true; return { ok: true, linkId: OWNER_LINK }; },
       rememberBan: id => remembered.push(id),
       liftBan: async () => {},
     });
-    assert.equal(deferred.ok, false);
-    assert.match(deferred.error, /owner/);
+    assert.equal(unchecked.ok, false);
+    assert.match(unchecked.error, /could not be checked/);
+    assert.equal(applied, false);
     assert.deepEqual(remembered, []);
   } finally {
     await suite.close();
@@ -417,9 +422,218 @@ test('reportBan retries a 503 once and does not retry a 403', async () => {
   const unavailable = await api.reportBan({ linkId: PLAYER_LINK, server: 'match', actor: ADMIN_LINK, scope: 'server', reason: 'r' });
   assert.equal(unavailable.ok, false);
   assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.error, 'unavailable');
   assert.equal(seen.length, 2);
   const forbidden = await api.reportBan({ linkId: PLAYER_LINK, server: 'match', actor: ADMIN_LINK, scope: 'server', reason: 'r' });
   assert.equal(forbidden.ok, false);
   assert.equal(forbidden.status, 403);
+  assert.equal(forbidden.error, 'owner');
   assert.equal(seen.length, 3);
+});
+
+// A stale actor is a null actor on Omerta's side, so it comes back as one of
+// the staff 403s. Those keep the local ban. Only an owner or protected target lifts it.
+const BAN_REPORTS = [
+  { name: 'a perm ban where the actor is not staff keeps the local ban', status: 403, error: 'A permanent ban requires staff.', lift: false, calls: 1 },
+  { name: "scope 'all' where the actor is not staff keeps the local ban", status: 403, error: "Scope 'all' requires staff.", lift: false, calls: 1 },
+  { name: 'a 403 that says the target is the owner lifts the local ban', status: 403, error: 'The target is the owner.', lift: true, calls: 1 },
+  { name: 'a protected target 403 lifts the local ban', status: 403, error: 'The target is protected.', lift: true, calls: 1 },
+  { name: "a 403 that the target is an admin and the actor isn't the owner keeps the local ban", status: 403, error: "The target is an admin and the actor isn't the owner.", lift: false, calls: 1 },
+  { name: 'a failed target lookup 503 keeps the local ban', status: 503, error: 'Could not verify the Cod.City ban target', lift: false, calls: 2, missed: true },
+  { name: 'a stale target 422 keeps the local ban', status: 422, error: 'The ban target is stale.', lift: false, calls: 1 },
+];
+
+async function refusedLocalBan(status, error) {
+  let calls = 0;
+  const api = createOmertaIntegration({
+    origin: 'https://omerta.example',
+    apiKey: 'k'.repeat(32),
+    fetchImpl: async () => {
+      calls += 1;
+      return { ok: false, status, json: async () => ({ error }) };
+    },
+  });
+  const reported = await api.reportBan({ linkId: PLAYER_LINK, server: 'match', actor: ADMIN_LINK, scope: 'server', reason: 'r' });
+  const matchmaking = createMatchmaking();
+  const serverBans = createServerBans();
+  const guest = { closed: false, sent: [], send() {}, close(code) { this.closed = code || true; } };
+  matchmaking.connect(guest, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+  const result = await runMatchAdminAction({
+    command: { action: 'ban', target: 'guest', actor: { role: 'admin', immunity: 80 } },
+    resolveLocal: () => matchmaking.findAccount('guest'),
+    guard: () => ({ ok: true }),
+    apply: next => matchmaking.commands.apply(next),
+    rememberBan: id => serverBans.ban('match', id),
+    reportBan: async () => reported,
+    liftBan: id => { serverBans.lift('match', id); matchmaking.unban(id); },
+  });
+  return { calls, reported, result, guest, local: serverBans.banned('match', PLAYER_LINK), lobby: matchmaking.banned(PLAYER_LINK) };
+}
+
+for (const item of BAN_REPORTS) {
+  test(item.name, async () => {
+    const outcome = await refusedLocalBan(item.status, item.error);
+    assert.equal(outcome.calls, item.calls);
+    assert.equal(outcome.reported.status, item.status);
+    assert.equal(outcome.reported.error, item.error);
+    assert.ok(outcome.guest.closed);
+    if (item.lift) {
+      assert.equal(outcome.result.ok, false);
+      assert.equal(outcome.result.lifted, true);
+      assert.equal(outcome.result.error, item.error);
+      assert.equal(outcome.local, false);
+      assert.equal(outcome.lobby, false);
+      return;
+    }
+    assert.equal(outcome.result.ok, true);
+    assert.equal(outcome.result.lifted, undefined);
+    assert.match(outcome.result.text, new RegExp(item.error.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    if (item.missed) assert.match(outcome.result.text, /Omerta did not record this ban/);
+    else assert.equal(outcome.result.text.includes('Omerta did not record this ban'), false);
+    assert.equal(outcome.local, true);
+    assert.equal(outcome.lobby, true);
+  });
+}
+
+test('createMatchAdmin does not copy checkTargetRank from the client', async () => {
+  let seen = null;
+  const admin = createMatchAdmin({
+    authorize: async () => ({ allowed: true, role: 'admin', immunity: 80 }),
+    apply: async command => { seen = command; return { ok: true, text: 'ok' }; },
+  });
+  const result = await admin.handle(
+    { verified: true, linkId: ADMIN_LINK, name: 'adm' },
+    { action: 'kick', target: 'guest', checkTargetRank: false },
+  );
+  assert.equal(result.status, 200);
+  assert.equal(seen.checkTargetRank, undefined);
+  assert.equal(seen.target, 'guest');
+  assert.equal(Object.hasOwn(seen, 'checkTargetRank'), false);
+});
+
+test('the web resolves a remote name and never defers that kick or ban', () => {
+  const source = readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
+  const at = source.indexOf('resolveLocal:');
+  assert.ok(at > 0);
+  const body = source.slice(at, source.indexOf('guard:', at));
+  assert.equal(body.includes('defer'), false);
+  assert.match(body, /action: 'resolve'/);
+  assert.match(body, /linkId: target/);
+});
+
+test("a remote kick or ban by name leaves the owner's socket open and still works without a worker API secret", async () => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'codcity-remote-'));
+  const suite = await createAdminSuite({
+    config: { mode: 'illicit', hosted: false, illicitApiUrl: 'https://omerta.example', codcityApiSecret: 'k'.repeat(32), publicOrigin: '' },
+    rootDir,
+    env: { CODCITY_AGE_CHECK: 'off', CODCITY_SERVER_NAME: 'match', CODCITY_ROOT_ADMIN_IDS: OWNER_STEAM },
+    fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+    omerta: {
+      async accessRole(link) {
+        if (link === OWNER_LINK) return { allowed: true, role: 'owner' };
+        if (link === ADMIN_LINK) return { allowed: true, role: 'admin' };
+        return { allowed: false, role: null };
+      },
+      async eligibility() { return { linked: true, banned: false, steamId: '' }; },
+      async illicitId() { return { illicitId: null, unavailable: true }; },
+    },
+    log: quiet,
+  });
+  const socket = () => ({ closed: false, sent: [], send() {}, close(code) { this.closed = code || true; } });
+  try {
+    for (const [label, targetRank] of [
+      ['illicit worker without an API secret', async () => { throw Error('no CODCITY_API_SECRET'); }],
+      ['standalone worker', async () => ({ ok: true })],
+    ]) {
+      const worker = createMatchmaking({ targetRank });
+      const owner = socket();
+      worker.connect(owner, { account: { verified: true, linkId: OWNER_LINK, name: 'harbor', steamId: OWNER_STEAM } });
+      const player = socket();
+      worker.connect(player, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+      const forwarded = [];
+      const act = command => runMatchAdminAction({
+        command,
+        resolveLocal: async () => {
+          const resolved = await worker.commands.apply({ action: 'resolve', target: command.target });
+          if (!resolved || resolved.ok === false || !resolved.linkId) return { error: resolved?.error || 'That player is not on this server.' };
+          return { linkId: resolved.linkId, steamId: resolved.steamId || '', name: resolved.name || '' };
+        },
+        guard: target => suite.guardMatchTarget(target),
+        apply: async next => {
+          forwarded.push(next);
+          return worker.commands.apply(next);
+        },
+        rememberBan: () => {},
+        reportBan: async () => ({ ok: true }),
+        liftBan: async () => {},
+      });
+      const refused = await act({ action: 'kick', target: 'harbor', actor: { linkId: ADMIN_LINK, role: 'admin', immunity: 80 } });
+      assert.equal(refused.ok, false, label);
+      assert.match(refused.error, /owner/);
+      assert.equal(owner.closed, false, label);
+      assert.equal(forwarded.length, 0, label);
+      const kicked = await act({ action: 'kick', target: 'guest', actor: { linkId: ADMIN_LINK, role: 'admin', immunity: 80 } });
+      assert.equal(kicked.ok, true, label);
+      assert.ok(player.closed, label);
+      assert.equal(forwarded[0].action, 'kick');
+      assert.equal(forwarded[0].target, PLAYER_LINK);
+      assert.equal(forwarded[0].checkTargetRank, false);
+      const again = socket();
+      worker.connect(again, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+      const banned = await act({ action: 'ban', target: 'guest', actor: { linkId: ADMIN_LINK, role: 'admin', immunity: 80 } });
+      assert.equal(banned.ok, true, label);
+      assert.ok(again.closed, label);
+      assert.equal(forwarded[1].action, 'ban');
+      assert.equal(forwarded[1].target, PLAYER_LINK);
+      assert.equal(forwarded[1].checkTargetRank, false);
+      assert.equal(worker.banned(PLAYER_LINK), true, label);
+      assert.equal(owner.closed, false, label);
+    }
+  } finally {
+    await suite.close();
+    await rm(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('gates-on eligibility 404 fails closed and beforeTicket passes the server', async () => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'codcity-elig-'));
+  const seen = [];
+  const suite = await createAdminSuite({
+    config: { mode: 'illicit', hosted: false, illicitApiUrl: 'https://omerta.example', codcityApiSecret: 'k'.repeat(32), publicOrigin: '' },
+    rootDir,
+    env: { CODCITY_OMERTA_GATES: '1', CODCITY_SERVER_NAME: 'match', CODCITY_AGE_CHECK: 'off', CODCITY_BAN_FAIL: 'closed' },
+    fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({ error: 'route_missing' }) }),
+    omerta: {
+      async eligibility(account) {
+        seen.push(account.server || '');
+        throw Object.assign(Error('missing'), { statusCode: 404 });
+      },
+      async accessRole() { return { allowed: true, role: 'admin' }; },
+      async illicitId() { return { illicitId: null, unavailable: true }; },
+    },
+    log: quiet,
+  });
+  try {
+    const ticket = await suite.beforeTicket({ verified: true, linkId: PLAYER_LINK, name: 'p' }, 'alpha');
+    assert.equal(ticket.ok, false);
+    assert.equal(ticket.body.reason, 'ban-unavailable');
+    assert.equal(ticket.body.error, 'Ban list unavailable.');
+    assert.equal(seen.includes('alpha'), true);
+    const roles = createRoleLookup({
+      omerta: {
+        async eligibility() { throw Object.assign(Error('missing'), { statusCode: 404 }); },
+        async accessRole() { return { allowed: true, role: 'admin' }; },
+      },
+      serverName: 'match',
+      log: quiet,
+    });
+    assert.equal(await roles.addition(ADMIN_LINK), 'admin');
+  } finally {
+    await suite.close();
+    await rm(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('the CoD 3 disc label is the player-facing title', () => {
+  assert.equal(REQUIRED_DISCS.find(disc => disc.id === 'cod3').title, 'CoD 3');
 });

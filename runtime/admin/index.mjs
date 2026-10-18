@@ -293,10 +293,10 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
     live,
     session,
     handleRequest,
-    async beforeJoin(account) {
+    async beforeJoin(account, server) {
       const identity = await resolveAccount(account);
       if (!identity?.accountId && !identity?.steamId) return { ok: false, status: 401, body: { error: 'Sign in first.' } };
-      const block = await banList.blockJoin(identity);
+      const block = await banList.blockJoin(identity, server || adminEnv.serverName);
       if (!block.ok) return block;
       // CODCITY_ROOT_ADMIN_IDS does not skip this. The owner takes the same 18+ check.
       const ageResult = await age.check(identity);

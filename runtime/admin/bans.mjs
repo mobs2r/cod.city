@@ -24,35 +24,38 @@ export function createBanList({ store, client, omerta, serverName, mode = 'stand
   // Illicit mode always asks Omerta. A skipped lookup is an error, not a clean
   // bill of health, so CODCITY_BAN_FAIL can refuse the join. The owner is not
   // exempt. Standalone has no Omerta list.
-  async function readOmertaBan(account) {
+  async function readOmertaBan(account, server = serverName) {
+    const named = typeof server === 'string' && server.trim() ? server.trim() : serverName;
     if (!gates || mode !== 'illicit') return { checked: true, banned: false, error: false, source: gates ? 'standalone' : 'gates-off' };
     if (typeof omerta?.eligibility === 'function' && account.accountId) {
       try {
-        const standing = await omerta.eligibility({ verified: true, linkId: account.accountId, server: serverName });
+        const standing = await omerta.eligibility({ verified: true, linkId: account.accountId, server: named });
         return { checked: true, banned: standing?.banned === true, error: false, steamId: standing?.steamId || '', source: 'eligibility' };
       } catch (error) {
-        // 404 is the route not being deployed, same as adminRole. It is not a ban.
-        if (error?.statusCode === 404) return { checked: true, banned: false, error: false, source: 'eligibility-missing' };
-        return { checked: false, banned: false, error: true, source: 'eligibility' };
+        // Rev 2.1 does not use 404 for a missing eligibility route. A 404 is a
+        // failed lookup. The age probe is the only startup check that decides
+        // a route is missing, and it does not clear this ban error.
+        return { checked: false, banned: false, error: true, source: 'eligibility', status: error?.statusCode || null };
       }
     }
     if (client?.legacyReady && account.accountId) {
       const result = await client.call({
         method: 'GET', auth: 'legacy',
-        path: `/api/integrations/codcity/eligibility/${encodeURIComponent(account.accountId)}?server=${encodeURIComponent(serverName)}`,
+        path: `/api/integrations/codcity/eligibility/${encodeURIComponent(account.accountId)}?server=${encodeURIComponent(named)}`,
       });
       if (result.ok) return { checked: true, banned: bannedFlag(result.data), error: false, steamId: result.data?.steamid64 || result.data?.steam_id || '', source: 'omerta' };
-      if (result.notShared || result.status === 404) return { checked: true, banned: false, error: false, notShared: result.notShared === true, source: 'omerta' };
-      return { checked: false, banned: false, error: true, source: 'omerta' };
+      if (result.notShared) return { checked: true, banned: false, error: false, notShared: true, source: 'omerta' };
+      return { checked: false, banned: false, error: true, source: 'omerta', status: result.status || null };
     }
     return { checked: false, banned: false, error: true, source: 'unchecked' };
   }
 
-  async function omertaGlobal(account) {
-    const key = `global:${account.accountId || ''}:${account.steamId || ''}`;
+  async function omertaGlobal(account, server = serverName) {
+    const named = typeof server === 'string' && server.trim() ? server.trim() : serverName;
+    const key = `global:${account.accountId || ''}:${account.steamId || ''}:${named}`;
     const hit = cacheGet(key);
     if (hit) return hit;
-    const value = await readOmertaBan(account);
+    const value = await readOmertaBan(account, named);
     cacheSet(key, value);
     return value;
   }
@@ -85,9 +88,9 @@ export function createBanList({ store, client, omerta, serverName, mode = 'stand
   }
 
   return {
-    async inspect(account) {
+    async inspect(account, server) {
       const local = await localHits(account || {});
-      const remote = account ? await omertaGlobal(account) : { checked: false, banned: false, error: false };
+      const remote = account ? await omertaGlobal(account, server) : { checked: false, banned: false, error: false };
       let globalBanned = Boolean(local.global) || remote.banned === true;
       let globalError = null;
       if (!local.global && remote.error && !remote.banned) {
@@ -103,8 +106,8 @@ export function createBanList({ store, client, omerta, serverName, mode = 'stand
         globalError,
       };
     },
-    async blockJoin(account) {
-      const status = await this.inspect(account);
+    async blockJoin(account, server) {
+      const status = await this.inspect(account, server);
       if (status.globalError) return { ok: false, status: 403, body: { error: status.globalError, reason: 'ban-unavailable' } };
       if (status.banned) return { ok: false, status: 403, body: { error: 'This account is banned.', reason: 'banned' } };
       return { ok: true };

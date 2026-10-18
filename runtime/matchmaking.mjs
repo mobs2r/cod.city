@@ -268,6 +268,12 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         for (const member of members) drop(member);
         return { ok: true, text: 'Match ended.', matchId: lobby.matchId || null };
       }
+      if (action === 'resolve') {
+        const found = findPlayer(command.target);
+        if (found.error) return { ok: false, error: found.error };
+        const account = found.client.account || {};
+        return { ok: true, action: 'resolve', linkId: account.linkId, steamId: account.steamId || account.steamid64 || '', name: found.client.profile.name };
+      }
       if (action === 'unban') {
         const id = String(command.target || '');
         if (id) bans.delete(id);

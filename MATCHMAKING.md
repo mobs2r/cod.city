@@ -446,13 +446,19 @@ The default `apply` sends a signed body to the named worker's
 `POST /api/internal/admin`, or calls `matchmaking.commands.apply` when this
 process holds the lobby. The worker route trusts the signature and calls
 `matchCommand()`. Replace that effect with `installMatchCommand` when the
-live action must change. `ban` resolves the target first. The owner, an equal or higher rank, and a
+live action must change. A kick or ban by name on a remote worker is resolved
+there first (`action: "resolve"`). The web then runs the owner and rank lock
+and forwards the link id with that check already done. The client cannot set
+that flag. `ban` resolves the target first. The owner, an equal or higher rank, and a
 failed lookup are refused before the player is dropped and before the
 15-minute local ban. A ban that passes that check drops the player and
 refuses that account on this process for 15 minutes, including at the next
 ticket issue. The same ban is posted to `POST /api/integrations/codcity/bans`.
-A 403 from that post lifts the local ban. A 503 is retried once. A 403 is
-not retried. The body is `event_id`,
+That local ban is lifted only when the post is a 403 whose error says the
+target is the owner or is protected. Any other 403, a 422, and a 503 keep
+the 15-minute ban. The admin sees Omerta's error text. A 503 also says Omerta
+did not record the ban. A 503 is retried once. A 403 and a 422 are not
+retried. The body is `event_id`,
 `actor_link_id`, `target_link_id`, `server`, `scope` (`server` or `all`),
 `reason_id`, `reason`, and `duration_seconds`. Audit posts `event_id`,
 `actor_link_id`, `target_link_id`, `action`, `target`, `server`, and

@@ -12,7 +12,7 @@ const DISC_IDS = Object.freeze({
   mw3: 'SM8E52',
 });
 const DISC_NAMES = Object.freeze({
-  cod3: 'cod3',
+  cod3: 'CoD 3',
   cod4: 'cod4: Modern Warfare — Reflex',
   waw: 'World at War',
   'black-ops': 'Black Ops',

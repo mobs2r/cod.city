@@ -196,7 +196,8 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   }
   const BAN_REASONS = new Set(['cheating', 'exploiting', 'griefing', 'harassment', 'hate_speech', 'impersonation', 'ban_evasion', 'underage', 'spam', 'other']);
   // A 409 is success. A 5xx, or a call that never got a status, is retried once.
-  // A 403 is not retried. Callers use that status to undo a local ban Omerta refused.
+  // A 403 and a 422 are not retried. The error text is returned for the admin.
+  // Only a 403 that says the target is the owner or protected lifts a local ban.
   async function postIdempotent(path, body) {
     let last = null;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -210,7 +211,11 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
       }
     }
     console.error(`Omerta ${path} failed for event ${body.event_id}: ${last?.statusCode || 'no status'} ${last?.message || 'rejected'}`);
-    return { ok: false, status: Number.isInteger(last?.statusCode) ? last.statusCode : null };
+    return {
+      ok: false,
+      status: Number.isInteger(last?.statusCode) ? last.statusCode : null,
+      error: String(last?.message || ''),
+    };
   }
   async function reportAudit(row) {
     if (!configured || !row) return null;

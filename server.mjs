@@ -430,9 +430,10 @@ async function refreshEligibilityGate() {
     console.error(`PUBLIC MATCH TICKETS REFUSED: eligibility probe failed (${error?.statusCode || 'no status'}).`);
   }
 }
-async function requireEligible(account) {
+async function requireEligible(account, server) {
   try {
-    const standing = await omerta.eligibility(account);
+    const named = typeof server === 'string' && server.trim() ? server.trim() : (config.serverName || '');
+    const standing = await omerta.eligibility({ ...account, server: named });
     eligibilityLive = true;
     if (standing.banned) return { error: 'This account is banned.', status: 403 };
     if (!standing.linked) return { error: 'This account is not linked.', status: 403 };
@@ -485,11 +486,14 @@ async function applyMatchCommand(command) {
   const punitive = command?.action === 'kick' || command?.action === 'ban';
   return runMatchAdminAction({
     command,
-    resolveLocal: () => {
+    resolveLocal: async () => {
       if (!punitive) return null;
       if (!server.origin) return matchmaking.findAccount(command.target);
-      if (MATCH_LINK.test(String(command.target || ''))) return { linkId: command.target };
-      return { defer: true };
+      const target = String(command.target || '');
+      if (MATCH_LINK.test(target)) return { linkId: target };
+      const resolved = await forwardMatchAdmin(server, { action: 'resolve', target });
+      if (!resolved || resolved.ok === false || !resolved.linkId) return { error: resolved?.error || 'That player is not on this server.' };
+      return { linkId: resolved.linkId, steamId: resolved.steamId || '', name: resolved.name || '' };
     },
     guard: target => adminSuite.guardMatchTarget(target),
     apply: next => server.origin ? forwardMatchAdmin(server, next) : matchmaking.commands.apply(next),
@@ -785,7 +789,7 @@ async function onRequest(request, response) {
       await refreshEligibilityGate();
       const closed = publicMatchClosed();
       if (closed) { json(response, 403, { error: closed }); return; }
-      const refused = await requireEligible(account);
+      const refused = await requireEligible(account, server.name);
       if (refused) { json(response, refused.status, { error: refused.error }); return; }
       const gate = await adminSuite.beforeTicket(account, server.name);
       if (!gate.ok) { json(response, gate.status || 403, gate.body || { error: 'You cannot join this server.' }); return; }
@@ -1227,9 +1231,9 @@ server.on('upgrade', async (request, socket) => {
         await refreshEligibilityGate();
         const closed = publicMatchClosed();
         if (closed) throw Error(closed);
-        const refused = await requireEligible(signedIn);
+        const refused = await requireEligible(signedIn, proxyName);
         if (refused) throw Error(refused.error);
-        const gate = await adminSuite.beforeJoin(signedIn);
+        const gate = await adminSuite.beforeJoin(signedIn, proxyName);
         if (!gate.ok) throw Error(gate.body?.error || 'You cannot join this server.');
         const banned = locallyBanned(signedIn, proxyName);
         if (banned) throw Error(banned.error);
