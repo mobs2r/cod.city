@@ -13,6 +13,8 @@ import {loadOperatorEmotes,createEmoteRetargeter} from '../operator-emotes.mjs';
 // Borrowed: PC Black Ops multiplayer player health (maxhealth 100, scripted in
 // _globallogic); the Wii gametype scripts are not decoded yet.
 export const MP_MAX_HEALTH = 100;
+// Same interim BO1 tuning used by Combat Training bots (mp-bots MP_RULES).
+export const MP_REGEN_DELAY = 5, MP_REGEN_RATE = 20;
 export const RESPAWN_SECONDS = 3;
 export const STATE_HZ = 20;
 // Interim: the Spetsnaz bodies use Wii skin block mode 1 (not ported yet), so
@@ -67,16 +69,18 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
   function onRelay(msg) {
     if (!msg || msg.from === localId || (net && !net.players.some(p => p.id === msg.from))) return;
     const r = remote(msg.from), d = msg.data ?? {};
-    if (msg.kind === 'state') { const s = readState(d); if (s) { r.state = s; if (roundSurvival && !s.alive) r.alive = false; ensureActor(r); } }
+    if (msg.kind === 'state') { const s = readState(d); if (s) { r.state = s; if (!s.alive) r.alive = false; ensureActor(r); } }
     else if (msg.kind === 'hit' && d.target === localId && alive && !isDirector(localId)) {
       if (roundSurvival && !isDirector(msg.from)) return;
       // The host runs the multiplayer bots: its hits may name the bot that fired (mp-bot-match.mjs).
       const byBot = typeof d.by === 'string' && /^bot\d{1,3}$/.test(d.by) && net?.players.find(p => p.id === msg.from)?.host;
+      if (!byBot && rules()?.definition.teams && team(msg.from) !== undefined && team(msg.from) === team(localId)) return;
       takeDamage(Number(d.damage) || 0, byBot ? d.by : msg.from, d.weapon, d.location, { penetrated: d.penetrated === true, mod: typeof d.mod === 'string' ? d.mod.slice(0, 24) : '' }, readCam(d.cam));
     }
     else if (msg.kind === 'kill') {
       const victim = String(d.victim ?? ''), killer = d.killer == null ? null : String(d.killer);
-      if (roundSurvival && (victim !== msg.from || isDirector(victim))) return;
+      // Human victims report their own death. Bot deaths use mpbot_event.
+      if (victim !== msg.from || isDirector(victim) || remotes.get(victim)?.death) return;
       const rr = rules(); if (rr?.players.has(victim)) rr.kill(killer && rr.players.has(killer) ? killer : null, victim);
       if (remotes.has(victim)) { const v = remotes.get(victim); v.alive = false; const list = DEATHS[v.state?.stance === 'crouch' ? 'crouch' : v.state?.stance === 'prone' ? 'prone' : 'stand']; v.death = { clip: list[Math.floor(random() * list.length)], time: 0 }; }
       onFeed({ killer, victim, weapon: typeof d.weapon === 'string' ? d.weapon : '', location: typeof d.location === 'string' ? d.location : '', penetrated: d.penetrated === true, mod: typeof d.mod === 'string' ? d.mod.slice(0, 24) : '', kind: typeof d.kind === 'string' ? d.kind.slice(0, 24) : '' });
@@ -85,6 +89,7 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
     else if (msg.kind === 'respawn') { rules()?.respawn(msg.from); r.alive = true; r.death = null; }
   }
   function takeDamage(amount, from, weapon, location, meta = {}, cam = null) {
+    if (!Number.isFinite(amount) || amount <= 0) return;
     const damage = Math.max(0, Math.min(1000, amount));
     sinceDamage = 0;
     if (typeof from === 'string' && from && from !== localId) damagedBy.set(from, Date.now());
@@ -120,7 +125,9 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       const target = hit.actor?.playerId; if (!target || !alive || isDirector(target)) return null;
       const t = team(target), me = team(localId);
       if (rules()?.definition.teams && t !== undefined && t === me) return null; // no friendly fire
-      const damage = Math.round(hit.damage * locationMultiplier(stats[hit.weapon], hit.actor.hitLocation));
+      if (!Number.isFinite(hit.damage) || hit.damage <= 0) return null;
+      const damage = Math.min(1000, Math.round(hit.damage * locationMultiplier(stats?.[hit.weapon], hit.actor.hitLocation)));
+      if (!(damage > 0)) return null;
       const hitRelay = { target, weapon: hit.weapon, damage, location: hit.actor.hitLocation };
       if (hit.penetrated) hitRelay.penetrated = true;
       if (typeof hit.mod === 'string' && hit.mod) hitRelay.mod = hit.mod.slice(0, 24);
@@ -128,11 +135,17 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       return { target, damage, location: hit.actor.hitLocation };
     },
     step(dt, local) {
+      if (!Number.isFinite(dt) || dt < 0) return;
+      const beforeDamage = sinceDamage;
       sinceDamage += dt;
       if (roundSurvival && alive && sinceDamage > 2.5) health = maxHealth;
+      else if (alive && !roundSurvival && sinceDamage > MP_REGEN_DELAY) {
+        const seconds = beforeDamage >= MP_REGEN_DELAY ? dt : Math.min(dt, Math.max(0, sinceDamage - MP_REGEN_DELAY));
+        health = Math.min(maxHealth, health + seconds * MP_REGEN_RATE);
+      }
       if (!alive) {
         deadFor += dt;
-        if (!roundSurvival && deadFor >= RESPAWN_SECONDS && canRespawn() && rules()?.respawn(localId) !== false) { alive = true; health = MP_MAX_HEALTH; const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); }
+        if (!roundSurvival && deadFor >= RESPAWN_SECONDS && canRespawn() && rules()?.respawn(localId) !== false) { alive = true; health = maxHealth; sinceDamage = 0; damagedBy.clear(); const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); }
       }
       sendTimer -= dt;
       if (net && sendTimer <= 0) { sendTimer = 1 / STATE_HZ; net.relay('state', stateMessage({ ...local, health, alive })); }
@@ -140,15 +153,15 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
     // Host-run bots hit the host's own player here (no relay); ignored while dead.
     damageLocal(amount, killer = null, weapon = '', location = 'torso_upper', cam = null) {
       if (!alive || isDirector(localId)) return { health, dead: !alive, ignored: true };
-      takeDamage(Number(amount) || 0, killer, weapon, location, { mod: /^(rcxd|predator_missile)$/.test(weapon) ? 'MOD_KILLSTREAK' : '' }, readCam(cam)); return { health: Math.max(0, health), dead: !alive, killed: !alive };
+      takeDamage(amount, killer, weapon, location, { mod: /^(rcxd|predator_missile)$/.test(weapon) ? 'MOD_KILLSTREAK' : '' }, readCam(cam)); return { health: Math.max(0, health), dead: !alive, killed: !alive };
     },
     // Round-based modes (S&D): everyone comes back at the round start, wherever the round puts them.
     forceRespawn(spawn = null) {
       const player = rules()?.players.get(localId); if (player) player.alive = true;
-      const was = alive; alive = true; health = maxHealth; deadFor = 0;
+      const was = alive; alive = true; health = maxHealth; deadFor = 0; sinceDamage = 0; damagedBy.clear();
       const s = onLocalRespawn(spawn); if (!was) net?.relay('respawn', { spawn: s?.origin ?? null }); return true;
     },
-    roundRespawn() { if (alive || !roundSurvival) return false; rules()?.respawn(localId); alive = true; health = maxHealth; const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); return true; },
+    roundRespawn() { if (alive || !roundSurvival) return false; rules()?.respawn(localId); alive = true; health = maxHealth; deadFor = 0; sinceDamage = 0; damagedBy.clear(); const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); return true; },
     setMaxHealth(value) { if (Number.isFinite(value) && value >= 100 && value <= 250) { maxHealth = value; health = Math.min(health, maxHealth); } },
     heal(amount) { if (alive && Number.isFinite(amount) && amount > 0) health = Math.min(maxHealth, health + amount); },
     // Animate remote bodies: latest state, eased position, pb_* clip by state.

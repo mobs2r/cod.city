@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alignSightLine, applyQuat, posedSightPoints, sightLineFromPoints, weaponAdsProfile, applyAdsProfile } from '../web/game/sight-alignment.mjs';
+import { alignSightLine, applyQuat, posedSightPoints, measurePosedSights, sightLineFromPoints, weaponAdsProfile, applyAdsProfile } from '../web/game/sight-alignment.mjs';
 import * as THREE from '../web/vendor/three/three.module.js';
 import { viewmodelFov } from '../web/game/viewmodel-framing.mjs';
 
@@ -70,6 +70,29 @@ test('optic and bulky-gun framing blend smoothly and reject invalid blend inputs
   assert.equal(viewmodelFov('mp5k_zm', .5), 72);
   assert.equal(viewmodelFov('mp5k_zm', NaN), 79);
   assert.equal(viewmodelFov('m1911_zm', 2), 65);
+});
+
+test('native sight attachments exclude a high stock and hidden optic from iron alignment', () => {
+  const root = new THREE.Group(), geometry = new THREE.BufferGeometry();
+  const points = Array.from({ length: 13 }, (_, x) => [x, 0, 2]);
+  points.push([0, 0, 9], [12, 0, 7]); // Gun body must not become the sight line.
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(points.flatMap((_, i) => [i < 13 ? 1 : 0, 0, 0, 0]), 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(points.flatMap(() => [1, 0, 0, 0]), 4));
+  const body = new THREE.Bone(), sight = new THREE.Bone(); sight.name = 'tag_iron_sights'; body.add(sight);
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial());
+  mesh.add(body); mesh.bind(new THREE.Skeleton([body, sight])); root.add(mesh);
+  try {
+    const measured = measurePosedSights(THREE, root, [mesh], [0, 0]);
+    assert.equal(measured.source, 'native-sight-geometry'); assert.equal(measured.points, 13);
+    assert.deepEqual(measured.fix.q, [0, 0, 0, 1]); assert.deepEqual(measured.fix.t, [0, 0, -2]);
+    assert.equal(measurePosedSights(THREE, root, [mesh], [0, 0], { cameraX: 0 }).fix.t[0], 6);
+    assert.equal(measurePosedSights(THREE, root, [mesh], [0, 0], { cameraX: 100 }).fix, null, 'excessive forward corrections fail closed');
+    mesh.visible = false;
+    assert.equal(measurePosedSights(THREE, root, [mesh], [0, 0]).fix, null);
+    mesh.visible = true; sight.name = 'j_gun';
+    assert.equal(measurePosedSights(THREE, root, [mesh], [0, 0]).source, 'mesh-fallback');
+  } finally { mesh.skeleton.dispose(); geometry.dispose(); mesh.material.dispose(); }
 });
 
 test('an optional profile nudge never mutates a shared sight measurement', () => {

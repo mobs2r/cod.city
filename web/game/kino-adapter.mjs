@@ -84,7 +84,7 @@ export async function loadKinoWeaponStats(fetcher = fetch) {
 }
 
 // One original rig + motion pack per weapon, loaded on demand and cached.
-export function createRigLibrary(THREE, appearance = {}, { session = null, stats = null } = {}) {
+export function createRigLibrary(THREE, appearance = {}, { session = null, stats = null, fetcher = fetch } = {}) {
   const cache = new Map(); let catalog = null, retailHands = null, retailResolved = false;
   function retailViewhands() {
     if (retailResolved) return retailHands;
@@ -95,13 +95,13 @@ export function createRigLibrary(THREE, appearance = {}, { session = null, stats
     } catch { retailHands = null; }
     return retailHands;
   }
-  const get = async (url, sha) => { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('Original weapon asset unavailable.'); const b = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(b) !== sha) throw new Error('Original weapon asset hash mismatch.'); return b; };
+  const get = async (url, sha) => { const r = await fetcher(url, { cache: 'no-store' }); if (!r.ok) throw new Error('Original weapon asset unavailable.'); const b = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(b) !== sha) throw new Error('Original weapon asset hash mismatch.'); return b; };
   async function build(id,finishOverride=null) {
-    catalog ??= await loadCustomizationCatalog();
+    catalog ??= await loadCustomizationCatalog(fetcher);
     const entry = catalog.weapons.find(w => w.id === id);
     if (!entry?.motion) throw new Error(`The original ${id} rig/motion is not in the local armory bundle.`);
     const bundle = validateWeaponBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
-    const motion = await loadViewmodelMotion(entry.motion);
+    const motion = await loadViewmodelMotion(entry.motion, fetcher);
     if (motion.pack.model !== bundle.name || motion.pack.boneNames.length !== bundle.bindPose.length) throw new Error(`Original ${id} animation rig mismatch.`);
     const originals = entry.textures ?? [{ route: entry.textureRoute, sha256: entry.textureSha256 }], resources = [], bitmaps = [], images = new Map();
     const image = async (t, sampler, color = true) => {
@@ -130,7 +130,7 @@ export function createRigLibrary(THREE, appearance = {}, { session = null, stats
     const viewmodel = new WeaponViewmodel(motion.pack, motion.data);
     let hands;
     const pitch = stats?.[id]?.adsAimPitch;
-    try { hands = await attachViewmodelHands({ THREE, catalog, entry, appearance, rig, get, weaponMotion: motion, retailHands: retailViewhands(), aimPitch: Number.isFinite(pitch) && Math.abs(pitch) < 20 ? pitch * Math.PI / 180 : 0 }); }
+    try { hands = await attachViewmodelHands({ THREE, catalog, entry, appearance, rig, get, weaponMotion: motion, retailHands: retailViewhands(), fetcher, aimPitch: Number.isFinite(pitch) && Math.abs(pitch) < 20 ? pitch * Math.PI / 180 : 0 }); }
     catch (error) { rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); throw error; }
     if (hands) { const update = viewmodel.update.bind(viewmodel); viewmodel.update = dt => { const frame = update(dt); hands.update(frame); return frame; }; }
     return { id, finishId, name: weaponDisplayName(entry), rig, motion, viewmodel, hands, dispose() { hands?.dispose(); rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); } };

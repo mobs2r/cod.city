@@ -9,6 +9,15 @@ export const characterAsProp = character => ({
   images: character.images ?? new Map(),
 });
 
+// Nuketown MapEnts name destructible script placeholders. The original loaded
+// map zone instead contains these pristine/whole XModels (not invented props).
+// Only these verified pairs may fall back; unknown models remain missing.
+export function decorationModelCandidates(entity) {
+  const whole = entity.model === 't5_veh_civ_tiara' && entity.destructibledef === 't5_veh_tiara_destructible_green' ? 't5_vehicle_tiara_whole'
+    : entity.model === 't5_veh_ultimate_jeep' && entity.destructibledef === 'veh_jeep_ultimate_destructible' ? 't5_veh_ultimate_jeep_whole' : null;
+  return whole ? [entity.model, whole] : [entity.model];
+}
+
 export function placeNativeSkybox({ renderer, session, worldspawn }) {
   const name = worldspawn?.skyboxModel;
   if (!name) return { name: null, loaded: false };
@@ -22,7 +31,8 @@ export function placeNativeSkybox({ renderer, session, worldspawn }) {
 }
 
 export async function placeNativeStaticModels({ renderer, session, world, loose = null }) {
-  const placements = world.staticModels ?? [], models = new Map(), failed = new Map(), instances = [], dynamic = [];
+  const placements = world.staticModels ?? [], models = new Map(), failed = new Map(), instances = [], batches = [], dynamic = [], immutable = new Map();
+  let count = 0;
   for (const p of placements) {
     if (!models.has(p.name) && !failed.has(p.name)) {
       try {
@@ -33,14 +43,24 @@ export async function placeNativeStaticModels({ renderer, session, world, loose 
       catch (error) { failed.set(p.name, error.message); }
     }
     const model = models.get(p.name); if (!model) continue;
+    const movable = !!loose?.(p);
+    count++;
+    if (!movable && renderer.addStaticProps) {
+      if (!immutable.has(p.name)) immutable.set(p.name, []);
+      immutable.get(p.name).push(p); continue;
+    }
     const instance = renderer.addProp(model); instance.setPlacement(p.origin, p.axis, p.scale, true); instances.push(instance);
-    if (loose?.(p)) dynamic.push({ name: p.name, origin: p.origin.slice(), axis: p.axis, scale: p.scale ?? 1, place: origin => instance.setPlacement(origin, p.axis, p.scale, true) });
+    if (movable) dynamic.push({ name: p.name, origin: p.origin.slice(), axis: p.axis, scale: p.scale ?? 1, place: origin => instance.setPlacement(origin, p.axis, p.scale, true) });
   }
-  if (failed.size) console.warn(`${failed.size} streamed native static-model types still need verified .xgm ranges; ${models.size} resident types (${instances.length} placements) were restored.`);
-  renderer.stats.staticModelPlacements = instances.length;
+  for (const [name, list] of immutable) {
+    const result = renderer.addStaticProps(models.get(name), list);
+    instances.push(...result.instances); batches.push(...result.batches);
+  }
+  if (failed.size) console.warn(`${failed.size} streamed native static-model types still need verified .xgm ranges; ${models.size} resident types (${count} placements) were restored.`);
+  renderer.stats.staticModelPlacements = count;
   renderer.stats.staticModelTypes = models.size;
   renderer.stats.pendingStaticModelTypes = failed.size;
-  return { placements: placements.length, instances, loose: dynamic, models: [...models.keys()], missing: [...failed.entries()].map(([name, error]) => ({ name, error })) };
+  return { placements: placements.length, instances, batches, loose: dynamic, models: [...models.keys()], missing: [...failed.entries()].map(([name, error]) => ({ name, error })) };
 }
 
 // Set dressing carried as entities (not the static draw table). Objective
@@ -53,7 +73,14 @@ export async function placeNativeDecorations({ renderer, session, entities, loos
     const origin = vector(e.origin, '0 0 0'), angles = vector(e.angles, `0 ${Number(e.angle) || 0} 0`);
     if (!origin || !angles || missing.has(e.model)) continue;
     try {
-      if (!models.has(e.model)) models.set(e.model, characterAsProp(await session.loadProp(e.model)));
+      if (!models.has(e.model)) {
+        let loaded, failure;
+        for (const name of decorationModelCandidates(e)) {
+          try { loaded = characterAsProp(await session.loadProp(name)); break; } catch (error) { failure = error; }
+        }
+        if (!loaded) throw failure ?? Error('Original decoration unavailable.');
+        models.set(e.model, loaded);
+      }
       const instance = renderer.addProp(models.get(e.model)); instance.setPose(origin, angles); count++;
       onPlaced?.(e, instance, origin, angles);
       const placement = { name: e.model, model: e.model, origin, scale: 1 };

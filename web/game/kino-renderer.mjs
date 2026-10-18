@@ -6,6 +6,7 @@
 import { configureOriginalSampler } from '../customization-preview.mjs';
 import { createFrameBudget } from './frame-budget.mjs';
 import { createMapAtmosphere } from './map-atmosphere.mjs';
+import { clusterStaticPlacements, createStaticPropBatch } from './static-prop-batches.mjs';
 
 const COLOR_MAP = 2695565377; // nameHash of the color map sampler in Wii T5 materials
 // Wii T5 splits blended color maps in two: "~name_c-rgb" (CMPR, alpha 255) on
@@ -418,6 +419,20 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     for (const { g, m } of propSet(prop)) group.add(new THREE.Mesh(g, m));
     return group;
   }
+  function addStaticProps(prop, placements) {
+    const { batches, singles } = clusterStaticPlacements(placements), instances = [], grouped = [];
+    const parts = propSet(prop);
+    for (const chunk of batches) {
+      const batch = createStaticPropBatch(THREE, parts, chunk, staticPlacementMatrix);
+      if (!batch) { singles.push(...chunk); continue; }
+      batch.group.name = prop.name; scene.add(batch.group); resources.push(batch);
+      stats.props += batch.count; grouped.push(batch);
+      stats.staticPropBatches = (stats.staticPropBatches ?? 0) + 1;
+      stats.instancedStaticProps = (stats.instancedStaticProps ?? 0) + batch.count;
+    }
+    for (const p of singles) { const instance = addProp(prop); instance.setPlacement(p.origin, p.axis, p.scale, true); instances.push(instance); }
+    return { instances, batches: grouped };
+  }
   let skybox = null;
   function addSkybox(prop) {
     if (skybox) scene.remove(skybox);
@@ -464,7 +479,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const verticalFov = (horizontalDeg4x3, aspect) => 2 * Math.atan(Math.tan(horizontalDeg4x3 * Math.PI / 360) / (4 / 3)) * 180 / Math.PI;
   return {
     stats,
-    addImpact, addProp, addBrushModel, addSkybox, makePropRoot,
+    addImpact, addProp, addStaticProps, addBrushModel, addSkybox, makePropRoot,
     // Actor service / AI hooks: the world scene, the original-image texture
     // cache and the material presentation rules.
     scene, THREE, makeTexture: texture, materialPresentation,

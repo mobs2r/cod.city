@@ -9,7 +9,7 @@ const norm = v => { const n = Math.hypot(v[0], v[1], v[2]); return n ? [v[0] / n
 // Skinning returns mesh-local points. Sights must be measured in the mount
 // frame, including the animated tag_weapon and the hand rig's ADS origin.
 // Measuring only mesh-local points omits both and leaves the sights too low.
-export function posedSightPoints(THREE, root, meshes) {
+export function posedSightPoints(THREE, root, meshes, { part = 'all' } = {}) {
   root.parent?.updateWorldMatrix(true, false);
   // SkinnedMesh.updateMatrixWorld also refreshes its attached bind inverse;
   // Object3D.updateWorldMatrix alone does not perform that skinning step.
@@ -19,8 +19,15 @@ export function posedSightPoints(THREE, root, meshes) {
   for (const mesh of meshes ?? []) {
     if (!mesh.isSkinnedMesh || mesh.visible === false || typeof mesh.applyBoneTransform !== 'function') continue;
     const position = mesh.geometry.attributes.position, count = position?.count ?? 0;
+    const selected = part === 'all' ? null : new Set(mesh.skeleton.bones.flatMap((bone, i) => {
+      const match = part === 'optic' ? /^tag_(?:aug_scope|scope_colt|scope_pka|scope_anpvs|elbit|aimpoint)$/.test(bone.name) : /^tag_(?:iron_sights?|front_sight|short_sight)$/.test(bone.name);
+      return match ? [i] : [];
+    }));
+    if (selected && !selected.size) continue;
+    const indices = mesh.geometry.attributes.skinIndex, weights = mesh.geometry.attributes.skinWeight;
     const step = Math.max(1, Math.ceil(count / 12000));
     for (let i = 0; i < count; i += step) {
+      if (selected && ![0, 1, 2, 3].some(k => weights.getComponent(i, k) > .05 && selected.has(indices.getComponent(i, k)))) continue;
       scratch.fromBufferAttribute(position, i);
       mesh.applyBoneTransform(i, scratch);
       scratch.applyMatrix4(mesh.matrixWorld).applyMatrix4(mountInverse);
@@ -28,6 +35,28 @@ export function posedSightPoints(THREE, root, meshes) {
     }
   }
   return points;
+}
+
+export function measurePosedSights(THREE, root, meshes, targetYZ, { optic = false, cameraX = null } = {}) {
+  // Authored visible sight attachments exclude stocks, carry handles, magazines
+  // and scope rails from the aim measurement. Older rigs keep geometry fallback.
+  const tagged = posedSightPoints(THREE, root, meshes, { part: optic ? 'optic' : 'iron' });
+  const finish = (points, source) => {
+    let fix = sightLineFromPoints(points, targetYZ, { optic });
+    if (fix && Number.isFinite(cameraX)) {
+      // Native hand/tag positions can put the rear sight behind our separate
+      // viewmodel camera. Y/Z alignment alone then looks down inside the gun.
+      // Keep the selected sight geometry at least six units in front of it.
+      const rearX = points.reduce((min, p) => Math.min(min, applyQuat(fix.q, p)[0]), Infinity);
+      const forward = Math.max(0, cameraX + 6 - rearX);
+      fix = forward <= 24 ? { ...fix, t: [forward, fix.t[1], fix.t[2]] } : null;
+    }
+    return { fix, source, points: points.length };
+  };
+  const measured = finish(tagged, 'native-sight-geometry');
+  if (measured.fix) return measured;
+  const points = posedSightPoints(THREE, root, meshes);
+  return finish(points, 'mesh-fallback');
 }
 
 export function quatFromTo(from, to) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMpNetMatch, locationMultiplier, MP_MAX_HEALTH, RESPAWN_SECONDS } from '../web/game/mp-net-match.mjs';
+import { createMpNetMatch, locationMultiplier, MP_MAX_HEALTH, RESPAWN_SECONDS, MP_REGEN_DELAY, MP_REGEN_RATE } from '../web/game/mp-net-match.mjs';
 import { setMatchNet, matchNet, rulesPlayers, stateMessage, readState } from '../web/game/match-net.mjs';
 import { selectPlayerClip, createMpPlayerMotion } from '../web/game/mp-player-anim.mjs';
 import { MultiplayerRules } from '../web/game/session.mjs';
@@ -14,6 +14,31 @@ function relayPair(ids) {
   return { links: Object.fromEntries(ids.map(id => [id, link(id)])), sent };
 }
 const m16 = { damage: 40, locHead: 1.4, locTorsoUpper: 1, locLeftLegLower: .9 };
+
+test('multiplayer humans regenerate after the damage delay and invalid hits cannot reset recovery', () => {
+  const { links } = relayPair(['p1', 'p2']);
+  const rules = new MultiplayerRules('tdm', rulesPlayers(links.p1));
+  const match = createMpNetMatch({ net: links.p1, localId: 'p1', stats: {}, rules: () => rules });
+  match.damageLocal(60, 'p2', 'm16_mp'); assert.equal(match.health, 40);
+  match.step(MP_REGEN_DELAY - .25, {}); assert.equal(match.health, 40);
+  for (const damage of [0, -5, NaN, Infinity]) match.damageLocal(damage, 'p2', 'm16_mp');
+  match.step(.5, {}); assert.equal(match.health, 40 + MP_REGEN_RATE * .25);
+  match.damageLocal(5, 'p2'); match.step(MP_REGEN_DELAY, {}); assert.equal(match.health, 40);
+  match.step(10, {}); assert.equal(match.health, 100);
+  match.damageLocal(100, 'p2'); match.step(1, {}); assert.equal(match.health, 0, 'dead players do not regenerate');
+  match.dispose();
+});
+
+test('receivers reject human friendly-fire and another player forging a victim death', () => {
+  const { links } = relayPair(['p1', 'p2', 'p3']);
+  const rules = new MultiplayerRules('tdm', rulesPlayers(links.p1)); const feed = [];
+  const match = createMpNetMatch({ net: links.p1, localId: 'p1', stats: {}, rules: () => rules, onFeed: e => feed.push(e) });
+  links.p3.relay('hit', { target: 'p1', damage: 100 }); assert.equal(match.health, 100);
+  links.p2.relay('kill', { victim: 'p3', killer: 'p2' }); assert.equal(feed.length, 0);
+  links.p2.relay('kill', { victim: 'p2', killer: 'p1' }); assert.equal(feed.length, 1);
+  assert.equal(match.reportHit({ actor: { playerId: 'p2' }, damage: NaN }), null);
+  match.dispose();
+});
 
 test('match net link validation and rules players', () => {
   assert.throws(() => setMatchNet({ relay: 1 }), /Invalid/);
