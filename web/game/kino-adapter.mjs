@@ -84,8 +84,17 @@ export async function loadKinoWeaponStats(fetcher = fetch) {
 }
 
 // One original rig + motion pack per weapon, loaded on demand and cached.
-export function createRigLibrary(THREE, appearance = {}) {
-  const cache = new Map(); let catalog = null;
+export function createRigLibrary(THREE, appearance = {}, { session = null, stats = null } = {}) {
+  const cache = new Map(); let catalog = null, retailHands = null, retailResolved = false;
+  function retailViewhands() {
+    if (retailResolved) return retailHands;
+    retailResolved = true; retailHands = null;
+    try {
+      const character = session?.loadCharacter?.('viewhands_usmc');
+      if (character && (character.name === 'viewhands_usmc' || character.model?.name === 'viewhands_usmc') && character.model?.surfaces?.length) retailHands = character;
+    } catch { retailHands = null; }
+    return retailHands;
+  }
   const get = async (url, sha) => { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('Original weapon asset unavailable.'); const b = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(b) !== sha) throw new Error('Original weapon asset hash mismatch.'); return b; };
   async function build(id,finishOverride=null) {
     catalog ??= await loadCustomizationCatalog();
@@ -110,10 +119,18 @@ export function createRigLibrary(THREE, appearance = {}) {
     const {finish,finishId}=resolveWeaponCosmetic(catalog,id,finishOverride===null?appearance:{...appearance,weaponSkins:{[id]:finishOverride}});
     await applyWeaponFinish({THREE,entry,bundle,finish,materials,resources,image:(route,sha256,color,sampler)=>image({route,sha256},sampler,color)});
     const rig = createWeaponRig(THREE, bundle, materials, materials, { hiddenBoneIndices: entry.visibility?.hiddenBoneIndices ?? [] });rig.root.userData.finishId=finishId;
+    for (const mesh of rig.meshes) {
+      mesh.renderOrder = 5;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (!m) continue;
+        m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -4; m.depthTest = true; m.depthWrite = true;
+      }
+    }
     rig.bones.forEach((bone,i)=>{bone.name=motion.pack.boneNames[i];});
     const viewmodel = new WeaponViewmodel(motion.pack, motion.data);
     let hands;
-    try { hands = await attachViewmodelHands({ THREE, catalog, entry, appearance, rig, get }); }
+    const pitch = stats?.[id]?.adsAimPitch;
+    try { hands = await attachViewmodelHands({ THREE, catalog, entry, appearance, rig, get, weaponMotion: motion, retailHands: retailViewhands(), aimPitch: Number.isFinite(pitch) && Math.abs(pitch) < 20 ? pitch * Math.PI / 180 : 0 }); }
     catch (error) { rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); throw error; }
     if (hands) { const update = viewmodel.update.bind(viewmodel); viewmodel.update = dt => { const frame = update(dt); hands.update(frame); return frame; }; }
     return { id, finishId, name: weaponDisplayName(entry), rig, motion, viewmodel, hands, dispose() { hands?.dispose(); rig.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); } };
@@ -600,7 +617,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         // The weapon's original move scale, times an active shock's bg_shock_movement.
         weaponSpeedScale: ads => { const s = inventory.current?.stats, m = shock.state().movement; if (!s) return m; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * m * (ads ? pillRun?.adsScale ?? 1 : 1); } });
       setLoading('Loading original weapons…', .9);
-      rigs = createRigLibrary(THREE, config.player.appearance);
+      rigs = createRigLibrary(THREE, config.player.appearance, { session, stats });
       const first = await rigs.load(START_WEAPON);
       setLoading('Building original map renderer…', .95);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });

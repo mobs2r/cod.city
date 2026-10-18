@@ -44,7 +44,7 @@ export function readWeaponField(memory, variantAddress, definitionAddress, row) 
 
 export const COMBAT_FIELDS = Object.freeze(['clipSize', 'startAmmo', 'maxAmmo', 'ammoCountClipRelative', 'sharedAmmoCap', 'damage', 'minDamage', 'playerDamage', 'meleeDamage', 'maxDamageRange', 'minDamageRange',
   'fireTime', 'lastFireTime', 'rechamberTime', 'fireDelay', 'reloadTime', 'reloadEmptyTime', 'reloadAddTime', 'reloadEmptyAddTime', 'reloadStartAddTime', 'reloadAmmoAdd', 'reloadStartAdd',
-  'raiseTime', 'dropTime', 'firstRaiseTime', 'quickRaiseTime', 'quickDropTime', 'sprintInTime', 'sprintOutTime', 'adsTransInTime', 'adsTransOutTime', 'adsZoomFov1',
+  'raiseTime', 'dropTime', 'firstRaiseTime', 'quickRaiseTime', 'quickDropTime', 'sprintInTime', 'sprintOutTime', 'adsTransInTime', 'adsTransOutTime', 'adsZoomFov1', 'adsAimPitch',
   'fireType', 'shotCount', 'unlimitedAmmo', 'moveSpeedScale', 'adsMoveSpeedScale', 'explosionRadius', 'explosionInnerDamage', 'explosionOuterDamage', 'projectileSpeed', 'boltAction', 'clipOnly',
   'hipSpreadStandMin', 'adsSpread', 'maxRange', 'meleeTime', 'meleeDelay', 'holdFireTime', 'fuseTime', 'projectileSpeedUp',
   'sprintBobH', 'sprintBobV', 'adsBobFactor', 'swayMaxAngle', 'swayLerpSpeed', 'swayPitchScale', 'swayYawScale', 'swayHorizScale', 'swayVertScale',
