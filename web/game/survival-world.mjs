@@ -116,6 +116,7 @@ export function createSurvivalWorld({ actors, motions = {}, economy = null, rand
         eye() { return h.boneWorld('j_head') ?? [h.origin[0], h.origin[1], h.origin[2] + (kind === 'dog' ? 20 : 60)]; },
         muzzle() { return h.boneWorld('j_wrist_ri') ?? h.boneWorld('tag_flash') ?? this.eye(); },
         setVisible(v) { h.setVisible(!!v); },
+        setRendered(v) { h.setRendered?.(v); },
         remove() { h.remove(); live.delete(h.id); },
       };
       return handle;

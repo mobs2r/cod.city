@@ -52,6 +52,7 @@ import { createPillDispenser } from './pill-dispenser.mjs';
 import {loadNativeMpSession} from '../runtime/native-mp-session.mjs';
 import {loadNuketownZombies,fitNuketownStations,NUKETOWN_ZOMBIES,NUKETOWN_ZOMBIES_STAGE,remixPowerupVisual} from './nuketown-zombies.mjs';
 import {placeNativeStaticModels,placeNativeSkybox} from './native-scene-props.mjs';
+import {isLooseProp,createLooseProps} from './physics-props.mjs';
 import {createPerks,PERKS,PERK_RELOAD_MULTIPLIER,PERK_RATE_MULTIPLIER} from './kino-perks.mjs';
 import {createPerkBottleView,PERK_BOTTLES,perkDrinkPacket} from './perk-bottle-view.mjs';
 import {sharedBoxMap} from './shared-weapons.mjs';
@@ -95,7 +96,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, actorService = null, ai = null, loading = null, loadingFraction = 0;
   let economy, offhand, barriers, doors, box, data, effects, feedback, recorder, finishResult = () => null, endScreen = null, spawn = null, inputRef = null;
   let disposed = false, gameOver = false, shown = null, shownWeapon = null, presenting = null, started = false, lastCamera = null, lastRender = null, lastHudKey = '', round = 0, useHeld = 0, focus = null;
-  let props = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
+  let props = null, looseProps = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
   const guns = bindGunAudio();
   let operatorBody=null;
   let perks=null,bottleView=null;
@@ -179,6 +180,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       const p = pmove.step(packet, dt), w = inventory.step(packet, dt, p); debugFire.settle(w);
       if (w.reloadAccepted) { const weapon = inventory.current?.name, empty = !!w.empty, sounds = stats[weapon]?.sounds; cueReload({ retailAudio: audio, alias: empty ? sounds?.reloadEmptySoundPlayer : sounds?.reloadSoundPlayer, gunAudio: guns.get(), weapon, empty }); }
       perks?.step(dt,{inventory,economy,player:p});
+      try { looseProps?.step(dt, [{ position: p.position }]); } catch (error) { console.error(error); }
       const motion=weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt);viewAds=motion.adsBlend;renderer?.setViewmodelMotion(motion);
       projectiles?.step(dt);
       recorder?.tick(dt); player.t += dt;
@@ -243,7 +245,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       const first = await rigs.load(START_WEAPON);
       setLoading('Building original map renderer…', .88);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
-      if(nuketown){placeNativeSkybox({renderer,session,worldspawn:entities.worldspawn});await placeNativeStaticModels({renderer,session,world});}
+      if(nuketown){placeNativeSkybox({renderer,session,worldspawn:entities.worldspawn});const statics=await placeNativeStaticModels({renderer,session,world,loose:isLooseProp});looseProps=createLooseProps({trace:worldTrace,placements:statics.loose??[]});}
       operatorBody=mountLocalOperator({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
       effects = createKinoEffects({ THREE, scene: renderer.scene });
       const cues=await fetch('/build/kino-audio-cues.json').then(r=>r.ok?r.json():null).catch(()=>null);

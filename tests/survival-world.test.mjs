@@ -15,7 +15,7 @@ function fakeActors(bones = ['tag_origin', 'j_head']) {
   let next = 1; const spawned = [];
   return { spawned, async spawn({ model, origin, yaw }) {
     const h = { id: next++, model, origin: origin.slice(), yaw, poses: 0, visible: true, removed: false, skeleton: { names: bones, bind: bones.map(() => [0, 0, 0, 1, 0, 0, 0]) },
-      setTransform(o, y) { h.origin = o.slice(); h.yaw = y; }, setPose() { h.poses++; }, setVisible(v) { h.visible = v; }, remove() { h.removed = true; },
+      setTransform(o, y) { h.origin = o.slice(); h.yaw = y; }, setPose() { h.poses++; }, setVisible(v) { h.visible = v; }, setRendered(v) { h.rendered = v; }, remove() { h.removed = true; },
       boneWorld(n) { return n === 'j_head' ? [h.origin[0], h.origin[1], h.origin[2] + 64] : null; } };
     spawned.push(h); return h;
   } };
@@ -25,11 +25,12 @@ const motion = names => ({ boneNames: ['tag_origin', 'j_head'], clips: new Map(n
 test('world.infantry.spawn returns the handle API on original multiplayer models', async () => {
   const actors = fakeActors(), w = createSurvivalWorld({ actors, motions: { player: motion(['pb_stand_alert', 'pb_combatrun_forward_loop', 'pb_death_flyback']), dog: motion(['german_shepherd_idle', 'german_shepherd_run']) }, random: () => 0 });
   const s = await w.infantry.spawn({ kind: 'soldier', classname: 'actor_enemy_so_ak47', weapon: 'ak47', origin: [1, 2, 3], yaw: 90 });
-  assert.deepEqual(Object.keys(s).filter(k => typeof s[k] === 'function').sort(), ['eye', 'muzzle', 'remove', 'setAnim', 'setTransform', 'setVisible']);
+  assert.deepEqual(Object.keys(s).filter(k => typeof s[k] === 'function').sort(), ['eye', 'muzzle', 'remove', 'setAnim', 'setRendered', 'setTransform', 'setVisible']);
   assert.equal(s.model, INFANTRY_MODELS.soldier[0]); assert.equal(s.standIn, true); assert.deepEqual(s.eye(), [1, 2, 67]); assert.deepEqual(s.muzzle(), [1, 2, 67]);
   s.setTransform([10, 0, 0], 45); assert.deepEqual(actors.spawned[0].origin, [10, 0, 0]);
   s.setAnim({ move: [200, 0, 0], stance: 'stand' }); w.render(1 / 60); assert.equal(actors.spawned[0].poses, 1);
   s.setVisible(false); assert.equal(actors.spawned[0].visible, false);
+  s.setRendered(false); assert.equal(actors.spawned[0].rendered, false);
   const dog = await w.infantry.spawn({ kind: 'dog', origin: [0, 0, 0] }); assert.equal(dog.model, 'german_shepherd');
   const jug = await w.infantry.spawn({ kind: 'juggernaut', origin: [0, 0, 0] }); assert.equal(jug.model, 'c_usa_cia_mp_body_armor');
   const heli = await w.infantry.spawn({ kind: 'chopper', origin: [0, 0, 500] }); assert.equal(heli.model, 'vehicle_cobra_helicopter_mp_dark');

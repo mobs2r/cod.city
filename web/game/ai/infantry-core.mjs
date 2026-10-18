@@ -106,7 +106,11 @@ function face(a, yaw, dt, rate = 300) { const d = angleDiff(a.yaw, yaw), m = rat
 function moveToward(env, a, p, speed, dt) {
   const dx = p[0] - a.pos[0], dy = p[1] - a.pos[1], dist = Math.hypot(dx, dy); if (dist < 1e-3) return 0;
   const step = Math.min(dist, speed * dt), f = step / dist;
-  a.pos[0] += dx * f; a.pos[1] += dy * f; a.pos[2] += (p[2] - a.pos[2]) * f;
+  let next = [a.pos[0] + dx * f, a.pos[1] + dy * f, a.pos[2] + (p[2] - a.pos[2]) * f];
+  // Optional. Multiplayer bots slide this step on the player hull. Campaign
+  // and Survival leave it unset and keep the straight step.
+  if (env.resolveMove) { const moved = env.resolveMove(a, a.pos, next); if (Array.isArray(moved) && moved.length >= 3 && moved.every(Number.isFinite)) next = moved; }
+  a.pos[0] = next[0]; a.pos[1] = next[1]; a.pos[2] = next[2];
   return dist - step;
 }
 function followPath(env, a, speed, dt) {

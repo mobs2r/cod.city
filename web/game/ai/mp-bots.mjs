@@ -12,13 +12,16 @@ import { createInfantry, stepInfantry, killInfantry, stepGrenades, separateInfan
 import { infantryAnimState } from './infantry-visual.mjs';
 import { originalMultiplayerSpawns } from '../../runtime/native-mp-ents.mjs';
 import { createObjective, OBJECTIVE_RULES } from './mp-objectives.mjs';
+import { slideBotMove, strafeWish, pickCoverNode, pickDetourNode } from './mp-bot-combat.mjs';
+import { botAppearance } from '../bot-cosmetics.mjs';
 
 export const BOT_DIFFICULTY = Object.freeze({
   // reaction: s from first sight to first shot; accuracy: x INFANTRY.baseAccuracy; fov: degrees a bot
   // notices enemies in (always within `aware` units or when shot); sight: max notice range; yawRate: deg/s.
-  recruit: { reaction: [.6, 1.1], accuracy: .55, fov: 100, aware: 250, sight: 1800, yawRate: 180, grenades: false }, // APPROXIMATED: BO1 PC Combat Training "Recruit"
-  regular: { reaction: [.35, .7], accuracy: .85, fov: 120, aware: 350, sight: 2600, yawRate: 300, grenades: true }, // APPROXIMATED: BO1 PC Combat Training "Regular"
-  hardened: { reaction: [.2, .45], accuracy: 1.15, fov: 140, aware: 450, sight: 3400, yawRate: 420, grenades: true }, // APPROXIMATED: BO1 PC Combat Training "Hardened"
+  // strafe u/s, strafeEvery seconds before reversing, reposition seconds on a firing spot.
+  recruit: { reaction: [.6, 1.1], accuracy: .55, fov: 100, aware: 250, sight: 1800, yawRate: 180, grenades: false, strafe: 55, strafeEvery: [1.3, 2.2], reposition: [3.2, 5.4] }, // APPROXIMATED: BO1 PC Combat Training "Recruit"
+  regular: { reaction: [.35, .7], accuracy: .85, fov: 120, aware: 350, sight: 2600, yawRate: 300, grenades: true, strafe: 110, strafeEvery: [.7, 1.25], reposition: [1.4, 2.6] }, // APPROXIMATED: BO1 PC Combat Training "Regular"
+  hardened: { reaction: [.2, .45], accuracy: 1.15, fov: 140, aware: 450, sight: 3400, yawRate: 420, grenades: true, strafe: 150, strafeEvery: [.4, .85], reposition: [.7, 1.4] }, // APPROXIMATED: BO1 PC Combat Training "Hardened"
 });
 // BO1 MP loadout guns as AI weapons (damage per bullet to a 100-health player).
 // APPROXIMATED from PC BO1 weapon tables (max damage, fire interval, magazine, reload).
@@ -81,6 +84,14 @@ export async function createMpBots(world, options = {}) {
   let nextId = 1, current = null; // the bot being stepped (env.target / damage attribution)
   const env = {
     graph, allow, trace, random, claimed, grenades, emit, time: () => time,
+    resolveMove(a, from, to) {
+      if (!world.trace) return to;
+      const slid = slideBotMove(world.trace, from, to, a.stance ?? 'stand');
+      const want = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const got = Math.hypot(slid[0] - from[0], slid[1] - from[1]);
+      a.moveBlocked = want > 0.8 && got < want * 0.4;
+      return slid;
+    },
     target: a => a?.botTarget ?? null,
     targets: () => combatants().filter(c => !c.downed),
     damageTarget(amount, info, target) {
@@ -122,6 +133,7 @@ export async function createMpBots(world, options = {}) {
     const s = pickSpawn(team, true), b = createInfantry(env, def, { origin: s.origin, yaw: s.angles?.[1] ?? 0, id });
     Object.assign(b, { team, name: NAMES[(id - 1) % NAMES.length] + (id > NAMES.length ? id : ''), difficulty, tier, weapon: { ...BOT_WEAPONS[weaponName] }, ammo: BOT_WEAPONS[weaponName].clip,
       reaction: tier.reaction, yawRate: tier.yawRate, sightRange: tier.sight, lastHurt: -Infinity, respawnAt: 0, roam: -1, prevPos: s.origin.slice(), vel: [0, 0, 0],
+      appearance: botAppearance(index), strafeSide: index % 2 === 0 ? 1 : -1, stuckFor: 0, moveBlocked: false,
       perceiveAt: time + random() * .3, thinkAt: time + random() * .3 }); // staggered: 12 bots do not all trace and plan on one tick
     combatantCache = null;
     b.teamSlot = [...bots.values()].filter(o => o.team === team).length; // its place in the team (objective spread)
@@ -129,11 +141,11 @@ export async function createMpBots(world, options = {}) {
   }
   function spawnVisual(b) {
     if (!world.infantry?.spawn) return;
-    world.infantry.spawn({ kind: 'soldier', classname: b.def.classname, weapon: b.def.weapon, origin: b.pos, yaw: b.yaw, team: b.team, name: b.name }).then(h => { if (b.removed) { h.remove(); return; } b.handle = h; byHandle.set(h.id, b); }, e => console.error('Bot actor failed to spawn.', e));
+    world.infantry.spawn({ kind: 'soldier', classname: b.def.classname, weapon: b.def.weapon, origin: b.pos, yaw: b.yaw, team: b.team, name: b.name, appearance: b.appearance }).then(h => { if (b.removed) { h.remove(); return; } b.handle = h; byHandle.set(h.id, b); }, e => console.error('Bot actor failed to spawn.', e));
   }
   function respawn(b) {
     const s = pickSpawn(b.team, !!b.roundSpawn), fresh = createInfantry(env, b.def, { origin: s.origin, yaw: s.angles?.[1] ?? 0, id: b.id });
-    const keep = { team: b.team, name: b.name, difficulty: b.difficulty, tier: b.tier, weapon: b.weapon, reaction: b.reaction, yawRate: b.yawRate, sightRange: b.sightRange, handle: b.handle, teamSlot: b.teamSlot };
+    const keep = { team: b.team, name: b.name, difficulty: b.difficulty, tier: b.tier, weapon: b.weapon, reaction: b.reaction, yawRate: b.yawRate, sightRange: b.sightRange, handle: b.handle, teamSlot: b.teamSlot, appearance: b.appearance, strafeSide: b.strafeSide };
     for (const k of Object.keys(b)) delete b[k];
     Object.assign(b, fresh, keep, { weapon: keep.weapon, ammo: keep.weapon.clip, lastHurt: -Infinity, respawnAt: 0, roam: -1, prevPos: s.origin.slice(), vel: [0, 0, 0], spawnedAt: time });
     combatantCache = null; b.thinkAt = time + random() * .2;
@@ -192,8 +204,10 @@ export async function createMpBots(world, options = {}) {
     return null;
   }
   function chooseRoam(b) {
-    // Head somewhere useful: toward the last known enemy, else a random node 600-2500 away.
-    if (b.lastKnown && time - b.lastKnownAt < 8) return graph.nearest(b.lastKnown, { maxDist: 600, maxDz: 160 });
+    // Hunt the last place an enemy was seen, then the nearest living enemy, before wandering.
+    if (b.lastKnown && time - b.lastKnownAt < 12) return graph.nearest(b.lastKnown, { maxDist: 600, maxDz: 160 });
+    const near = combatants().filter(c => !c.downed && c.team !== b.team && c.botId !== b.id).map(e => ({ e, d: d3(e.position, b.pos) })).sort((a, c) => a.d - c.d)[0];
+    if (near && near.d < b.tier.sight * 1.15) { const n = graph.nearest(near.e.position, { maxDist: 800, maxDz: 180 }); if (n >= 0) return n; }
     for (let k = 0; k < 8; k++) { const n = Math.floor(random() * nodes.length), d = d2(nodes[n].origin, b.pos); if (d > 600 && d < 2500 && !nodes[n].links.every(l => l.negotiation)) return n; }
     return Math.floor(random() * nodes.length);
   }
@@ -222,20 +236,61 @@ export async function createMpBots(world, options = {}) {
       const goal = objective ? objectiveGoal(b) : null;
       if (goal && !b.path && b.node !== goal.node && b.fixedGoal === goal.node && time < (b.noPathUntil ?? 0)) (b.badObjective ??= new Set()).add(goal.node);
       b.atObjective = !!goal && (goal.hold || (!b.path && b.node === goal.node)); // holding / waiting on its objective (not stuck)
+      // Shot bots duck behind a blocked node. Hardened bots only stay there briefly, then push.
+      const coverFor = b.difficulty === 'hardened' ? 1.1 : b.difficulty === 'recruit' ? 3 : 2;
+      // Cover, strafe and the short reposition are for deathmatch fights. On a
+      // flag, a bomb or a hardpoint they pull the bot off the point before it captures.
+      const cover = !goal && !b.atObjective && b.botTarget && time - b.lastHurt < coverFor ? pickCoverNode(graph, world.trace, b.pos, b.botTarget.position, { stance: b.stance }) : -1;
+      b.takingCover = cover >= 0;
       // On an objective (capturing / planting / defusing / holding) a bot keeps its spot and fights from it.
       if (goal && (goal.hold || !b.botTarget)) { if (b.fixedGoal !== goal.node) { b.fixedGoal = goal.node; b.goalNode = -1; b.path = null; b.state = 'move'; b.roam = -1; } }
+      else if (b.takingCover) { if (b.fixedGoal !== cover) { b.fixedGoal = cover; b.goalNode = -1; b.path = null; b.state = 'move'; b.roam = -1; } }
       else if (b.botTarget) { if (b.fixedGoal >= 0) { b.fixedGoal = -1; b.goalNode = -1; b.path = null; b.state = 'move'; } }
       else {
         // Roam: the infantry brain follows fixedGoal while it has no target.
         // (a fight cleared fixedGoal: pick a fresh roam goal when coming out of one)
         if (b.roam < 0 || b.fixedGoal !== b.roam || (!b.path && b.node === b.roam) || (time >= (b.roamUntil ?? 0))) { b.roam = chooseRoam(b); b.roamUntil = time + 25; b.fixedGoal = b.roam; b.goalNode = -1; b.state = 'move'; }
       }
+      const before = b.state;
+      b.moveBlocked = false;
       current = b; stepInfantry(env, b, dt); current = null;
+      // Deathmatch holds a firing spot briefly, then shifts. Objective modes keep
+      // the longer infantry hold so a capturer is not walked off the point.
+      if (before === 'move' && b.state === 'engage' && b.tier.reposition && !goal) { const [lo, hi] = b.tier.reposition; b.positionUntil = time + lo + (hi - lo) * ((b.id * 17 + Math.floor(time * 5)) % 100) / 100; }
+      if (b.takingCover && b.state === 'engage') { b.stance = 'crouch'; b.anim.stance = 'crouch'; }
+      // Strafe on a firing spot. Objective paths stay straight.
+      if (!goal && b.seen && b.state === 'engage' && !b.atObjective && !b.anim.reload && b.botTarget) {
+        if (time >= (b.strafeUntil ?? 0)) {
+          b.strafeSide = -(b.strafeSide || 1);
+          const [lo, hi] = b.tier.strafeEvery ?? [1, 2];
+          b.strafeUntil = time + lo + (hi - lo) * ((b.id * 13 + Math.floor(time * 7)) % 100) / 100;
+        }
+        const pausing = b.difficulty === 'recruit' && (b.strafeUntil - time) < (b.tier.strafeEvery?.[0] ?? 1) * .55;
+        const wish = pausing ? null : strafeWish(b, dt);
+        if (wish) {
+          const slid = world.trace ? slideBotMove(world.trace, b.pos, wish, b.stance) : wish;
+          if (Math.hypot(slid[0] - b.pos[0], slid[1] - b.pos[1]) < (b.tier.strafe ?? 0) * dt * .3) b.strafeSide = -(b.strafeSide || 1);
+          b.pos = slid;
+        }
+      }
       // Point objectives (the dropped bomb, a plant / defuse spot) sit off the path nodes: walk the last stretch from the nearest node.
-      if (goal && goal.radius <= 32 && !b.path && b.node === goal.node && b.state !== 'dead') { const dx = goal.origin[0] - b.pos[0], dy = goal.origin[1] - b.pos[1], d = Math.hypot(dx, dy); if (d > 10 && d < 160) { const s = Math.min(d, INFANTRY.walkSpeed * 1.6 * dt) / d; b.pos[0] += dx * s; b.pos[1] += dy * s; b.pos[2] += (goal.origin[2] - b.pos[2]) * s; b.anim.move = 'walk'; } }
+      if (goal && goal.radius <= 32 && !b.path && b.node === goal.node && b.state !== 'dead') { const dx = goal.origin[0] - b.pos[0], dy = goal.origin[1] - b.pos[1], d = Math.hypot(dx, dy); if (d > 10 && d < 160) { const s = Math.min(d, INFANTRY.walkSpeed * 1.6 * dt) / d; const wish = [b.pos[0] + dx * s, b.pos[1] + dy * s, b.pos[2] + (goal.origin[2] - b.pos[2]) * s]; b.pos = world.trace ? slideBotMove(world.trace, b.pos, wish, b.stance) : wish; b.anim.move = 'walk'; } }
+      b.stuckFor = b.moveBlocked && b.path ? (b.stuckFor ?? 0) + dt : 0;
+      if (b.stuckFor > .4) {
+        b.stuckFor = 0;
+        if (b.goalNode >= 0) (b.badGoals ??= new Set()).add(b.goalNode);
+        b.path = null; b.goalNode = -1; b.state = 'move';
+        // An objective stays the goal. Detours are for roaming fights only, so a
+        // blocked step cannot blacklist the bomb or the hardpoint.
+        if (!goal) {
+          const detour = pickDetourNode(graph, world.trace, b.pos, b.botTarget?.position ?? b.lastKnown ?? null, b.stance);
+          if (detour >= 0) { b.fixedGoal = detour; b.roam = detour; } else b.fixedGoal = -1;
+        }
+      }
       b.vel = [(b.pos[0] - b.prevPos[0]) / dt, (b.pos[1] - b.prevPos[1]) / dt, 0]; b.prevPos = b.pos.slice();
     }
     separateInfantry([...bots.values()], dt);
+    if (world.trace) for (const b of bots.values()) if (b.state !== 'dead') b.pos = slideBotMove(world.trace, b.prevPos, b.pos, b.stance);
     objective?.step(dt);
     stepGrenades(env, grenades);
   }
@@ -280,7 +335,7 @@ export async function createMpBots(world, options = {}) {
     },
     // Host-authoritative: clients render bots from this (~10 Hz relay).
     get objective() { return objective ? { ...objective.state, events: objective.events.slice(-20) } : null; },
-    snapshot() { return { t: Math.round(time * 1000) / 1000, mode, scores: { ...scores }, ended, winner, objective: objective?.state ?? null, bots: [...bots.values()].map(b => ({ id: b.id, name: b.name, team: b.team, difficulty: b.difficulty, weapon: b.def.weapon, handle: b.handle?.id ?? null, pos: b.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(b.yaw), health: Math.max(0, Math.round(b.health)), dead: b.state === 'dead', anim: { vel: b.vel.map(v => Math.round(v)), stance: b.anim.stance, fire: !!b.anim.fire, reload: !!b.anim.reload, melee: !!b.anim.melee }, kills: stats['bot' + b.id]?.kills ?? 0, deaths: stats['bot' + b.id]?.deaths ?? 0 })), grenades: grenades.map(g => ({ to: g.to, in: Math.max(0, g.explodeAt - time) })) }; },
+    snapshot() { return { t: Math.round(time * 1000) / 1000, mode, scores: { ...scores }, ended, winner, objective: objective?.state ?? null, bots: [...bots.values()].map(b => ({ id: b.id, name: b.name, team: b.team, difficulty: b.difficulty, weapon: b.def.weapon, appearance: b.appearance ?? null, handle: b.handle?.id ?? null, pos: b.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(b.yaw), health: Math.max(0, Math.round(b.health)), dead: b.state === 'dead', anim: { vel: b.vel.map(v => Math.round(v)), stance: b.anim.stance, fire: !!b.anim.fire, reload: !!b.anim.reload, melee: !!b.anim.melee }, kills: stats['bot' + b.id]?.kills ?? 0, deaths: stats['bot' + b.id]?.deaths ?? 0 })), grenades: grenades.map(g => ({ to: g.to, in: Math.max(0, g.explodeAt - time) })) }; },
     get state() { return { mode, time, scores: { ...scores }, ended, winner, stats: JSON.parse(JSON.stringify(stats)), bots: [...bots.values()].map(b => ({ id: b.id, team: b.team, difficulty: b.difficulty, state: b.state, pos: b.pos.map(Math.round), target: b.botTarget?.id ?? null, node: b.node, path: b.path?.length ?? null, roam: b.roam })) }; },
     get bots() { return [...bots.values()]; },
     dispose() { for (const b of [...bots.values()]) removeBot(b); },

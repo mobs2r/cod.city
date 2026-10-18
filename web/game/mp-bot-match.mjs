@@ -135,7 +135,7 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
     if (!OBJECTIVE_MODES.includes(mode) && !core.finished) { const sc = scores(), top = Object.entries(sc).sort((a, b) => b[1] - a[1])[0]; if (top && top[1] >= core.limits.scoreLimit) { event('match_over', { winner: top[0], scores: sc }); core.finish(top[0]); } }
   };
   refresh();
-  const snapshotMessage = () => ({ t: last.t, mode, ended: last.ended, scores: scores(), objective: last.objective, bots: last.bots.map(b => ({ id: b.id, name: b.name, team: b.team, weapon: b.weapon, pos: b.pos, yaw: b.yaw, dead: b.dead, vel: b.anim.vel, stance: b.anim.stance, fire: b.anim.fire })) });
+  const snapshotMessage = () => ({ t: last.t, mode, ended: last.ended, scores: scores(), objective: last.objective, bots: last.bots.map(b => ({ id: b.id, name: b.name, team: b.team, weapon: b.weapon, appearance: b.appearance ?? null, pos: b.pos, yaw: b.yaw, dead: b.dead, vel: b.anim.vel, stance: b.anim.stance, fire: b.anim.fire })) });
   return {
     role: 'host', mode, nameOf, bots,
     get snapshot() { return last; },
@@ -154,6 +154,7 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
       return bots.damageActor(actorId, { amount, playerId: playerKey === localId ? 'local' : playerKey, hitLocation: hit.actor?.hitLocation ?? hit.hitLocation, weapon: hit.weapon, point: hit.point });
     },
     isBotActor: actorId => bots.bots.some(b => b.handle?.id === actorId),
+    bodies: () => bots.bots.map(b => ({ id: b.id, pos: b.pos, yaw: b.yaw, dead: b.state === 'dead', stance: b.anim?.stance ?? b.stance, vel: b.vel, fire: !!b.anim?.fire, appearance: b.appearance ?? null, handle: b.handle })),
     // Relay from a lobby member: their shots on bots, and kills between humans.
     onRelay(msg) {
       if (!msg || msg.from === localId) return;
@@ -201,7 +202,7 @@ export function createBotMatchView({ mode, entities, net, hostId, localId, rules
     if (!v) { v = { id: b.id, handle: null, pos: b.pos.slice(), yaw: b.yaw, spawning: false }; shown.set(b.id, v); }
     if (!v.handle && !v.spawning && infantry) {
       v.spawning = true;
-      infantry.spawn({ kind: 'soldier', team: b.team, name: b.name, weapon: b.weapon, origin: b.pos, yaw: b.yaw }).then(h => { v.spawning = false; if (disposed || !shown.has(b.id)) { h.remove(); return; } v.handle = h; byActor.set(h.id, b.id); }, error => { v.spawning = false; v.failed = true; console.error('Bot body failed to spawn.', error); });
+      infantry.spawn({ kind: 'soldier', team: b.team, name: b.name, weapon: b.weapon, origin: b.pos, yaw: b.yaw, appearance: b.appearance ?? null }).then(h => { v.spawning = false; if (disposed || !shown.has(b.id)) { h.remove(); return; } v.handle = h; byActor.set(h.id, b.id); }, error => { v.spawning = false; v.failed = true; console.error('Bot body failed to spawn.', error); });
     }
     return v;
   }
@@ -241,6 +242,7 @@ export function createBotMatchView({ mode, entities, net, hostId, localId, rules
         v.handle.setAnim?.({ move: b.dead ? [0, 0, 0] : b.vel ?? [0, 0, 0], stance: b.stance ?? 'stand', fire: !!b.fire, death: b.dead ? { yaw: b.yaw } : null });
       }
     },
+    bodies() { return [...shown.values()].filter(v => v.target).map(v => ({ id: v.target.id, pos: v.pos, yaw: v.target.yaw, dead: !!v.target.dead, stance: v.target.stance ?? 'stand', vel: v.target.vel ?? [0, 0, 0], fire: !!v.target.fire, appearance: v.target.appearance ?? null, handle: v.handle })); },
     botOfActor: actorId => byActor.get(actorId) ?? null,
     isBotActor: actorId => byActor.has(actorId),
     // A local bullet hit a bot body: the host applies it.
