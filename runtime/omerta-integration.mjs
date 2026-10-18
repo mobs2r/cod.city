@@ -258,6 +258,21 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     await request(`/api/integrations/codcity/xbox-licenses/${account.linkId}`, { method: 'DELETE' });
     return { disconnected: true };
   }
+  async function discStatus(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
+    return request(`/api/integrations/codcity/discs/${encodeURIComponent(account.linkId)}`);
+  }
+  async function bindDisc(account, identity) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
+    return request('/api/integrations/codcity/discs/bind', { method: 'POST', body: {
+      link_id: account.linkId, disc_code: identity.discCode, title_id: identity.titleId,
+      internal_id: identity.internalId, recipe: identity.recipe, container: identity.container,
+    } });
+  }
+  async function unlinkDisc(account, internalId) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
+    return request('/api/integrations/codcity/discs/unlink', { method: 'POST', body: { link_id: account.linkId, internal_id: internalId } });
+  }
   async function linkConnection(account, provider) {
     if (!['steam', 'xbox', 'psn'].includes(provider)) throw Object.assign(Error('Unknown provider.'), { statusCode: 400 });
     const result = await request('/api/integrations/codcity/connections', { method: 'POST', body: { link_id: account.linkId, provider } });
@@ -269,7 +284,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
 
   return { configured, redeem, locker, emotes, reportMatch, prestige, equip, pills, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
-    licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
+    licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses, discStatus, bindDisc, unlinkDisc };
 }
 
 export { COOKIE as CODCITY_SESSION_COOKIE, SESSION_SECONDS as CODCITY_SESSION_SECONDS, normalizeLocker };

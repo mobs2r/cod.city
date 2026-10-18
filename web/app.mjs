@@ -38,6 +38,7 @@ import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { settleMatch } from './game/match-results.mjs';
 import { playerUnlocks } from './player-unlocks.mjs';
 import { mountLockerMenu } from './locker-menu.mjs';
+import { mountDiscChannel } from './disc-channel.mjs';
 
 const $ = selector => document.querySelector(selector);
 const LAUNCH_TIMEOUT_MS = 180000; // native loads take ~10-40 s; past this the launch is reported as stalled
@@ -53,7 +54,7 @@ const state = {
 };
 // DiRECTOR: a Zombies and Survival blend with one overhead director player. Its gameplay is in
 // development; the menu can already find a 2-5 player DiRECTOR lobby.
-const HOME_CHANNELS = [...MODES, { id: 'director', nav: 'DiRECTOR', title: 'DiRECTOR', tone: 'red' }, { id: 'customize', nav: 'CUSTOMiZE', title: 'CUSTOMiZE', tone: 'green' }];
+const HOME_CHANNELS = [...MODES, { id: 'director', nav: 'DiRECTOR', title: 'DiRECTOR', tone: 'red' }, { id: 'customize', nav: 'CUSTOMiZE', title: 'CUSTOMiZE', tone: 'green' }, { id: 'disc', nav: 'DiSC', title: 'DiSC', tone: 'steel' }];
 try {
   const setup = JSON.parse(storage?.getItem('cod.city.match-setup.v1'));
   if (PLAYLISTS.some(entry => entry.id === setup?.playlist)) state.playlist = setup.playlist;
@@ -101,10 +102,22 @@ const bootPortal = mountBootPortal({
 const channels = mountChannels($('#mode-list'), {
   open: openMode, art: mode => channelArtwork(mode.id, state.channelArt),
   accessible: id => modeOpen(id),
-  lockedLabel: id => id === 'customize' ? 'Level 4 required for' : 'Sign in to unlock',
+  lockedLabel: id => id === 'customize' ? 'Level 4 required for' : state.access?.accountVerified ? 'Verify discs to unlock' : 'Sign in to unlock',
   announce: message => { $('#channel-announcement').textContent = message; },
 });
 channels.render(HOME_CHANNELS);
+async function discRequest(path, body) {
+  const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Error(data.error || 'Try again shortly.');
+  return data;
+}
+const discChannel = mountDiscChannel($('#disc-channel-view'), {
+  signedIn: () => state.account?.verified === true,
+  request: discRequest,
+  onSignIn: () => openProfile($('#disc-channel-view')),
+  onChanged: () => { void refreshAccountAccess(); },
+});
 document.addEventListener('error', event => {
   if (event.target?.matches?.('img.channel-scene')) { const fallback = document.createElement('span'); fallback.className = 'channel-placeholder'; event.target.replaceWith(fallback); }
 }, true);
@@ -256,6 +269,7 @@ function openMode(index) {
   if (!channel) return;
   const trigger = $('#mode-list').querySelector('[data-mode="' + channel.id + '"]');
   if (channel.id === 'customize') { openCustomize(); return; }
+  if (channel.id === 'disc') { void discChannel.open(); showDialog('disc-dialog', trigger); return; }
   if (!modeOpen(channel.id)) { openProfile(trigger); return; }
   if (channel.id === 'director') {
     state.modePage = 'reserved'; state.menuScreen = 'main'; state.menuOverlay = null; renderModeView();

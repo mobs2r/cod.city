@@ -10,13 +10,14 @@ export function hasDeveloperAccess(status, now = Date.now()) {
   return hasVerifiedAccount(status) && grant?.enabled === true && grant.scope === 'codcity-developer'
     && grant.allItems === true && Number.isSafeInteger(grant.expiresAt) && grant.expiresAt > now;
 }
+const TITLE_PROVIDERS = ['steam', 'xbox', 'psn', 'disc'];
 export function hasGameAccess(status, now = Date.now()) {
   if (hasDeveloperAccess(status, now)) return true;
   const access = status?.access;
   return hasVerifiedAccount(status) &&
     access?.status === 'verified' && Number.isSafeInteger(access.expiresAt) && access.expiresAt > now &&
     REQUIRED_TITLES.every(title => access.titles?.[title]?.status === 'verified' &&
-      ['steam', 'xbox', 'psn'].includes(access.titles[title].provider));
+      TITLE_PROVIDERS.includes(access.titles[title].provider));
 }
 export function channelAccessible(channel, status, now = Date.now()) {
   return channel === 'customize' || ['multiplayer', 'zombies', 'survival', 'coop', 'director'].includes(channel) && hasGameAccess(status, now);
@@ -49,7 +50,7 @@ export function discOpensChannel(channel, discs = []) {
   return OFFLINE_CHANNELS.includes(channel) && Array.isArray(discs) && discs.some(d => Array.isArray(d?.modes) && d.modes.includes(channel));
 }
 export function channelOpen(channel, status, hostname, now = Date.now(), { discs = [] } = {}) {
-  if (channel === 'customize') return true;
+  if (channel === 'customize' || channel === 'disc') return true;
   if (!['multiplayer', 'zombies', 'survival', 'coop', 'director'].includes(channel)) return false;
   return gameChannelsOpen(status, hostname, now) || discOpensChannel(channel, discs);
 }

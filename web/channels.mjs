@@ -1,5 +1,5 @@
 export const SLOT_COUNT = 12;
-export const CHANNEL_IDS = ['multiplayer', 'zombies', 'survival', 'director', 'coop', 'customize'];
+export const CHANNEL_IDS = ['multiplayer', 'zombies', 'survival', 'director', 'coop', 'customize', 'disc'];
 export const LAYOUT_KEY = 'codtendo.channels.v1';
 export const MIN_PAGE_COUNT = 4;
 

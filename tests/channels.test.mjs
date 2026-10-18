@@ -7,7 +7,7 @@ test('saved channel layouts recover unknown and duplicate entries without losing
   assert.equal(slots.length, 12);
   assert.equal(slots[4], 'multiplayer');
   assert.equal(slots[0], 'zombies');
-  assert.deepEqual(slots.filter(Boolean).sort(), ['coop', 'customize', 'director', 'multiplayer', 'survival', 'zombies']);
+  assert.deepEqual(slots.filter(Boolean).sort(), ['coop', 'customize', 'director', 'disc', 'multiplayer', 'survival', 'zombies']);
 });
 
 test('moves preserve holes, refuse occupied slots, and persist through normalization', () => {
@@ -79,5 +79,5 @@ test('legacy shelves migrate to multiple pages and cross-page moves survive a re
   const moved=moveChannel(pages,0,35);
   assert.equal(moved[35],'zombies');assert.equal(moved[0],null);
   assert.deepEqual(normalizeLayout(JSON.parse(JSON.stringify(moved)),72),moved);
-  assert.equal(moved.filter(Boolean).length,6);
+  assert.equal(moved.filter(Boolean).length,7);
 });

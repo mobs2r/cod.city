@@ -1,14 +1,17 @@
 import { cityWordmark } from './brand.mjs';
 // Reuse shipped scenery rather than requesting nonexistent director/customize files.
-const backgrounds = { multiplayer: 'nuketown', zombies: 'kino', survival: 'underground', coop: 'campaign', director: 'nuketown', customize: 'campaign' };
+const backgrounds = { multiplayer: 'nuketown', zombies: 'kino', survival: 'underground', coop: 'campaign', director: 'nuketown', customize: 'campaign', disc: 'campaign' };
 export const CHANNEL_TITLES = Object.freeze({ multiplayer: 'MULTiPLAYER', zombies: 'ZOMBiES', survival: 'SURViVAL', coop: 'CAMPAiGN', director: 'DiRECTOR', customize: 'CUSTOMiZE' });
+const EXTRA_TITLES = Object.freeze({ disc: 'DiSC' });
 export function channelArtwork(mode, available = new Set()) {
   const background = backgrounds[mode];
-  if (!background) throw new Error('Unknown channel artwork.');
+  const title = CHANNEL_TITLES[mode] ?? EXTRA_TITLES[mode];
+  if (!background || !title) throw new Error('Unknown channel artwork.');
   return `<span class="original-channel-art" data-art-mode="${mode}" aria-hidden="true">` +
     '<span class="channel-placeholder"></span>' +
+    (mode === 'disc' ? '<span class="channel-disc" aria-hidden="true"></span>' : '') +
     (available.has(background) ? `<img class="channel-scene" src="/api/channel-art/${background}" alt="" draggable="false" decoding="async"/>` : '') +
-    `<span class="channel-title">${CHANNEL_TITLES[mode]}</span></span>`;
+    `<span class="channel-title">${title}</span></span>`;
 }
 
 export function channelPreview(mode, available) {
