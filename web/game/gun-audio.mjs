@@ -1,6 +1,6 @@
 // Original synthesized gunshots for cod.city. These buffers are generated in
 // the browser: a noise crack, a low thump and a mechanical reload. They are
-// not retail Call of Duty samples and not third-party recordings (public
+// not retail game samples or third-party recordings (public
 // domain, project-original). Retail Wii aliases still win when a bank is loaded.
 // Distant shots use a longer, low-passed report. World shots are positioned
 // with an equal-power panner in the listener's space.
