@@ -25,7 +25,7 @@ import { KINO_SOUND_EVENTS as SND, animationSoundAliases } from './kino-sound-ev
 export function createDedicatedAdapter() {
   let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii;
   const guns = bindGunAudio();
-  let operatorBodies=null;
+  let operatorBodies=null, identity=null, killFeed=[];
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null;
   let hudView, weaponEvents, unsubscribe;
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
@@ -110,6 +110,7 @@ export function createDedicatedAdapter() {
       try {
       checkOpen();
       client = netLink?.dedicated; if (!client) throw Error('A dedicated welcome is required.');
+      identity = config?.player ?? null;
       const snapshot = client.snapshot, zombies = snapshot.mode === 'zombies';
       if (snapshot.mapId !== config.mapId) throw Error('Dedicated map differs from the selected map.');
       loading = showLoadingScreen({ title: zombies ? 'Kino der Toten' : 'Nuketown', mode: 'DEDICATED · UNRANKED TEST' });
@@ -147,6 +148,10 @@ export function createDedicatedAdapter() {
         weaponEvents.observe(s.players.find(p => p.id === client.you)?.weapon);
         for (const e of events) {
           hudView.event(e, client.you);
+          if (e.type === 'death') {
+            killFeed.unshift({ killer: e.attacker ?? null, victim: e.target, weapon: e.weapon ?? '', location: e.location ?? '', kind: e.kind ?? '', until: performance.now() + 5000 });
+            if (killFeed.length > 6) killFeed.length = 6;
+          }
           if (e.type === 'shot') {
             const sound = stats[e.weapon]?.sounds, local = e.player === client.you;
             const shooter = s.players.find(p => p.id === e.player);
@@ -172,6 +177,22 @@ export function createDedicatedAdapter() {
       const toggle = hud.querySelector('[data-pointer-mode]');
       toggle.closest('label').addEventListener('click', event => event.stopPropagation());
       toggle.onchange = event => input.setPointerMode?.(event.target.checked);
+    },
+    playEmote(id) { return !!operatorBodies?.playEmote?.(id); },
+    hudSnapshot() {
+      const snap = client?.snapshot, you = client?.you, zombies = snap?.mode === 'zombies', ffa = zombies || snap?.mode === 'ffa';
+      const me = snap?.players?.find(p => p.id === you);
+      const now = performance.now();
+      const players = (snap?.players ?? []).map(p => ({
+        id: p.id, name: p.name || 'Player', clan: '', team: p.team, side: zombies ? 'allies' : p.team === 1 ? 'axis' : p.team === 0 ? 'allies' : p.id,
+        score: (p.kills ?? 0), kills: p.kills ?? 0, deaths: p.deaths ?? 0,
+        alive: (p.health ?? 1) > 0 && p.out !== true, downed: !!p.downed || (p.health ?? 1) <= 0,
+        position: p.position, you: p.id === you, friendly: p.id !== you && (zombies || (!ffa && p.team != null && p.team === me?.team)),
+        nameStyle: p.id === you ? identity?.nameStyle ?? null : null, weapon: p.weapon?.weapon ?? p.weapon ?? '',
+      }));
+      const allies = players.filter(p => p.side === 'allies').reduce((sum, p) => sum + (p.kills || 0), 0);
+      const axis = players.filter(p => p.side === 'axis').reduce((sum, p) => sum + (p.kills || 0), 0);
+      return { playlist: snap?.mode ?? 'tdm', ffa, clock: '', scores: ffa ? null : [allies, axis], feed: killFeed.filter(entry => entry.until > now), players };
     },
     setCaptured(captured) { if (hud) { hud.querySelector('[data-capture]').hidden = captured; hud.parentElement?.classList.toggle('is-captured', captured); } if (!captured) resetInput(); else audio?.resume(); },
     step() {},

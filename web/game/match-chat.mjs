@@ -1,4 +1,6 @@
-import { chatText, chatParts } from './chat-protocol.mjs';
+import { chatText, relayNameStyle } from './chat-protocol.mjs';
+import { paintRichText } from './kill-feed.mjs';
+import { readProfile } from '../profile.mjs';
 import {chatLibrary,emoteCompletion,insertEmote,localChatMessage} from './chat-emotes.mjs';
 
 export function mountMatchChat({ parent, canvas, net, input, capture, freePointer = false }) {
@@ -37,12 +39,15 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
   }
   function append(data) {
     const line = doc.createElement('p'), who = doc.createElement('b');
-    who.textContent = `${data.channel === 'team' ? '[TEAM] ' : ''}${String(data.name || 'Player').slice(0, 24)}: `; line.append(who);
-    // Only emotes the server approved for this sender become images.
-    for (const part of chatParts(chatText(data.text), data.emotes)) {
-      if (typeof part === 'string') { line.append(doc.createTextNode(part)); continue; }
-      const img = doc.createElement('img'); img.src = part.url; img.alt = part.code; img.title = part.code; img.referrerPolicy = 'no-referrer'; line.append(img);
+    who.textContent = `${data.channel === 'team' ? '[TEAM] ' : ''}${String(data.name || 'Player').slice(0, 24)}: `;
+    const style = relayNameStyle(data.nameStyle);
+    if (style && who.style) {
+      if (style.color) who.style.color = style.color;
+      if (style.font) who.style.fontFamily = `"${style.font}", Arial, sans-serif`;
     }
+    line.append(who);
+    // Only emotes the server approved for this sender become images.
+    paintRichText(line, chatText(data.text), data.emotes);
     feed.append(line);
     while (feed.children.length > 40) feed.firstElementChild.remove();
     feed.scrollTop = feed.scrollHeight;
@@ -81,7 +86,8 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
   };
   search.oninput = () => populate(); more.onclick = () => populate(false);
   field.oninput=()=>{selected=0;complete();};field.onclick=()=>complete();
-  form.onsubmit = async e => { e.preventDefault(); const text = chatText(field.value),sentChannel=channel;if(text){field.value='';close();if(net)net.relay('chat',{channel:sentChannel,text});else{const owned=await loadLibrary();if(!disposed)append(localChatMessage(text,sentChannel,owned));}}else close(); };
+  const localStyle = () => { try { return typeof localStorage === 'undefined' ? null : relayNameStyle(readProfile(localStorage).nameStyle); } catch { return null; } };
+  form.onsubmit = async e => { e.preventDefault(); const text = chatText(field.value),sentChannel=channel;if(text){field.value='';close();const style=localStyle();const payload=style?{channel:sentChannel,text,nameStyle:style}:{channel:sentChannel,text};if(net)net.relay('chat',payload);else{const owned=await loadLibrary();if(!disposed)append({...localChatMessage(text,sentChannel,owned),nameStyle:style});}}else close(); };
   const key = e => {
     if (open) {
       e.stopImmediatePropagation();

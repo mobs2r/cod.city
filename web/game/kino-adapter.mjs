@@ -135,7 +135,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 Masterkey · Hold G cook frag · T monkey bomb · 4 Claymore · 5 PiLL · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 Masterkey · Hold G cook frag · T monkey bomb · 4 Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1 + D-pad down Claymore · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -149,7 +149,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
   let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null, bottleView=null;
-  let operatorBodies=null;
+  let operatorBodies=null, identity=null;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
   const guns = bindGunAudio();
   // AI hooks: game events (ai-hooks.mjs) and the player's health.
@@ -542,6 +542,7 @@ export function createKinoAdapter({pillApi=null}={}) {
     interactables,
     // netLink: a match-net.mjs link; local split-screen play passes one per player.
     async initialize(config, slice, { canvas, preview = false, test = {}, onResult = () => null, netLink = matchNet() } = {}) {
+      identity = config?.player ?? null;
       const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,netLink); return createMatchRecorder({ mode: 'zombies', map: 'Kino der Toten', partySize: netLink?.players?.length ?? 1, assisted: test.unlimitedPoints === true }); };
       recorder = newRecorder(); finishResult = onResult;
       if (config.mode !== 'zombies' || config.mapId !== 'zombie_theater') throw new Error('This adapter only runs Kino der Toten.');
@@ -857,6 +858,18 @@ export function createKinoAdapter({pillApi=null}={}) {
         const row = hud.querySelector('[data-perks]');
         if (row.dataset.owned !== owned.join()) { row.dataset.owned = owned.join(); row.replaceChildren(...owned.map(perkIcon).filter(Boolean)); }
       }
+    },
+    playEmote(id) { return !!operatorBodies?.playEmote?.(id); },
+    hudSnapshot() {
+      const local = pmove?.getState?.();
+      const me = identity ?? {};
+      const styled = new Map((presentation?.players?.() ?? []).map(p => [p.id, p]));
+      const players = [{ id: coop?.localId ?? 'local', name: me.name ?? 'You', clan: me.clan ?? '', you: true, friendly: false, alive: !gameOver, downed: !!playerHealth.downed, position: local?.position ?? null, score: economy?.points ?? 0, kills: 0, deaths: 0, nameStyle: me.nameStyle ?? null, side: 'allies', team: 0 }];
+      for (const mate of coop?.session?.teammates?.() ?? []) {
+        const person = styled.get(mate.id);
+        players.push({ id: mate.id, name: mate.name || person?.name || 'Teammate', clan: person?.clan ?? '', you: false, friendly: !mate.out, alive: !mate.out, downed: !!mate.downed, position: mate.pos, score: mate.points ?? 0, kills: 0, deaths: 0, nameStyle: person?.nameStyle ?? null, side: 'allies', team: 0 });
+      }
+      return { playlist: 'zombies', ffa: true, clock: round ? `ROUND ${round}` : '', scores: null, feed: [], players };
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver); if (captured) audio?.resume(); },
     // Wii input options for the shared FPS input (match-runtime calls this).

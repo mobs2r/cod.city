@@ -124,7 +124,7 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z / Ctrl dive${survival ? '' : ' · G lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive${survival ? '' : ' · G lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -718,11 +718,46 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         hud.querySelector('[data-weapon]').textContent = w.weapon ? displayName(w.weapon) : '';
         const clockEl = hud.querySelector('[data-clock]'), alliesEl = hud.querySelector('[data-score-allies]'), axisEl = hud.querySelector('[data-score-axis]');
         if (clockEl && !directorMode) clockEl.textContent = clock; if (alliesEl) alliesEl.textContent = shownScores?.[0] ?? 0; if (axisEl) axisEl.textContent = shownScores?.[1] ?? 0;
-        const f = hud.querySelector('[data-feed]'); f.textContent = feedText; f.hidden = !feedText;
+        const f = hud.querySelector('[data-feed]'); if (f) { f.textContent = ''; f.hidden = true; }
         // Status (respawning, match over) owns the hint line; otherwise the mode HUD's prompts do.
         const st = hud.querySelector('[data-hint]'); if (!directorMode && (status || !(economy || sw))) { st.hidden = !status; st.textContent = status; } else if (st.dataset.status) { modeHudKey = ''; }
         st.dataset.status = status;
       }
+    },
+    playEmote(id) { return !!operatorBody?.playEmote?.(id); },
+    hudSnapshot() {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const ffa = config?.playlist === 'ffa';
+      const meRule = rules?.players?.get?.(localId);
+      const mySide = botMatch?.sideOf?.(localId) ?? (meRule?.team === 1 ? 'axis' : 'allies');
+      const styled = new Map((presentation?.players?.() ?? []).map(p => [p.id, p]));
+      const rows = new Map();
+      const push = row => { if (row?.id) rows.set(row.id, { ...(rows.get(row.id) ?? {}), ...row }); };
+      const localState = pmove?.getState?.();
+      const localCard = styled.get(localId) ?? config?.player ?? {};
+      push({ id: localId, name: config?.player?.name ?? 'You', clan: localCard.clan ?? config?.player?.clan ?? '', team: meRule?.team ?? 0, side: ffa ? localId : mySide, score: meRule?.score ?? 0, kills: meRule?.kills ?? 0, deaths: meRule?.deaths ?? 0, alive: netMatch ? netMatch.alive !== false : meRule?.alive !== false, downed: !!surv?.downed, position: localState?.position ?? null, you: true, friendly: false, nameStyle: localCard.nameStyle ?? config?.player?.nameStyle ?? null, weapon: inventory?.current?.name ?? '' });
+      for (const remote of netMatch?.remotes?.values?.() ?? []) {
+        if (!remote.state?.pos) continue;
+        const rule = rules?.players?.get?.(remote.id);
+        const person = styled.get(remote.id) ?? net?.players?.find(p => p.id === remote.id) ?? {};
+        const side = ffa ? remote.id : (botMatch?.sideOf?.(remote.id) ?? (rule?.team === 1 ? 'axis' : 'allies'));
+        push({ id: remote.id, name: person.name || remote.id, clan: person.clan ?? '', team: rule?.team ?? (side === 'axis' ? 1 : 0), side, score: rule?.score ?? 0, kills: rule?.kills ?? 0, deaths: rule?.deaths ?? 0, alive: remote.alive !== false && remote.state.alive !== false, downed: false, position: remote.state.pos, you: false, friendly: !ffa && side === mySide, nameStyle: person.nameStyle ?? null, weapon: remote.state.weapon ?? '' });
+      }
+      for (const mate of survCoop?.session?.teammates?.() ?? []) {
+        const person = styled.get(mate.id) ?? {};
+        push({ id: mate.id, name: mate.name || person.name || mate.id, clan: person.clan ?? '', team: 0, side: 'allies', score: mate.points ?? 0, kills: 0, deaths: 0, alive: !mate.out, downed: !!mate.downed, position: mate.pos, you: false, friendly: !mate.out, nameStyle: person.nameStyle ?? null, weapon: mate.weapon ?? '' });
+      }
+      const snap = botMatch?.snapshot;
+      for (const bot of snap?.bots ?? []) {
+        const id = 'bot' + bot.id;
+        const side = ffa ? id : (bot.team === 'axis' || bot.team === 1 ? 'axis' : 'allies');
+        const rule = rules?.players?.get?.(id);
+        push({ id, name: bot.name || id, clan: '', team: side === 'axis' ? 1 : 0, side, score: ffa ? (snap.scores?.[id] ?? bot.kills ?? 0) : (rule?.score ?? 0), kills: bot.kills ?? rule?.kills ?? 0, deaths: bot.deaths ?? rule?.deaths ?? 0, alive: !bot.dead, downed: false, position: bot.pos, you: false, friendly: !ffa && side === mySide, nameStyle: null, weapon: bot.weapon ?? '' });
+      }
+      const remaining = botMatch ? botMatch.remaining : rules?.remaining ?? null;
+      const clock = remaining == null ? '' : `${Math.floor(remaining / 60)}:${String(Math.floor(remaining % 60)).padStart(2, '0')}`;
+      const shownScores = ffa ? null : [botMatch?.scores?.allies ?? rules?.scores?.[0] ?? 0, botMatch?.scores?.axis ?? rules?.scores?.[1] ?? 0];
+      return { playlist: config?.playlist ?? (survival ? 'survival' : 'tdm'), ffa: !!ffa, clock, scores: shownScores, feed: feed.filter(entry => entry.until > now), players: [...rows.values()] };
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || !!survEnd); },
     attachInput(input) {

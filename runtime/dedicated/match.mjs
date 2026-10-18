@@ -42,7 +42,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   const living = () => [...roster.values()].filter(p => p.health > 0);
   const stateOf = p => ({ id: p.id, ...p.movement.getState(), health: p.health, maxHealth: p.maxHealth ?? 100, downed: p.health <= 0, targetable: !p.out });
   function abort(why) { if (phase === 'active') { phase = 'aborted'; reason = why; emit('aborted', { reason: why }); } }
-  function damagePlayer(targetId, amount, attackerId = null, kind = 'bullet') {
+  function damagePlayer(targetId, amount, attackerId = null, kind = 'bullet', detail = {}) {
     const p = roster.get(targetId), attacker = roster.get(attackerId);
     if (phase !== 'active' || !p || p.health <= 0 || !(Number.isFinite(amount) && amount > 0)) return false;
     if (!zombies && attacker && (attacker.health <= 0 || mode === 'tdm' && rules.player(attacker.id).team === rules.player(p.id).team)) return false;
@@ -51,7 +51,9 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     if (p.health > 0) return false;
     p.deaths++; p.respawnAt = tick + RESPAWN_TICKS;
     if (!zombies && rules.kill(attackerId, p.id, kind)) { if (attacker && attacker !== p) attacker.kills++; }
-    emit('death', { target: p.id, attacker: attackerId });
+    const weapon = typeof detail.weapon === 'string' ? detail.weapon : (attacker?.inventory?.state?.weapon ?? '');
+    const location = typeof detail.location === 'string' ? detail.location : '';
+    emit('death', { target: p.id, attacker: attackerId, weapon, kind, location });
     if (zombies) ai?.playerDowned?.(p);
     if (zombies && !living().length && ![...roster.values()].some(p => p.reviveAt)) finish('defeated');
     return true;
@@ -155,7 +157,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
               if (result.accepted === true || result.killed) emit('hit_confirm', { player: p.id, killed: !!result.killed, hitLocation: location });
             } else {
               const target = roster.get(hit.actor.id), before = target?.health;
-              const killed = damagePlayer(hit.actor.id, amount, p.id, hit.melee ? 'melee' : 'bullet');
+              const killed = damagePlayer(hit.actor.id, amount, p.id, hit.melee ? 'melee' : 'bullet', { weapon: hit.weapon, location });
               if (killed && location === 'head') p.headshots++;
               if (target && target.health < before) emit('hit_confirm', { player: p.id, killed, hitLocation: location });
             }

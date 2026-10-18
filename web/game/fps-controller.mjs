@@ -36,6 +36,12 @@ export class FPSController {
     this.movement.resetInput?.();
   }
   dispose() { if (this.disposed) return; this.reset(); this.disposed = true; }
+  // Hip FOV stays on the controller. Ads FOV still comes from the weapon each frame.
+  setHipFov(value) {
+    if (!Number.isFinite(value) || value < 50 || value > 130) return false;
+    this.hipFov = value;
+    return true;
+  }
   advance(command = {}, dt = 0) {
     if (this.disposed || this.failed) throw new Error('FPS controller is unavailable; recreate it after a movement failure.');
     if (!Number.isFinite(dt) || dt < 0 || ![command.moveX ?? 0, command.moveY ?? 0, command.yawDelta ?? 0, command.pitchDelta ?? 0].every(Number.isFinite)) throw new Error('Invalid FPS command/timestep.');

@@ -12,6 +12,7 @@ import { FPSInput } from './fps-input.mjs';
 import { FPSController } from './fps-controller.mjs';
 import { MultiplayerRules } from './session.mjs';
 import { launchAvailability } from './match-runtime.mjs';
+import { mountMatchShell } from './match-shell.mjs';
 import { createLocalRelay, localRoster, splitLayout, routePads, wiimoteLedMask } from './local-players.mjs';
 import { cityWordmark } from '../brand.mjs';
 
@@ -32,6 +33,7 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
   const dispose = () => {
     if (disposed) return; disposed = true; cancelAnimationFrame(frame); watermark.remove();
     for (const seat of seats) {
+      try { seat.shell?.dispose(); } catch {}
       try { seat.controls?.dispose(); } catch {}
       try { seat.controller?.dispose(); } catch {}
       try { seat.adapter.dispose(); } catch (error) { console.error(error); }
@@ -71,6 +73,7 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
         if (player.kind === 'wii') { seat.input.setWiimote(player.driver); player.driver?.setLeds?.(wiimoteLedMask(player.slot)).catch(() => {}); }
         adapter.setCaptured?.(true);
       }
+      seat.shell = mountMatchShell({ parent: cell, canvas, input: seat.input, controller: seat.controller, adapter, capture: () => seat.controls?.capture(), keyboard: player.kind === 'kbm' });
     }
     const draw = now => {
       if (disposed) return;
@@ -80,11 +83,13 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
         for (const seat of seats) {
           const { input, player } = seat;
           // The match never pauses for one player: an uncaptured keyboard player stands still.
-          const command = player.kind === 'kbm' && !input.active ? { active: true, resetSerial: input.resetSerial, moveX: 0, moveY: 0, yawDelta: 0, pitchDelta: 0, pressed: {} } : input.sample(dt, player.kind === 'pad' ? pads.get(player.key) ?? null : null);
+          const blocked = player.kind === 'kbm' && (!input.active || seat.shell?.blocking);
+          const command = blocked ? { active: true, resetSerial: input.resetSerial, moveX: 0, moveY: 0, yawDelta: 0, pitchDelta: 0, pressed: {} } : input.sample(dt, player.kind === 'pad' ? pads.get(player.key) ?? null : null);
           const playerFrame = seat.controller.advance(command, dt);
           seat.adapter.step(command, dt, seat.rules, playerFrame);
           if (!seat.adapter.ownsMatchClock) seat.rules?.tick(dt); // bot matches: the bot authority owns the clock
           seat.adapter.render(playerFrame);
+          seat.shell?.frame(playerFrame);
         }
         frame = requestAnimationFrame(draw);
       } catch (error) { dispose(); onRuntimeError(error); }

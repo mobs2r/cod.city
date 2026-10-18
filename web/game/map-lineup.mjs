@@ -1,7 +1,7 @@
 import { normalizeLineupPlayer } from './match-presentation.mjs';
 import { loadCustomizationCatalog } from '../customization-preview.mjs';
 import { mountPlayerPreview } from '../player-preview.mjs';
-import { resolveWeaponCosmetic } from '../weapon-cosmetics.mjs';
+import { lineupCosmeticPlan, paintLineupIdentity, attachLineupCape } from './lineup-cosmetics.mjs';
 import { emblemSVG } from '../customization.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
 
@@ -40,12 +40,14 @@ export function mountMapLineup(parent,players,{renderer,origin,angles=[0,0,0],tr
       catalogPromise.then(async catalog=>{
         const live=()=>!disposed&&token===generation;if(!live())return;
         emblem.innerHTML=emblemSVG(player.appearance,catalog.images,'map-lineup-'+i);
-        const entry=catalog.players.find(p=>p.id===player.appearance.model);if(!entry)throw Error('Model unavailable');
-        const {weapon:gun,finish,finishId}=resolveWeaponCosmetic(catalog,player.favoriteWeapon??player.appearance.weapon,player.appearance);
-        const rig=await mountPlayerPreview(null,entry,status,live,player.appearance,{worldScene:renderer.scene,weapon:gun,finish,gloves:catalog.players.find(p=>p.id===player.appearance.gloves)});
-        if(!live()){rig.dispose();return;}
-        rig.root.position.set(...layout.positions[i]);rig.root.rotation.z=layout.yaw;rig.root.userData.lineupPlayer=player.id;rig.root.userData.finishId=finishId;
-        rig.phase=i*.67;rigs.push(rig);card.dataset.finish=finishId;card.dataset.model=entry.id;card.dataset.animation='pb_stand_alert';
+        const plan=lineupCosmeticPlan(catalog,player.appearance,player.favoriteWeapon);
+        paintLineupIdentity(card,player,plan);
+        const entry=catalog.players.find(p=>p.id===plan.modelId)??catalog.players.find(p=>p.id===player.appearance.model);if(!entry)throw Error('Model unavailable');
+        const rig=await mountPlayerPreview(null,entry,status,live,plan.appearance,{worldScene:renderer.scene,weapon:plan.weapon,finish:plan.finish,head:plan.head,gloves:plan.gloves,hideBackpack:plan.hideBackpack});
+        const cape=await attachLineupCape(rig,plan.cape).catch(()=>null);
+        if(!live()){cape?.dispose();rig.dispose();return;}
+        rig.root.position.set(...layout.positions[i]);rig.root.rotation.z=layout.yaw;rig.root.userData.lineupPlayer=player.id;rig.root.userData.finishId=plan.finishId;
+        rigs.push({root:rig.root,phase:i*.67,update(t){rig.update(t);cape?.update(t);},dispose(){cape?.dispose();rig.dispose();}});card.dataset.animation='pb_stand_alert';
       }).catch(()=>{if(!disposed&&generation===token)status.textContent='Operator unavailable';});
     }
     if(roster.length>4){const nav=doc.createElement('nav');nav.className='aar-lineup-pages';root.append(nav);for(const [label,delta]of[['Previous players',-1],['Next players',1]]){const b=doc.createElement('button');b.textContent=label;b.disabled=page+delta<0||(page+delta)*4>=roster.length;b.onclick=()=>{page+=delta;paint();};nav.append(b);}}

@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
-import { chatText, ownedTokens } from '../../web/game/chat-protocol.mjs';
+import { chatText, ownedTokens, relayNameStyle } from '../../web/game/chat-protocol.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = { zombies: { mapId: 'zombie_theater', min: 1, max: 4 }, tdm: { mapId: 'mp_nuked', min: 2, max: 10 }, ffa: { mapId: 'mp_nuked', min: 2, max: 10 } };
@@ -71,6 +71,8 @@ export function createDedicatedService({ root, directory = null, development = f
         Promise.resolve().then(() => chatEmotes(member.account)).catch(() => []).then(library => {
           if (members.get(connection) !== member || !active.has(member.id) || member.matchId !== matchId) return;
           const data = { text, channel, name: member.account.name, emotes: ownedTokens(text, library) };
+          const nameStyle = relayNameStyle(message.data?.nameStyle);
+          if (nameStyle) data.nameStyle = nameStyle;
           for (const [c, p] of members) if (!c.closed && active.has(p.id) && p.matchId === matchId && (channel === 'all' || member.mode === 'zombies' || member.id === p.id || member.mode === 'tdm' && member.team === p.team)) c.send({ type: 'relay', matchId, from: member.playerId, kind: 'chat', data, t: now() });
         }).catch(() => {}).finally(() => { member.chatPending = false; });
         return true;
