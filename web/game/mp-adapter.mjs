@@ -121,7 +121,7 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -646,7 +646,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       if (botMatch) try { botMatch.render(dt); botSw?.render(dt); } catch (error) { console.error(error); }
       directorNet?.render(dt);
-      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed},survCoop?.session.teammates()??[...(netMatch?.remotes.values()??[])].filter(r=>r.state&&roleFromLobby(net)(r.id)!=='director').map(r=>({id:r.id,...r.state,out:!r.alive})));
+      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},survCoop?.session.teammates()??[...(netMatch?.remotes.values()??[])].filter(r=>r.state&&roleFromLobby(net)(r.id)!=='director').map(r=>({id:r.id,...r.state,out:!r.alive,dead:!r.alive})));
       for(const r of netMatch?.remotes.values()??[])r.handle?.setRendered(!operatorBody?.ready(r.id)||!r.alive);
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }

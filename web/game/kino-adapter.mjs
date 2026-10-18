@@ -134,7 +134,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 Masterkey · Hold G cook frag · T monkey bomb · 4 Claymore · 5 PiLL · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 Masterkey · Hold G cook frag · T monkey bomb · 4 Claymore · 5 PiLL · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1 + D-pad down Claymore · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -801,7 +801,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       trapFire?.setActive(traps?.view().some(t => t.type === 'fire' && t.phase === 'active'));
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       coop?.render(dt);
-      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out},coop?.visualPlayers()??[]);
+      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},coop?.visualPlayers()??[]);
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance.setPose(p.pose.origin, p.pose.angles, true);

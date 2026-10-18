@@ -79,7 +79,7 @@ test('dolphin dive carries sprint momentum, lands prone, recovers and respects w
   let s=pm.step(packet({ moveY:1, stance:'prone', diveRequested:true }),1/60);
   assert.equal(s.dive,'start'); assert.equal(s.adsAllowed,false); assert.ok(s.velocity[2]>0);
   const states = new Set([s.dive]); let high=s.position[2];
-  for (let i=0;i<100;i++) { s=pm.step(packet({ moveY:1, stance:'stand', ads:true, jumpRequested:true }),1/60); states.add(s.dive); high=Math.max(high,s.position[2]); assert.ok(s.position[0]<=205.01); }
+  for (let i=0;i<100;i++) { s=pm.step(packet({ moveY:1, stance:'stand', ads:true, jumpRequested:true }),1/60); states.add(s.dive); high=Math.max(high,s.position[2]); assert.ok(s.position[0]<=210.6, `dive hull still stops at the wall, at ${s.position[0]}`); }
   assert.ok(states.has('airborne') && states.has('recover')); assert.ok(high>20);
   assert.equal(s.dive,'none');
 });
@@ -100,7 +100,7 @@ test('FPS sprint-crouch input dives and suppresses fire until recovery finishes'
   };
   const controller = new FPSController({ movement });
   for (let i = 0; i < 40; i++) controller.advance({ moveY: 1, sprint: true }, 1 / 60);
-  let frame = controller.advance({ moveY: 1, sprint: true, crouch: true, fire: true }, 1 / 60);
+  let frame = controller.advance({ moveY: 1, sprint: true, prone: true, pressed: { prone: true }, fire: true }, 1 / 60);
   assert.equal(frame.state.dive, 'start');
   assert.equal(inventory.state.clip, 30);
   let recovered = false;
@@ -263,15 +263,133 @@ test('FPS controller: sprint out of a dive stays standing and can chain the next
   const controller = new FPSController({ movement: pm, fixedStep: 1 / 60 });
   let frame; for (let i = 0; i < 40; i++) frame = controller.advance({ moveY: 1, sprint: true }, 1 / 60);
   assert.ok(frame.camera.fov > controller.hipFov + 3, `sprint fov ${frame.camera.fov}`);
-  frame = controller.advance({ moveY: 1, sprint: true, crouch: true }, 1 / 60);
+  frame = controller.advance({ moveY: 1, sprint: true, prone: true }, 1 / 60);
   assert.equal(frame.state.dive, 'start');
-  let dives = 1, previous = frame.state.dive, crouch = false;
+  let dives = 1, previous = frame.state.dive, prone = false;
   for (let i = 0; i < 240 && dives < 3; i++) {
-    crouch = previous === 'none' && frame.state.stance === 'stand' && frame.state.sprint && !crouch;
-    frame = controller.advance({ moveY: 1, sprint: true, crouch }, 1 / 60);
+    prone = previous === 'none' && frame.state.stance === 'stand' && frame.state.sprint && !prone;
+    frame = controller.advance({ moveY: 1, sprint: true, prone }, 1 / 60);
     if (frame.state.dive === 'start' && previous !== 'start') dives++;
     if (previous !== 'none' && frame.state.dive === 'none') assert.equal(frame.state.stance, 'stand', 'popped up standing');
     previous = frame.state.dive;
   }
   assert.equal(dives, 3, 'three chained dives');
+});
+
+test('a grounded sprint slide boosts along the view and finishes crouched', () => {
+  const pm = arcade([FLOOR]);
+  let s = sprintUp(pm);
+  const sprint = hspeed(s);
+  s = pm.step(packet({ moveY: 1, slideRequested: true, stance: 'crouch' }), 1 / 60);
+  assert.equal(s.slide, 'slide');
+  assert.equal(s.dive, 'none');
+  assert.equal(s.stance, 'crouch');
+  assert.equal(s.adsAllowed, false);
+  assert.ok(hspeed(s) > sprint + 40, `slide boost ${hspeed(s)} from ${sprint}`);
+  assert.ok(Math.abs(s.velocity[2]) < 1, 'a slide stays on the ground');
+  for (let i = 0; i < 80; i++) {
+    s = pm.step(packet({ moveY: 1, stance: 'crouch' }), 1 / 60);
+    assert.ok(s.velocity[2] < 30, 'a slide does not hop');
+  }
+  assert.equal(s.slide, 'none');
+  assert.equal(s.stance, 'crouch');
+  assert.ok(s.grounded);
+  const idle = arcade([FLOOR]);
+  assert.equal(idle.step(packet({ moveY: 1, slideRequested: true }), 1 / 60).slide, 'none');
+});
+
+function ladderWorld(solid, volumes) {
+  const solids = boxWorld(solid), vols = boxWorld(volumes);
+  return query => {
+    if (query.mask === 0x8) {
+      const hit = vols(query);
+      return { ...hit, contents: hit.startSolid || hit.fraction < 1 ? 0x8 : 0, surfaceFlags: 0 };
+    }
+    const hit = solids(query);
+    return { ...hit, surfaceFlags: 0, contents: hit.fraction < 1 ? 1 : 0 };
+  };
+}
+
+test('ladders climb with the look vector, allow aiming, and a jump lets go', () => {
+  const pm = createKinoPmove({
+    trace: ladderWorld([FLOOR], [{ min: [16, -40, 0], max: [220, 40, 360] }]),
+    accelerate, clipVelocity: clipVelocityCoD,
+    spawn: { origin: [0, 0, 40], angles: [0, 0, 0] }, constants: PMOVE_ARCADE,
+  });
+  let s;
+  for (let i = 0; i < 90 && !s?.ladder; i++) s = pm.step(packet({ moveY: 1 }), 1 / 60);
+  assert.equal(s.ladder, true, `never grabbed the ladder at ${s.position}`);
+  assert.equal(s.adsAllowed, true);
+  const grabbed = s.position[2];
+  for (let i = 0; i < 30; i++) s = pm.step(packet({ moveY: 1, pitch: -1.05 }), 1 / 60);
+  assert.equal(s.ladder, true);
+  assert.ok(s.position[2] > grabbed + 35, `look-up climb ${s.position[2]} from ${grabbed}`);
+  const high = s.position[2];
+  for (let i = 0; i < 30; i++) s = pm.step(packet({ moveY: 1, pitch: 1.05 }), 1 / 60);
+  assert.ok(s.position[2] < high - 20, `look-down descent ${s.position[2]} from ${high}`);
+  s = pm.step(packet({ moveY: 1, pitch: 1.05, jumpRequested: true }), 1 / 60);
+  assert.equal(s.ladder, false, 'jump leaves the ladder');
+});
+
+test('a ladder surface flag is climbable without a volume', () => {
+  const face = boxWorld([{ min: [28, -20, 0], max: [34, 20, 240] }]);
+  const solids = boxWorld([FLOOR]);
+  const pm = createKinoPmove({
+    trace: query => {
+      if (query.mask === 0x8) return { fraction: 1, normal: [0, 0, 0], startSolid: false, allSolid: false, contents: 0, surfaceFlags: 0 };
+      const hit = face(query);
+      if (hit.startSolid || hit.fraction < 1) return { ...hit, surfaceFlags: 0x8, contents: 1 };
+      return { ...solids(query), surfaceFlags: 0, contents: 0 };
+    },
+    accelerate, clipVelocity: clipVelocityCoD,
+    spawn: { origin: [0, 0, 40], angles: [0, 0, 0] }, constants: PMOVE_ARCADE,
+  });
+  let s;
+  for (let i = 0; i < 40 && !s?.ladder; i++) s = pm.step(packet({ moveY: 1, pitch: -1 }), 1 / 60);
+  assert.equal(s.ladder, true);
+  const low = s.position[2];
+  for (let i = 0; i < 20; i++) s = pm.step(packet({ moveY: 1, pitch: -1 }), 1 / 60);
+  assert.ok(s.position[2] > low + 15, `surface climb ${s.position[2]}`);
+});
+
+function windowFrame({ sill = 0, header = 46, jamb = 18, x0 = 36, x1 = 52 }) {
+  const boxes = [FLOOR, { min: [x0, -180, header], max: [x1, 180, 240] }, { min: [x0, -180, 0], max: [x1, -jamb, 240] }, { min: [x0, jamb, 0], max: [x1, 180, 240] }];
+  if (sill > 0) boxes.push({ min: [x0, -jamb, 0], max: [x1, jamb, sill] });
+  return boxes;
+}
+
+test('mantle carries a shrunk hull through a floor window and a raised sill', () => {
+  for (const boxes of [windowFrame({}), windowFrame({ sill: 28, header: 76 })]) {
+    const pm = make([FLOOR, ...boxes.slice(1)]);
+    let s = pm.step(packet({ moveY: 1, jumpRequested: true }), 1 / 60);
+    assert.equal(s.mantling, true, `expected a window mantle, at ${s.position}`);
+    assert.equal(s.adsAllowed, false);
+    for (let i = 0; i < 50; i++) s = pm.step(packet({ moveY: 1 }), 1 / 60);
+    assert.equal(s.mantling, false);
+    assert.ok(s.position[0] > 60, `should pass the frame, at ${s.position}`);
+    assert.ok(s.position[2] < 8, `should land on the far floor, not the header, at ${s.position}`);
+  }
+});
+
+test('a dolphin dive shrinks the hull and passes a gap a prone player cannot', () => {
+  const gap = [FLOOR, { min: [420, -400, 0], max: [438, -14, 240] }, { min: [420, 14, 0], max: [438, 400, 240] }];
+  const seen = [];
+  const base = boxWorld(gap);
+  const pm = createKinoPmove({
+    trace: query => { seen.push(query.maxs.slice()); return base(query); },
+    accelerate, clipVelocity: clipVelocityCoD,
+    spawn: { origin: [0, 0, 40], angles: [0, 0, 0] }, constants: PMOVE_ARCADE,
+  });
+  sprintUp(pm);
+  seen.length = 0;
+  let s = pm.step(packet({ moveY: 1, diveRequested: true, stance: 'prone' }), 1 / 60);
+  assert.equal(s.dive, 'start');
+  assert.ok(seen.some(max => max[0] === 10 && max[1] === 10 && max[2] === 22), `dive hull ${seen.at(-1)}`);
+  for (let i = 0; i < 100; i++) s = pm.step(packet({ moveY: 1, stance: 'prone' }), 1 / 60);
+  assert.ok(s.position[0] > 450, `dive should clear the window, at ${s.position}`);
+  assert.equal(s.dive, 'none');
+  const walker = arcade(gap);
+  let blocked;
+  for (let i = 0; i < 120; i++) blocked = walker.step(packet({ moveY: 1, stance: 'prone' }), 1 / 60);
+  assert.ok(blocked.position[0] < 410, `prone hull must stop at the frame, at ${blocked.position}`);
 });

@@ -133,8 +133,8 @@ export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, 
       const pose = position(p);
       c.grenades.step(command, dt, pose, p.health > 0 && !p.inventory.drinking && !pose.mantling && (!pose.dive || pose.dive === 'none') && ['ready', 'firing'].includes(p.inventory.state.phase));
       c.useHeld = command.use ? c.useHeld + dt : 0;
-      if (p.health <= 0) return { ...command, moveX: command.moveX * .3, moveY: command.moveY * .3, stance: 'prone', sprint: false, jumpRequested: false, diveRequested: false, use: false };
-      if (c.grenades.busy) return { ...command, fire: false, ads: false, sprint: false, diveRequested: false, pressed: {} };
+      if (p.health <= 0) return { ...command, moveX: command.moveX * .3, moveY: command.moveY * .3, stance: 'prone', sprint: false, jumpRequested: false, diveRequested: false, slideRequested: false, use: false };
+      if (c.grenades.busy) return { ...command, fire: false, ads: false, sprint: false, diveRequested: false, slideRequested: false, pressed: {} };
       return command;
     },
     step(dt) {

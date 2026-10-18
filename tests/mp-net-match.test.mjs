@@ -61,6 +61,11 @@ test('third-person clip selection follows stance, facing and sprint', () => {
   assert.equal(selectPlayerClip({ vel: [0, 200, 0], yaw: 0, stance: 'crouch' }).clip, 'pb_crouch_run_left');
   assert.equal(selectPlayerClip({ vel: [200, 0, 0], yaw: 0, stance: 'stand', sprint: true }).clip, 'pb_sprint');
   assert.equal(selectPlayerClip({ vel: [0, 0, 0], stance: 'prone' }).clip, 'pb_prone_aim');
+  const dead = selectPlayerClip({ vel: [0, 0, 0], stance: 'stand', dead: true, deathIndex: 1 });
+  assert.equal(dead.loop, false);
+  assert.equal(dead.clip, 'pb_death_faceplant');
+  assert.equal(selectPlayerClip({ vel: [200, 0, 0], stance: 'stand', alive: false }).clip, 'pb_death_run_forward_crumple');
+  assert.equal(selectPlayerClip({ vel: [0, 0, 0], stance: 'crouch', dead: true }).loop, false);
 });
 
 test('motion sampling interpolates the packed model-space samples', () => {

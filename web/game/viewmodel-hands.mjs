@@ -6,6 +6,7 @@ import { loadViewmodelMotion, createMotionSampler, WeaponViewmodel } from './vie
 import { loadMpPlayerMotion, createPoseMapper } from './mp-player-anim.mjs';
 import { VIEWMODEL_OFFSET } from './kino-renderer.mjs';
 import { createPillPalm, appendPillPalm } from './pill-palm.mjs';
+import { applyQuat, sightLineFromPoints } from './sight-alignment.mjs';
 
 export function handAimBlend({ action, ads, clipTime }, duration) {
   const fraction = duration > 0 ? Math.max(0, Math.min(1, clipTime / duration)) : Number(ads);
@@ -22,6 +23,28 @@ export function handViewOrigin(weapon, idleWeapon, aim) {
 }
 
 const ARM = /^j_(?:shoulder|elbow|wrist|thumb|index|mid|ring|pinky)/;
+
+function shiftAlongNormals(positions, normals, distance) {
+  const out = positions.slice();
+  for (let i = 0; i < out.length; i += 3) {
+    out[i] += normals[i] * distance; out[i + 1] += normals[i + 1] * distance; out[i + 2] += normals[i + 2] * distance;
+  }
+  return out;
+}
+
+// Gloves are a shell over a solid hand. The hand is the glove surface pulled
+// inward; the glove itself is pushed out along its normals so the two skins
+// do not occupy the same depth.
+export function shellGloves(parts, { inflate = .18, inset = .42 } = {}) {
+  const hands = [];
+  const hasHand = parts.some(s => s.part === 'skin' && s.positions?.length);
+  for (const s of parts) {
+    if (s.part !== 'gloves' || !s.positions?.length || !s.normals || s.normals.length !== s.positions.length) continue;
+    if (!hasHand) hands.push({ ...s, part: 'skin', flatHand: true, positions: shiftAlongNormals(s.positions, s.normals, -inset), normals: s.normals.slice(), uvs: s.uvs.slice(), skinIndex: s.skinIndex.slice(), skinWeight: s.skinWeight.slice() });
+    s.positions = shiftAlongNormals(s.positions, s.normals, inflate);
+  }
+  return parts.concat(hands);
+}
 export function handSource(catalog, appearance = {}) {
   const a = normalizeCustomization(appearance);
   const outfit = catalog.players.find(p => p.id === a.model) ?? catalog.players.find(p => p.id === 'c_usa_cia_mp_body_standard');
@@ -97,7 +120,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
         sum.applyMatrix4(unpose).toArray(s.positions, v * 3); sumN.transformDirection(unpose).toArray(s.normals, v * 3);
         s.skinIndex.splice(v * 4, 4, wrist, 0, 0, 0); s.skinWeight.splice(v * 4, 4, 1, 0, 0, 0);
       }
-      const parts = retargetGloveParts(THREE, selected, donor, target);
+      const parts = retargetGloveParts(THREE, shellGloves(selected), donor, target);
       const maps = new Map();
       for (const s of parts) {
         if (!maps.has(s.textureIndex)) {
@@ -106,9 +129,11 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
         }
         const geometry = new THREE.BufferGeometry(); resources.push(geometry);
         for (const [name, values, size, Type] of [['position', s.positions, 3, Float32Array], ['normal', s.normals, 3, Float32Array], ['uv', s.uvs, 2, Float32Array], ['skinIndex', s.skinIndex, 4, Uint16Array], ['skinWeight', s.skinWeight, 4, Float32Array]]) geometry.setAttribute(name, new THREE.BufferAttribute(new Type(values), size));
-        const material = new THREE.MeshLambertMaterial({ map: maps.get(s.textureIndex), side: THREE.DoubleSide, alphaTest: .15 }); resources.push(material);
+        const material = new THREE.MeshLambertMaterial({ map: s.flatHand ? null : maps.get(s.textureIndex), color: s.flatHand ? 0xc49674 : 0xffffff, side: THREE.DoubleSide, alphaTest: s.flatHand ? 0 : .15 }); resources.push(material);
+        if (s.flatHand) { material.polygonOffset = true; material.polygonOffsetFactor = 1; material.polygonOffsetUnits = 1; }
+        else if (s.part === 'gloves') { material.polygonOffset = true; material.polygonOffsetFactor = -2; material.polygonOffsetUnits = -2; }
         if (s.part !== 'skin') configurePlayerColor(THREE, material)(source.appearance.accessoryColors[s.part] ?? source.appearance);
-        const mesh = new THREE.SkinnedMesh(geometry, material); mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; root.add(mesh); meshes.push(mesh);
+        const mesh = new THREE.SkinnedMesh(geometry, material); mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.renderOrder = s.part === 'gloves' ? 2 : 1; root.add(mesh); meshes.push(mesh);
       }
       appendPillPalm({THREE,group:palm.root,parts:openParts,bundle,maps,resources,
         tint:(material,part)=>{if(part!=='skin')configurePlayerColor(THREE,material)(source.appearance.accessoryColors[part]??source.appearance);}});
@@ -122,6 +147,27 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
     weaponRoot.matrixAutoUpdate = false;
     const q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const adsDelta=new THREE.Quaternion(),adsFrom=new THREE.Quaternion(),adsTo=new THREE.Quaternion(),adsRotation=new THREE.Quaternion(),identity=new THREE.Quaternion();
+    const sightQuat=new THREE.Quaternion(),blendedQuat=new THREE.Quaternion(),sightPoint=new THREE.Vector3();
+    let sightFix=null;
+    const posedPoint=(mesh,index)=>{
+      const position=mesh.geometry.attributes.position,skin=mesh.geometry.attributes.skinIndex,weight=mesh.geometry.attributes.skinWeight;
+      sightPoint.set(0,0,0);if(!position||!skin||!weight||!mesh.skeleton)return null;
+      for(let k=0;k<4;k++){const w=weight.getComponent(index,k);if(w<=0)continue;const bone=mesh.skeleton.bones[skin.getComponent(index,k)];if(!bone)return null;sightPoint.addScaledVector(_skin.fromBufferAttribute(position,index).applyMatrix4(bone.matrixWorld),w);}
+      return sightPoint;
+    };
+    const _skin=new THREE.Vector3();
+    function measureSights(){
+      if(!adsPose)return;
+      for(let i=0;i<pack.boneNames.length;i++){const at=i*8;q.fromArray(adsPose,at).normalize();p.fromArray(adsPose,at+4);bones[i].matrix.compose(p,q,one);bones[i].matrixWorldNeedsUpdate=true;}
+      weaponRoot.matrix.copy(bones[weaponTag].matrix);weaponRoot.matrixWorldNeedsUpdate=true;
+      root.quaternion.identity();root.position.set(...handViewOrigin(entry.id,idle.slice(weaponTag*8+4,weaponTag*8+7),1));
+      root.updateMatrixWorld(true);
+      const points=[];
+      for(const mesh of weaponRoot.children){if(!mesh.isSkinnedMesh)continue;const count=mesh.geometry.attributes.position?.count??0;const step=Math.max(1,Math.floor(count/220));
+        for(let i=0;i<count;i+=step){const at=posedPoint(mesh,i);if(at)points.push(at.toArray());}}
+      sightFix=sightLineFromPoints(points,[-VIEWMODEL_OFFSET[1],-VIEWMODEL_OFFSET[2]]);
+    }
+    if(adsPose)measureSights();
     const update = frame => {
       const { clip, clipTime } = frame;
       const pose = sampler.sample(clip, clipTime);
@@ -132,7 +178,14 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       if(adsPose&&aim>0&&frame.action==='fire'&&(!pack.actions?.ads_fire||pack.actions.ads_fire===pack.actions.fire)){
         for(let i=0;i<pack.boneNames.length;i++){const at=i*8;adsFrom.fromArray(idle,at).normalize();adsTo.fromArray(adsPose,at).normalize();adsDelta.copy(adsTo).multiply(adsFrom.invert());if(adsDelta.w<0)adsDelta.set(-adsDelta.x,-adsDelta.y,-adsDelta.z,-adsDelta.w);adsTo.copy(adsDelta);adsDelta.copy(identity).slerp(adsTo,aim);adsRotation.fromArray(pose,at).normalize().premultiply(adsDelta).toArray(pose,at);for(let k=4;k<7;k++)pose[at+k]+=(adsPose[at+k]-idle[at+k])*aim;}
       }
-      root.position.set(...handViewOrigin(entry.id, [...idle.slice(weaponTag * 8 + 4, weaponTag * 8 + 7)], aim));
+      const origin = handViewOrigin(entry.id, [...idle.slice(weaponTag * 8 + 4, weaponTag * 8 + 7)], aim);
+      if (sightFix && aim > 0) {
+        sightQuat.fromArray(sightFix.q);
+        blendedQuat.identity().slerp(sightQuat, aim);
+        const spun = applyQuat(blendedQuat.toArray(), origin);
+        root.quaternion.copy(blendedQuat);
+        root.position.set(spun[0] + sightFix.t[0] * aim, spun[1] + sightFix.t[1] * aim, spun[2] + sightFix.t[2] * aim);
+      } else { root.quaternion.identity(); root.position.set(...origin); }
       bones.forEach((b, i) => { const at = i * 8; b.matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); b.matrixWorldNeedsUpdate = true; });
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;
       root.updateMatrixWorld(true);

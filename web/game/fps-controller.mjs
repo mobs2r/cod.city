@@ -62,11 +62,14 @@ export class FPSController {
         if (!held.crouch) this.longCrouch = false;
         const longProne = !this.longCrouch && this.crouchHeld + 1e-10 >= this.proneHoldSeconds;
         if (longProne) this.longCrouch = true;
-        const canRequestDive = this.state.grounded && this.state.dive === 'none' && moveY > 0 && !held.ads && (this.state.sprint || held.sprint && this.state.stance === 'stand');
-        const diveRequested = canRequestDive && (pressed.crouch || pressed.crouchHold || pressed.prone || longProne);
+        const canBoost = this.state.grounded && this.state.dive === 'none' && (this.state.slide ?? 'none') === 'none' && !this.state.ladder && moveY > 0 && !held.ads && (this.state.sprint || held.sprint && this.state.stance === 'stand');
+        // Sprint + C slides. Sprint + Z dolphin-dives. C no longer dives.
+        const slideRequested = canBoost && pressed.crouch;
+        const diveRequested = canBoost && pressed.prone;
         if(!held.crouchHold)this.diveHoldConsumed=false;
         if(diveRequested&&held.crouchHold)this.diveHoldConsumed=true;
-        if (diveRequested) this.desiredStance = 'prone';
+        if (slideRequested) { this.desiredStance = 'crouch'; this.longCrouch = true; }
+        else if (diveRequested) this.desiredStance = 'prone';
         else if (pressed.prone || longProne) this.desiredStance = this.state.stance === 'prone' && !longProne ? 'stand' : 'prone';
         else if (pressed.crouch) this.desiredStance = this.state.stance === 'crouch' ? 'stand' : 'crouch';
         if (held.crouchHold&&!this.diveHoldConsumed&&this.state.dive==='none') {
@@ -80,7 +83,7 @@ export class FPSController {
           stance: this.desiredStance, sprint: held.sprint && moveY > 0 && !held.ads && this.desiredStance === 'stand' && this.state.dive === 'none',
           // Raw sprint intent, so movement can let the player sprint out of a dive.
           sprintHeld: held.sprint && moveY > 0 && !held.ads,
-          jumpRequested: pressed.jump, diveRequested, pressed, aimYaw: this.aim.yaw, aimPitch: this.aim.pitch };
+          jumpRequested: pressed.jump, diveRequested, slideRequested, pressed, aimYaw: this.aim.yaw, aimPitch: this.aim.pitch };
         // A quick click released between two movement ticks still occupies
         // one native command; holding a button continues through later ticks.
         for (const action of ['fire', 'reload', 'use', 'melee', 'jump', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment']) packet[action] ||= pressed[action];
@@ -93,11 +96,14 @@ export class FPSController {
           if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) throw Error('Invalid camera handoff.');
           this.yaw = angle(yaw); this.pitch = clamp(pitch, -this.pitchLimit, this.pitchLimit);
         }
-        const priorDive = this.state.dive;
+        const priorDive = this.state.dive, priorSlide = this.state.slide ?? 'none';
         this.state = movementState(result ?? this.movement.getState());
-        if (this.state.dive !== 'none') this.desiredStance = 'prone';
+        if (this.state.slide && this.state.slide !== 'none') this.desiredStance = 'crouch';
+        else if (this.state.dive !== 'none') this.desiredStance = 'prone';
         // A dive that ends standing (sprint/jump out) keeps the player up.
+        // A slide always finishes crouched until the player un-crouches.
         else if (priorDive !== 'none') this.desiredStance = this.state.stance;
+        else if (priorSlide !== 'none') this.desiredStance = 'crouch';
         if (this.state.fireAccepted || this.state.reloadAccepted) actions.push({ fireAccepted: !!this.state.fireAccepted, reloadAccepted: !!this.state.reloadAccepted });
         this.accumulator = Math.max(0, this.accumulator - this.fixedStep); this.elapsed += this.fixedStep; steps++;
       }
@@ -106,13 +112,13 @@ export class FPSController {
       const dropped = Math.floor(this.accumulator / this.fixedStep) * this.fixedStep;
       this.accumulator -= dropped; this.droppedSeconds += dropped;
     }
-    this.ads = held.ads && this.state.adsAllowed !== false && !this.state.mantling && !this.state.sprint && this.state.dive === 'none';
+    this.ads = held.ads && this.state.adsAllowed !== false && !this.state.mantling && !this.state.sprint && this.state.dive === 'none' && (this.state.slide ?? 'none') === 'none';
     for (const key of ['adsFov', 'adsInSeconds', 'adsOutSeconds']) if (Number.isFinite(this.state[key]) && this.state[key] > 0 && this.state[key] < (key === 'adsFov' ? 180 : 60)) this[key] = this.state[key];
     const response = this.ads ? this.adsInSeconds : this.adsOutSeconds;
     this.adsBlend = clamp(this.adsBlend + (this.ads ? 1 : -1) * elapsed / response, 0, 1);
     this.eyeHeight += (this.state.eyeHeight - this.eyeHeight) * -Math.expm1(-3 * elapsed / this.eyeResponseSeconds);
     // Speed FOV kick: a few degrees wider while sprinting, more mid-dive.
-    const kick = this.state.dive === 'start' || this.state.dive === 'airborne' ? this.diveFovKick : this.state.sprint ? this.sprintFovKick : 0;
+    const kick = this.state.dive === 'start' || this.state.dive === 'airborne' ? this.diveFovKick : this.state.slide && this.state.slide !== 'none' ? this.diveFovKick * .45 : this.state.sprint ? this.sprintFovKick : 0;
     this.fovKick += (kick - this.fovKick) * -Math.expm1(-3 * elapsed / this.fovKickSeconds);
     return this.snapshot(steps, actions, false);
   }

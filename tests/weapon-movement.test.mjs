@@ -30,3 +30,11 @@ test('dolphin dive raises the viewmodel slightly and settles back after', async 
   let after; for (let i = 0; i < 120; i++) after = m.step(packet, still, {}, 1 / 120);
   assert.ok(Math.abs(after.offset[2] - rest) < .05);
 });
+test('a grounded slide reuses the dolphin-dive viewmodel raise', async () => {
+  const { DIVE_VIEWMODEL_RAISE } = await import('../web/game/weapon-movement.mjs');
+  const m = createWeaponMovement(), still = { ...player, velocity: [0, 0, 0] };
+  const rest = m.step(packet, still, {}, 1 / 120).offset[2];
+  let sliding; for (let i = 0; i < 40; i++) sliding = m.step(packet, { ...still, slide: 'slide' }, {}, 1 / 120);
+  assert.ok(sliding.offset[2] - rest > DIVE_VIEWMODEL_RAISE * .9);
+  assert.ok(sliding.angles[1] < 0);
+});

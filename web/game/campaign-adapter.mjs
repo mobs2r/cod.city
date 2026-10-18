@@ -55,7 +55,7 @@ function hudMarkup() {
     <div class="mp-indicator" data-indicator hidden aria-hidden="true"><i></i></div>
     <div class="campaign-use" data-use hidden><span>Hold E / Wii A · Plant charge</span><progress max="1" value="0" aria-label="Planting charge"></progress></div>
     <div class="kino-stage">${CAMPAIGN_PREVIEW_STAGE.label} · Makin · original World at War Wii map, collision and soldiers</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + Ctrl dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><em data-wii-status></em></span></div>
   </div>`;
@@ -223,7 +223,7 @@ export function createCampaignAdapter() {
       if (ai) try { ai.render?.(dt); } catch (error) { console.error(error); }
       sw?.render(dt);
       effects?.update(ended ? 0 : dt);
-      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:ended||!!ai?.playerSequence});
+      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:ended||!!ai?.playerSequence,dead:player.health<=0});
       renderer.render({ ...frame.camera, viewmodelFov: 65 });
       endScreen?.poll({ wii: inputRef?.wiimote?.state, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') });
       if (hud && objectives) {

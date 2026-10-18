@@ -58,6 +58,12 @@ export const DEATHS = Object.freeze({ stand: ['pb_death_flyback', 'pb_death_face
 
 // state: { vel:[x,y,z], yaw (degrees), stance 'stand'|'crouch'|'prone', sprint, ads, alive }
 export function selectPlayerClip(state) {
+  if (state.dead || state.alive === false) {
+    const speed = Math.hypot(state.vel?.[0] ?? 0, state.vel?.[1] ?? 0);
+    const stance = state.stance === 'crouch' || state.stance === 'prone' ? state.stance : 'stand';
+    const list = speed > 140 ? DEATHS.run : DEATHS[stance];
+    return { clip: list[(state.deathIndex ?? 0) % list.length], loop: false, rate: 1 };
+  }
   const stance = ['crouch', 'prone'].includes(state.stance) ? state.stance : 'stand';
   const speed = Math.hypot(state.vel?.[0] ?? 0, state.vel?.[1] ?? 0);
   if (speed < 20) return { clip: stance === 'stand' ? (state.ads ? IDLE.ads : IDLE.stand) : stance === 'crouch' ? (state.ads ? IDLE.crouchAds : IDLE.crouch) : IDLE.prone, loop: true, rate: 1 };
