@@ -7,8 +7,9 @@
 --
 -- user_inventory deletes match only codcity:pill:<id>. Bare ids such as
 -- overtime were loadout-slot values and must not match the shared Omerta table.
--- Loadout deletes match account ids already stored in the backup, so a second
--- run cannot remove a row that was not part of that snapshot.
+-- The loadout delete runs only in the same pass that inserts the snapshot.
+-- A second run sees that snapshot and does not delete rows saved later,
+-- including a new loadout for an account that was in the first snapshot.
 --
 -- The Supabase CLI (2.121.0) does not recognise "-- supabase: disable-transaction".
 -- Its only migration directive is a first line of "-- pg-delta: transaction=false",
@@ -132,8 +133,9 @@ begin
   delete from user_inventory as inventory
   where inventory.item_id = any (removed_inventory_ids);
 
-  -- Snapshot loadouts once. A later row is not added, and the delete below
-  -- can only remove account ids already stored in that snapshot.
+  -- Snapshot loadouts once, then delete only those rows. A later run finds
+  -- the snapshot and skips the delete, so a loadout saved after the first
+  -- run stays, even for an account id that was in the snapshot.
   if not exists (
     select 1
     from codcity_pill_cleanup_backup_20261018
@@ -148,15 +150,15 @@ begin
       insert into codcity_pill_cleanup_backup_20261018 (source_table, row_data)
       values ('codcity_pill_loadouts', jsonb_build_object('account_id', null, 'snapshot', 'empty'));
     end if;
-  end if;
 
-  delete from codcity_pill_loadouts as loadout
-  where loadout.account_id in (
-    select backup.row_data->>'account_id'
-    from codcity_pill_cleanup_backup_20261018 as backup
-    where backup.source_table = 'codcity_pill_loadouts'
-      and backup.row_data->>'account_id' is not null
-  );
+    delete from codcity_pill_loadouts as loadout
+    where loadout.account_id in (
+      select backup.row_data->>'account_id'
+      from codcity_pill_cleanup_backup_20261018 as backup
+      where backup.source_table = 'codcity_pill_loadouts'
+        and backup.row_data->>'account_id' is not null
+    );
+  end if;
 
   select to_regclass(format('%I.%I', current_schema(), 'codcity_pills')) into pills_table;
   if pills_table is null then

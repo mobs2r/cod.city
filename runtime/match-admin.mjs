@@ -4,6 +4,8 @@
 // handler. The worker's live effect is matchCommand(); replace that with
 // installMatchCommand when the effect itself must change.
 
+import { randomUUID } from 'node:crypto';
+
 export const MATCH_ADMIN_ACTIONS = Object.freeze(['players', 'kick', 'ban', 'end', 'announce']);
 
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
@@ -12,11 +14,13 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
   if (typeof authorize !== 'function' || typeof apply !== 'function') throw Error('Match admin needs authorize and apply.');
   const pace = new Map();
   const entries = [];
-  function record({ actor, action, target, server, result }) {
+  function record({ actor, action, target, targetLinkId, server, result }) {
     const row = {
+      eventId: randomUUID(),
       actor: actor || null,
       action: action || '',
       target: target || null,
+      targetLinkId: targetLinkId || null,
       server: server || '',
       result: result || 'refused',
       time: new Date(now()).toISOString(),
@@ -24,7 +28,7 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
     entries.push(row);
     if (entries.length > 200) entries.shift();
     console.log(JSON.stringify({ audit: 'cod.city.match', ...row }));
-    if (typeof audit === 'function') Promise.resolve(audit(row)).catch(() => {});
+    if (typeof audit === 'function') Promise.resolve(audit(row)).catch(error => console.error(`Match admin audit failed: ${error?.message || 'rejected'}`));
   }
   return {
     recent() { return entries.map(row => ({ ...row })); },
@@ -34,7 +38,7 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
       const target = clean(input?.target, 80);
       const server = typeof input?.server === 'string' ? input.server : '';
       const text = clean(input?.text, 200);
-      const note = result => record({ actor, action, target: target || text || null, server, result });
+      const note = (result, targetLinkId = null) => record({ actor, action, target: target || text || null, targetLinkId, server, result });
       if (!account?.verified || !account.linkId) { note('denied'); return { status: 401, body: { error: 'Sign in through Omerta Chat first.' } }; }
       const decision = await authorize(account);
       if (!decision?.allowed) { note('denied'); return { status: 403, body: { admin: false, error: decision?.error || 'Admin role required.' } }; }
@@ -50,7 +54,7 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
         server,
       });
       const safe = result && typeof result === 'object' ? result : { ok: false, error: 'The match server rejected the admin command.' };
-      note(safe.ok === false ? 'refused' : 'ok');
+      note(safe.ok === false ? 'refused' : 'ok', safe.linkId || null);
       const { linkId: _linkId, ...publicResult } = safe;
       return { status: safe.ok === false ? 409 : 200, body: { admin: true, ...publicResult } };
     },

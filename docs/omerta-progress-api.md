@@ -27,10 +27,13 @@ Omerta does not yet serve
 `GET /api/integrations/codcity/eligibility/:link`,
 `GET /api/integrations/codcity/progress/:link`, or
 `GET /api/integrations/codcity/access-role/:link`. cod.city treats only HTTP
-404 on those routes as "not deployed". A 404 on eligibility still issues the
-ticket. That lets everyone through, including a banned account, until the
-route exists. Public match servers stay off until Omerta ships eligibility.
+404 on those routes as "not deployed". Public match tickets stay off unless
+`CODCITY_PUBLIC_MATCH=1`. With that set, an eligibility 404 denies the
+account, and tickets stay refused until the route answers 200 or 403.
 Any other error stays fail-closed. Match admin never calls `/api/private/*`.
+A 404 from access-role still falls back to the temporary owner steamid64
+plus `CODCITY_ADMIN_ACCOUNT_IDS`. Grant only `allowed === true` with role
+`owner` or `admin`.
 
 ## Award time
 
@@ -98,20 +101,30 @@ The worker signs one JSON body per match with Ed25519
 `CODCITY_MATCH_SIGNING_KEY_ID` like `alpha:2026-10`). The canonical string
 binds the method, the path `/api/integrations/codcity/match-reports`, the
 timestamp, the nonce, the key id, and the lowercase hex SHA-256 of the raw
-body bytes. Replay protection is Omerta's nonce table. The body has no `xp`
-field. The web service relays those bytes and the four headers
-(`X-Codcity-Key-Id`, `X-Codcity-Timestamp`, `X-Codcity-Nonce`,
-`X-Codcity-Signature`) unchanged. It accepts a report only when every
-`link_id` spent a match ticket for that server during that match. The
-signing key is never a header. The HMAC proxy key is only for worker-to-web
-admin, presence, and ticket consume.
+body bytes. The nonce is 22 to 43 characters. Replay protection is Omerta's
+nonce table. The body has no `xp` field. One to ten players. Zombies, co-op,
+and a match with no winner send result `completed`. An FFA `winner` is the
+winner's `link_id`. The web verifies the signature with
+`CODCITY_MATCH_SIGNING_PUBKEYS` and the worker HMAC
+(`x-codcity-relay-ts`, `x-codcity-relay-nonce`, `x-codcity-relay-signature`)
+before it reads ticket rows. It commits the match id only after Omerta
+returns 2xx, and releases the claim otherwise. It then relays those bytes
+and the four headers (`X-Codcity-Key-Id`, `X-Codcity-Timestamp`,
+`X-Codcity-Nonce`, `X-Codcity-Signature`) unchanged. The signing key is
+never a header. `CODCITY_SERVER_NAME` is required when a signing key is set.
+The key must be Ed25519. Missing match or signing settings disable that
+feature and log a warning. They do not stop the process.
 
 `POST /api/matches/complete` from the browser sends a match id and does not
 carry awarding stats. Development coverage (`eligible` false) is not an
 account-XP match. In-game bans are posted to
-`POST /api/integrations/codcity/bans` and also kept in memory for 15 minutes,
-including at ticket issue. Admin audit rows are posted to
-`POST /api/integrations/codcity/audit` (Omerta calls `core.audit('codcity', ...)`)
-and still written to the console. Match admin is granted only when
+`POST /api/integrations/codcity/bans` (`event_id`, `actor_link_id`,
+`target_link_id`, `server`, `scope`, `reason_id`, `reason`,
+`duration_seconds`) and also kept in memory for 15 minutes, including at
+ticket issue. Admin audit rows are posted to
+`POST /api/integrations/codcity/audit` (`event_id`, `actor_link_id`,
+`target_link_id`, `action`, `target`, `server`, `result`). Omerta ignores
+client time. The same `event_id` is retried once, a 409 is success, and a
+failure is logged. Match admin is granted only when
 `GET /api/integrations/codcity/access-role/:link` returns `allowed: true`
 and `role` is `owner` or `admin`. Owner outranks admin. Anything else denies.

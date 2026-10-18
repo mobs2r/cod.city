@@ -66,6 +66,10 @@ export function loadConfig(env = process.env, args = []) {
     webUrl: env.CODCITY_WEB_URL ? originOf(env.CODCITY_WEB_URL, 'CODCITY_WEB_URL') : null,
     // Used only when Omerta's access-role endpoint is not live yet. Empty by default.
     adminAccountIds: parseAdminAccountIds(env.CODCITY_ADMIN_ACCOUNT_IDS),
+    // Unset keeps public match servers off. 1 waits for eligibility 200 or 403.
+    publicMatch: env.CODCITY_PUBLIC_MATCH === '1',
+    // Public Ed25519 keys, keyid=base64. Not a secret. Empty until set.
+    ...parseSigningPubkeys(env.CODCITY_MATCH_SIGNING_PUBKEYS),
     assetCdnOrigin: env.CODCITY_ASSET_CDN_ORIGIN ? originOf(env.CODCITY_ASSET_CDN_ORIGIN, 'CODCITY_ASSET_CDN_ORIGIN') : null,
     assetRelease: String(env.CODCITY_ASSET_RELEASE || '').replace(/^\/+|\/+$/g, ''),
     bunnyTokenAuthKey: env.BUNNY_TOKEN_AUTH_KEY || null,
@@ -91,16 +95,50 @@ export function loadConfig(env = process.env, args = []) {
 
 // Hosted instances must name their Illicit API explicitly: sign-in, access and
 // coins all depend on it. Local development falls back to the public default.
+const KEY_ID = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+function signingOff(warning) {
+  return { matchSigningKey: null, matchSigningKeyId: null, matchSigningWarning: warning };
+}
+
+function parseSigningPubkeys(value) {
+  const empty = warning => ({ matchSigningPubkeys: new Map(), matchPubkeyWarning: warning });
+  if (typeof value !== 'string' || !value.trim()) return empty(null);
+  const keys = new Map();
+  const perServer = new Map();
+  for (const part of value.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq < 1) return empty('CODCITY_MATCH_SIGNING_PUBKEYS entries are keyid=base64. Match reporting is off.');
+    const id = trimmed.slice(0, eq);
+    if (!KEY_ID.test(id)) return empty('CODCITY_MATCH_SIGNING_PUBKEYS key id must look like alpha:2026-10. Match reporting is off.');
+    const bytes = Buffer.from(trimmed.slice(eq + 1), 'base64');
+    if (bytes.length !== 32) return empty('CODCITY_MATCH_SIGNING_PUBKEYS value must be a raw 32-byte Ed25519 public key. Match reporting is off.');
+    const server = id.slice(0, id.indexOf(':'));
+    const count = (perServer.get(server) || 0) + 1;
+    if (count > 2) return empty(`CODCITY_MATCH_SIGNING_PUBKEYS has more than two key ids for ${server}. Match reporting is off.`);
+    perServer.set(server, count);
+    if (keys.has(id)) return empty(`CODCITY_MATCH_SIGNING_PUBKEYS repeats ${id}. Match reporting is off.`);
+    keys.set(id, bytes);
+  }
+  return { matchSigningPubkeys: keys, matchPubkeyWarning: null };
+}
+
+// A bad or incomplete signing key disables reporting. It does not throw:
+// the rest of the process still boots.
 function signingKeyOf(value, keyId, serverName) {
-  if (!value && !keyId) return { matchSigningKey: null, matchSigningKeyId: null };
-  if (!value || !keyId) throw Error('Set both CODCITY_MATCH_SIGNING_KEY and CODCITY_MATCH_SIGNING_KEY_ID.');
+  if (!value && !keyId) return signingOff(null);
+  if (!value || !keyId) return signingOff('Set both CODCITY_MATCH_SIGNING_KEY and CODCITY_MATCH_SIGNING_KEY_ID, or neither. Reporting is off.');
   const id = String(keyId);
-  if (!/^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)) throw Error('CODCITY_MATCH_SIGNING_KEY_ID must look like alpha:2026-10.');
+  if (!KEY_ID.test(id)) return signingOff('CODCITY_MATCH_SIGNING_KEY_ID must look like alpha:2026-10. Reporting is off.');
+  if (!serverName) return signingOff('CODCITY_SERVER_NAME is required when a match signing key is set. Reporting is off.');
   const server = id.slice(0, id.indexOf(':'));
-  if (serverName && server !== serverName) throw Error('CODCITY_MATCH_SIGNING_KEY_ID must start with CODCITY_SERVER_NAME.');
-  try { createPrivateKey({ key: Buffer.from(value, 'base64'), format: 'der', type: 'pkcs8' }); }
-  catch { throw Error('CODCITY_MATCH_SIGNING_KEY must be a PKCS8 Ed25519 private key, base64.'); }
-  return { matchSigningKey: value, matchSigningKeyId: id };
+  if (server !== serverName) return signingOff('CODCITY_MATCH_SIGNING_KEY_ID must start with CODCITY_SERVER_NAME. Reporting is off.');
+  let key;
+  try { key = createPrivateKey({ key: Buffer.from(value, 'base64'), format: 'der', type: 'pkcs8' }); }
+  catch { return signingOff('CODCITY_MATCH_SIGNING_KEY must be a PKCS8 Ed25519 private key, base64. Reporting is off.'); }
+  if (key.asymmetricKeyType !== 'ed25519') return signingOff('CODCITY_MATCH_SIGNING_KEY must be an Ed25519 private key. Reporting is off.');
+  return { matchSigningKey: value, matchSigningKeyId: id, matchSigningWarning: null };
 }
 
 function requireSecret(value, name) {
@@ -112,42 +150,73 @@ function optionalSecret(value, name) {
   return value;
 }
 
+function secretOk(value) {
+  return typeof value === 'string' && value.length >= 24;
+}
+function finishDeploy(config, warnings, { matchReady, matchReporting, disable }) {
+  for (const warning of warnings) console.error(`MATCH SERVERS DISABLED: ${warning}`);
+  return Object.freeze({
+    ...config,
+    matchReady: Boolean(matchReady),
+    matchReporting: Boolean(matchReporting),
+    matchWarnings: Object.freeze([...warnings]),
+    ...(disable ? { matchServers: Object.freeze([]), matchServerUrl: null, matchInternalUrl: null } : {}),
+  });
+}
+
+// Hosted web still requires ILLICIT_API_URL and CODCITY_API_SECRET, same as main.
+// Missing match or signing settings do not throw. They turn match servers,
+// tickets, and reporting off and leave the rest of the site up.
 export function assertDeployable(config) {
-  if (!config.hosted) return config;
+  const blocking = [];
+  const notes = [];
+  if (config.matchSigningWarning) notes.push(config.matchSigningWarning);
+  if (config.matchPubkeyWarning) notes.push(config.matchPubkeyWarning);
   if (config.matchService) {
-    if (config.codcityApiSecret) throw Error('A match worker must not set CODCITY_API_SECRET. Set CODCITY_MATCH_TICKET_KEY instead.');
-    requireSecret(config.matchTicketKey, 'CODCITY_MATCH_TICKET_KEY');
-    if (!config.serverName) throw Error('CODCITY_SERVER_NAME is not set. Use the server name, such as alpha.');
-    if (!config.webUrl) throw Error('CODCITY_WEB_URL is not set. Point it at the cod.city web service.');
-    if (!config.matchOrigins.length) throw Error('CODCITY_MATCH_ORIGINS is not set. Include https://cod.city, https://www.cod.city, and each match hostname.');
-    if (!config.matchProxyKey && !config.matchServerKey) throw Error('Set CODCITY_MATCH_PROXY_KEY, or CODCITY_MATCH_SERVER_KEY for this server. Do not send CODCITY_MATCH_TICKET_KEY as the proxy bearer.');
-    if (config.matchProxyKey && config.matchProxyKey === config.matchTicketKey) throw Error('CODCITY_MATCH_PROXY_KEY must differ from CODCITY_MATCH_TICKET_KEY.');
-    if (config.matchServerKey && config.matchServerKey === config.matchTicketKey) throw Error('CODCITY_MATCH_SERVER_KEY must differ from CODCITY_MATCH_TICKET_KEY.');
-    if (!config.matchSigningKey) throw Error('CODCITY_MATCH_SIGNING_KEY is not set. Each match server signs its reports with its own Ed25519 key.');
-    return config;
+    if (config.codcityApiSecret) blocking.push('A match worker must not set CODCITY_API_SECRET. Remove it. Match tickets use CODCITY_MATCH_TICKET_KEY.');
+    if (!secretOk(config.matchTicketKey)) blocking.push('CODCITY_MATCH_TICKET_KEY is not set. Match tickets are off.');
+    if (!config.serverName) blocking.push('CODCITY_SERVER_NAME is not set. Match servers are off.');
+    if (!config.webUrl) blocking.push('CODCITY_WEB_URL is not set. Match servers are off.');
+    if (!config.matchOrigins.length) blocking.push('CODCITY_MATCH_ORIGINS is not set. Match servers are off.');
+    if (!config.matchProxyKey && !config.matchServerKey) blocking.push('Set CODCITY_MATCH_PROXY_KEY, or CODCITY_MATCH_SERVER_KEY for this server. Match servers are off.');
+    if (config.matchProxyKey && config.matchTicketKey && config.matchProxyKey === config.matchTicketKey) blocking.push('CODCITY_MATCH_PROXY_KEY must differ from CODCITY_MATCH_TICKET_KEY. Match servers are off.');
+    if (config.matchServerKey && config.matchTicketKey && config.matchServerKey === config.matchTicketKey) blocking.push('CODCITY_MATCH_SERVER_KEY must differ from CODCITY_MATCH_TICKET_KEY. Match servers are off.');
+    if (config.matchSigningWarning) blocking.push(config.matchSigningWarning);
+    else if (!config.matchSigningKey) blocking.push('CODCITY_MATCH_SIGNING_KEY is not set. Match reporting is off.');
+    const ready = blocking.length === 0;
+    return finishDeploy(config, [...blocking, ...notes.filter(note => !blocking.includes(note))], {
+      matchReady: ready,
+      matchReporting: ready && Boolean(config.matchSigningKey),
+      disable: false,
+    });
   }
-  if (!config.illicitApiConfigured) {
-    throw Error('ILLICIT_API_URL is not set. cod.city needs the Illicit API for sign-in and access; set ILLICIT_API_URL (see .env.example).');
+  if (config.hosted) {
+    if (!config.illicitApiConfigured) {
+      throw Error('ILLICIT_API_URL is not set. cod.city needs the Illicit API for sign-in and access; set ILLICIT_API_URL (see .env.example).');
+    }
+    requireSecret(config.codcityApiSecret, 'CODCITY_API_SECRET');
   }
-  requireSecret(config.codcityApiSecret, 'CODCITY_API_SECRET');
-  if (config.matchServers.length || config.matchServerUrl || config.matchInternalUrl) {
-    requireSecret(config.matchTicketKey, 'CODCITY_MATCH_TICKET_KEY');
-    requireSecret(config.matchProxyKey, 'CODCITY_MATCH_PROXY_KEY');
+  const match = Boolean(config.matchServers.length || config.matchServerUrl || config.matchInternalUrl);
+  if (match) {
+    if (!secretOk(config.matchTicketKey)) blocking.push('CODCITY_MATCH_TICKET_KEY is not set. Match servers and tickets are off.');
+    if (!secretOk(config.matchProxyKey)) blocking.push('CODCITY_MATCH_PROXY_KEY is not set. Match servers and tickets are off.');
+    if (config.matchServers.length > 1) {
+      const missing = config.matchServers.filter(server => !config.matchServerKeys.has(server.name)).map(server => server.name);
+      if (missing.length) blocking.push(`CODCITY_MATCH_SERVER_KEYS must include ${missing.join(', ')} when more than one match server is configured. Match servers are off.`);
+    }
+    if (secretOk(config.matchTicketKey) && config.matchTicketKey === config.codcityApiSecret) blocking.push('CODCITY_MATCH_TICKET_KEY must differ from CODCITY_API_SECRET. Match servers are off.');
+    if (secretOk(config.matchProxyKey) && (config.matchProxyKey === config.codcityApiSecret || config.matchProxyKey === config.matchTicketKey)) blocking.push('CODCITY_MATCH_PROXY_KEY must differ from CODCITY_API_SECRET and CODCITY_MATCH_TICKET_KEY. Match servers are off.');
+    for (const [server, secret] of config.matchServerKeys) {
+      if (secret === config.codcityApiSecret || secret === config.matchTicketKey) blocking.push(`CODCITY_MATCH_SERVER_KEYS secret for ${server} must differ from the API secret and the ticket key. Match servers are off.`);
+    }
+    if (blocking.length === 0 && config.matchSigningPubkeys.size === 0 && !config.matchPubkeyWarning) notes.push('CODCITY_MATCH_SIGNING_PUBKEYS is unset. Match reporting is off.');
   }
-  if (config.matchServers.length > 1) {
-    const missing = config.matchServers.filter(server => !config.matchServerKeys.has(server.name)).map(server => server.name);
-    if (missing.length) throw Error(`CODCITY_MATCH_SERVER_KEYS must include ${missing.join(', ')} when more than one match server is configured.`);
-  }
-  const seen = new Map();
-  for (const [name, value] of [['CODCITY_API_SECRET', config.codcityApiSecret], ['CODCITY_MATCH_TICKET_KEY', config.matchTicketKey], ['CODCITY_MATCH_PROXY_KEY', config.matchProxyKey]]) {
-    if (!value) continue;
-    if (seen.has(value)) throw Error(`${name} must differ from ${seen.get(value)}.`);
-    seen.set(value, name);
-  }
-  for (const [server, secret] of config.matchServerKeys) {
-    if (seen.has(secret) && seen.get(secret) !== 'CODCITY_MATCH_PROXY_KEY') throw Error(`CODCITY_MATCH_SERVER_KEYS secret for ${server} must differ from ${seen.get(secret)}.`);
-  }
-  return config;
+  const blocked = match && blocking.length > 0;
+  return finishDeploy(config, [...blocking, ...notes], {
+    matchReady: match && !blocked,
+    matchReporting: match && !blocked && config.matchSigningPubkeys.size > 0 && !config.matchPubkeyWarning,
+    disable: blocked,
+  });
 }
 
 // Values the browser may see. No keys.

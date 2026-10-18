@@ -81,6 +81,32 @@ test('a server simulation awards only counters it measured', () => {
   assert.equal(Object.hasOwn(zombies, 'xp'), false);
   assert.equal(zombies.training, false);
   assert.equal(zombies.bot_fill, false);
+  assert.equal(zombies.players[0].result, 'completed');
+  const coop = matchReportFromDedicatedResult({
+    authority: 'dedicated', eligible: true, mode: 'coop', matchId, mapId: 'mp_nuked',
+    startedAt: 1_700_000_000_000, durationSeconds: 30, winner: 0, players: [player],
+  }, { server: 'alpha' });
+  assert.equal(coop.players[0].result, 'completed');
+  const other = { id: 'p2', accountId: '123e4567-e89b-42d3-a456-426614174001', name: 'Klaus', team: null, kills: 1, deaths: 2, headshots: 0 };
+  const quiet = matchReportFromDedicatedResult({
+    authority: 'dedicated', eligible: true, mode: 'ffa', matchId, mapId: 'mp_nuked',
+    startedAt: 1_700_000_000_000, durationSeconds: 30, winner: null, players: [player, other],
+  }, { server: 'alpha' });
+  assert.equal(quiet.winner, null);
+  assert.equal(quiet.players.every(row => row.result === 'completed'), true);
+  const ffa = matchReportFromDedicatedResult({
+    authority: 'dedicated', eligible: true, mode: 'ffa', matchId, mapId: 'mp_nuked',
+    startedAt: 1_700_000_000_000, durationSeconds: 30, winner: 'p1', players: [player, other],
+  }, { server: 'alpha' });
+  assert.equal(ffa.winner, account.linkId);
+  assert.notEqual(ffa.winner, 'p1');
+  assert.equal(ffa.players[0].result, 'win');
+  assert.equal(ffa.players[1].result, 'loss');
+  assert.equal(matchReportFromDedicatedResult({
+    authority: 'dedicated', eligible: true, mode: 'tdm', matchId, mapId: 'mp_nuked',
+    startedAt: 1_700_000_000_000, durationSeconds: 30, winner: 0,
+    players: new Array(11).fill(null).map((_, index) => ({ ...player, id: `p${index}`, accountId: `123e4567-e89b-42d3-a456-4266141740${String(index).padStart(2, '0')}`.slice(0, 36) })),
+  }, { server: 'alpha' }), null);
 });
 
 test('worker signatures bind method, path, time, nonce, and server and do not replay', () => {

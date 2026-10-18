@@ -328,10 +328,12 @@ holds `CODCITY_MATCH_SIGNING_KEY` (Ed25519 PKCS8, base64) and
 `CODCITY_MATCH_SIGNING_KEY_ID` (`alpha:2026-10`). That private key is never
 sent as a header. `CODCITY_PROGRESSION_SECRET` is unused and is not required.
 A match worker gets the ticket key and either the proxy key or
-`CODCITY_MATCH_SERVER_KEY`. Hosted startup refuses a worker that has
-`CODCITY_API_SECRET` set, and refuses a web process whose secrets are not
-distinct. When `CODCITY_MATCH_SERVERS` lists more than one server, every
-name needs its own entry in `CODCITY_MATCH_SERVER_KEYS`. None of these
+`CODCITY_MATCH_SERVER_KEY`. Missing match keys, a missing signing key, or
+`CODCITY_API_SECRET` on a worker do not stop the process. Startup logs
+`MATCH SERVERS DISABLED` and turns match servers, tickets, and reporting
+off. The rest of the site keeps running. When `CODCITY_MATCH_SERVERS` lists
+more than one server, every name needs its own entry in
+`CODCITY_MATCH_SERVER_KEYS`, or those servers stay off. None of these
 values are set by this repository.
 
 `CODCITY_MATCH_SERVER_KEYS` on the web service is a comma list of
@@ -346,10 +348,12 @@ must use `core.resolve_account('omerta', account_id)` and
 Omerta at `4ebd90e` does not serve this route, or
 `GET /api/integrations/codcity/progress/:link`, or
 `GET /api/integrations/codcity/access-role/:link`. Only an HTTP 404 means
-the route is not deployed yet: the ticket or socket proceeds, career stays
-on the locker level, and the admin role uses the fallback steamid64 list.
-A 404 on eligibility lets everyone through. Public match servers stay off
-until Omerta ships that route. Any other error keeps the current failure.
+the route is not deployed yet: career stays on the locker level, and the
+admin role uses the fallback steamid64 list. Public match tickets are a
+separate switch. `CODCITY_PUBLIC_MATCH` unset refuses them. Set to `1`, an
+eligibility 404 denies that account, and the server still refuses public
+match tickets until a probe of the eligibility route answers 200 or 403.
+Any other error keeps the current failure.
 A 500 does not consult the fallback list. The session cookie lasts 30 days
 and cannot be revoked on its own. The in-memory ban set is still checked
 at ticket issue.
@@ -370,12 +374,20 @@ Account XP comes only from the match worker's simulation. The browser's
 award XP. Local, Combat Training, and bot matches award none, because this
 relay does not simulate them. The progression-ticket functions return null.
 The dedicated simulation sends one v1 roster report (kills, deaths,
-headshots, duration, and zombie rounds) with no `xp` field. The worker
-signs it with Ed25519. The web service relays the exact bytes and the four
-`X-Codcity-*` headers to `/api/integrations/codcity/match-reports`, and only
-when every `link_id` spent a ticket for that server and match. Objectives
-and assists are not on that simulation, so they are omitted. Development
-coverage (`eligible` false), training, and bot matches are not reported.
+headshots, duration, and zombie rounds) with no `xp` field. One to ten
+players. The worker signs it with Ed25519. The nonce is 22 to 43 characters.
+Zombies, co-op, and a match with no winner use result `completed`. An FFA
+`winner` is that player's `link_id`, not the sim's internal player id. The
+web verifies the Ed25519 signature with `CODCITY_MATCH_SIGNING_PUBKEYS`
+and a worker HMAC on `x-codcity-relay-ts`, `x-codcity-relay-nonce`, and
+`x-codcity-relay-signature` before it touches ticket rows. It then relays
+the exact bytes and the four `X-Codcity-*` headers to
+`/api/integrations/codcity/match-reports`. The spend's match id is committed
+only after Omerta returns 2xx (409 counts as the same report). Any other
+result releases the claim. Objectives and assists are not on that
+simulation, so they are omitted. Development coverage (`eligible` false),
+training, and bot matches are not reported. A signing key without
+`CODCITY_SERVER_NAME` disables reporting. The key must be Ed25519.
 The daily cap in `docs/omerta-progress-api.md` is defense in depth.
 `awardCodcityMatchProgress` in Omerta is the writer and computes XP. This
 repository does not define `record_codcity_match`. Replay protection for
@@ -413,9 +425,12 @@ and returns `{allowed, role}`. cod.city grants only when `allowed === true`
 and `role` is `owner` or `admin`. That role is the rank: owner outranks
 admin. Any other body denies. Match admin never calls `/api/private/*`. An
 allow is cached for at most 60 seconds. A denial drops the cache immediately
-and is not stored. Only a 404 from that route uses
-`CODCITY_ADMIN_ACCOUNT_IDS`. No other status uses that list. Leave the
-variable unset. Any other error denies the role. Eligibility should include
+and is not stored. Only a 404 from that route uses the temporary owner
+steamid64 `76561199041513241` plus `CODCITY_ADMIN_ACCOUNT_IDS`. Remove that
+hardcoded id once Omerta's access-role route is live. No other status uses
+that list. Leave the variable unset. Any other error denies the role.
+A moderator role, a missing role, and `{allowed:true}` without `owner` or
+`admin` all deny. Eligibility should include
 `account_id` as the steamid64 (`codcity_links.account_id`). A 404 from
 eligibility continues on to connections, because that route is not deployed
 yet, and it also lets unmatched players through. Public servers stay off
@@ -433,9 +448,13 @@ process holds the lobby. The worker route trusts the signature and calls
 `matchCommand()`. Replace that effect with `installMatchCommand` when the
 live action must change. `ban` drops the player and refuses that account on
 this process for 15 minutes, including at the next ticket issue. The same
-ban is posted to `POST /api/integrations/codcity/bans` so Omerta can persist
-it and eligibility can read it. The local set is in memory and a restart
-clears it. `end` closes the match the admin is in on that
+ban is posted to `POST /api/integrations/codcity/bans` with `event_id`,
+`actor_link_id`, `target_link_id`, `server`, `scope` (`server` or `all`),
+`reason_id`, `reason`, and `duration_seconds`. Audit posts `event_id`,
+`actor_link_id`, `target_link_id`, `action`, `target`, `server`, and
+`result`. Omerta ignores client time, so the body has no `time`. The same
+`event_id` is retried once. A 409 is success. Failures are logged. The local
+set is in memory and a restart clears it. `end` closes the match the admin is in on that
 server. `announce` is the server message. Groups, a stored ban, and the
 panel belong to the module that replaces this hook.
 
@@ -484,4 +503,6 @@ On the web service, set `CODCITY_MATCH_SERVERS` to
 plus `CODCITY_MATCH_TICKET_KEY`, `CODCITY_MATCH_PROXY_KEY`, and
 `CODCITY_MATCH_SERVER_KEYS` with one secret per named server. Those secrets
 are distinct from `CODCITY_API_SECRET`. Do not put secret values in git.
-Public match servers stay off until Omerta's eligibility route ships.
+Leave `CODCITY_PUBLIC_MATCH` unset until Omerta's eligibility route answers
+200 or 403. A ticket consume whose `server` is not the ticket's server is
+rejected. Do not set values in git.

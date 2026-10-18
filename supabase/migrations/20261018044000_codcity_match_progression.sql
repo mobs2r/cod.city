@@ -5,9 +5,7 @@
 --
 -- There is no BEGIN/COMMIT. Apply this file as one transaction:
 --   psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261018044000_codcity_match_progression.sql
--- The Supabase CLI also wraps a migration in its own transaction. SET LOCAL
--- applies inside that transaction. Without a transaction, SET LOCAL is a
--- no-op and LOCK TABLE fails closed.
+-- Without a transaction, SET LOCAL is a no-op and LOCK TABLE fails closed.
 --
 -- Objects stay in public, next to the existing codcity_* tables. recorded_at
 -- is a column on public.codcity_matches. This file does not create a codcity

@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomBytes, randomUUID } from 'node:crypto';
 import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
 import { normalizeDeveloperAccess } from './developer-access.mjs';
@@ -188,29 +188,58 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     if (response.redirected || (response.status >= 300 && response.status < 400)) throw Object.assign(new Error('Omerta returned a redirect.'), { statusCode: 502 });
     return { status: response.status, ok: response.ok };
   }
+  const BAN_REASONS = new Set(['cheating', 'exploiting', 'griefing', 'harassment', 'hate_speech', 'impersonation', 'ban_evasion', 'underage', 'spam', 'other']);
+  async function postIdempotent(path, body) {
+    let last = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await request(path, { method: 'POST', body });
+        return { ok: true };
+      } catch (error) {
+        last = error;
+        if (error?.statusCode === 409) return { ok: true, duplicate: true };
+        if (!(error?.statusCode >= 500 || error?.statusCode == null)) break;
+      }
+    }
+    console.error(`Omerta ${path} failed for event ${body.event_id}: ${last?.statusCode || 'no status'} ${last?.message || 'rejected'}`);
+    return null;
+  }
   async function reportAudit(row) {
     if (!configured || !row) return null;
-    try {
-      await request('/api/integrations/codcity/audit', { method: 'POST', body: {
-        product: 'codcity',
-        actor_link_id: row.actor?.linkId || null,
-        action: row.action,
-        target: row.target,
-        server: row.server,
-        result: row.result,
-        time: row.time,
-      } });
-    } catch { return null; }
-    return { ok: true };
+    const eventId = UUID.test(row.eventId || '') ? row.eventId : randomUUID();
+    const targetLink = UUID.test(row.targetLinkId || '') ? row.targetLinkId : null;
+    return postIdempotent('/api/integrations/codcity/audit', {
+      event_id: eventId,
+      actor_link_id: UUID.test(row.actor?.linkId || '') ? row.actor.linkId : null,
+      target_link_id: targetLink,
+      action: row.action || '',
+      target: row.target ?? null,
+      server: row.server || '',
+      result: row.result || '',
+    });
   }
-  async function reportBan({ linkId, server, actor, until } = {}) {
+  async function reportBan({ linkId, server, actor, scope, reasonId, reason, durationSeconds } = {}) {
     if (!configured || !UUID.test(linkId || '')) return null;
-    try {
-      await request('/api/integrations/codcity/bans', { method: 'POST', body: {
-        link_id: linkId, server: server || '', actor_link_id: actor || null, until: until || null,
-      } });
-    } catch { return null; }
-    return { ok: true };
+    const eventId = randomUUID();
+    const seconds = durationSeconds === null ? null : Number.isInteger(durationSeconds) && durationSeconds > 0 ? durationSeconds : 900;
+    return postIdempotent('/api/integrations/codcity/bans', {
+      event_id: eventId,
+      actor_link_id: UUID.test(actor || '') ? actor : null,
+      target_link_id: linkId,
+      server: server || '',
+      scope: scope === 'all' ? 'all' : 'server',
+      reason_id: BAN_REASONS.has(reasonId) ? reasonId : 'other',
+      reason: String(reason || 'Banned from this server.').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 160) || 'Banned from this server.',
+      duration_seconds: seconds,
+    });
+  }
+  async function probeEligibility() {
+    if (!configured) throw Object.assign(new Error('Cod.City account integration is not configured.'), { statusCode: 503 });
+    const response = await fetchImpl(origin + '/api/integrations/codcity/eligibility/00000000-0000-4000-8000-000000000000', {
+      method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(7000),
+      headers: { Accept: 'application/json', 'X-CodCity-Key': apiKey },
+    });
+    return response.status;
   }
   function careerNumber(value) { return Number.isSafeInteger(value) && value >= 0 ? value : null; }
   function normalizeCareerPayload(data) {
@@ -371,7 +400,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { url: url.href };
   }
 
-  return { configured, redeem, locker, emotes, relayMatchReport, reportAudit, reportBan, career, prestige, equip, pills, heartbeat, eligibility, adminRole, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+  return { configured, redeem, locker, emotes, relayMatchReport, reportAudit, reportBan, probeEligibility, career, prestige, equip, pills, heartbeat, eligibility, adminRole, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
     licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }

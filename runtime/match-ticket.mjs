@@ -39,6 +39,19 @@ export function workerAuthMaterial({ method, path, ts, nonce, server, body }) {
   return `${method}\n${path}\n${ts}.${nonce}.${server}.${digest}`;
 }
 
+const RELAY_REPORT_PATH = '/api/internal/matches/report';
+
+// Worker-to-web HMAC for match reports. Distinct header names so they do not
+// collide with the v1 X-Codcity-Nonce and X-Codcity-Signature headers.
+export function signRelayHeaders(key, { server, body, now = Date.now(), nonce = randomBytes(16).toString('base64url') } = {}) {
+  const signed = signWorkerRequest(key, { method: 'POST', path: RELAY_REPORT_PATH, server, body, now, nonce });
+  return {
+    'x-codcity-relay-ts': signed.headers['x-codcity-ts'],
+    'x-codcity-relay-nonce': signed.headers['x-codcity-nonce'],
+    'x-codcity-relay-signature': signed.headers['x-codcity-signature'],
+  };
+}
+
 export function signWorkerRequest(key, { method, path, server, body, now = Date.now(), nonce = randomBytes(16).toString('base64url') } = {}) {
   const raw = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''));
   if (!key || !method || !path || typeof server !== 'string' || !server) throw Error('Worker request is missing a key, method, path, or server.');
@@ -106,9 +119,10 @@ export function createMatchTickets({ key, now = () => Date.now(), maxOpen = 1000
       open.set(account.linkId, { jti, server, exp: payload.exp });
       return { ticket: sign(payload, key), expiresIn: TICKET_SECONDS, server };
     },
-    consume(token) {
+    consume(token, expectedServer) {
       const payload = readMatchTicket(token, key);
       if (!payload || payload.v !== 1 || payload.purpose !== 'match' || !UUID.test(payload.linkId || '') || !payload.jti) return null;
+      if (expectedServer != null && serverNameOf(expectedServer) !== payload.server) return null;
       const current = open.get(payload.linkId);
       const at = Math.floor(now() / 1000);
       if (!current || current.jti !== payload.jti || current.server !== payload.server || at < payload.iat || at > payload.exp) return null;
@@ -134,12 +148,34 @@ export function createMatchTickets({ key, now = () => Date.now(), maxOpen = 1000
         const linkId = String(player?.link_id || '').toLowerCase();
         if (!UUID.test(linkId) || seen.has(linkId)) return false;
         seen.add(linkId);
-        const row = (spent.get(linkId) || []).find(item => item.server === server && (item.matchId === null || item.matchId === matchId) && item.at >= started - 180_000 && item.at <= ended + 5_000);
+        const row = (spent.get(linkId) || []).find(item => item.server === server && item.at >= started - 180_000 && item.at <= ended + 5_000 && (item.matchId === matchId || (item.matchId == null && (item.pending == null || item.pending === matchId))));
         if (!row) return false;
         chosen.push(row);
       }
-      for (const row of chosen) row.matchId = matchId;
+      for (const row of chosen) if (row.matchId !== matchId) row.pending = matchId;
       return true;
+    },
+    // matchId sticks only after the caller has a 2xx from Omerta.
+    commitRoster(report) {
+      const server = serverNameOf(report?.server);
+      const matchId = String(report?.match_id || '').toLowerCase();
+      if (!server || !UUID.test(matchId)) return false;
+      for (const rows of spent.values()) {
+        for (const row of rows) {
+          if (row.server === server && row.pending === matchId) {
+            row.matchId = matchId;
+            row.pending = null;
+          }
+        }
+      }
+      return true;
+    },
+    releaseRoster(report) {
+      const matchId = String(report?.match_id || '').toLowerCase();
+      if (!UUID.test(matchId)) return;
+      for (const rows of spent.values()) {
+        for (const row of rows) if (row.pending === matchId) row.pending = null;
+      }
     },
   };
 }

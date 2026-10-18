@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, verify } from 'node:crypto';
-import { MATCH_REPORT_PATH, matchReportCanonical, signMatchReport } from '../runtime/match-report.mjs';
+import { MATCH_REPORT_PATH, matchReportCanonical, rosterWithinLimit, signMatchReport, verifyMatchReport } from '../runtime/match-report.mjs';
 
 test('a v1 match report signs the raw body bytes, method, path, and key id', () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -23,4 +23,19 @@ test('a v1 match report signs the raw body bytes, method, path, and key id', () 
     method: 'PUT', path: MATCH_REPORT_PATH, timestamp: '1700000000', nonce: 'nonce-value-123456', keyId: 'alpha:2026-10', body,
   });
   assert.equal(verify(null, Buffer.from(moved), publicKey, signature), false);
+  const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32);
+  const keys = new Map([['alpha:2026-10', raw]]);
+  const nonce = 'nonce-value-12345678901';
+  const checked = signMatchReport(pkcs8, { keyId: 'alpha:2026-10', body, now: 1_700_000_000_000, nonce });
+  assert.equal(verifyMatchReport(keys, checked.headers, checked.body), true);
+  const forged = Buffer.from(checked.body);
+  forged[0] ^= 0xff;
+  assert.equal(verifyMatchReport(keys, checked.headers, forged), false);
+  const short = signMatchReport(pkcs8, { keyId: 'alpha:2026-10', body, now: 1_700_000_000_000, nonce: 'short-nonce' });
+  assert.equal(verifyMatchReport(keys, short.headers, short.body), false);
+  assert.equal(verifyMatchReport(new Map(), checked.headers, checked.body), false);
+  assert.equal(rosterWithinLimit([]), false);
+  assert.equal(rosterWithinLimit(new Array(11).fill(0)), false);
+  assert.equal(rosterWithinLimit([{}]), true);
+  assert.equal(rosterWithinLimit(new Array(10).fill(0)), true);
 });

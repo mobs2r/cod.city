@@ -9,8 +9,8 @@ import { acceptWebSocket } from './runtime/websocket.mjs';
 import { matchmakingOriginAllowed } from './runtime/match-origin.mjs';
 import { proxyMatchSocket } from './runtime/match-proxy.mjs';
 import { createProgressionTickets } from './runtime/progression-ticket.mjs';
-import { createMatchTickets, readMatchTicket, signWorkerRequest, createWorkerAuth, createServerBans } from './runtime/match-ticket.mjs';
-import { signMatchReport } from './runtime/match-report.mjs';
+import { createMatchTickets, readMatchTicket, signWorkerRequest, signRelayHeaders, createWorkerAuth, createServerBans } from './runtime/match-ticket.mjs';
+import { signMatchReport, verifyMatchReport, rosterWithinLimit } from './runtime/match-report.mjs';
 import { resolveMatchServer } from './runtime/match-servers.mjs';
 import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
@@ -382,18 +382,38 @@ function onlinePlayers() {
   }
   return total;
 }
+let eligibilityLive = false;
+let eligibilityProbeAt = 0;
+function publicMatchClosed() {
+  if (!config.publicMatch) return 'Public match servers are off.';
+  if (!eligibilityLive) return 'Public match tickets are refused until eligibility answers 200 or 403.';
+  return null;
+}
+async function refreshEligibilityGate() {
+  if (!config.publicMatch || eligibilityLive || !omerta.configured) return;
+  if (Date.now() - eligibilityProbeAt < 30_000) return;
+  eligibilityProbeAt = Date.now();
+  try {
+    const status = await omerta.probeEligibility();
+    if (status === 200 || status === 403) eligibilityLive = true;
+    else console.error(`PUBLIC MATCH TICKETS REFUSED: eligibility answered ${status}, not 200 or 403.`);
+  } catch (error) {
+    console.error(`PUBLIC MATCH TICKETS REFUSED: eligibility probe failed (${error?.statusCode || 'no status'}).`);
+  }
+}
 async function requireEligible(account) {
   try {
     const standing = await omerta.eligibility(account);
+    eligibilityLive = true;
     if (standing.banned) return { error: 'This account is banned.', status: 403 };
     if (!standing.linked) return { error: 'This account is not linked.', status: 403 };
     return null;
   } catch (error) {
-    // Omerta has not shipped this route. Only a 404 keeps the previous
-    // behaviour, so a missing route lets everyone through. Public match
-    // servers stay off until that route exists. Any other error refuses
-    // the ticket or socket. In-memory bans are still checked at ticket issue.
-    if (error?.statusCode === 404) return null;
+    if (error?.statusCode === 403) eligibilityLive = true;
+    if (error?.statusCode === 404) {
+      if (config.publicMatch) return { error: 'Account standing could not be checked.', status: 403 };
+      return null;
+    }
     throw error;
   }
 }
@@ -429,7 +449,15 @@ async function applyMatchCommand(command) {
   if (command?.action === 'ban' && data?.linkId) {
     serverBans.ban(server.name, data.linkId);
     const until = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-    void omerta.reportBan({ linkId: data.linkId, server: server.name, actor: command.actor?.linkId, until });
+    void omerta.reportBan({
+      linkId: data.linkId,
+      server: server.name,
+      actor: command.actor?.linkId,
+      scope: command.scope,
+      reasonId: command.reason_id,
+      reason: command.reason || command.text,
+      durationSeconds: Number.isInteger(data.ttlMs) ? Math.floor(data.ttlMs / 1000) : 900,
+    });
   }
   return data;
 }
@@ -665,7 +693,7 @@ const server = createServer(async (request, response) => {
   if (requestUrl.pathname === '/api/match/ticket') {
     if (request.method !== 'POST') { json(response, 405, { error: 'Method not allowed' }); return; }
     if (config.matchService) { json(response, 404, { error: 'Match tickets are issued by the web service.' }); return; }
-    if (!config.matchTicketKey) { json(response, 503, { error: 'Match tickets are not configured.' }); return; }
+    if (!config.matchReady || !config.matchTicketKey) { json(response, 503, { error: 'Match tickets are not configured.' }); return; }
     const account = omerta.fromRequest(request);
     if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
     try {
@@ -674,6 +702,9 @@ const server = createServer(async (request, response) => {
       const fallback = !named && config.matchServerUrl ? { name: config.serverName || 'match', origin: config.matchServerUrl, host: '' } : null;
       const server = named || fallback;
       if (!server) { json(response, 400, { error: 'Unknown match server. Type servers in the console.' }); return; }
+      await refreshEligibilityGate();
+      const closed = publicMatchClosed();
+      if (closed) { json(response, 403, { error: closed }); return; }
       const refused = await requireEligible(account);
       if (refused) { json(response, refused.status, { error: refused.error }); return; }
       const banned = locallyBanned(account, server.name);
@@ -705,7 +736,7 @@ const server = createServer(async (request, response) => {
       const raw = await readRaw(request);
       const body = signedWorkerBody(request.headers, raw, 'POST', '/api/internal/tickets/consume');
       if (!body) { json(response, 401, { error: 'Match ticket key required.' }); return; }
-      const opened = matchTickets.consume(body.ticket);
+      const opened = matchTickets.consume(body.ticket, body.server);
       if (!opened) { json(response, 409, { error: 'That match ticket is no longer valid.' }); return; }
       json(response, 200, { account: opened });
     } catch { json(response, 400, { error: 'Invalid match ticket.' }); }
@@ -713,6 +744,7 @@ const server = createServer(async (request, response) => {
   }
   if (requestUrl.pathname === '/api/internal/matches/report' && request.method === 'POST') {
     if (config.matchService) { json(response, 404, { error: 'Rejected.' }); return; }
+    if (!config.matchReporting) { json(response, 503, { error: 'Rejected.' }); return; }
     try {
       const raw = await readRaw(request, 64 * 1024);
       const result = await acceptMatchReport(request.headers, raw);
@@ -1007,7 +1039,7 @@ function reportHeadersLookSigned(headers) {
   if (typeof keyId !== 'string' || typeof timestamp !== 'string' || typeof nonce !== 'string' || typeof signature !== 'string') return false;
   return /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(keyId)
     && /^[0-9]{10}$/.test(timestamp)
-    && /^[A-Za-z0-9_-]{16,128}$/.test(nonce)
+    && /^[A-Za-z0-9_-]{22,43}$/.test(nonce)
     && /^[A-Za-z0-9_-]{40,128}$/.test(signature);
 }
 async function acceptMatchReport(headers, raw) {
@@ -1016,28 +1048,48 @@ async function acceptMatchReport(headers, raw) {
   try { report = JSON.parse(raw.toString('utf8')); } catch { return { status: 400, body: { error: 'Rejected.' } }; }
   const keyServer = String(headers['x-codcity-key-id']).split(':')[0];
   const known = report && (config.matchServers.some(server => server.name === report.server) || report.server === (config.serverName || 'match'));
-  if (!report || report.v !== 1 || Object.hasOwn(report, 'xp') || report.training === true || report.bot_fill === true || report.eligible !== true || report.authority !== 'dedicated' || !known || report.server !== keyServer || !Array.isArray(report.players)) {
+  if (!report || report.v !== 1 || Object.hasOwn(report, 'xp') || report.training === true || report.bot_fill === true || report.eligible !== true || report.authority !== 'dedicated' || !known || report.server !== keyServer || !rosterWithinLimit(report.players)) {
     return { status: 400, body: { error: 'Rejected.' } };
   }
+  if (!verifyMatchReport(config.matchSigningPubkeys, headers, raw)) return { status: 401, body: { error: 'Rejected.' } };
+  if (!workerAuth.verify({
+    'x-codcity-ts': headers['x-codcity-relay-ts'],
+    'x-codcity-nonce': headers['x-codcity-relay-nonce'],
+    'x-codcity-server': report.server,
+    'x-codcity-signature': headers['x-codcity-relay-signature'],
+  }, raw, { method: 'POST', path: '/api/internal/matches/report' })) return { status: 401, body: { error: 'Rejected.' } };
   const first = report.players?.[0]?.link_id;
   const stored = first ? recentReports.get(`${first}:${report.match_id}`) : null;
   if (stored && report.players.every(player => recentReports.has(`${player.link_id}:${report.match_id}`))) {
     return { status: 200, body: stored.reported ?? { ok: true, duplicate: true } };
   }
-  if (!matchTickets.claimRoster(report)) return { status: 400, body: { error: 'Rejected.' } };
   if (!omerta.configured) return { status: 503, body: { error: 'Rejected.' } };
-  const relayed = await omerta.relayMatchReport(raw, headers);
-  if (!relayed.ok) return { status: relayed.status >= 400 ? relayed.status : 502, body: { error: 'Rejected.' } };
-  const ack = { ok: true, match_id: report.match_id };
-  for (const player of report.players) rememberReport({ link_id: player.link_id, match_id: report.match_id }, ack);
-  return { status: 200, body: ack };
+  if (!matchTickets.claimRoster(report)) return { status: 400, body: { error: 'Rejected.' } };
+  try {
+    const relayed = await omerta.relayMatchReport(raw, headers);
+    if (!(relayed?.ok || relayed?.status === 409)) {
+      matchTickets.releaseRoster(report);
+      return { status: relayed?.status >= 400 ? relayed.status : 502, body: { error: 'Rejected.' } };
+    }
+    matchTickets.commitRoster(report);
+    const ack = { ok: true, match_id: report.match_id };
+    for (const player of report.players) rememberReport({ link_id: player.link_id, match_id: report.match_id }, ack);
+    return { status: 200, body: ack };
+  } catch {
+    matchTickets.releaseRoster(report);
+    return { status: 502, body: { error: 'Rejected.' } };
+  }
 }
 reportSimAwards = async function (report) {
   if (!report || report.v !== 1 || report.training === true || report.bot_fill === true || report.eligible !== true || Object.hasOwn(report, 'xp')) return;
-  if (!config.matchSigningKey || !config.matchSigningKeyId) return;
+  if (!config.matchReporting || !config.matchSigningKey || !config.matchSigningKeyId) return;
+  const relayKey = keyForServer(report.server);
+  if (!relayKey) { console.error('MATCH REPORTING DISABLED: no proxy key to sign the worker-to-web relay.'); return; }
   const raw = Buffer.from(JSON.stringify(report));
   const post = async () => {
     const signed = signMatchReport(config.matchSigningKey, { keyId: config.matchSigningKeyId, body: raw });
+    const headers = { ...signed.headers, ...signRelayHeaders(relayKey, { server: report.server, body: signed.body }) };
+    signed.headers = headers;
     if (config.matchService) {
       if (!config.webUrl) return null;
       return fetch(new URL('/api/internal/matches/report', config.webUrl), {
@@ -1066,9 +1118,16 @@ server.on('upgrade', (request, socket) => {
   const signedIn = config.matchService ? null : omerta.fromRequest(request);
   const proxyName = config.serverName || 'match';
   const proxyBearer = keyForServer(proxyName);
-  if (upstream && signedIn && config.matchTicketKey && proxyBearer) {
+  if (config.matchService && !config.matchReady) {
+    socket.end('HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\nMatch servers are off.\r\n');
+    return;
+  }
+  if (upstream && signedIn && config.matchReady && config.matchTicketKey && proxyBearer) {
     void (async () => {
       try {
+        await refreshEligibilityGate();
+        const closed = publicMatchClosed();
+        if (closed) throw Error(closed);
         const refused = await requireEligible(signedIn);
         if (refused) throw Error(refused.error);
         const banned = locallyBanned(signedIn, proxyName);
@@ -1123,6 +1182,11 @@ process.once('SIGINT', shutdown);
 server.listen(port, host, () => {
   const displayHost = host === "0.0.0.0" ? "localhost" : host;
   console.log(`cod.city server: http://${displayHost}:${server.address().port}/`);
+  if (!config.matchService && !config.publicMatch) console.error('PUBLIC MATCH SERVERS ARE OFF. CODCITY_PUBLIC_MATCH is unset.');
+  if (!config.matchService && config.publicMatch) {
+    console.error('CODCITY_PUBLIC_MATCH=1: public match tickets stay refused until eligibility answers 200 or 403.');
+    void refreshEligibilityGate();
+  }
   if (omerta.configured && !config.matchService) {
     const beat = () => omerta.heartbeat({ state: 'online', players_online: onlinePlayers(), version: '0.7.0' }).catch(error => console.warn('Omerta heartbeat failed:', error.message));
     beat(); setInterval(beat, 60000).unref();

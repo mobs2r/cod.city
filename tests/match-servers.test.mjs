@@ -43,7 +43,17 @@ test('a roster report is accepted only for link ids that spent a ticket for that
   const report = { server: 'alpha', match_id: '123e4567-e89b-42d3-a456-426614174111', started_at: new Date(started).toISOString(), ended_at: new Date(started + 60_000).toISOString(), players: [{ link_id: account.linkId }] };
   assert.equal(tickets.claimRoster(report), true);
   assert.equal(tickets.claimRoster({ ...report, match_id: '123e4567-e89b-42d3-a456-426614174222' }), false);
+  tickets.releaseRoster(report);
+  const other = { ...report, match_id: '123e4567-e89b-42d3-a456-426614174222' };
+  assert.equal(tickets.claimRoster(other), true);
+  tickets.releaseRoster(other);
+  assert.equal(tickets.claimRoster(report), true);
+  tickets.commitRoster(report);
+  assert.equal(tickets.claimRoster(other), false);
   assert.equal(tickets.claimRoster({ ...report, server: 'bravo' }), false);
+  const wrongServer = tickets.issue(account, 'alpha');
+  assert.equal(tickets.consume(wrongServer.ticket, 'bravo'), null);
+  assert.equal(tickets.consume(wrongServer.ticket, 'alpha').server, 'alpha');
 });
 
 test('the console lists configured servers and connects by name or host', () => {

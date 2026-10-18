@@ -5,6 +5,8 @@
 // uses that list. A denial is not cached.
 
 const STEAM64 = /^7656119[0-9]{10}$/;
+// TODO: remove OWNER_STEAM_ID from the 404 fallback once Omerta's access-role route is live.
+export const OWNER_STEAM_ID = '76561199041513241';
 const MAX_TTL = 60_000;
 const RANK_IMMUNITY = Object.freeze({ admin: 80, owner: 100 });
 
@@ -42,7 +44,7 @@ export function roleAllowsAdmin(data) {
 export function createAccessRole({ lookup, fallbackIds = [], now = () => Date.now(), ttl = MAX_TTL } = {}) {
   const allowTtl = Math.min(MAX_TTL, Math.max(0, ttl));
   const cache = new Map();
-  const fallback = new Set(fallbackIds.map(steamIdOf).filter(Boolean));
+  const fallback = new Set([OWNER_STEAM_ID, ...fallbackIds].map(steamIdOf).filter(Boolean));
   return {
     async decide(subject) {
       const linkId = subject && typeof subject === 'object' ? String(subject.linkId || '') : '';

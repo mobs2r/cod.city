@@ -125,7 +125,9 @@ test('Omerta role answers are cached and a missing endpoint uses the fallback li
   assert.equal(roleAllowsAdmin({ role: 'owner' }).allowed, false);
   assert.equal(roleAllowsAdmin({ allowed: false, role: 'admin' }).allowed, false);
   assert.equal(roleAllowsAdmin({ allowed: true, role: 'staff' }).allowed, false);
+  assert.equal(roleAllowsAdmin({ allowed: true, role: 'moderator' }).allowed, false);
   assert.equal(roleAllowsAdmin({ allowed: true }).allowed, false);
+  assert.equal(roleAllowsAdmin({ allowed: true, role: undefined }).allowed, false);
   assert.equal(roleAllowsAdmin({ allowed: false, role: 'player' }).allowed, false);
   const admin = roleAllowsAdmin({ allowed: true, role: 'admin' });
   const owner = roleAllowsAdmin({ allowed: true, role: 'owner' });
@@ -168,7 +170,9 @@ test('Omerta role answers are cached and a missing endpoint uses the fallback li
   assert.deepEqual(await fallback.decide(OWNER), { allowed: true, role: 'admin', rank: 'admin', immunity: 80, source: 'fallback' });
   assert.equal((await fallback.decide('76561198000000000')).allowed, false);
   const unset = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); } });
-  assert.equal((await unset.decide(OWNER)).allowed, false);
+  assert.equal((await unset.decide(OWNER)).allowed, true);
+  assert.equal((await unset.decide(OWNER)).source, 'fallback');
+  assert.equal((await unset.decide('76561198000000000')).allowed, false);
 });
 
 test('the admin id list never reaches the browser config', () => {
