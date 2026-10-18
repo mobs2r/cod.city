@@ -2,6 +2,8 @@
 
 cod.city calls Illicit with a scoped operator key when `CODCITY_OPERATOR_KEY_ID` and `CODCITY_OPERATOR_KEY_SECRET` are set. The operator holds the Ed25519 private key. Illicit stores only the public key under that key id. Until that key exists, the legacy `CODCITY_API_SECRET` header `X-CodCity-Key` keeps working for the routes Omerta already serves. A fork with neither value runs standalone and does not call Illicit.
 
+Operator keys do not sign players in. If they are set and `CODCITY_API_SECRET` is not, boot logs `ILLICIT SIGN-IN MISSING`. `id:read` can resolve an account. The Omerta session, match join, and the admin panel stay without a sign-in path until that secret is set.
+
 The private key is never sent.
 
 ## Live scopes
@@ -25,7 +27,7 @@ A **403** is "feature off" only when the body is missing that scope:
 
 `result: "missing_scope"` is the same signal. Any other 403 is an error. It does not disable the scope and it is not an empty success.
 
-Trust is advisory. cod.city shows it on the admin panel and never auto-bans or blocks join because of a band, a bucket, or `has_active_global_ban`. The ban authority at join, in Illicit mode, is Omerta's global ban: `GET /api/integrations/codcity/eligibility/:link_id` (`core.resolve_account('omerta', id)` and `core.is_globally_banned`), or `omerta.eligibility` when that method exists. A player is not treated as unbanned just because the lookup was skipped. The owner is not exempt.
+Trust is advisory. cod.city shows it on the admin panel and never auto-bans or blocks join because of a band, a bucket, or `has_active_global_ban`. The ban authority at join, in Illicit mode, is Omerta eligibility: `GET /api/integrations/codcity/eligibility/:link_id?server=<server>` (`core.resolve_account('omerta', id)` and `core.is_globally_banned`, plus a server-scope ban), or `omerta.eligibility` when that method exists. A player is not treated as unbanned just because the lookup was skipped. The owner is not exempt. A missing age route does not turn this ban check off.
 
 ## Not shared
 
@@ -88,37 +90,16 @@ Illicit checks:
 
 `band` is `low`, `medium`, `high`, or `unknown`. `score_bucket` is an integer 0–4. `review_status` is `none`, `pending`, `cleared`, or `confirmed`. Any other value is `unknown`. cod.city does not coerce an unknown review status to `none`.
 
-`coins:read` will be `GET /api/private/balance/:account_id` once Alyx ships it. Until then it is not called.
+`coins:read` will be `GET /api/private/balance/:account_id` once the owner ships it. Until then it is not called.
 
 ## Legacy key, still honored
 
 When `CODCITY_API_SECRET` is set, cod.city keeps sending `X-CodCity-Key` to the existing integration routes:
 
-- `GET /api/integrations/codcity/eligibility/:link_id` for the global ban
+- `GET /api/integrations/codcity/eligibility/:link_id?server=<server>` for the ban check, including a server-scope ban
 - `GET /api/integrations/codcity/age/:link_id` for the 18+ check
-- `POST /api/integrations/codcity/bans` for a global ban filed in-game
-- `POST /api/private/audit` when `omerta.audit` exists
 
-That ban body is:
-
-```json
-{
-  "steamid64": "7656119XXXXXXXXXX",
-  "account_id": "link-uuid",
-  "reason_id": "cheating",
-  "reason": "speedhack on the bridge",
-  "detail": "speedhack on the bridge",
-  "source": "cod.city",
-  "notes": "speedhack on the bridge",
-  "appeal": "",
-  "expires_at": null,
-  "scope": "global",
-  "server": "alpha",
-  "actor_steamid64": "76561198000000000"
-}
-```
-
-`reason_id` is one of the ids in [ban-reasons.md](ban-reasons.md). `reason` is the free-text detail, at most 160 characters, so a reader that only knows gKnuckle's `reason` string still works. `expires_at` is an ISO timestamp or `null` for permanent. Omerta should insert the global ban from this body. cod.city does not write the Illicit database itself. A 404 on this route is logged once; the local ban still stands.
+An in-game ban is reported with `omerta.reportBan` revision 2: `event_id`, `actor_link_id`, `target_link_id`, `server`, `scope` (`all` or `server`), `reason_id`, `reason` (at most 160 characters), and `duration_seconds` (`null` for permanent, otherwise at most 365 days). This process does not post the older steamid64 ban body. cod.city does not write the Illicit database itself. `scope: "all"` is sent only for the owner.
 
 `CODCITY_SESSION_SECRET` signs the platform session cookie. It is not a fallback for `CODCITY_API_SECRET`, and the API secret is not a fallback for the session secret.
 

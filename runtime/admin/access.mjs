@@ -37,11 +37,28 @@ export function mayActOn(actor, target, action) {
   return { ok: true };
 }
 
+// Match-admin kick and ban. The inspected role is the one roles.inspect
+// already returned. A failed or skipped lookup refuses. Owner refuses.
+// Equal or higher immunity refuses.
+export function matchTargetAllowed(actorRole, looked) {
+  if (!looked?.ok || looked.skipped) return { ok: false, error: 'That account could not be checked. The action was refused.' };
+  const targetRole = looked.role || 'player';
+  if (targetRole === 'owner') return { ok: false, error: 'Nobody can kick or ban the owner.' };
+  if ((RANK_IMMUNITY[targetRole] ?? 0) >= (RANK_IMMUNITY[actorRole] ?? 0)) return { ok: false, error: 'That rank is equal or higher.' };
+  return { ok: true, role: looked.role };
+}
+
 export function createAccess({ store, roles, age, rootIds, adminIds, serverName, mode = 'standalone' }) {
   const illicit = mode === 'illicit';
   async function grantsFor(identity) {
     const local = identity ? await store.membersFor({ accountId: identity.accountId || '', steamId: identity.steamId || '' }) : [];
     const rows = local.map(row => ({ rank: row.rank, flags: row.flags, immunity: row.immunity, server_scope: row.server_scope, source: 'group' }));
+    // Illicit admin and owner come only from Omerta. A local group row does not grant them.
+    if (illicit) {
+      for (let index = rows.length - 1; index >= 0; index -= 1) {
+        if (rows[index].rank === 'owner' || rows[index].rank === 'admin') rows.splice(index, 1);
+      }
+    }
     const steamId = steamIdOf(identity?.steamId);
     const platformVerified = identity?.platformVerified === true;
     // Standalone still grants root from CODCITY_ROOT_ADMIN_IDS. Illicit mode
@@ -49,7 +66,12 @@ export function createAccess({ store, roles, age, rootIds, adminIds, serverName,
     // immunity marker and is applied in describe().
     if (!illicit && steamId && platformVerified && rootIds.has(steamId)) rows.push(grant('owner', 'env'));
     if (!illicit && steamId && adminIds.has(steamId)) rows.push(grant('admin', 'env-admin'));
-    if (identity?.accountId) {
+    // A punitive check already inspected this link. Use that role. Do not
+    // look the role up again: a second failure would report "no rank" and
+    // the owner check would fail open.
+    if (identity?.roleChecked === true) {
+      if (identity.checkedRole === 'owner' || identity.checkedRole === 'admin') rows.push(grant(identity.checkedRole, 'omerta'));
+    } else if (identity?.accountId && identity.verified !== false) {
       const added = await roles.addition(identity.accountId);
       if (added === 'owner' || added === 'admin') rows.push(grant(added, 'omerta'));
     }

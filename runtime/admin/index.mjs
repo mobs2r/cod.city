@@ -1,6 +1,6 @@
 import { REQUIRED_TITLES } from '../../web/access-policy.mjs';
 import { createLicenseProviders } from '../providers/index.mjs';
-import { createAccess } from './access.mjs';
+import { createAccess, matchTargetAllowed } from './access.mjs';
 import { createAgeCheck } from './age.mjs';
 import { createBanList } from './bans.mjs';
 import { createCommands } from './commands.mjs';
@@ -79,11 +79,17 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
   if (adminStore === 'not_configured') {
     log.warn?.('[cod.city] CODCITY_DATABASE_URL is not set. Admin writes return 503 admin_store_not_configured. Bans and groups are not stored.');
   }
-  const roles = createRoleLookup({ client, omerta, now, log });
+  const roles = createRoleLookup({ client, omerta, serverName: adminEnv.serverName, now, log });
   const age = createAgeCheck({ client, mode: config.mode, setting: adminEnv.ageCheck, gates: adminEnv.gates, maxAgeSeconds: adminEnv.ageMax, now, log });
-  const probed = await age.probe();
+  await age.probe();
+  if (config.mode === 'illicit' && client.operatorReady && !client.legacyReady) {
+    const line = '[cod.city] ILLICIT SIGN-IN MISSING: operator keys are set but CODCITY_API_SECRET is not. There is no Omerta session sign-in path. id:read can resolve an account, and players cannot start a session from Illicit sign-in.';
+    console.error(line);
+    log.error?.(line);
+  }
   const access = createAccess({ store, roles, age, rootIds: adminEnv.rootIds, adminIds: adminEnv.adminIds, serverName: adminEnv.serverName, mode: config.mode });
-  const banList = createBanList({ store, client, omerta, serverName: adminEnv.serverName, mode: config.mode, gates: adminEnv.gates && !probed.routesMissing, failMode: adminEnv.failMode, cacheMs: adminEnv.banCacheMs, now, log });
+  // The age probe can turn the 18+ check off. It does not turn the ban check off.
+  const banList = createBanList({ store, client, omerta, serverName: adminEnv.serverName, mode: config.mode, gates: adminEnv.gates, failMode: adminEnv.failMode, cacheMs: adminEnv.banCacheMs, now, log });
   const live = createLivePlayers({ serverName: adminEnv.serverName });
   const platformSession = createPlatformSession({ secret: sessionSecret, now });
   const session = config.mode === 'illicit'
@@ -116,8 +122,8 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
       hit = { at: now(), value };
       illicitIds.set(linkId, hit);
     }
-    const uuid = typeof hit.value?.illicitId === 'string' ? hit.value.illicitId : '';
-    if (hit.value?.unavailable === true || !CORE_UUID.test(uuid)) return { ...identity, pastportUnavailable: true };
+    const uuid = typeof hit.value?.illicitId === 'string' ? hit.value.illicitId.trim() : '';
+    if (hit.value?.unavailable === true || !CORE_UUID.test(uuid) || uuid.toLowerCase() === linkId.toLowerCase()) return { ...identity, pastportUnavailable: true };
     return { ...identity, illicitId: uuid };
   }
 
@@ -135,7 +141,7 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
     }
     if (canEligibility) {
       try {
-        const standing = await omerta.eligibility({ verified: true, linkId: uuid });
+        const standing = await omerta.eligibility({ verified: true, linkId: uuid, server: adminEnv.serverName });
         const steamId = steamIdOf(standing?.steamId) || steamHint;
         if (steamId && standing?.linked !== false) {
           return pastPortIdentity({ accountId: uuid, steamId, name: account.name || 'Player', platformVerified: true, resolvedBy: 'eligibility' }, account, illicitMode);
@@ -148,7 +154,12 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
         if (!result?.ok || result.error) return { error: true };
         const steamId = steamIdFromPayload(result.data);
         if (result.data?.platform_verified === true && steamId) {
-          return pastPortIdentity({ accountId: uuid || steamId, steamId, name: account.name || 'Player', platformVerified: true, resolvedBy: 'id:read' }, account, illicitMode);
+          const payloadLink = String(result.data.link_id || result.data.linkId || '').trim();
+          const link = uuid || (LINK_ID.test(payloadLink) ? payloadLink : '');
+          // id:read's illicit_id is not a link id and not a PastPort id. A steamid
+          // with no link never skips the owner-role check.
+          if (illicitMode && !link) return { error: true, unchecked: true };
+          return pastPortIdentity({ accountId: link || steamId, steamId, name: account.name || 'Player', platformVerified: true, resolvedBy: 'id:read' }, account, illicitMode);
         }
       } catch { return { error: true }; }
     }
@@ -169,7 +180,7 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
     let platformVerified = false;
     if (!steamId && accountId && typeof omerta?.eligibility === 'function') {
       try {
-        const standing = await omerta.eligibility({ verified: true, linkId: accountId });
+        const standing = await omerta.eligibility({ verified: true, linkId: accountId, server: adminEnv.serverName });
         steamId = steamIdOf(standing?.steamId);
         platformVerified = Boolean(steamId);
       } catch { /* eligibility errors are handled by the ban check */ }
@@ -239,7 +250,7 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
   }
 
   const commands = createCommands({
-    access, bans: banList, live, store, roles, serverName: adminEnv.serverName, getMatchAdmin, resolveAccount, now,
+    access, bans: banList, live, store, roles, serverName: adminEnv.serverName, getMatchAdmin, resolveAccount, mode: config.mode, now,
     audit: reportAudit,
   });
   const paced = {
@@ -320,7 +331,7 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
         const actor = identity ? await access.describe(identity) : null;
         const result = await paced.execute(actor, { line: text, source: 'chat' });
         try { conn.send({ type: 'announce', text: String(result.text || '').slice(0, 500) }); } catch { /* closed */ }
-      })();
+      })().catch(error => log.error?.(`[cod.city] Admin chat command failed: ${error?.message || error}`));
       return true;
     },
     licenseResult,
@@ -365,6 +376,9 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
     },
     // Exposed so the named-servers web route can delegate after its own parse.
     execute: (actor, input) => paced.execute(actor, input),
+    async guardMatchTarget({ linkId, actorRole }) {
+      return matchTargetAllowed(actorRole, await roles.inspect(linkId));
+    },
     async close() { await store.close(); },
   };
 }

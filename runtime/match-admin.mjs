@@ -50,7 +50,7 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
       if (action === 'announce' && !text) { note('refused'); return { status: 400, body: { admin: true, error: 'Announcement is empty.' } }; }
       const result = await apply({
         action, target, text,
-        actor: { linkId: account.linkId, name: account.name },
+        actor: { linkId: account.linkId, name: account.name, role: decision.role || '' },
         server,
       });
       const safe = result && typeof result === 'object' ? result : { ok: false, error: 'The match server rejected the admin command.' };

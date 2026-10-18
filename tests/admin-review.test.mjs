@@ -98,13 +98,15 @@ test('role grants require allowed true and an owner or admin role', async () => 
     origin: 'https://api.test',
     apiKey: 'k'.repeat(24),
     fetchImpl: async url => {
-      seen.push(url);
+      seen.push(String(url));
+      if (String(url).includes('/eligibility/')) return { ok: true, status: 200, json: async () => ({ linked: true, banned: false }) };
       return { ok: true, status: 200, json: async () => ({ allowed: true, role: 'admin' }) };
     },
   });
   const wired = createRoleLookup({ omerta: api, now: () => 0, log: quiet });
   assert.equal(await wired.addition(LINK), 'admin');
-  assert.equal(seen[0], `https://api.test/api/integrations/codcity/access-role/${LINK}`);
+  assert.equal(seen[0], `https://api.test/api/integrations/codcity/eligibility/${LINK}`);
+  assert.equal(seen[1], `https://api.test/api/integrations/codcity/access-role/${LINK}`);
   assert.equal(seen.some(url => url.includes('/api/private/')), false);
 });
 
@@ -183,7 +185,7 @@ test('an env admin cannot slay or ban the env owner, and banid cannot skip the S
     assert.equal(ownerGroup.status, 400);
     const sameRank = await call(suite, { method: 'POST', path: '/api/admin/groups', headers, body: JSON.stringify({ name: 'peers', rank: 'admin', flags: 'k', immunity: 10 }) });
     assert.equal(sameRank.status, 403);
-    const created = await call(suite, { method: 'POST', path: '/api/admin/groups', headers, body: JSON.stringify({ id: 'client-picked', name: 'helpers', rank: 'moderator', flags: 'k', immunity: 10 }) });
+    const created = await call(suite, { method: 'POST', path: '/api/admin/groups', headers, body: JSON.stringify({ id: 'client-picked', name: 'helpers', rank: 'moderator', flags: 'k', immunity: 10, server: 'local' }) });
     assert.equal(created.status, 200);
     assert.notEqual(created.json.id, 'client-picked');
     assert.match(created.json.id, /^[0-9a-f-]{36}$/);

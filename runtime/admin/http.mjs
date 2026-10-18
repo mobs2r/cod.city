@@ -265,8 +265,20 @@ export function createAdminHttp({ rootDir, access, commands, bans, store, live, 
       }
       const requestedId = text(body.id, 40);
       const existing = requestedId ? await store.group(requestedId) : null;
+      if (existing && !scopeWithin(person, existing.server_scope || '*')) {
+        json(response, 403, { error: 'That server is outside your scope.' });
+        return true;
+      }
+      if (server === '*' && existing?.server_scope !== '*' && person.rank !== 'owner') {
+        json(response, 403, { error: 'Only the owner can widen a scope to every server.' });
+        return true;
+      }
       if (existing && (existing.id === 'owner' || existing.rank === 'owner' || !rankBelow(person.rank, existing.rank) || effectiveImmunity(existing.rank, existing.immunity) >= person.immunity)) {
         json(response, 403, { error: 'That group is equal or higher than you.' });
+        return true;
+      }
+      if (mode === 'illicit' && (rank === 'admin' || rank === 'owner')) {
+        json(response, 403, { error: 'Illicit mode takes admin and owner from Omerta, not a local group.' });
         return true;
       }
       const id = existing ? existing.id : randomUUID();
@@ -293,6 +305,8 @@ export function createAdminHttp({ rootDir, access, commands, bans, store, live, 
       }
       const memberScope = text(body.server || group.server_scope, 32) || '*';
       if (!scopeWithin(person, memberScope) || !scopeWithin(person, group.server_scope || '*')) { json(response, 403, { error: 'That server is outside your scope.' }); return true; }
+      if (memberScope === '*' && person.rank !== 'owner') { json(response, 403, { error: 'Only the owner can widen a scope to every server.' }); return true; }
+      if (mode === 'illicit' && (group.rank === 'admin' || group.rank === 'owner')) { json(response, 403, { error: 'Illicit mode takes admin and owner from Omerta, not a local group.' }); return true; }
       try {
         await store.addMember({ id: randomUUID(), account_id: text(body.accountId, 80) || null, steamid64: text(body.steamId, 20) || null, display_name: text(body.name, 40), group_id: group.id, server_scope: memberScope, created_at: new Date().toISOString() });
         const entry = { id: randomUUID(), actor_id: person.steamId || person.accountId, actor_name: person.name, action: 'assign', target: body.steamId || body.accountId, reason: '', server_name: serverName, detail: group.name, ok: 1, created_at: new Date().toISOString() };
@@ -311,6 +325,7 @@ export function createAdminHttp({ rootDir, access, commands, bans, store, live, 
       const id = text(body.id, 80);
       const member = (await store.members()).find(row => row.id === id);
       if (!member) { json(response, 404, { error: 'Unknown assignment.' }); return true; }
+      if (!scopeWithin(person, member.server_scope || '*')) { json(response, 403, { error: 'That server is outside your scope.' }); return true; }
       if (!rankBelow(person.rank, member.rank) || effectiveImmunity(member.rank, member.immunity) >= person.immunity) {
         json(response, 403, { error: 'That group is equal or higher than you.' });
         return true;

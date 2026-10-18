@@ -72,7 +72,7 @@ export function validateDirectorMessage(kind, d) {
 const BOT_NAMES = ['Woods', 'Mason', 'Hudson', 'Reznov', 'Bowman', 'Weaver', 'Kravchenko', 'Steiner', 'Dragovich'];
 const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max) : '';
 
-export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random } = {}) {
+export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random, targetRank = null } = {}) {
   const clients = new Map(), lobbies = new Map();
   let rotation = 0;
   const pickMap = (p = null) => { if (p?.map) return { ...p.map }; const maps = readyMaps(p); if (!maps.length) return null; const m = maps[rotation++ % maps.length]; return { id: m.id, name: m.name }; };
@@ -250,7 +250,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
   // replacement module can record a real ban.
   const commands = {
     players: listPlayers,
-    apply(command = {}) {
+    async apply(command = {}) {
       const action = command.action;
       if (action === 'players') return { ok: true, players: listPlayers() };
       if (action === 'announce') {
@@ -273,6 +273,15 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         if (found.error) return { ok: false, error: found.error };
         const { name } = found.client.profile;
         const linkId = found.client.account.linkId;
+        if (typeof targetRank === 'function' && command.checkTargetRank !== false) {
+          let verdict = null;
+          try {
+            verdict = await targetRank({ linkId, name, actor: command.actor || null, action });
+          } catch {
+            return { ok: false, error: 'That account could not be checked. The action was refused.' };
+          }
+          if (!verdict?.ok) return { ok: false, error: verdict?.error || 'That rank is equal or higher.' };
+        }
         drop(found.client, action === 'ban' ? 'You are banned from this server.' : 'You were kicked from this server.');
         if (action === 'ban') {
           bans.set(linkId, now() + BAN_MS);
@@ -344,6 +353,11 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
     banned,
     botNames,
+    findAccount(query) {
+      const found = findPlayer(query);
+      if (found.error) return found;
+      return { linkId: found.client.account?.linkId || '', name: found.client.profile.name };
+    },
     commands,
   };
 }

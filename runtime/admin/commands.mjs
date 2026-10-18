@@ -54,7 +54,7 @@ export function parseDuration(token, now) {
   const match = /^(\d{1,5})(m|h|d|w)$/.exec(text);
   if (!match) return undefined;
   const amount = Number(match[1]) * { m: 60, h: 3600, d: 86400, w: 604800 }[match[2]] * 1000;
-  if (amount < 60_000 || amount > 366 * 24 * 3600 * 1000) return undefined;
+  if (amount < 60_000 || amount > 365 * 24 * 3600 * 1000) return undefined;
   return new Date(now + amount).toISOString();
 }
 
@@ -84,7 +84,8 @@ function storedFailure(error) {
   return { ok: false, status: 503, error: 'admin_store_not_configured', text: 'Admin storage is not configured.' };
 }
 
-export function createCommands({ access, bans, live, store, audit, roles, serverName, getMatchAdmin, resolveAccount, now = Date.now }) {
+export function createCommands({ access, bans, live, store, audit, roles, serverName, getMatchAdmin, resolveAccount, mode = 'standalone', now = Date.now }) {
+  const illicit = mode === 'illicit';
   async function cvarMap() {
     const rows = await store.configRows(serverName);
     const values = Object.fromEntries(Object.entries(SERVER_CVARS).map(([key, def]) => [key, def.fallback]));
@@ -115,10 +116,14 @@ export function createCommands({ access, bans, live, store, audit, roles, server
       if (!resolved || resolved.error || resolved.platformVerified !== true || !steamIdOf(resolved.steamId)) return { ok: false, text: UNRESOLVED };
       next = { ...next, ...resolved, name: next.name || resolved.name };
     }
-    const link = [next.accountId, next.illicitId].find(value => LINK_ID.test(String(value || ''))) || '';
+    // The PastPort uuid is a licence label. It is never the role target.
+    // A live player with no link is still checked for the owner marker.
+    // banid's strict resolve refuses a SteamID that never produced a link id.
+    const link = LINK_ID.test(String(next.accountId || '')) ? String(next.accountId) : '';
     if (link && typeof roles?.inspect === 'function') {
       const looked = await roles.inspect(link);
       if (!looked?.ok) return { ok: false, text: UNCHECKED };
+      if (!looked.skipped) next = { ...next, accountId: link, roleChecked: true, checkedRole: looked.role || null };
     }
     return { ok: true, target: next };
   }
@@ -151,9 +156,12 @@ export function createCommands({ access, bans, live, store, audit, roles, server
           ? await resolveAccount({ steamId, accountId, linkId: accountId, name: token, verified: true }, { strict: true })
           : null;
       } catch { return { ok: false, text: UNRESOLVED }; }
+      if (resolved?.unchecked) return { ok: false, text: UNCHECKED };
       const id = steamIdOf(resolved?.steamId);
       if (!resolved || resolved.error || !id || resolved.platformVerified !== true) return { ok: false, text: UNRESOLVED };
-      target = { steamId: id, accountId: resolved.accountId || accountId || id, name: token, platformVerified: true, illicitId: resolved.illicitId || '' };
+      const resolvedLink = LINK_ID.test(String(resolved.accountId || '')) ? resolved.accountId : '';
+      if (illicit && !resolvedLink) return { ok: false, text: UNCHECKED };
+      target = { steamId: id, accountId: resolvedLink || resolved.accountId || accountId || id, name: token, platformVerified: true };
     } else {
       const found = live.find(token);
       if (found.error) return { ok: false, text: found.error };
@@ -181,7 +189,7 @@ export function createCommands({ access, bans, live, store, audit, roles, server
   async function forward(action, target, actor, text = '') {
     const apply = getMatchAdmin?.();
     if (typeof apply !== 'function') return null;
-    try { return await apply({ action, target, text, actor: { linkId: actor.accountId, name: actor.name } }); }
+    try { return await apply({ action, target, text, actor: { linkId: actor.accountId, name: actor.name, role: actor.rank } }); }
     catch { return null; }
   }
 

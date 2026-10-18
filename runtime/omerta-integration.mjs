@@ -271,20 +271,24 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   // core.is_globally_banned. A failed lookup refuses the ticket.
   async function eligibility(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) return { linked: false, banned: false };
-    const data = await request(`/api/integrations/codcity/eligibility/${encodeURIComponent(account.linkId)}`);
+    const server = typeof account.server === 'string' ? account.server.trim() : '';
+    const query = server ? `?server=${encodeURIComponent(server)}` : '';
+    const data = await request(`/api/integrations/codcity/eligibility/${encodeURIComponent(account.linkId)}${query}`);
     return { linked: data?.linked === true, banned: data?.banned === true, steamId: steamIdFromPayload(data) };
   }
 
   // GET /api/integrations/codcity/access-role/:link with X-CodCity-Key.
   // Grant only when allowed === true and role is owner or admin. Never call /api/private/*.
-  // Draft Omerta route (crabcoin-api#192). 200 {illicit_id} or {illicit_id:null}.
-  // Null, 404, a bad body, or a throw means PastPort has no illicit_id.
+  // Draft Omerta route (crabcoin-api#192). It returns 200 {illicit_id: uuid|null}, 401, or 503.
+  // Null, 401, 404, 503, a bad body, a throw, or an answer equal to the link id
+  // means PastPort has no illicit_id. 404 stays unavailable too.
   async function illicitId(linkId) {
-    if (!UUID.test(String(linkId || ''))) return { illicitId: null, unavailable: true };
+    const id = String(linkId || '');
+    if (!UUID.test(id)) return { illicitId: null, unavailable: true };
     try {
-      const data = await request(`/api/integrations/codcity/illicit-id/${encodeURIComponent(linkId)}`);
+      const data = await request(`/api/integrations/codcity/illicit-id/${encodeURIComponent(id)}`);
       const value = typeof data?.illicit_id === 'string' ? data.illicit_id.trim() : '';
-      if (!CORE_UUID.test(value)) return { illicitId: null, unavailable: true };
+      if (!CORE_UUID.test(value) || value.toLowerCase() === id.toLowerCase()) return { illicitId: null, unavailable: true };
       return { illicitId: value, unavailable: false };
     } catch {
       return { illicitId: null, unavailable: true };

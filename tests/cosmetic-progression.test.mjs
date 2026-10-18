@@ -51,7 +51,7 @@ test('trusted service rejects mismatched counters and preserves unknown balances
 
 test('coin reader is verified-account only, uses server key, and never follows redirects', async () => {
   let calls = 0;
-  const reader = createOmertaCoinReader({ apiKey: 'test-server-key', fetchImpl: async (url, options) => {
+  const reader = createOmertaCoinReader({ apiKey: 'test-server-key', origin: 'https://illicit.up.railway.app', fetchImpl: async (url, options) => {
     calls++;
     assert.equal(url, 'https://illicit.up.railway.app/api/private/balance/player-1');
     assert.equal(options.redirect, 'manual');

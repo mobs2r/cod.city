@@ -12,11 +12,11 @@ const DISC_IDS = Object.freeze({
   mw3: 'SM8E52',
 });
 const DISC_NAMES = Object.freeze({
-  cod3: 'Call of Duty 3',
-  cod4: 'Call of Duty 4: Modern Warfare — Reflex',
-  waw: 'Call of Duty: World at War',
-  'black-ops': 'Call of Duty: Black Ops',
-  mw3: 'Call of Duty: Modern Warfare 3',
+  cod3: 'cod3',
+  cod4: 'cod4: Modern Warfare — Reflex',
+  waw: 'World at War',
+  'black-ops': 'Black Ops',
+  mw3: 'Modern Warfare 3',
 });
 
 export const REQUIRED_DISCS = Object.freeze(REQUIRED_TITLES.map(id => {
@@ -37,7 +37,7 @@ export function publicChannelMarkup(id) {
   const back = '<div class="tap-in-actions"><button id="channel-back" class="city-button">Back</button></div>';
   if (id === 'info') {
     return `<article class="public-channel"><p class="public-brand">${cityWordmark()}</p><h1>iNFO</h1>
-      <p>cod.city is a browser-based, fan-made, golden-age Call of Duty-style FPS. It is not published by the makers of those games, and it does not ship their discs.</p>
+      <p>cod.city is a browser-based, fan-made, golden-age FPS. It is not published by the makers of those games, and it does not ship their discs.</p>
       <p>iNFO and LiCENSES are the only channels open without a verified sign-in. Multiplayer, Zombies, Survival, Campaign, DiRECTOR, and Customize stay locked until the five required discs are verified on the signed-in account, or a cod.city developer grant is active.</p>
       <p>Loading a disc in this browser does not unlock a channel and does not publish its models.</p>
       ${back}</article>`;

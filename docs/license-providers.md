@@ -67,7 +67,7 @@ PastPort adds disc titles. It does not replace Steam, Xbox, PlayStation, or deve
 
 `illicit_id` on a lookup is the core.accounts uuid. It only names whose licence to read. It is not proof of who the player is. Forks send `subject` instead. cod.city does not take either value from client input.
 
-PastPort can bust the cache with an HMAC webhook. That webhook is not a grant. cod.city accepts `POST /api/pastport/webhook` when `CODCITY_PASTPORT_WEBHOOK_SECRET` is set. A single secret is bound to `CODCITY_PASTPORT_KEY_ID`. A JSON object is selected by `X-PastPort-Key-Id`. Canonical string, UTF-8, joined by `\n`:
+PastPort can bust the cache with an HMAC webhook. That webhook is not a grant. cod.city accepts `POST /api/pastport/webhook` when `CODCITY_PASTPORT_WEBHOOK_SECRET` is set. The published test vector signs `/v1/pastport/webhook`; this server does not serve that path. The route and the canonical string both use `/api/pastport/webhook`. A single secret is bound to `CODCITY_PASTPORT_KEY_ID`. A JSON object is selected by `X-PastPort-Key-Id`. Canonical string, UTF-8, joined by `\n`:
 
 ```text
 pastport-webhook-v1

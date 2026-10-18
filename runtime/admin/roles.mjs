@@ -14,7 +14,7 @@ export function roleAddition(data) {
   return null;
 }
 
-export function createRoleLookup({ omerta, now = Date.now, log = console } = {}) {
+export function createRoleLookup({ omerta, serverName = '', now = Date.now, log = console } = {}) {
   const cache = new Map();
 
   async function fetchRole(linkId) {
@@ -26,12 +26,32 @@ export function createRoleLookup({ omerta, now = Date.now, log = console } = {})
     }
   }
 
+  // A grant also requires the account to be linked and not banned. HTTP 404
+  // means the eligibility route is not deployed yet, so the role route still answers.
+  // Any other eligibility error grants nothing.
+  async function eligible(linkId) {
+    if (typeof omerta?.eligibility !== 'function') return true;
+    try {
+      const standing = await omerta.eligibility({ verified: true, linkId, server: serverName || undefined });
+      if (!standing || standing.banned === true || standing.linked === false) return false;
+      return true;
+    } catch (error) {
+      if (error?.statusCode === 404) return true;
+      log.warn?.(`[cod.city] Eligibility refused a role grant for ${linkId}: ${error?.message || 'unavailable'}`);
+      return false;
+    }
+  }
+
   return {
     ttl: ROLE_TTL_MS,
     // The rank to add, or null. Never a removal. The argument is an Omerta link id.
     async addition(linkId) {
       const id = String(linkId || '').trim();
       if (!LINK_ID.test(id)) return null;
+      if (!(await eligible(id))) {
+        cache.delete(id);
+        return null;
+      }
       const hit = cache.get(id);
       if (hit && now() - hit.at < ROLE_TTL_MS) return hit.add;
       try {

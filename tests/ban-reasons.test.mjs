@@ -20,19 +20,24 @@ test('shared ban reasons have an id, a label, and a default duration', () => {
   assert.equal(banReasonText('cheating', ''), 'Cheating');
 });
 
-test('a global report keeps gKnuckle reason text and adds reason_id', async () => {
+test('a global report uses the rev 2 reportBan body', async () => {
   const store = await openAdminStore({ databaseUrl: 'memory', standalone: true, rootDir: '/tmp' });
   let body;
-  const client = { legacyReady: true, async call(request) { body = request.body; return { ok: true }; } };
-  const bans = createBanList({ store, client, serverName: 'local', mode: 'standalone', now: () => 1_700_000_000_000 });
-  const row = await bans.create({ steamId: '76561198000000000', playerName: 'A', scope: 'global', reason: 'cheating', notes: 'x'.repeat(200), actorId: 'admin' });
+  const omerta = { async reportBan(payload) { body = payload; return { ok: true }; } };
+  const bans = createBanList({ store, omerta, serverName: 'local', mode: 'standalone', now: () => 1_700_000_000_000 });
+  const row = await bans.create({ accountId: '123e4567-e89b-42d3-a456-426614174000', steamId: '76561198000000000', playerName: 'A', scope: 'global', reason: 'cheating', notes: 'x'.repeat(200), actorId: 'admin' });
   assert.equal(row.reason, 'cheating');
   assert.equal(row.notes.length, BAN_DETAIL_MAX);
-  const report = await bans.reportBan(row, { steamId: '76561198000000000', rank: 'owner' });
+  const report = await bans.reportBan(row, { accountId: '123e4567-e89b-42d3-a456-426614174099', rank: 'owner' });
   assert.equal(report.reported, true);
-  assert.equal(body.reason_id, 'cheating');
+  assert.equal(report.via, 'reportBan');
+  assert.equal(body.reasonId, 'cheating');
   assert.equal(body.reason, 'x'.repeat(BAN_DETAIL_MAX));
-  assert.equal(body.source, 'cod.city');
+  assert.equal(body.scope, 'all');
+  assert.equal(body.linkId, row.account_id);
+  assert.equal(body.actor, '123e4567-e89b-42d3-a456-426614174099');
+  const legacy = createBanList({ store, client: { legacyReady: true, async call() { throw Error('legacy path'); } }, serverName: 'local', mode: 'standalone' });
+  assert.deepEqual(await legacy.reportBan(row, { steamId: '76561198000000000', rank: 'owner' }), { reported: false });
   await store.close();
 });
 

@@ -36,5 +36,5 @@ test('neutral color settings preserve source color; hue and brightness update sh
 test('removed Netflix slots migrate without losing or duplicating game channels', () => {
   const slots = normalizeLayout(['netflix', 'zombies', null, 'customize']);
   assert.equal(slots.includes('netflix'), false); assert.equal(slots[1], 'zombies'); assert.equal(slots[3], 'customize');
-  assert.equal(new Set(slots.filter(Boolean)).size, 6);
+  assert.equal(new Set(slots.filter(Boolean)).size, 8);
 });

@@ -344,7 +344,15 @@ function matchUpstream() {
 function readyMultiplayerMaps(playlist = null) {
   try { const data = JSON.parse(readFileSync(join(root, 'build', 'multiplayer-maps.json'), 'utf8')); return ((playlist?.coop === 'survival' ? data.survival : data.maps) ?? []).filter(m => m.ready === true && typeof m.id === 'string' && typeof m.name === 'string'); } catch { return []; }
 }
-const matchmaking = createMatchmaking({ readyMaps: readyMultiplayerMaps, testFill: client => client.local, chatEmotes: account => omerta.emotes(account) });
+const matchmaking = createMatchmaking({
+  readyMaps: readyMultiplayerMaps,
+  testFill: client => client.local,
+  chatEmotes: account => omerta.emotes(account),
+  targetRank: ({ linkId, actor }) => {
+    if (config.mode !== 'illicit') return { ok: true };
+    return adminSuite.guardMatchTarget({ linkId, actorRole: actor?.role });
+  },
+});
 adminSuite = await createAdminSuite({
   config, omerta, rootDir: root,
   getMatchAdmin: () => matchmaking.commands.apply,
@@ -451,15 +459,30 @@ function adminServer(name) {
   if (!config.matchServers.length && !matchUpstream() && (!name || name === fallback)) return { name: fallback, origin: null };
   return null;
 }
+const MATCH_LINK = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 async function applyMatchCommand(command) {
   const server = adminServer(command?.server);
   if (!server) return { ok: false, error: 'Unknown match server. Type servers.' };
+  let next = command;
+  if (config.mode === 'illicit' && (command?.action === 'kick' || command?.action === 'ban')) {
+    let linkId = '';
+    if (!server.origin) {
+      const found = matchmaking.findAccount(command.target);
+      if (found.error) return { ok: false, error: found.error };
+      linkId = found.linkId || '';
+    } else if (MATCH_LINK.test(String(command.target || ''))) linkId = command.target;
+    if (linkId) {
+      const verdict = await adminSuite.guardMatchTarget({ linkId, actorRole: command.actor?.role });
+      if (!verdict.ok) return { ok: false, error: verdict.error };
+      next = { ...command, checkTargetRank: false };
+    }
+  }
   let data;
-  if (!server.origin) data = matchmaking.commands.apply(command);
+  if (!server.origin) data = await matchmaking.commands.apply(next);
   else {
     const key = keyForServer(server.name);
     if (!key) throw Object.assign(new Error('Match admin forwarding is not configured.'), { statusCode: 503 });
-    const raw = Buffer.from(JSON.stringify({ ...command, server: server.name }));
+    const raw = Buffer.from(JSON.stringify({ ...next, server: server.name }));
     const signed = signWorkerRequest(key, { method: 'POST', path: '/api/internal/admin', server: server.name, body: raw });
     const response = await fetch(new URL('/api/internal/admin', server.origin), {
       method: 'POST', headers: signed.headers,
@@ -491,10 +514,17 @@ async function applyMatchCommand(command) {
 }
 installMatchAdmin(createMatchAdmin({
   authorize: async account => {
+    if (config.mode === 'illicit') {
+      const decision = await omerta.adminRole({ ...account, verified: account.verified === true, server: config.serverName || '' });
+      const role = decision?.role;
+      if (!decision?.allowed || (role !== 'owner' && role !== 'admin')) return { allowed: false, role: null, error: decision?.error || 'Admin role required.' };
+      return { allowed: true, role };
+    }
     const described = await adminSuite.access.describe({
       accountId: account.linkId,
       name: account.name || '',
       verified: account.verified === true,
+      platformVerified: true,
     });
     if (described.rank !== 'owner' && described.rank !== 'admin') return { allowed: false, role: null, error: 'Admin role required.' };
     return { allowed: true, role: described.rank };
@@ -825,7 +855,7 @@ async function onRequest(request, response) {
       if (!body || body.server !== config.serverName) { json(response, 401, { error: 'Rejected.' }); return; }
       const apply = matchCommand();
       if (!apply) { json(response, 503, { error: 'Rejected.' }); return; }
-      json(response, 200, apply(body));
+      json(response, 200, await apply(body));
     } catch { json(response, 400, { error: 'Rejected.' }); }
     return;
   }
@@ -1222,7 +1252,7 @@ server.on('upgrade', async (request, socket) => {
           if (!gate.ok) { c.close(4403); return; }
           account = gate.identity || opened; clearTimeout(authTimer); authTimer = null; admitted = true;
           matchmaking.connect(c, { local: false, account });
-          adminSuite.attach(c, account);
+          adminSuite.attach(c, account).catch(error => console.error('[cod.city] admin attach failed:', error?.message || error));
         }).catch(() => c.close(4401));
         return;
       }
@@ -1251,7 +1281,7 @@ server.on('upgrade', async (request, socket) => {
   }
   admitted = true;
   matchmaking.connect(conn, { local, account });
-  adminSuite.attach(conn, account);
+  adminSuite.attach(conn, account).catch(error => console.error('[cod.city] admin attach failed:', error?.message || error));
 });
 
 let stopping = false;

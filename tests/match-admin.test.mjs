@@ -9,7 +9,7 @@ import { execCvarLine } from '../web/game/client-cvars.mjs';
 import { requestMatchAdmin, setMatchAdmin } from '../web/game/match-admin-client.mjs';
 import { loadConfig, publicConfig } from '../runtime/config.mjs';
 
-const OWNER = '76561199041513241';
+const OWNER = '76561198000000002';
 const alyx = { verified: true, linkId: '123e4567-e89b-42d3-a456-426614174000', name: 'Alyx' };
 const klaus = { verified: true, linkId: '123e4567-e89b-42d3-a456-426614174001', name: 'Klaus' };
 const connection = () => {
@@ -17,7 +17,7 @@ const connection = () => {
   return { sent, closed: false, send(message) { sent.push(message); }, close() { this.closed = true; } };
 };
 
-test('a client frame cannot kick, and a ban blocks the account until it expires', () => {
+test('a client frame cannot kick, and a ban blocks the account until it expires', async () => {
   let clock = 1_000;
   const matchmaking = createMatchmaking({ now: () => clock, readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }] });
   const first = connection(), second = connection();
@@ -26,14 +26,14 @@ test('a client frame cannot kick, and a ban blocks the account until it expires'
   matchmaking.message(first, { type: 'kick', target: 'Klaus' });
   matchmaking.message(first, { type: 'admin', action: 'ban', target: klaus.linkId });
   assert.equal(matchmaking.stats.clients, 2);
-  const kicked = matchmaking.commands.apply({ action: 'kick', target: 'Klaus' });
+  const kicked = await matchmaking.commands.apply({ action: 'kick', target: 'Klaus' });
   assert.equal(kicked.ok, true);
   assert.equal(matchmaking.stats.clients, 1);
-  assert.equal(matchmaking.commands.apply({ action: 'kick', target: 'missing' }).ok, false);
+  assert.equal((await matchmaking.commands.apply({ action: 'kick', target: 'missing' })).ok, false);
   const again = connection();
   matchmaking.connect(again, { account: klaus });
   assert.equal(matchmaking.stats.clients, 2, 'kick does not ban');
-  const banned = matchmaking.commands.apply({ action: 'ban', target: klaus.linkId });
+  const banned = await matchmaking.commands.apply({ action: 'ban', target: klaus.linkId });
   assert.equal(banned.persisted, false);
   assert.equal(banned.ttlMs, 15 * 60 * 1000);
   assert.equal(matchmaking.stats.clients, 1);
@@ -46,20 +46,20 @@ test('a client frame cannot kick, and a ban blocks the account until it expires'
   assert.equal(returns.closed, false);
 });
 
-test('end and announce apply only through the server command path', () => {
+test('end and announce apply only through the server command path', async () => {
   let clock = 1_000;
   const matchmaking = createMatchmaking({ now: () => clock, readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }] });
   const first = connection(), second = connection();
   matchmaking.connect(first, { account: alyx });
   matchmaking.connect(second, { account: klaus });
-  assert.match(matchmaking.commands.apply({ action: 'end', actor: { linkId: alyx.linkId } }).error, /Join a match/);
+  assert.match((await matchmaking.commands.apply({ action: 'end', actor: { linkId: alyx.linkId } })).error, /Join a match/);
   matchmaking.message(first, { type: 'search', playlist: { id: 'tdm' } });
   matchmaking.message(second, { type: 'search', playlist: { id: 'tdm' } });
   clock += 16_000;
   matchmaking.tick();
-  assert.equal(matchmaking.commands.apply({ action: 'announce', text: '  hello\nserver  ' }).text, 'helloserver');
+  assert.equal((await matchmaking.commands.apply({ action: 'announce', text: '  hello\nserver  ' })).text, 'helloserver');
   assert.equal(second.sent.at(-1).type, 'announce');
-  const ended = matchmaking.commands.apply({ action: 'end', actor: { linkId: alyx.linkId } });
+  const ended = await matchmaking.commands.apply({ action: 'end', actor: { linkId: alyx.linkId } });
   assert.equal(ended.ok, true);
   assert.equal(matchmaking.stats.clients, 0);
 });
@@ -112,7 +112,7 @@ test('the role check stays on the Omerta adapter', async () => {
   assert.match(calls[0], /eligibility/);
   assert.match(calls[1], /\/api\/integrations\/codcity\/access-role\//);
   assert.doesNotMatch(calls.join('\n'), /\/api\/private\//);
-  assert.equal(api.accessRole, undefined);
+  assert.equal(typeof api.accessRole, 'function');
   const cold = createOmertaIntegration({});
   assert.deepEqual(await cold.adminRole(alyx), { allowed: false, role: null, source: 'unavailable' });
 });

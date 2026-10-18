@@ -28,19 +28,21 @@ export function createBanList({ store, client, omerta, serverName, mode = 'stand
     if (!gates || mode !== 'illicit') return { checked: true, banned: false, error: false, source: gates ? 'standalone' : 'gates-off' };
     if (typeof omerta?.eligibility === 'function' && account.accountId) {
       try {
-        const standing = await omerta.eligibility({ verified: true, linkId: account.accountId });
+        const standing = await omerta.eligibility({ verified: true, linkId: account.accountId, server: serverName });
         return { checked: true, banned: standing?.banned === true, error: false, steamId: standing?.steamId || '', source: 'eligibility' };
-      } catch {
+      } catch (error) {
+        // 404 is the route not being deployed, same as adminRole. It is not a ban.
+        if (error?.statusCode === 404) return { checked: true, banned: false, error: false, source: 'eligibility-missing' };
         return { checked: false, banned: false, error: true, source: 'eligibility' };
       }
     }
     if (client?.legacyReady && account.accountId) {
       const result = await client.call({
         method: 'GET', auth: 'legacy',
-        path: `/api/integrations/codcity/eligibility/${encodeURIComponent(account.accountId)}`,
+        path: `/api/integrations/codcity/eligibility/${encodeURIComponent(account.accountId)}?server=${encodeURIComponent(serverName)}`,
       });
       if (result.ok) return { checked: true, banned: bannedFlag(result.data), error: false, steamId: result.data?.steamid64 || result.data?.steam_id || '', source: 'omerta' };
-      if (result.notShared) return { checked: true, banned: false, error: false, notShared: true, source: 'omerta' };
+      if (result.notShared || result.status === 404) return { checked: true, banned: false, error: false, notShared: result.notShared === true, source: 'omerta' };
       return { checked: false, banned: false, error: true, source: 'omerta' };
     }
     return { checked: false, banned: false, error: true, source: 'unchecked' };
@@ -149,28 +151,6 @@ export function createBanList({ store, client, omerta, serverName, mode = 'stand
           durationSeconds,
         });
         return { reported: result?.ok === true, via: 'reportBan' };
-      }
-      if (!global) return { reported: false };
-      const body = {
-        steamid64: row.steamid64,
-        account_id: row.account_id,
-        reason_id: row.reason,
-        reason: banReasonText(row.reason, detail),
-        detail,
-        source: 'cod.city',
-        notes: detail,
-        appeal: row.appeal,
-        expires_at: row.expires_at,
-        scope: 'global',
-        server: serverName,
-        actor_steamid64: actor?.steamId || null,
-      };
-      if (client?.legacyReady) {
-        const result = await client.call({ method: 'POST', auth: 'legacy', path: '/api/integrations/codcity/bans', body });
-        if (result.ok) return { reported: true, via: 'legacy' };
-        if (result.status === 404) log.warn?.('[cod.city] Omerta has no POST /api/integrations/codcity/bans yet. The local ban stands; the report was not stored by Omerta.');
-        else if (!result.featureOff) log.warn?.(`[cod.city] Global ban report failed (HTTP ${result.status || 0}). The local ban stands.`);
-        if (result.featureOff) return { reported: false, via: 'legacy', featureOff: true };
       }
       return { reported: false };
     },
