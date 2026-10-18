@@ -3,6 +3,8 @@ import { normalizeNameStyle } from './game/match-presentation.mjs';
 import { CUSTOMIZATION_LEVEL } from './player-unlocks.mjs';
 import { normalizePlayerStats, normalizeZombieRecords } from './player-stats.mjs';
 import { grenadeChoice } from './game/class-grenades.mjs';
+import { normalizeStreakLoadout } from './game/killstreaks.mjs';
+export { STREAK_CHOICES as CLASS_STREAKS, streakLabel } from './game/killstreaks.mjs';
 
 export const PROFILE_KEY = 'cod.city.profile.v1';
 export const CLASS_COUNT = 5;
@@ -38,7 +40,7 @@ const safeText = (value, fallback, limit) => typeof value === 'string' && value.
 const count = value => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 1_000_000_000) : 0;
 
 export function defaultClass(index = 0) {
-  return { id: `class-${index + 1}`, name: `Custom ${index + 1}`, primary: 'mp5k_zm', secondary: 'm1911_zm', lethal: 'frag', tactical: 'concussion' };
+  return { id: `class-${index + 1}`, name: `Custom ${index + 1}`, primary: 'mp5k_zm', secondary: 'm1911_zm', lethal: 'frag', tactical: 'concussion', streaks: normalizeStreakLoadout(null) };
 }
 
 function listIds(value) {
@@ -79,7 +81,8 @@ export function normalizeProfile(value) {
       primary: ids.has(entry?.primary) ? entry.primary : 'mp5k_zm',
       secondary: ids.has(entry?.secondary) ? entry.secondary : 'm1911_zm',
       lethal: grenadeChoice('lethal', entry?.lethal).id,
-      tactical: grenadeChoice('tactical', entry?.tactical).id };
+      tactical: grenadeChoice('tactical', entry?.tactical).id,
+      streaks: normalizeStreakLoadout(entry?.streaks) };
   });
   return { schema: 1, name: safeText(value?.name, 'Player', 20), nameStyle:normalizeNameStyle(value?.nameStyle??value),
     clan: typeof value?.clan === 'string' ? value.clan.replace(/[^a-z0-9]/gi, '').slice(0, 4) : '', xp: count(value?.xp),

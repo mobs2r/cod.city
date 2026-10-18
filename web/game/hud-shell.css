@@ -9,6 +9,8 @@
 .kill-icon svg{width:16px;height:16px;fill:currentColor;stroke:currentColor;stroke-width:.4}
 .kill-row[data-family=melee] .kill-icon,.kill-row[data-method~=melee] .kill-icon{color:#f2f2f2}
 .kill-row[data-family=explosive] .kill-icon,.kill-row[data-method~=grenade] .kill-icon{color:#ffb15a}
+.kill-row[data-streak] .kill-icon{color:#ffd27a}
+.kill-streak{font:700 10px/1 system-ui,sans-serif;letter-spacing:.12em;color:#ffe7b0}
 .kill-row[data-family=wonder] .kill-icon{color:#9af7ff}
 .kill-row[data-family=streak] .kill-icon,.kill-row[data-method~=killstreak] .kill-icon{color:#ffd27a}
 .kill-row[data-wallbang=true] .kill-icon{color:#d7ecff}
