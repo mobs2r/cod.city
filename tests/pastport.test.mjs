@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, createHmac, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, createHmac, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { canonicalQuery, canonicalString } from '../runtime/providers/ed25519-request.mjs';
+import { canonicalQuery, canonicalString, signOperatorRequest } from '../runtime/providers/ed25519-request.mjs';
 import { jcsCanonicalize } from '../runtime/providers/jcs.mjs';
 import { createLicenseProviders } from '../runtime/providers/index.mjs';
-import { createPastPortProvider, ed25519VerifyStrict, pastPortBaseUrl, pastPortRequestSha256, pastPortSubject, verifyLicenseResponse, parsePastPortVerifyKeys } from '../runtime/providers/pastport.mjs';
+import { createPastPortProvider, ed25519VerifyStrict, pastPortBaseUrl, pastPortCanonical, pastPortRequestSha256, pastPortSubject, parsePastPortVerifyKeys, parsePastPortWebhookSecrets, verifyLicenseResponse, verifyPastPortWebhook } from '../runtime/providers/pastport.mjs';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const jwk = publicKey.export({ format: 'jwk' });
@@ -218,7 +218,15 @@ test('a missing title, an extra title, a raw claim id, and a null license on a g
   assert.equal(check(envelope(falseRow), { nonce }).ok, true);
   const revised = titles(false, null);
   revised.RCDE52 = { ...revised.RCDE52, revision: 4 };
-  assert.equal(check(envelope(payload({ nonce, path, rows: revised })), { nonce }).ok, true);
+  assert.equal(check(envelope(payload({ nonce, path, rows: revised })), { nonce }).reason, 'payload');
+  const extraFalse = titles(false, null);
+  extraFalse.RCDE52 = { ...extraFalse.RCDE52, status: 'banned' };
+  assert.equal(check(envelope(payload({ nonce, path, rows: extraFalse })), { nonce }).reason, 'payload');
+  for (const field of ['status', 'tier', 'cache_seconds']) {
+    const marked = payload({ nonce, path, rows: titles(true, expiresAt) });
+    marked[field] = field === 'cache_seconds' ? 60 : 'gold';
+    assert.equal(check(envelope(marked), { nonce }).reason, 'payload', field);
+  }
   const offsetExpiry = titles(true, expiresAt);
   offsetExpiry.SM8E52 = { ...offsetExpiry.SM8E52, expires_at: '2026-10-18T12:10:00+00:00' };
   assert.equal(check(envelope(payload({ nonce, path, rows: offsetExpiry })), { nonce }).reason, 'payload');
@@ -438,6 +446,21 @@ test('the published test kid and public key are refused outside tests', () => {
   const allowed = parsePastPortVerifyKeys(map, { allowTestKeys: true });
   assert.equal(allowed.has(testKid), true);
   assert.equal(allowed.has('alias'), true);
+  const operatorRaw = Buffer.from('2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40', 'hex').toString('base64url');
+  const operatorMap = JSON.stringify({ 'codcity-test-ed25519-2026': { key: operatorRaw, not_after: NOT_AFTER } });
+  assert.equal(parsePastPortVerifyKeys(operatorMap).size, 0);
+  assert.equal(parsePastPortVerifyKeys(operatorMap, { allowTestKeys: true }).has('codcity-test-ed25519-2026'), true);
+  const webhookMap = JSON.stringify({ 'codcity-webhook-test-2026': 'TEST-ONLY-pastport-webhook-secret-do-not-use-in-prod', 'cod-1': WEBHOOK_SECRET });
+  assert.equal(parsePastPortWebhookSecrets(webhookMap).has('codcity-webhook-test-2026'), false);
+  assert.equal(parsePastPortWebhookSecrets(webhookMap).has('cod-1'), true);
+  assert.equal(parsePastPortWebhookSecrets(webhookMap, '', { allowTestKeys: true }).has('codcity-webhook-test-2026'), true);
+  const quiet = { error() {}, warn() {} };
+  const blockedProvider = createPastPortProvider({
+    enabled: true, baseUrl: 'https://pastport.example', keyId: 'codcity-test-ed25519-2026',
+    privateKey: 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100',
+    verifyKeys: VERIFY_KEYS, clientId: CLIENT, log: quiet,
+  });
+  assert.equal(blockedProvider.enabled, false);
   const previous = process.env.NODE_ENV;
   process.env.NODE_ENV = 'test';
   try {
@@ -450,9 +473,10 @@ test('the published test kid and public key are refused outside tests', () => {
 
 test('published PastPort vectors verify under the test-only key', () => {
   const expectedSha = {
-    v1_get_illicit_mixed: '1faaa7631897e83bb88247d0d51f53e11c81f2f266b88ab736c2538a47582840',
-    v2_get_subject_all_false: '9f72d593bc726796c17ed237e32859250944cf4163cdcad58e8268eeb43ba0f5',
-    v3_post_check_single: '52e959e8a6799113e6fc9cdeb2bcba01fb6382f0c764c4c1b880099d23c03ab6',
+    v1_get_illicit_mixed: 'a6233e66472b1582a3e390a9771aad5b22db3e2cc4c5db2fab0e8b0c42736c45',
+    v2_get_subject_all_false: '2a9f175bd44bae332e46217dff57953edc3dbef4703456fb3179d4c83c7c32b2',
+    v3_post_check_single: '1cc6bb6916f907b566729cfdcd2d1d1168809d80b42a9579a4336516e6654fa7',
+    v4_get_illicit_stale_all_false: 'bba956c78485746031b6dc369a0b3eee48dccb134028af5ee24b6bbf00e06427',
   };
   const file = JSON.parse(readFileSync(new URL('./fixtures/pastport-test-vectors.json', import.meta.url), 'utf8'));
   const keys = parsePastPortVerifyKeys(JSON.stringify({
@@ -474,6 +498,8 @@ test('published PastPort vectors verify under the test-only key', () => {
     });
     assert.equal(line, vector.request.canonical_request_string, vector.label);
     assert.equal(line.endsWith('\n'), false, vector.label);
+    assert.equal(line.split('\n').at(-1), file.test_operator_key.key_id, vector.label);
+    assert.equal(Date.parse(vector.payload.issued_at), vector.request.timestamp * 1000, vector.label);
     assert.equal(vector.request.req_sha256, expectedSha[vector.label], vector.label);
     assert.equal(pastPortRequestSha256({
       method: vector.request.method, path: vector.request.path, query, timestamp: String(vector.request.timestamp),
@@ -487,7 +513,7 @@ test('published PastPort vectors verify under the test-only key', () => {
       keys,
       nonce: vector.request.nonce,
       query: illicit ? { illicitId: illicit } : { subject: vector.payload.subject },
-      now: Date.parse(vector.payload.issued_at), // clock is issued_at; the request timestamp is not compared yet
+      now: Date.parse(vector.payload.issued_at),
       reqSha256: vector.request.req_sha256,
       https: true,
       clientId: vector.payload.client_id,
@@ -498,4 +524,54 @@ test('published PastPort vectors verify under the test-only key', () => {
     assert.equal(checked.ok, true, vector.label);
     assert.equal(checked.reason, undefined, vector.label);
   }
+  const webhook = file.webhook_vectors[0];
+  assert.equal(webhook.label, 'w1_webhook_license_released');
+  const hmac = pastPortCanonical({
+    method: webhook.method,
+    path: webhook.path,
+    timestamp: webhook.headers['X-PastPort-Timestamp'],
+    nonce: webhook.headers['X-PastPort-Nonce'],
+    eventId: webhook.headers['X-PastPort-Event-Id'],
+    keyId: webhook.headers['X-PastPort-Key-Id'],
+    raw: webhook.body,
+  });
+  assert.equal(hmac, webhook.hmac_input_string);
+  assert.equal(createHmac('sha256', webhook.secret_utf8_TEST_ONLY).update(hmac).digest('hex'), webhook.signature_hex);
+  const accepted = verifyPastPortWebhook({
+    secrets: new Map([[webhook.headers['X-PastPort-Key-Id'], webhook.secret_utf8_TEST_ONLY]]),
+    headers: webhook.headers,
+    raw: webhook.body,
+    path: webhook.path,
+    now: () => Number(webhook.headers['X-PastPort-Timestamp']) * 1000,
+  });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.body.type, 'license.released');
+  const request = file.request_signature_vectors[0];
+  assert.equal(request.label, 'r1_operator_request_signature');
+  const requestLine = canonicalString({
+    method: request.method,
+    path: request.path,
+    query: request.url_query,
+    timestamp: request.headers['X-PastPort-Timestamp'],
+    nonce: request.headers['X-PastPort-Nonce'],
+    body: '',
+    keyId: request.headers['X-PastPort-Key-Id'],
+  });
+  assert.equal(requestLine, request.canonical_request_string);
+  assert.equal(requestLine.split('\n').at(-1), file.test_operator_key.key_id);
+  assert.equal(createHash('sha256').update(requestLine).digest('hex'), request.req_sha256);
+  const signed = signOperatorRequest({
+    secret: file.test_operator_key.private_key_seed_hex_TEST_ONLY,
+    method: request.method,
+    path: request.path,
+    query: request.url_query,
+    timestamp: request.headers['X-PastPort-Timestamp'],
+    nonce: request.headers['X-PastPort-Nonce'],
+    body: '',
+    keyId: request.headers['X-PastPort-Key-Id'],
+  });
+  assert.equal(signed, request.signature_base64url);
+  const operatorRaw = Buffer.from(file.test_operator_key.public_key_raw_hex, 'hex');
+  const operatorKey = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), operatorRaw]), format: 'der', type: 'spki' });
+  assert.equal(ed25519VerifyStrict(operatorKey, Buffer.from(requestLine), Buffer.from(signed, 'base64url'), operatorRaw), true);
 });
