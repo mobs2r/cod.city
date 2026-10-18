@@ -64,6 +64,26 @@ const mapThumbnails = createMapThumbnails({ readSource: async descriptor => {
   return bytes;
 } });
 const backpackPreview = createBackpackPreview({ gateway: bunnyAssets, onError: code => console.warn('[Backpack preview]', code) });
+// Catalog and file requests share one Omerta answer per account. developerAccess
+// plus licenses can take about 35s, so a 60s cache covers a burst of file reads.
+const previewAccessCache = new Map();
+const PREVIEW_ACCESS_TTL_MS = 60_000;
+function backpackPreviewAccess(request) {
+  const linkId = omerta.fromRequest(request)?.linkId;
+  if (!linkId) return authenticatedAccess(request);
+  const now = Date.now(), hit = previewAccessCache.get(linkId);
+  if (hit?.status && now - hit.at < PREVIEW_ACCESS_TTL_MS) return Promise.resolve(hit.status);
+  if (hit?.pending) return hit.pending;
+  const pending = authenticatedAccess(request).then(status => {
+    previewAccessCache.set(linkId, { at: Date.now(), status });
+    return status;
+  }, error => {
+    if (previewAccessCache.get(linkId)?.pending === pending) previewAccessCache.delete(linkId);
+    throw error;
+  });
+  previewAccessCache.set(linkId, { at: now, pending });
+  return pending;
+}
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
 // Railway and other container hosts route traffic to the process through the
 // injected PORT and require a non-loopback bind (runtime/config.mjs). Local
@@ -228,8 +248,8 @@ async function sendSliceFile(request, response, id) {
 // outputs computed from the discs) is served only to the loopback developer.
 // Hosted builds follow bring-your-own-disc: each player's disc is decoded in
 // their browser and nothing retail-derived is served to non-loopback clients.
-const RETAIL_API = [/^\/api\/slice(\/|$)/, /^\/api\/native-kino$/, /^\/api\/native-mp$/, /^\/api\/native-t4$/, /^\/api\/native-t4mp$/, /^\/api\/customization(\/|$)/, /^\/api\/channel-art(\/|$)/];
-const RETAIL_BUILD = /^\/build\/(kino-|ai-|native-|mp-|t4-|t4mp-|t5-|host-|shared-armory|database-|multiplayer-|screenshots\/|channel-art|[^/]+\.bin$)/;
+const RETAIL_API = [/^\/api\/slice(\/|$)/, /^\/api\/playable-slices$/, /^\/api\/runtime$/, /^\/api\/native-kino$/, /^\/api\/native-mp$/, /^\/api\/native-t4$/, /^\/api\/native-t4mp$/, /^\/api\/customization(\/|$)/, /^\/api\/channel-art(\/|$)/];
+const RETAIL_BUILD = /^\/build\/(kino-|ai-|native-|mp-|t4-|t4mp-|t5-|host-|shared-armory|database-|multiplayer-|screenshots\/|channel-art|playable-slices\.json$|unified\.json$|[^/]+\.bin$)/;
 function retailRoute(pathname) { return RETAIL_API.some(r => r.test(pathname)) || RETAIL_BUILD.test(pathname); }
 function retailAllowed(request) { return localDevelopmentStatus(request, { bindHost: host }).unlocked; }
 
@@ -286,7 +306,7 @@ const server = createServer(async (request, response) => {
 
   if (requestUrl.pathname === '/api/backpack-preview/catalog' || requestUrl.pathname === '/api/backpack-preview/file') {
     if (request.method !== 'GET') { json(response, 405, { error: 'Method not allowed' }); return; }
-    const previewAccess = await authenticatedAccess(request);
+    const previewAccess = await backpackPreviewAccess(request);
     if (!hasGameAccess(previewAccess)) {
       json(response, previewAccess.accountVerified ? 403 : 401, { error: previewAccess.accountVerified ? 'Verified title entitlements or a developer grant are required.' : 'Sign in to view loadout models.' });
       return;
@@ -398,7 +418,7 @@ const server = createServer(async (request, response) => {
     catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'PiLLS unavailable.' }); }
     return;
   }
-  const pillAction = /^\/api\/account\/pills\/(roll|equip|draw|swallow)$/.exec(requestUrl.pathname)?.[1];
+  const pillAction = /^\/api\/account\/pills\/(roll|draw|swallow)$/.exec(requestUrl.pathname)?.[1];
   if ((pillAction || ['/api/account/prestige', '/api/account/equip'].includes(requestUrl.pathname)) && request.method === 'POST') {
     // Cookie-authenticated inventory mutations must originate on this site.
     let sameOrigin = false;
@@ -446,7 +466,7 @@ const server = createServer(async (request, response) => {
           ...(asset.headers.get('content-range') ? { 'Content-Range': asset.headers.get('content-range') } : {}) });
         const stream = Readable.fromWeb(asset.body); stream.on('error', () => response.destroy());
         response.on('close', () => stream.destroy()); stream.pipe(response);
-      } catch (error) { json(response, error.statusCode || 503, { error: error.message, ...(error.size ? { size: error.size } : {}) }); }
+      } catch (error) { json(response, error.statusCode || 503, { error: 'Protected pack is unavailable.' }); }
       return;
     }
   }
@@ -683,8 +703,8 @@ const server = createServer(async (request, response) => {
         return;
       }
       json(response, 501, { error: "Unified runtime launch packaging is not implemented" });
-    } catch (error) {
-      json(response, 500, { error: error?.message || "Runtime launch failed" });
+    } catch {
+      json(response, 500, { error: 'Runtime launch failed' });
     }
     return;
   }

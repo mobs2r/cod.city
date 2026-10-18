@@ -17,6 +17,9 @@ test('all five title checks are mandatory; identity, local disc headers, partial
   assert.equal(channelAccessible('customize', null), false);
   assert.equal(channelAccessible('info', null), true);
   assert.equal(channelAccessible('licenses', null), true);
+  const discGrant = grant();
+  for (const title of REQUIRED_TITLES) discGrant.access.titles[title].provider = 'disc';
+  assert.equal(hasGameAccess(discGrant, 1000), true);
   for (const mode of ['multiplayer', 'zombies', 'survival', 'coop', 'unknown']) assert.equal(channelAccessible(mode, accessStatus()), false);
 });
 

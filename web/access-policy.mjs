@@ -16,7 +16,7 @@ export function hasGameAccess(status, now = Date.now()) {
   return hasVerifiedAccount(status) &&
     access?.status === 'verified' && Number.isSafeInteger(access.expiresAt) && access.expiresAt > now &&
     REQUIRED_TITLES.every(title => access.titles?.[title]?.status === 'verified' &&
-      ['steam', 'xbox', 'psn'].includes(access.titles[title].provider));
+      ['steam', 'xbox', 'psn', 'disc'].includes(access.titles[title].provider));
 }
 // Signed-out and unentitled players only get these two shelves. Every game,
 // editor, and disc-asset channel stays locked until hasGameAccess (verified

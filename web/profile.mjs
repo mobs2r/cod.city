@@ -59,13 +59,28 @@ export function normalizeProfile(value) {
     classes, discs: SOURCES.filter(source => value?.discs?.some(disc => disc.source === source.discId && disc.status === 'recognized-header')).map(source => ({ source: source.discId, status: 'recognized-header' })) };
 }
 
-// This is cod.city progression, not a claim to reproduce retail XP tables.
-// Level = 1 + floor(sqrt(xp / 500)), capped at MAX_RANK (40, the server cap).
-// Reaching level n takes 500 * (n - 1)^2 XP, so rank 40 starts at 760,500 XP.
+// Server progression, not a retail XP table. Leaving a level costs
+// min(5000, 1000 + 250 * (level - 1)) XP. Rank 40 starts at 161,000 XP.
+export function xpToNext(level) {
+  const current = Number.isSafeInteger(level) && level >= 1 ? level : 1;
+  if (current >= MAX_RANK) return 0;
+  return Math.min(5000, 1000 + 250 * (current - 1));
+}
+export function levelForXp(xp) {
+  const total = count(xp);
+  let level = 1, spent = 0;
+  while (level < MAX_RANK) {
+    const need = xpToNext(level);
+    if (total < spent + need) break;
+    spent += need;
+    level += 1;
+  }
+  const need = xpToNext(level);
+  return { level, xp: total, next: level >= MAX_RANK ? null : spent + need, progress: level >= MAX_RANK ? 1 : (total - spent) / need };
+}
 export function rankForXP(xp) {
-  const total = count(xp), level = Math.min(MAX_RANK, 1 + Math.floor(Math.sqrt(total / 500)));
-  const floor = 500 * (level - 1) ** 2, next = 500 * level ** 2;
-  return { level, xp: total, next: level === MAX_RANK ? null : next, progress: level === MAX_RANK ? 1 : (total - floor) / (next - floor) };
+  const rank = levelForXp(xp);
+  return { level: rank.level, xp: rank.xp, next: rank.next, progress: rank.progress };
 }
 
 export function loadoutForMode(profile, mode, level = rankForXP(profile?.xp).level) {

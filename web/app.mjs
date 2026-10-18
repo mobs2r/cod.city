@@ -395,7 +395,9 @@ function renderModeView() {
     $('#mode-view').querySelectorAll('[data-channel-step]').forEach(button => {
       button.onclick = () => {
         const step = Number(button.dataset.channelStep);
-        do state.selected = (state.selected + step + MODES.length) % MODES.length; while (!modeOpen(MODES[state.selected].id));
+        let steps = 0;
+        do { state.selected = (state.selected + step + MODES.length) % MODES.length; steps += 1; } while (!modeOpen(MODES[state.selected].id) && steps < MODES.length);
+        if (!modeOpen(MODES[state.selected].id)) { $('#mode-dialog').close(); return; }
         clickSound(); renderModeView();
         $('#mode-view').querySelector('[data-channel-step="' + step + '"]').focus();
       };
