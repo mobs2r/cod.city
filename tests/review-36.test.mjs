@@ -479,16 +479,19 @@ for (const item of BAN_REPORTS) {
     assert.equal('code' in item.body, item.body.code != null);
     assert.ok(outcome.guest.closed);
     assert.equal(outcome.result.ok, false);
+    assert.equal(outcome.result.linkId, PLAYER_LINK);
     if (item.lift) {
       assert.equal(outcome.result.lifted, true);
+      assert.equal(outcome.result.localBan, undefined);
       assert.equal(outcome.result.error, item.body.error);
       assert.equal(outcome.local, false);
       assert.equal(outcome.lobby, false);
       return;
     }
+    const sentence = item.body.error.endsWith('.') ? item.body.error : `${item.body.error}.`;
     assert.equal(outcome.result.lifted, undefined);
-    if (item.status >= 500) assert.equal(outcome.result.error, `${item.body.error}. Omerta did not record this ban.`);
-    else assert.equal(outcome.result.error, item.body.error);
+    assert.equal(outcome.result.localBan, true);
+    assert.equal(outcome.result.error, `Banned guest here for 15 minutes. ${sentence} Omerta did not record this ban.`);
     assert.equal(outcome.local, true);
     assert.equal(outcome.lobby, true);
   });
@@ -517,7 +520,7 @@ test('the web resolves a remote name and never defers that kick or ban', () => {
   const body = source.slice(at, source.indexOf('guard:', at));
   assert.equal(body.includes('defer'), false);
   assert.match(body, /action: 'resolve'/);
-  assert.match(body, /linkId: target/);
+  assert.match(body, /toLowerCase\(\)/);
 });
 
 test("a remote kick or ban by name leaves the owner's socket open and still works without a worker API secret", async () => {
@@ -626,6 +629,92 @@ test('gates-on eligibility 404 fails closed and beforeTicket passes the server',
     assert.equal(await closed.addition(ADMIN_LINK), null);
     const open = createRoleLookup({ omerta: roleOmerta, serverName: 'match', gates: false, log: quiet });
     assert.equal(await open.addition(ADMIN_LINK), 'admin');
+  } finally {
+    await suite.close();
+    await rm(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('a kept local ban is audited as partial, and a lifted ban still audits the kick', async () => {
+  const matchmaking = createMatchmaking();
+  const serverBans = createServerBans();
+  const socket = () => ({ closed: false, sent: [], send() {}, close(code) { this.closed = code || true; } });
+  const guest = socket();
+  matchmaking.connect(guest, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+  let report = { ok: false, status: 503, error: 'Could not record Cod.City ban', code: 'target_lookup_failed' };
+  const admin = createMatchAdmin({
+    authorize: async () => ({ allowed: true, role: 'admin', immunity: 80 }),
+    paceMs: 0,
+    apply: command => runMatchAdminAction({
+      command,
+      resolveLocal: () => matchmaking.findAccount(command.target),
+      guard: () => ({ ok: true }),
+      apply: next => matchmaking.commands.apply(next),
+      rememberBan: id => serverBans.ban('match', id),
+      reportBan: async () => report,
+      liftBan: id => { serverBans.lift('match', id); matchmaking.unban(id); },
+    }),
+  });
+  const actor = { verified: true, linkId: ADMIN_LINK, name: 'adm' };
+  const kept = await admin.handle(actor, { action: 'ban', target: 'guest' });
+  assert.equal(kept.status, 409);
+  assert.equal(kept.body.ok, false);
+  assert.equal(kept.body.localBan, true);
+  assert.equal(kept.body.linkId, undefined);
+  assert.equal(kept.body.error, 'Banned guest here for 15 minutes. Could not record Cod.City ban. Omerta did not record this ban.');
+  assert.equal(serverBans.banned('match', PLAYER_LINK), true);
+  assert.equal(matchmaking.banned(PLAYER_LINK), true);
+  const partial = admin.recent().at(-1);
+  assert.equal(partial.action, 'ban');
+  assert.equal(partial.result, 'partial');
+  assert.equal(partial.targetLinkId, PLAYER_LINK);
+  serverBans.lift('match', PLAYER_LINK);
+  matchmaking.unban(PLAYER_LINK);
+  const again = socket();
+  matchmaking.connect(again, { account: { verified: true, linkId: PLAYER_LINK, name: 'guest' } });
+  report = { ok: false, status: 403, error: 'The Omerta owner cannot be banned', code: 'owner_target' };
+  const lifted = await admin.handle(actor, { action: 'ban', target: 'guest' });
+  assert.equal(lifted.status, 409);
+  assert.equal(lifted.body.lifted, true);
+  assert.equal(lifted.body.error, 'The Omerta owner cannot be banned');
+  assert.ok(again.closed);
+  assert.equal(serverBans.banned('match', PLAYER_LINK), false);
+  const rows = admin.recent();
+  const kick = rows.find(row => row.action === 'kick');
+  assert.equal(kick.result, 'ok');
+  assert.equal(kick.targetLinkId, PLAYER_LINK);
+  assert.equal(rows.at(-1).action, 'ban');
+  assert.equal(rows.at(-1).result, 'refused');
+  assert.equal(rows.at(-1).targetLinkId, PLAYER_LINK);
+});
+
+test('guardMatchTarget lowercases the link before the role lookup', async () => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'codcity-link-'));
+  const seen = [];
+  const suite = await createAdminSuite({
+    config: { mode: 'illicit', hosted: false, illicitApiUrl: 'https://omerta.example', codcityApiSecret: 'k'.repeat(32), publicOrigin: '' },
+    rootDir,
+    env: { CODCITY_AGE_CHECK: 'off', CODCITY_SERVER_NAME: 'match' },
+    fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+    omerta: {
+      async accessRole(link) {
+        seen.push(link);
+        return { allowed: false, role: null };
+      },
+      async eligibility({ linkId }) {
+        seen.push(linkId);
+        return { linked: true, banned: false, steamId: '' };
+      },
+      async illicitId() { return { illicitId: null, unavailable: true }; },
+    },
+    log: quiet,
+  });
+  try {
+    const link = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
+    const verdict = await suite.guardMatchTarget({ linkId: link.toUpperCase(), actorRole: 'admin', actorImmunity: 80, action: 'kick' });
+    assert.equal(verdict.ok, true);
+    assert.equal(seen.length > 0, true);
+    assert.equal(seen.every(value => value === link), true);
   } finally {
     await suite.close();
     await rm(rootDir, { recursive: true, force: true });

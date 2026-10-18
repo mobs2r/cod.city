@@ -59,7 +59,9 @@ export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now
         reason: input?.reason,
       });
       const safe = result && typeof result === 'object' ? result : { ok: false, error: 'The match server rejected the admin command.' };
-      note(safe.ok === false ? 'refused' : 'ok', safe.linkId || null);
+      const targetLinkId = safe.linkId ? String(safe.linkId).toLowerCase() : null;
+      if (safe.lifted === true && targetLinkId) record({ actor, action: 'kick', target: target || null, targetLinkId, server, result: 'ok' });
+      note(safe.localBan === true ? 'partial' : (safe.ok === false ? 'refused' : 'ok'), targetLinkId);
       const { linkId: _linkId, ...publicResult } = safe;
       return { status: safe.ok === false ? 409 : 200, body: { admin: true, ...publicResult } };
     },
@@ -166,14 +168,16 @@ export async function runMatchAdminAction({ command, resolveLocal, guard, apply,
   catch { reported = null; }
   if (!reported || reported.ok === true) return data;
   const detail = String(reported.error || '').replace(/[\u0000-\u001f]/g, '').trim();
+  const linkId = String(data.linkId).toLowerCase();
   if (banReportLiftsLocal(reported)) {
     await liftBan?.(data.linkId);
-    return { ok: false, lifted: true, error: detail || 'Omerta refused this ban.' };
+    return { ok: false, lifted: true, linkId, error: detail || 'Omerta refused this ban.' };
   }
-  const missed = reported.status >= 500 || reported.status == null;
-  const recorded = detail ? (detail.endsWith('.') ? detail : `${detail}.`) : '';
-  const note = missed
-    ? (recorded ? `${recorded} Omerta did not record this ban.` : 'Omerta did not record this ban.')
-    : (detail || 'Omerta refused this ban.');
-  return { ok: false, error: note };
+  const sentence = detail ? (detail.endsWith('.') ? detail : `${detail}.`) : '';
+  const name = String(data.name || '').replace(/[\u0000-\u001f]/g, '').trim();
+  const lead = `Banned ${name || 'that player'} here for 15 minutes.`;
+  const error = sentence
+    ? `${lead} ${sentence} Omerta did not record this ban.`
+    : `${lead} Omerta did not record this ban.`;
+  return { ok: false, localBan: true, linkId, error };
 }

@@ -488,12 +488,17 @@ async function applyMatchCommand(command) {
     command,
     resolveLocal: async () => {
       if (!punitive) return null;
-      if (!server.origin) return matchmaking.findAccount(command.target);
+      const lowerLink = value => String(value || '').trim().toLowerCase();
+      if (!server.origin) {
+        const found = matchmaking.findAccount(command.target);
+        if (!found?.linkId) return found;
+        return { ...found, linkId: lowerLink(found.linkId) };
+      }
       const target = String(command.target || '');
-      if (MATCH_LINK.test(target)) return { linkId: target };
+      if (MATCH_LINK.test(target)) return { linkId: lowerLink(target) };
       const resolved = await forwardMatchAdmin(server, { action: 'resolve', target });
       if (!resolved || resolved.ok === false || !resolved.linkId) return { error: resolved?.error || 'That player is not on this server.' };
-      return { linkId: resolved.linkId, steamId: resolved.steamId || '', name: resolved.name || '' };
+      return { linkId: lowerLink(resolved.linkId), steamId: resolved.steamId || '', name: resolved.name || '' };
     },
     guard: target => adminSuite.guardMatchTarget(target),
     apply: next => server.origin ? forwardMatchAdmin(server, next) : matchmaking.commands.apply(next),

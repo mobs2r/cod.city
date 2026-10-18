@@ -382,7 +382,7 @@ export async function createAdminSuite({ config, omerta, rootDir, env = process.
     // decision itself is mayActOn, so an owner marker and an equal immunity
     // refuse before anyone is dropped.
     async guardMatchTarget({ linkId, steamId = '', name = '', actorRole, actorImmunity, action = 'kick' } = {}) {
-      const id = String(linkId || '').trim();
+      const id = String(linkId || '').trim().toLowerCase();
       if (!id) return { ok: false, error: 'That account could not be checked. The action was refused.' };
       const punitive = action === 'ban' ? 'ban' : 'kick';
       let roleChecked = false;
