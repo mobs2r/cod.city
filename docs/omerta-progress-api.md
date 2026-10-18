@@ -1,10 +1,17 @@
 # Omerta match progress
 
 cod.city does not write account XP. `awardCodcityMatchProgress` in Omerta is
-the writer. `supabase/migrations/20261018044000_codcity_match_progression.sql`
-does not define `record_codcity_match`. It adds `codcity_matches.recorded_at`
-and the index on `(account_id, recorded_at)` so this writer has a column.
-Apply and mirror that file from crabcoin-api, not from a cod.city deploy.
+the writer.
+
+The per-match record and the daily cap window are `codcity_matches.recorded_at`.
+`supabase/migrations/20261018044000_codcity_match_progression.sql` adds that
+column and the index on `(account_id, recorded_at)`. It does not define
+`record_codcity_match`. Apply and mirror that file from crabcoin-api, not
+from a cod.city deploy.
+
+`codcity_match_awards` is a dependency, not a table this pull request
+creates. Vlad owns it and creates it in crabcoin-api's migrations, alongside
+`awardCodcityMatchProgress`.
 
 Omerta at `4ebd90e` does not yet serve
 `GET /api/integrations/codcity/eligibility/:link`,
@@ -16,9 +23,9 @@ for the admin role). Any other error stays fail-closed.
 
 ## Award time
 
-The daily window is the UTC day of `recorded_at`, which is `now()` when the
-award row is inserted. Do not sum `played_at`. A backdated `played_at` must
-not open another 50,000.
+The daily window is the UTC day of `codcity_matches.recorded_at`, which is
+`now()` when that match row is inserted. Do not sum `played_at`. A backdated
+`played_at` must not open another 50,000.
 
 `played_at` older than 1 hour is rejected. `played_at` more than 5 minutes
 in the future is rejected. A value inside that window is stored as
@@ -29,7 +36,9 @@ in the future is rejected. A value inside that window is stored as
 cod.city submits an award only when the match worker's own simulation
 measured the match. The browser does not send stats that award XP. Local
 play, Combat Training, bot lobbies, and progression tickets are not
-submitted. A row with `training` true awards 0 XP.
+submitted. Training, local, and bot matches award 0 XP, pending Alyx's
+confirmation via Vlad. A row with `training` true awards 0 XP. It does not
+select another cap.
 
 | Source | Per-kill rate | Daily account XP |
 | --- | --- | --- |
@@ -51,24 +60,27 @@ measure objectives or assists, so those add nothing. Duration caps the
 match total at 8 XP per second, up to 2,500, and is not itself an XP grant.
 Killstreak XP and weapon-kill maps are not simulation counters and stay 0.
 
-## `codcity_match_awards`
+## `codcity_match_awards` (dependency)
 
-One row per awarded match, written by `awardCodcityMatchProgress`:
+This repository does not create `codcity_match_awards`. Vlad owns that
+ledger and creates it in crabcoin-api's migrations, alongside
+`awardCodcityMatchProgress`. The per-match record and the cap window added
+here are `codcity_matches.recorded_at`.
+
+Expected shape of Vlad's ledger, one row per awarded match:
 
 | Column | Use |
 | --- | --- |
 | `account_id` | `codcity_links.account_id` |
 | `match_id` | match id cod.city already dedupes |
 | `xp` | clamped award |
-| `training` | must award 0. cod.city does not send these rows |
+| `training` | awards 0 XP. Training, local, and bot matches award 0, pending Alyx's confirmation via Vlad |
 | `played_at` | client clock, after the 1 hour / 5 minute check |
-| `recorded_at` | `now()` at insert. This is the cap window. |
+| `recorded_at` | `now()` at insert on the match row. The cap window is `codcity_matches.recorded_at` |
 
 Primary key `(account_id, match_id)`. Insert `on conflict do nothing` and
-do not add XP again. Index `(account_id, recorded_at)` for the daily sum.
-The same rules apply if the award is stored on `codcity_matches` instead of
-a separate ledger: the cap still reads `recorded_at`, and `training`
-selects the 5,000 cap.
+do not add XP again. The daily sum reads `codcity_matches.recorded_at`, the
+column this migration adds, not a 5,000 training cap.
 
 The signed worker report is the only account-XP submission. It carries the
 simulation's counters. `POST /api/matches/complete` from the browser sends a
