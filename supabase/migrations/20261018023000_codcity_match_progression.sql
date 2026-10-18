@@ -141,7 +141,15 @@ alter table codcity_matches
 update codcity_matches set weapon_kills = '{}'::jsonb where weapon_kills is null;
 
 do $$
+declare
+  definition text;
 begin
+  select pg_get_constraintdef(oid) into definition
+  from pg_constraint
+  where conname = 'codcity_matches_weapon_kills_check' and conrelid = 'codcity_matches'::regclass;
+  if definition is not null and position('strict' in definition) = 0 then
+    alter table codcity_matches drop constraint codcity_matches_weapon_kills_check;
+  end if;
   if not exists (
     select 1 from pg_constraint
     where conname = 'codcity_matches_weapon_kills_check' and conrelid = 'codcity_matches'::regclass
@@ -151,7 +159,7 @@ begin
       check (
         jsonb_typeof(weapon_kills) = 'object'
         and pg_column_size(weapon_kills) < 8192
-        and not jsonb_path_exists(weapon_kills, '$.* ? (@.type() != "number" || @ < 0 || @ > 10000)')
+        and not jsonb_path_exists(weapon_kills, 'strict $.* ? (@.type() != "number" || @ < 0 || @ > 10000 || @.floor() != @)')
       ) not valid;
   end if;
 end $$;
@@ -235,6 +243,9 @@ alter table codcity_unlocks validate constraint codcity_unlocks_account_id_fkey;
 alter table codcity_weapon_progress enable row level security;
 alter table codcity_challenge_progress enable row level security;
 alter table codcity_unlocks enable row level security;
+alter table codcity_weapon_progress force row level security;
+alter table codcity_challenge_progress force row level security;
+alter table codcity_unlocks force row level security;
 
 do $$
 begin
@@ -260,6 +271,7 @@ end $$;
 
 -- Returns true only when this call inserted the match. Counters move only then.
 -- Out-of-range input is rejected. Null counters are stored as 0.
+-- The progress row is inserted, or updated when account_id already exists.
 create or replace function record_codcity_match(
   p_account_id text,
   p_match_id text,
@@ -299,14 +311,7 @@ declare
   v_weapon jsonb := coalesce(p_weapon_kills, '{}'::jsonb);
   v_round integer;
   v_win integer;
-  progress_matches integer;
-  progress_kills integer;
-  progress_deaths integer;
-  progress_assists integer;
-  progress_wins integer;
-  progress_headshots integer;
-  progress_objectives integer;
-  progress_xp bigint;
+  progress_written boolean;
 begin
   if p_account_id is null or length(btrim(p_account_id)) = 0 or length(p_account_id) > 64 then
     raise exception 'account_id is missing or longer than 64 characters';
@@ -360,8 +365,8 @@ begin
     raise exception 'played_at is outside the accepted window';
   end if;
   if jsonb_typeof(v_weapon) is distinct from 'object' or pg_column_size(v_weapon) >= 8192
-     or jsonb_path_exists(v_weapon, '$.* ? (@.type() != "number" || @ < 0 || @ > 10000)') then
-    raise exception 'weapon_kills must be an object under 8192 bytes whose values are numbers from 0 to 10000';
+     or jsonb_path_exists(v_weapon, 'strict $.* ? (@.type() != "number" || @ < 0 || @ > 10000 || @.floor() != @)') then
+    raise exception 'weapon_kills must be an object under 8192 bytes whose values are whole numbers from 0 to 10000';
   end if;
 
   insert into codcity_matches (
@@ -383,41 +388,34 @@ begin
   v_round := case when p_mode in ('zombies', 'survival') then v_rounds else 0 end;
   v_win := case when p_result = 'win' then 1 else 0 end;
 
-  select matches, kills, deaths, assists, wins, headshots, objectives, xp
-    into progress_matches, progress_kills, progress_deaths, progress_assists, progress_wins, progress_headshots, progress_objectives, progress_xp
-  from codcity_progress
-  where account_id = p_account_id
-  for update;
+  insert into codcity_progress (
+    account_id, matches, kills, deaths, assists, wins, headshots, objectives, best_zombie_round, xp
+  ) values (
+    p_account_id, 1, v_kills, v_deaths, v_assists, v_win, v_headshots, v_objectives, v_round, v_xp
+  )
+  on conflict (account_id) do update
+  set matches = codcity_progress.matches + 1,
+      kills = codcity_progress.kills + excluded.kills,
+      deaths = codcity_progress.deaths + excluded.deaths,
+      assists = codcity_progress.assists + excluded.assists,
+      wins = codcity_progress.wins + excluded.wins,
+      headshots = codcity_progress.headshots + excluded.headshots,
+      objectives = codcity_progress.objectives + excluded.objectives,
+      best_zombie_round = greatest(codcity_progress.best_zombie_round, excluded.best_zombie_round),
+      xp = codcity_progress.xp + excluded.xp,
+      updated_at = now()
+  where codcity_progress.matches < 2147483647
+    and codcity_progress.kills <= 2147483647 - excluded.kills
+    and codcity_progress.deaths <= 2147483647 - excluded.deaths
+    and codcity_progress.assists <= 2147483647 - excluded.assists
+    and codcity_progress.wins <= 2147483647 - excluded.wins
+    and codcity_progress.headshots <= 2147483647 - excluded.headshots
+    and codcity_progress.objectives <= 2147483647 - excluded.objectives
+    and codcity_progress.xp <= 9223372036854775807 - excluded.xp
+  returning true into progress_written;
 
-  if found then
-    if progress_matches >= 2147483647
-       or progress_kills > 2147483647 - v_kills
-       or progress_deaths > 2147483647 - v_deaths
-       or progress_assists > 2147483647 - v_assists
-       or progress_wins > 2147483647 - v_win
-       or progress_headshots > 2147483647 - v_headshots
-       or progress_objectives > 2147483647 - v_objectives
-       or progress_xp > 9223372036854775807 - v_xp then
-      raise exception 'codcity_progress counter would overflow';
-    end if;
-    update codcity_progress as progress
-    set matches = progress.matches + 1,
-        kills = progress.kills + v_kills,
-        deaths = progress.deaths + v_deaths,
-        assists = progress.assists + v_assists,
-        wins = progress.wins + v_win,
-        headshots = progress.headshots + v_headshots,
-        objectives = progress.objectives + v_objectives,
-        best_zombie_round = greatest(progress.best_zombie_round, v_round),
-        xp = progress.xp + v_xp,
-        updated_at = now()
-    where progress.account_id = p_account_id;
-  else
-    insert into codcity_progress (
-      account_id, matches, kills, deaths, assists, wins, headshots, objectives, best_zombie_round, xp
-    ) values (
-      p_account_id, 1, v_kills, v_deaths, v_assists, v_win, v_headshots, v_objectives, v_round, v_xp
-    );
+  if progress_written is not true then
+    raise exception 'codcity_progress counter would overflow';
   end if;
 
   return true;
