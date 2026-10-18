@@ -24,7 +24,7 @@ import { accountRequest, resumeIllicitAccount, mountAccountConnections } from '.
 import { mountCustomizationMenu } from './customization-menu.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
-import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode, MAX_RANK } from './profile.mjs';
+import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode, enterLocalPrestige, MAX_RANK } from './profile.mjs';
 import { CLASS_LETHALS, CLASS_TACTICALS, grenadeName } from './game/class-grenades.mjs';
 import { clockMarkup, clockValues } from './clock.mjs';
 import { updateMenuTicker } from './menu-ticker.mjs';
@@ -38,6 +38,8 @@ import { autoTransport, createMatchmaking } from './matchmaking.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { settleMatch } from './game/match-results.mjs';
+import { mountXpFeedback } from './game/xp-feedback.mjs';
+import { challengeRows, prestigeReady, weaponRank } from './game/progression.mjs';
 import { playerUnlocks } from './player-unlocks.mjs';
 import { mountLockerMenu } from './locker-menu.mjs';
 
@@ -48,7 +50,7 @@ let storage;
 try { storage = localStorage; } catch { storage = null; }
 const state = {
   entered: false, selected: 0, playlist: 'tdm', maps: {}, scope: null, slices: [], adapter: null,
-  profile: readProfile(storage), profileTab: 'overview', editingClass: 0,
+  profile: readProfile(storage), profileTab: 'overview', editingClass: 0, progressionTicket: null,
   loading: true, launching: false, session: null,
   channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '',
   account: null, accountProgress: null, localJoin: null, bots: normalizeBotSettings(),
@@ -229,6 +231,49 @@ function adapterFor(mode, fresh = false) {
 }
 const gamesOpen = () => gameChannelsOpen(state.access, location.hostname);
 function unlocks() { return playerUnlocks({ account: state.account, progress: state.accountProgress, localLevel: rankForXP(state.profile.xp).level }); }
+function careerMarkup() {
+  const rows = challengeRows(state.profile);
+  const weapons = Object.entries(state.profile.career?.weapons || {}).slice(0, 4).map(([id, row]) => {
+    const name = CLASS_WEAPONS.find(weapon => weapon.id === id)?.name || id;
+    return '<li>' + escapeHTML(name) + ' <b>Lv ' + weaponRank(row.xp).level + '</b></li>';
+  }).join('');
+  const done = rows.filter(row => row.done).map(row => escapeHTML(row.reward.name));
+  const open = rows.filter(row => !row.done).slice(0, 3).map(row => escapeHTML(row.name) + ' ' + row.value + '/' + row.goal);
+  const prestige = state.profile.prestige ? '<p>Prestige ' + state.profile.prestige + '</p>' : '';
+  const button = !state.account?.verified && prestigeReady(state.profile) ? '<button type="button" id="local-prestige" class="city-button">Prestige</button>' : '';
+  return '<section class="career-panel"><h2>Career</h2>' + prestige + (weapons ? '<ul>' + weapons + '</ul>' : '<p>Weapon levels start with your first elimination.</p>') + (done.length ? '<p>Unlocked: ' + done.join(', ') + '</p>' : '') + (open.length ? '<p>' + open.join(' · ') + '</p>' : '') + button + '</section>';
+}
+function settleAndReport(result) {
+  const settled = settleMatch(state.profile, result);
+  state.profile = settled.profile;
+  channels.render(HOME_CHANNELS);
+  const receipt = { ...settled.receipt, saved: persistProfile() };
+  if (state.account?.verified) { receipt.account = 'saving'; void saveAccountResult(result); }
+  return receipt;
+}
+async function beginProgressionTicket(mode, map) {
+  state.progressionTicket = null;
+  document.dispatchEvent(new CustomEvent('codcity:match-start'));
+  if (!state.account?.verified || state.netMatch) return;
+  try {
+    const response = await fetch('/api/progression/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, map }) });
+    if (response.ok) state.progressionTicket = await response.json();
+  } catch { state.progressionTicket = null; }
+}
+async function saveAccountResult(result) {
+  const match_id = state.netMatch || state.progressionTicket?.matchId;
+  const node = () => document.querySelector('#aar-account');
+  if (!match_id) { const line = node(); if (line) line.textContent = 'Account XP needs a server match id.'; return; }
+  try {
+    const response = await fetch('/api/matches/complete', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match_id, result, ticket: state.netMatch ? null : state.progressionTicket?.token ?? null }) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Account save failed');
+    if (data?.progress && typeof data.progress === 'object') state.accountProgress = { ...state.accountProgress, ...data.progress };
+    if (data?.drops?.length) console.info('Omerta awarded ' + data.drops.length + ' Cod.City drop(s).');
+    const line = node(); if (line) line.textContent = data.duplicate ? 'Already saved to your account' : 'Saved to your account';
+    channels.render(HOME_CHANNELS);
+  } catch (error) { const line = node(); if (line) line.textContent = error.message || 'Account save failed'; console.warn(error.message); }
+}
 function currentRank() {
   if (!state.account?.verified) return rankForXP(state.profile.xp);
   const p = state.accountProgress, xp = Math.max(0, Number(p?.xp) || 0);
@@ -513,6 +558,7 @@ async function launchMode(mode) {
   if (!modeOpen(mode)) { openProfile(); return; }
   if (state.launching || !availability(mode).available || (!state.netMatch && comingSoon(mode))) return;
   state.launching = true; renderModeView();
+  await beginProgressionTicket(mode, state.maps[mode]);
   const root = document.createElement('section'); root.className = 'city-match';
   root.innerHTML = '<canvas tabindex="0" aria-label="Game view"></canvas><button class="city-button city-match-leave" aria-label="Leave match">Back to channels</button>';
   document.body.append(root); document.body.classList.add('match-loading');
@@ -533,18 +579,7 @@ async function launchMode(mode) {
     const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Loading took longer than 3 minutes and was stopped. Check the console for the stage that stalled.')), LAUNCH_TIMEOUT_MS); });
     try {
       state.session = await Promise.race([launchMatch(matchConfig(mode), { slices: state.slices, adapter: state.adapter, canvas: root.querySelector('canvas'), preview: previewFor(mode), test: { unlimitedPoints: devPreview() && !!state.testUnlimitedPoints },
-        onResult: result => {
-          const settled = settleMatch(state.profile, result);
-          state.profile = settled.profile;
-          channels.render(HOME_CHANNELS);
-          if (state.netMatch && state.account?.verified) {
-            fetch('/api/matches/complete', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ match_id: state.netMatch, result }) })
-              .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || 'Persistent match sync failed'); return data; })
-              .then(data => { if (data?.progress) state.accountProgress = data.progress; if (data?.drops?.length) console.info(`Omerta awarded ${data.drops.length} Cod.City drop(s).`); channels.render(HOME_CHANNELS); })
-              .catch(error => console.warn(error.message));
-          }
-          return { ...settled.receipt, saved: persistProfile() };
-        },
+        onResult: result => settleAndReport(result),
         onRuntimeError: error => { leave(); console.error(error); } }), timeout]);
     } finally { clearTimeout(timer); }
     if (!root.isConnected) { state.session?.dispose(); state.session = null; return; }
@@ -586,6 +621,7 @@ function syncLocalJoin(mode) {
 async function launchLocal(mode, players) {
   if (state.launching || state.session || !localPlayOpen(mode)) return;
   state.launching = true; syncLocalJoin(null); renderModeView();
+  await beginProgressionTicket(mode, state.maps[mode]);
   const root = document.createElement('section'); root.className = 'city-match';
   root.innerHTML = '<button class="city-button city-match-leave" aria-label="Leave match">Back to channels</button>';
   document.body.append(root); document.body.classList.add('match-loading');
@@ -599,7 +635,7 @@ async function launchLocal(mode, players) {
     const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Loading took longer than the limit and was stopped. Check the console for the stage that stalled.')), LAUNCH_TIMEOUT_MS * players.length); });
     try {
       state.session = await Promise.race([launchLocalMatch(matchConfig(mode), { players, slices: state.slices, createAdapter: () => adapterFor(mode, true), root, preview: previewFor(mode), test: { unlimitedPoints: devPreview() && !!state.testUnlimitedPoints },
-        onResult: result => { const settled = settleMatch(state.profile, result); state.profile = settled.profile; channels.render(HOME_CHANNELS); return { ...settled.receipt, saved: persistProfile() }; },
+        onResult: result => settleAndReport(result),
         onRuntimeError: error => { leave(); console.error(error); } }), timeout]);
     } finally { clearTimeout(timer); }
     if (!root.isConnected) { state.session?.dispose(); state.session = null; return; }
@@ -671,17 +707,21 @@ function renderProfile() {
   const identityLabel = devAccount() ? '2iLL · LOCAL DEV ACCOUNT' : 'iLL · PLAYER PROFILE';
   $('#profile-view').innerHTML = '<header class="city-dialog-head"><div><small>' + identityLabel + '</small><h1>' + escapeHTML(state.profile.name) + '</h1></div><button data-close="profile-dialog" aria-label="Close profile">×</button></header><nav class="profile-tabs" aria-label="Profile sections"><button data-profile-tab="overview" aria-pressed="' + (state.profileTab === 'overview') + '">Overview</button><button data-profile-tab="classes" aria-pressed="' + (state.profileTab === 'classes') + '">Create a class</button></nav>' +
     '<div class="city-dialog-body">' + (state.profileTab === 'inventory' ? '<section id="owned-locker" aria-label="Inventory and prestige"></section>' : state.profileTab === 'overview'
-      ? '<div class="rank-panel">' + icon('rank') + '<div><small>LEVEL</small><strong>' + rank.level + '</strong><span>' + (rank.next ? rank.xp + ' / ' + rank.next + ' XP' : 'MAX LEVEL') + '</span></div><div class="xp-track"><i style="width:' + (rank.progress * 100) + '%"></i></div></div><button id="edit-user-settings" class="city-button">User settings</button><div class="profile-stats">' + [['Matches', 'matches'], ['Kills', 'kills'], ['Deaths', 'deaths'], ['Wins', 'wins']].map(([label, key]) => '<div><b>' + state.profile.stats[key] + '</b><span>' + label + '</span></div>').join('') + '</div><p class="fine-print">' + (devAccount() ? '2iLL local development identity · provider checks are bypassed only on this loopback build.' : 'One shared preview rank, earned through completed matches and saved on this browser. Separate from your Illicit account and points.') + '</p>'
+      ? '<div class="rank-panel">' + icon('rank') + '<div><small>LEVEL</small><strong>' + rank.level + '</strong><span>' + (rank.next ? rank.xp + ' / ' + rank.next + ' XP' : 'MAX LEVEL') + '</span></div><div class="xp-track"><i style="width:' + (rank.progress * 100) + '%"></i></div></div><button id="edit-user-settings" class="city-button">User settings</button><div class="profile-stats">' + [['Matches', 'matches'], ['Kills', 'kills'], ['Deaths', 'deaths'], ['Wins', 'wins']].map(([label, key]) => '<div><b>' + state.profile.stats[key] + '</b><span>' + label + '</span></div>').join('') + '</div>' + careerMarkup() + '<p class="fine-print">' + (devAccount() ? '2iLL local development identity · provider checks are bypassed only on this loopback build.' : 'One shared preview rank, earned through completed matches and saved on this browser. Separate from your Illicit account and points.') + '</p>'
       : locked ? '<p class="rank-panel">Create a class unlocks at level 4. Current level: ' + unlocks().level + '.</p>'
       : '<div class="class-editor"><nav aria-label="Custom classes">' + state.profile.classes.map((item, index) => '<button data-class-index="' + index + '" aria-pressed="' + (index === state.editingClass) + '">' + escapeHTML(item.name) + (index === state.profile.selectedClass ? '<i>Equipped</i>' : '') + '</button>').join('') + '</nav><form id="class-form"><label>Class name<input id="class-name" maxlength="24" value="' + escapeHTML(entry.name) + '" required></label>' + ['primary', 'secondary'].map(slot => '<label>' + (slot === 'primary' ? 'Primary weapon' : 'Secondary weapon') + '<select id="class-' + slot + '">' + CLASS_WEAPONS.map(weapon => '<option value="' + weapon.id + '"' + (weapon.id === entry[slot] ? ' selected' : '') + '>' + escapeHTML(weapon.name) + '</option>').join('') + '</select></label>').join('') + '<label>Lethal grenade<select id="class-lethal">' + CLASS_LETHALS.map(grenade => '<option value="' + grenade.id + '"' + (grenade.id === entry.lethal ? ' selected' : '') + '>' + escapeHTML(grenade.name) + '</option>').join('') + '</select></label><label>Tactical grenade<select id="class-tactical">' + CLASS_TACTICALS.map(grenade => '<option value="' + grenade.id + '"' + (grenade.id === entry.tactical ? ' selected' : '') + '>' + escapeHTML(grenade.name) + '</option>').join('') + '</select></label><button class="city-button primary" type="submit">Save & equip</button></form></div><p class="fine-print">Shared by Multiplayer and Campaign wherever mission rules permit. Zombies and Survival start with their own progression weapons. This is a saved loadout selection, not a claim that every weapon is playable yet.</p>') +
     '<p id="profile-feedback" class="profile-feedback" role="status" aria-live="polite"></p></div>';
   $('#profile-view .profile-tabs').insertAdjacentHTML('beforeend', '<button data-profile-tab="inventory" aria-pressed="' + (state.profileTab === 'inventory') + '">Inventory & Prestige</button>');
   if (state.profileTab === 'inventory') disposeLocker = mountLockerMenu($('#owned-locker'), { storage, onProgress: progress => { state.accountProgress = progress; } });
-  if (state.profileTab === 'overview' && state.account?.verified) $('#profile-view .fine-print').textContent = 'Cosmetic-only progression verified by Omerta. All weapons and classes are available immediately. Match statistics shown here are saved on this browser.';
+  if (state.profileTab === 'overview' && state.account?.verified) $('#profile-view .fine-print').textContent = 'Account rank and match XP save through Omerta. Weapon levels, camos, and calling-card challenges save on this browser and are sent with the match report.';
   $('#profile-view').querySelector('[data-close]').onclick = () => $('#profile-dialog').close();
   $('#profile-view').querySelectorAll('[data-profile-tab]').forEach(button => { button.onclick = () => { state.profileTab = button.dataset.profileTab; renderProfile(); $('#profile-view').querySelector('[data-profile-tab="' + state.profileTab + '"]').focus({ preventScroll: true }); }; });
   $('#profile-view').querySelectorAll('[data-class-index]').forEach(button => { button.onclick = () => { state.editingClass = Number(button.dataset.classIndex); renderProfile(); $('#profile-view').querySelector('[data-class-index="' + state.editingClass + '"]').focus({ preventScroll: true }); }; });
   $('#edit-user-settings')?.addEventListener('click', () => { $('#profile-dialog').close(); openUserSettings($('#profile-button')); });
+  $('#local-prestige')?.addEventListener('click', () => {
+    state.profile = enterLocalPrestige(state.profile); persistProfile(); renderProfile();
+    const feedback = $('#profile-feedback'); if (feedback) feedback.textContent = 'Prestige ' + state.profile.prestige + '. Rank reset. Weapons and challenges stay.';
+  });
   $('#class-form')?.addEventListener('submit', event => {
     event.preventDefault(); if (!unlocks().classes) { renderProfile(); return; } Object.assign(state.profile.classes[state.editingClass], { name: $('#class-name').value, primary: $('#class-primary').value, secondary: $('#class-secondary').value, lethal: $('#class-lethal').value, tactical: $('#class-tactical').value });
     state.profile.selectedClass = state.editingClass;
@@ -802,6 +842,7 @@ async function connectOmertaAccount() {
     if (!data.signedIn || !data.account?.verified) return;
     state.account = data.account;
     state.accountProgress = data.locker?.progress ?? null;
+    void fetch('/api/progression/status', { cache: 'no-store', credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(status => { if (status?.progress) state.accountProgress = { ...state.accountProgress, ...status.progress }; }).catch(() => {});
     state.profile = normalizeProfile({ ...state.profile, name: data.account.name || state.profile.name });
     persistProfile();
     const remote = data.locker?.customization;
@@ -811,5 +852,6 @@ async function connectOmertaAccount() {
     }
   } catch { /* Omerta being unavailable leaves the local shell usable. */ }
 }
+mountXpFeedback({ xp: () => state.profile.xp });
 await connectOmertaAccount();
 await loadCatalog();

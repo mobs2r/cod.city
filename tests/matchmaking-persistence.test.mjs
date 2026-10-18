@@ -43,7 +43,7 @@ test('only authenticated members of a server-issued online match can persist a b
   assert.equal(matchmaking.verifiedResult(alyx, matchId, { completed: true, assisted: true }), null);
 });
 
-test('local bot-filled preview matches never mint persistent progression', () => {
+test('combat training bot lobbies earn bounded account XP', () => {
   let clock = 1_000;
   const matchmaking = createMatchmaking({
     now: () => clock,
@@ -58,5 +58,11 @@ test('local bot-filled preview matches never mint persistent progression', () =>
   matchmaking.tick();
   clock += 16_000;
   matchmaking.tick();
-  assert.equal(matchmaking.verifiedResult(alyx, player.last().matchId, { completed: true, kills: 10 }), null);
+  const matchId = player.last().matchId;
+  clock += 12_000;
+  const result = matchmaking.verifiedResult(alyx, matchId, { completed: true, kills: 10, outcome: 'victory' });
+  assert.equal(result.training, true);
+  assert.equal(result.kills, 10);
+  assert.equal(result.xp, 700);
+  assert.equal(matchmaking.verifiedResult({ verified: false, linkId: alyx.linkId }, matchId, { completed: true, kills: 10 }), null);
 });

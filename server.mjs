@@ -6,6 +6,9 @@ import { transportFor } from './runtime/transport.mjs';
 import { hasGameAccess, hasDeveloperAccess } from './web/access-policy.mjs';
 import { localDevelopmentStatus } from './runtime/local-development.mjs';
 import { acceptWebSocket } from './runtime/websocket.mjs';
+import { matchmakingOriginAllowed, secureKeyEqual } from './runtime/match-origin.mjs';
+import { proxyMatchSocket } from './runtime/match-proxy.mjs';
+import { issueProgressionTicket, verifiedTicketResult } from './runtime/progression-ticket.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
@@ -287,16 +290,20 @@ const RETAIL_BUILD = /^\/build\/(kino-|ai-|native-|mp-|t4-|t4mp-|t5-|host-|share
 function retailRoute(pathname) { return RETAIL_API.some(r => r.test(pathname)) || RETAIL_BUILD.test(pathname); }
 function retailAllowed(request) { return localDevelopmentStatus(request, { bindHost: host }).unlocked; }
 
-// Matchmaking WebSocket (/api/matchmaking): same-origin upgrades only, from a
-// loopback host on a loopback bind or a configured public host when hosted.
-function sameOriginUpgrade(request) {
-  const hostHeader = request.headers.host, origin = request.headers.origin;
-  if (typeof hostHeader !== 'string' || typeof origin !== 'string') return false;
-  let parsed; try { parsed = new URL(origin); } catch { return false; }
-  if (!['http:', 'https:'].includes(parsed.protocol) || (!config.matchService && parsed.host !== hostHeader)) return false;
-  if (['127.0.0.1', 'localhost', '::1'].includes(host)) return ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
-  return config.publicHosts.includes(parsed.hostname) || (config.onionUrl !== null && parsed.origin === config.onionUrl);
+// Matchmaking WebSocket (/api/matchmaking). The browser stays on the site origin.
+// A dedicated match process also accepts the web service's proxy key, and an
+// explicit CODCITY_MATCH_ORIGINS list when a browser connects to it directly.
+function upgradeAllowed(request) {
+  return matchmakingOriginAllowed({
+    hostHeader: request.headers.host, origin: request.headers.origin, bindHost: host,
+    matchService: config.matchService, publicHosts: config.publicHosts, matchOrigins: config.matchOrigins,
+    onionUrl: config.onionUrl, proxyKey: request.headers['x-codcity-key'], apiSecret: config.codcityApiSecret,
+  });
 }
+function matchUpstream() {
+  return !config.matchService && (config.matchInternalUrl || config.matchServerUrl);
+}
+const spentProgressionMatches = new Set();
 // Ready multiplayer maps for the lobby rotation (build/multiplayer-maps.json,
 // entries with ready: true). None are ready until the MP map loader lands.
 // Survival co-op lobbies use the survival rotation (verified stand-in maps).
@@ -515,9 +522,16 @@ const server = createServer(async (request, response) => {
     if (account) {
       try {
         const locker = await omerta.locker(account);
+        let career = null;
+        try { career = await omerta.career(account); } catch { career = null; }
+        const statsKnown = Number.isInteger(career?.matches) && Number.isInteger(career?.kills) && Number.isInteger(career?.bestZombieRound);
         json(response, 200, { schema: 1, previewUnlocked: true, verified: true, accountId: account.linkId,
-          progress: { verified: true, account_id: account.linkId, level: locker.progress.level, xp: locker.progress.xp, matches: 0, kills: 0, bestZombieRound: 0 },
-          coinBalance: null, economy: 'omerta-inventory', progression: 'verified-server-gameplay' });
+          progress: { verified: statsKnown, account_id: account.linkId, level: career?.level ?? locker.progress.level, xp: career?.xp ?? locker.progress.xp,
+            prestige: career?.prestige ?? locker.progress.prestige, matches: career?.matches ?? null, kills: career?.kills ?? null, deaths: career?.deaths ?? null,
+            assists: career?.assists ?? null, wins: career?.wins ?? null, headshots: career?.headshots ?? null, objectives: career?.objectives ?? null,
+            bestZombieRound: career?.bestZombieRound ?? null },
+          career: career ? { weapons: career.weapons, challenges: career.challenges, unlocks: career.unlocks, source: 'omerta' } : { source: 'locker' },
+          coinBalance: null, economy: 'omerta-inventory', progression: statsKnown ? 'verified-server-gameplay' : 'account-level-only' });
       } catch { json(response, 200, { schema: 1, previewUnlocked: true, verified: true, accountId: account.linkId, progress: null, coinBalance: null, economy: 'omerta-inventory', progression: 'temporarily-unavailable' }); }
       return;
     }
@@ -550,13 +564,43 @@ const server = createServer(async (request, response) => {
     json(response, 200, { ticket: omerta.matchTicket(account), expiresIn: 60 }); return;
   }
 
+  if (requestUrl.pathname === '/api/progression/ticket' && request.method === 'POST') {
+    const account = omerta.fromRequest(request);
+    if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
+    if (!config.codcityApiSecret) { json(response, 503, { error: 'Account progression is not configured.' }); return; }
+    try {
+      const input = await readJson(request);
+      const issued = issueProgressionTicket(account, { mode: input?.mode, map: input?.map }, { apiKey: config.codcityApiSecret });
+      if (!issued) { json(response, 400, { error: 'That mode cannot earn account XP.' }); return; }
+      json(response, 200, issued);
+    } catch (error) { json(response, 400, { error: 'Could not start the match record.' }); }
+    return;
+  }
+  if (requestUrl.pathname === '/api/internal/matches/verify' && request.method === 'POST') {
+    if (!secureKeyEqual(request.headers['x-codcity-key'], config.codcityApiSecret || '')) { json(response, 401, { error: 'Match service key required.' }); return; }
+    try {
+      const input = await readJson(request);
+      const match = matchmaking.verifiedResult({ verified: true, linkId: input?.link_id, name: 'player' }, input?.match_id, input?.result);
+      if (!match) { json(response, 409, { error: 'This process does not have that match.' }); return; }
+      json(response, 200, { match });
+    } catch { json(response, 400, { error: 'Invalid match report.' }); }
+    return;
+  }
+
   if (requestUrl.pathname === '/api/matches/complete' && request.method === 'POST') {
     const account = omerta.fromRequest(request);
     if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
     try {
-      const input = await readJson(request), match = matchmaking.verifiedResult(account, input.match_id, input.result);
-      if (!match) { json(response, 409, { error: 'Only a completed authenticated online match can award persistent drops.' }); return; }
-      json(response, 200, await omerta.reportMatch(account, match));
+      const input = await readJson(request), match = await verifiedAccountMatch(account, input);
+      if (!match) { json(response, 409, { error: 'This match is not eligible for account XP. Online matches are checked on the match service; Combat Training needs a server ticket from this session.' }); return; }
+      try {
+        const reported = await omerta.reportMatch(account, match);
+        rememberProgressionMatch(match.match_id);
+        json(response, 200, reported);
+      } catch (error) {
+        if (error?.statusCode === 409) { rememberProgressionMatch(match.match_id); json(response, 200, { ok: true, duplicate: true }); return; }
+        throw error;
+      }
     } catch (error) { json(response, error?.statusCode || 502, { error: error?.message || 'Could not record the match.' }); }
     return;
   }
@@ -771,9 +815,48 @@ const server = createServer(async (request, response) => {
   }
 });
 
+function rememberProgressionMatch(matchId) {
+  spentProgressionMatches.add(matchId);
+  if (spentProgressionMatches.size <= 5000) return;
+  const oldest = spentProgressionMatches.values().next().value;
+  if (oldest) spentProgressionMatches.delete(oldest);
+}
+async function verifiedAccountMatch(account, input) {
+  const local = matchmaking.verifiedResult(account, input?.match_id, input?.result);
+  if (local) return local;
+  const upstream = matchUpstream();
+  if (upstream && typeof input?.match_id === 'string') {
+    try {
+      const response = await fetch(new URL('/api/internal/matches/verify', upstream), {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-codcity-key': config.codcityApiSecret || '' },
+        body: JSON.stringify({ link_id: account.linkId, match_id: input.match_id, result: input.result }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data?.match?.link_id === account.linkId && data.match.match_id === input.match_id) return data.match;
+      }
+    } catch { /* the solo ticket below can still cover a local match */ }
+  }
+  if (typeof input?.ticket !== 'string' || spentProgressionMatches.has(input?.match_id)) return null;
+  return verifiedTicketResult(account, input.match_id, input.ticket, input.result, { apiKey: config.codcityApiSecret, now: () => Date.now() });
+}
+
 server.on('upgrade', (request, socket) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-  if (url.pathname !== '/api/matchmaking' || !sameOriginUpgrade(request)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+  const allowed = url.pathname === '/api/matchmaking' ? upgradeAllowed(request) : { ok: false, reason: 'Matchmaking upgrade refused.' };
+  if (!allowed.ok) {
+    console.warn('matchmaking upgrade refused:', allowed.reason);
+    socket.end(`HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n${allowed.reason}\r\n`);
+    return;
+  }
+  const upstream = matchUpstream();
+  const signedIn = config.matchService ? null : omerta.fromRequest(request);
+  if (upstream && signedIn) {
+    try { proxyMatchSocket({ request, socket, upstream, apiSecret: config.codcityApiSecret, authenticate: omerta.matchTicket(signedIn) }); }
+    catch { if (!socket.destroyed) socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); }
+    return;
+  }
   const local = !config.matchService && localDevelopmentStatus(request, { bindHost: host }).unlocked;
   let account = config.matchService ? null : omerta.fromRequest(request), authTimer = null;
   const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 240,

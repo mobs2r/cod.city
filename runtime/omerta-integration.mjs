@@ -172,6 +172,24 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(new Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
     return request('/api/integrations/codcity/matches', { method: 'POST', body: { ...match, link_id: account.linkId } });
   }
+  function careerNumber(value) { return Number.isSafeInteger(value) && value >= 0 ? value : null; }
+  function normalizeCareerPayload(data) {
+    const progress = data?.progress && typeof data.progress === 'object' ? data.progress : data;
+    if (!progress || typeof progress !== 'object') return null;
+    return {
+      level: careerNumber(progress.level), xp: careerNumber(progress.xp), prestige: careerNumber(progress.prestige),
+      matches: careerNumber(progress.matches), kills: careerNumber(progress.kills), deaths: careerNumber(progress.deaths),
+      assists: careerNumber(progress.assists), wins: careerNumber(progress.wins), headshots: careerNumber(progress.headshots),
+      objectives: careerNumber(progress.objectives), bestZombieRound: careerNumber(progress.best_zombie_round ?? progress.bestZombieRound),
+      weapons: Array.isArray(progress.weapons) ? progress.weapons : [],
+      challenges: Array.isArray(progress.challenges) ? progress.challenges : [],
+      unlocks: progress.unlocks && typeof progress.unlocks === 'object' ? progress.unlocks : {},
+    };
+  }
+  async function career(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) return null;
+    return normalizeCareerPayload(await request(`/api/integrations/codcity/progress/${encodeURIComponent(account.linkId)}`));
+  }
 
   async function heartbeat(status) {
     return request('/api/integrations/codcity/status', { method: 'POST', body: status });
@@ -267,7 +285,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { url: url.href };
   }
 
-  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, pills, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+  return { configured, redeem, locker, emotes, reportMatch, career, prestige, equip, pills, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
     licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }

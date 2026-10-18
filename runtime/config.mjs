@@ -1,4 +1,5 @@
 import { onionOrigin } from './transport.mjs';
+import { parseOriginList, privateServiceOrigin } from './match-origin.mjs';
 
 // Instance configuration. Every deployment-specific value is read here from the
 // environment so another server admin can run their own cod.city instance by
@@ -44,6 +45,8 @@ export function loadConfig(env = process.env, args = []) {
     host: env.HOST || (hosted ? '0.0.0.0' : '127.0.0.1'),
     hosted,
     matchServerUrl: env.CODCITY_MATCH_URL ? originOf(env.CODCITY_MATCH_URL, 'CODCITY_MATCH_URL') : null,
+    matchInternalUrl: env.CODCITY_MATCH_INTERNAL_URL ? privateServiceOrigin(env.CODCITY_MATCH_INTERNAL_URL, 'CODCITY_MATCH_INTERNAL_URL') : null,
+    matchOrigins: parseOriginList(env.CODCITY_MATCH_ORIGINS),
     matchService: env.CODCITY_MATCH_SERVICE === '1',
     assetCdnOrigin: env.CODCITY_ASSET_CDN_ORIGIN ? originOf(env.CODCITY_ASSET_CDN_ORIGIN, 'CODCITY_ASSET_CDN_ORIGIN') : null,
     assetRelease: String(env.CODCITY_ASSET_RELEASE || '').replace(/^\/+|\/+$/g, ''),
@@ -82,5 +85,7 @@ export function assertDeployable(config) {
 
 // Values the browser may see. No keys.
 export function publicConfig(config) {
-  return { instanceName: config.instanceName, illicitApiUrl: config.illicitApiUrl, illicitSiteUrl: config.illicitSiteUrl, omertaUrl: config.omertaUrl, matchServerUrl: config.matchServerUrl };
+  // When this process proxies to a match service, the browser stays on this origin.
+  const matchProxied = !config.matchService && Boolean(config.matchInternalUrl || config.matchServerUrl);
+  return { instanceName: config.instanceName, illicitApiUrl: config.illicitApiUrl, illicitSiteUrl: config.illicitSiteUrl, omertaUrl: config.omertaUrl, matchServerUrl: matchProxied ? null : config.matchServerUrl, matchProxied };
 }

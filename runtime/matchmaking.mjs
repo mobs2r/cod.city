@@ -4,6 +4,7 @@
 // The relay forwards small validated JSON between members of one match; it
 // never carries or serves asset data.
 import { randomUUID } from 'node:crypto';
+import { boundedWeaponKills } from './progression-ticket.mjs';
 import { chatText, ownedTokens, relayNameStyle, sameChatTeam } from '../web/game/chat-protocol.mjs';
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
@@ -257,24 +258,29 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       if (result.ranked === true || result.competitive === true) return null;
       if (!account?.verified || !/^[0-9a-f-]{36}$/i.test(account.linkId || '') || !/^[0-9a-f-]{36}$/i.test(matchId || '')) return null;
       const lobby = [...lobbies.values()].find(entry => entry.matchId === matchId);
-      if (!lobby || !lobby.startedAt || lobby.test || !lobby.members.some(member => member.account?.linkId === account.linkId)) return null;
+      // Combat Training bot lobbies are test lobbies. They still earn account XP.
+      if (!lobby || !lobby.startedAt || !lobby.members.some(member => member.account?.linkId === account.linkId)) return null;
       const duration = Math.max(0, Math.min(86400, Math.floor((now() - lobby.startedAt) / 1000)));
       if (duration < 10 || result.completed !== true || result.assisted === true) return null;
       const integer = (value, max) => Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : 0;
       const killCap = Math.min(10000, duration * 2 + 20);
       const kills = integer(result.kills, killCap), deaths = integer(result.deaths, killCap), headshots = Math.min(kills, integer(result.headshots, killCap));
-      const rounds = integer(result.rounds, 1000);
+      const assists = integer(result.assists, killCap), objectives = integer(result.objectives, Math.min(200, duration)), rounds = integer(result.rounds, 1000);
+      const streakXp = integer(result.killstreakXp, 2000);
       const outcome = ['victory', 'defeat', 'draw'].includes(result.outcome) ? result.outcome : 'defeat';
-      const xp = Math.min(2500, kills * (lobby.playlist.id === 'tdm' || lobby.playlist.id === 'ffa' ? 50 : 10) + headshots * 10 + rounds * 100 + (kills || rounds ? outcome === 'victory' ? 200 : 100 : 0));
+      const rate = lobby.playlist.id === 'tdm' || lobby.playlist.id === 'ffa' ? 50 : 10;
+      const xp = Math.min(2500, kills * rate + headshots * 10 + assists * (rate === 50 ? 50 : 25) + objectives * 150 + rounds * 100 + streakXp + (kills || rounds || objectives ? outcome === 'victory' ? 200 : 100 : 0));
       return {
         link_id: account.linkId,
         match_id: lobby.matchId,
         mode: lobby.playlist.id,
         map: lobby.map?.name || lobby.map?.id || '',
         result: outcome === 'victory' ? 'win' : outcome === 'draw' ? 'draw' : 'loss',
-        score: integer(result.score, 1e9), kills, deaths, assists: integer(result.assists, killCap), xp,
+        score: integer(result.score, 1e9), kills, deaths, assists, headshots, objectives, killstreak_xp: streakXp,
+        weapon_kills: boundedWeaponKills(result.weaponKills, kills), xp,
         duration_seconds: duration,
         played_at: new Date(now()).toISOString(),
+        training: lobby.test === true,
       };
     },
     get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
