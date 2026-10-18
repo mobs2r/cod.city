@@ -7,6 +7,7 @@ import { icon } from './icons.mjs';
 import { channelArtwork, channelPreview } from './channel-art.mjs';
 import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './illicit-access.mjs';
 import { createAccessRefresher } from './access-refresh.mjs';
+import { catalogErrorMessage } from './catalog-status.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, hasDeveloperAccess, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
 import { publicChannelMarkup } from './public-channels.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
@@ -55,7 +56,7 @@ const state = {
   entered: false, selected: 0, playlist: 'tdm', maps: {}, scope: null, slices: [], adapter: null,
   profile: readProfile(storage), profileTab: 'overview', editingClass: 0, progressionTicket: null,
   loading: true, launching: false, session: null,
-  channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '',
+  channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '', catalogError: '',
   account: null, accountProgress: null, localJoin: null, bots: normalizeBotSettings(),
 };
 // DiRECTOR: a Zombies and Survival blend with one overhead director player. Its gameplay is in
@@ -333,6 +334,7 @@ function menuActions(modeId) {
   };
   return {
     play: () => { state.launchError = ''; launchMode(modeId); },
+    retryCatalog: () => void loadCatalog(),
     back: menuBack,
     playlist: id => { state.playlist = id; persistSetup(); renderModeView(); },
     // Lobby bots option ({enabled, lobbySize, difficulty}); the menu thread draws its control.
@@ -452,12 +454,12 @@ function renderModeView() {
     return;
   }
   const mode = MODES[state.selected], map = selectedMap(mode.id), classEntry = loadoutForMode(state.profile, mode.id, unlocks().level);
-  const launch = availability(mode.id), soon = comingSoon(mode.id, map), playable = !state.loading && launch.available && !soon, preview = playable && launch.preview;
+  const launch = availability(mode.id), soon = comingSoon(mode.id, map), playable = !state.loading && !state.catalogError && launch.available && !soon, preview = playable && launch.preview;
   syncLocalJoin(mode.id);
   const playlist = PLAYLISTS.find(entry => entry.id === state.playlist);
   const weaponName = id => CLASS_WEAPONS.find(weapon => weapon.id === id)?.name ?? id;
   renderCodMenu($('#mode-view'), {
-    mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
+    mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError || state.catalogError, profile: menuProfile(), version: CODCITY_VERSION,
     map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name,available:entry.available })),
     competitive: state.competitive,
     bots: { ...state.bots, options: BOT_LOBBY_OPTIONS },
@@ -466,9 +468,10 @@ function renderModeView() {
     classesLocked: !unlocks().classes,
     loadout: classEntry ? weaponName(classEntry.primary) + ' + ' + weaponName(classEntry.secondary) + ' · ' + grenadeName('lethal', classEntry.lethal) + ' / ' + grenadeName('tactical', classEntry.tactical) + ' · ' + (classEntry.streaks ?? []).map(streakLabel).join(' / ') : null,
     launch: { disabled: !playable || state.launching, label: state.launching ? 'Loading…' : hasDeveloperAccess(state.access) ? 'Start as host' : 'Play',
-      status: state.launchError || (soon ? map.name.replace(/\s*\(coming soon\)$/i, '') + ' is coming soon. Pick another map to play Survival now.' : state.loading ? 'Checking available matches…' : preview ? (devPreview() ? 'LOCAL DEVELOPMENT BUILD · ' : 'LOCAL ASSET PREVIEW · ') + (launch.stage.summary ?? 'original map, collision, spawn and original weapon stats') + '.' : playable ? 'Ready for a local match.' : 'Not playable in this build yet.') },
+      status: state.launchError || state.catalogError || (soon ? map.name.replace(/\s*\(coming soon\)$/i, '') + ' is coming soon. Pick another map to play Survival now.' : state.loading ? 'Checking available matches…' : preview ? (devPreview() ? 'LOCAL DEVELOPMENT BUILD · ' : 'LOCAL ASSET PREVIEW · ') + (launch.stage.summary ?? 'original map, collision, spawn and original weapon stats') + '.' : playable ? 'Ready for a local match.' : 'Not playable in this build yet.') },
     testToggle: preview && devPreview() ? { checked: !!state.testUnlimitedPoints } : null,
     developerHost: hasDeveloperAccess(state.access),
+    catalogError: state.catalogError,
     pills:pillShop,
     coop: mode.id==='zombies'&&map.mapId!=='zombie_theater'?null:coopFor(mode.id),
     localPlay: localPlayOpen(mode.id), local: localView(),
@@ -835,25 +838,35 @@ updateClock(); setInterval(updateClock, 1000);
 const refreshAccountAccess = createAccessRefresher({ account: () => state.account, apply: value => {
   state.access = value;
   if (!state.session) channels.render(HOME_CHANNELS);
+  if (state.catalogError && !state.session && gameChannelsOpen(value, location.hostname)) void loadCatalog();
 } });
 setInterval(() => { if (!document.hidden) refreshAccountAccess(); }, 30000);
 addEventListener('focus', refreshAccountAccess);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAccountAccess(); });
 // The local-play join screen reads every pad itself (A joins, B leaves).
 mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.session && !state.localJoin });
+let catalogLoading = false;
 async function loadCatalog() {
+  if (catalogLoading) return;
+  catalogLoading = true; state.loading = true;
   const results = await Promise.allSettled([fetch('/build/product-scope.json', { cache: 'no-store' }), fetch('/api/playable-slices', { cache: 'no-store' }), fetch('/api/channel-art', { cache: 'no-store' }), fetch('/api/access/status', { cache: 'no-store', credentials: 'same-origin' })]);
   try {
     if (results[0].status === 'fulfilled' && results[0].value.ok) state.scope = await results[0].value.json();
-    if (results[1].status === 'fulfilled' && results[1].value.ok) state.slices = withNuketownZombies(await results[1].value.json()).slices ?? [];
+    if (results[1].status === 'fulfilled' && results[1].value.ok) {
+      state.slices = withNuketownZombies(await results[1].value.json()).slices ?? []; state.catalogError = '';
+    } else {
+      const response = results[1].status === 'fulfilled' ? results[1].value : null;
+      const details = response ? await response.json().catch(() => ({})) : {};
+      state.catalogError = catalogErrorMessage(response?.status ?? 0, details);
+    }
     if (results[2].status === 'fulfilled' && results[2].value.ok) {
       const art = await results[2].value.json();
       state.channelArt = new Set(Array.isArray(art.available) ? art.available : []);
       channels.render(HOME_CHANNELS);
     }
     if (results[3].status === 'fulfilled' && results[3].value.ok) { state.access = await results[3].value.json(); seedLocalDevProfile(state.access); channels.render(HOME_CHANNELS); }
-  } catch { /* Offline menus and profile remain usable; never fabricate readiness. */ }
-  state.loading = false;
+  } catch { state.catalogError = catalogErrorMessage(0); /* Never fabricate readiness from a malformed catalog. */ }
+  state.loading = false; catalogLoading = false;
   if ($('#mode-dialog').open) renderModeView();
 }
 function applyOmertaChatStyle(payload) {

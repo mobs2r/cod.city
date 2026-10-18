@@ -5,12 +5,12 @@ import { validatePack, packRoute } from '../web/runtime/local-pack.mjs';
 export function createHostedPack({ gateway, fetchImpl = fetch, now = Date.now } = {}) {
   let pending, expires = 0;
   async function index() {
-    if (!gateway?.configured) throw Error('Developer asset pack is not configured.');
+    if (!gateway?.configured) throw Object.assign(Error('Developer asset pack is not configured.'), { code: 'pack_not_configured' });
     if (!pending || expires <= now()) {
       expires = now() + 300000;
       pending = (async () => {
         const response = await fetchImpl(gateway.manifest(), { redirect: 'error', signal: AbortSignal.timeout(15000) });
-        if (!response.ok) throw Error('Developer asset index is unavailable.');
+        if (!response.ok) { await response.body?.cancel(); throw Object.assign(Error('Developer asset index is unavailable.'), { code: 'pack_index_http_' + response.status }); }
         const reader=response.body.getReader(),chunks=[];let size=0;
         try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>2*1024*1024)throw Error('Developer asset index is too large.');chunks.push(Buffer.from(part.value));}}
         catch(error){await reader.cancel().catch(()=>{});throw error;}

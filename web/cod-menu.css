@@ -42,6 +42,8 @@
 .cod-btn-b{background:radial-gradient(circle at 35% 30%,#fff,#bfc9c2)}
 .cod-info{margin:3.5vh 1.2vw 0 0;text-align:right;font:500 clamp(14px,1.15vw,17px) "Condensed",system-ui,sans-serif}
 .cod-info p{margin:0 0 4px}
+.catalog-notice{padding:10px 12px;border:1px solid #f2cd8b88;background:#231b12dd;color:#ffe3b0;font:14px/1.5 system-ui,sans-serif;letter-spacing:0;text-align:left}
+.catalog-notice button{background:#263e32;color:#e1fff0;border:1px solid #8ac9ab;padding:6px 12px;margin-top:6px;cursor:pointer}
 .cod-desc{max-width:24vw;margin:2vh 1.2vw 0 0;color:#a9bcae;font:400 clamp(13px,1.05vw,15px)/1.4 system-ui,sans-serif;text-align:right;text-shadow:0 1px 2px #000a;min-height:2.8em}
 .cod-check{display:flex;align-items:center;gap:8px;margin:1.5vh 1.2vw 0 0;color:#a9bcae;font:12px system-ui,sans-serif}
 .cod-field input{width:4.2em;padding:0;border:0;border-bottom:1px solid #8acbb266;background:transparent;color:var(--accent);font:600 1em "Condensed",system-ui,sans-serif;text-align:right;text-transform:uppercase}
