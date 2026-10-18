@@ -11,14 +11,16 @@ const number = n => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 export function afterActionMarkup(result, receipt) {
   if (!result) return '';
   const minutes = Math.floor(number(result.seconds) / 60), seconds = String(number(result.seconds) % 60).padStart(2, '0');
-  const stats = [['Kills', result.kills], ['Headshots', result.headshots], [result.mode === 'multiplayer' ? 'Deaths' : 'Downs', result.deaths], ['Time', `${minutes}:${seconds}`]];
+  const stats = [['Kills', result.kills], ['Assists', result.assists || 0], ['Headshots', result.headshots], [result.mode === 'multiplayer' ? 'Deaths' : 'Downs', result.deaths], ['Time', `${minutes}:${seconds}`]];
   const rank = receipt?.before ?? rankForXP(0), rows = receipt?.rows ?? [];
   return `<div class="aar-context">${escape(result.mode === 'coop' ? 'CAMPAIGN' : result.mode.toUpperCase())}<i></i>${escape(result.map)}</div>
     <div class="aar-stats">${stats.map(([label, value]) => `<div><small>${label}</small><strong>${typeof value === 'string' ? escape(value) : number(value)}</strong></div>`).join('')}</div>
     ${receipt ? `<section class="aar-progression" aria-label="Match experience"><div class="aar-rank"><span data-rank-level>${rank.level}</span><div><small>SHARED RANK</small><b data-rank-title>LEVEL ${rank.level}</b><em data-rank-notice>${receipt.assisted ? 'Test modifiers · XP disabled' : receipt.duplicate ? 'Result already recorded' : 'LOCAL PROGRESSION'}</em></div></div>
       <div class="aar-xp-list">${rows.filter(r => r.xp > 0).map(row => `<div><span>${escape(row.label)}</span><b>+${number(row.xp).toLocaleString()} XP</b></div>`).join('') || '<div><span>No XP earned</span><b>0 XP</b></div>'}</div>
       <div class="aar-total"><span>MATCH XP</span><strong data-xp-count>+0</strong></div>
-      <div class="aar-track" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(rank.progress * 100)}"><i data-rank-bar style="width:${rank.progress * 100}%"></i></div><div class="aar-next"><span data-xp-remaining></span><span>${receipt.saved === false ? 'Not saved · this session only' : 'Saved on this device'}</span></div>
+      <div class="aar-track" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(rank.progress * 100)}"><i data-rank-bar style="width:${rank.progress * 100}%"></i></div>      <div class="aar-next"><span data-xp-remaining></span><span>${receipt.saved === false ? 'Not saved · this session only' : 'Saved on this device'}</span></div>
+      ${receipt.unlocks?.length ? `<p class="aar-unlocks">${receipt.unlocks.map(escape).join(' · ')}</p>` : ''}
+      ${receipt.account ? '<p id="aar-account">Saving to your account…</p>' : ''}
     </section>` : ''}`;
 }
 

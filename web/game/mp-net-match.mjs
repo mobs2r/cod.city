@@ -28,9 +28,10 @@ export function locationMultiplier(stats, location) {
 // DiRECTOR: the director (lobby players[].role) plays from an overhead camera
 // and has no body: no actor, no hit box, and hits addressed to them are ignored.
 export const roleFromLobby = net => id => net?.players?.find(p => p.id === id)?.role ?? 'player';
-export function createMpNetMatch({ net, localId, actors = null, motion = null, bodies = TEAM_BODIES, stats, rules, random = Math.random, roleOf = roleFromLobby(net), onLocalDeath = () => {}, onLocalRespawn = () => {}, onFeed = () => {}, onDamage = () => {}, roundSurvival = false, canRespawn = () => true }) {
+export function createMpNetMatch({ net, localId, actors = null, motion = null, bodies = TEAM_BODIES, stats, rules, random = Math.random, roleOf = roleFromLobby(net), onLocalDeath = () => {}, onLocalRespawn = () => {}, onFeed = () => {}, onDamage = () => {}, onAssist = () => {}, roundSurvival = false, canRespawn = () => true }) {
   const remotes = new Map(), actorToPlayer = new Map(), isDirector = id => roleOf(id) === 'director';
   let maxHealth = MP_MAX_HEALTH, health = MP_MAX_HEALTH, alive = true, deadFor = 0, sendTimer = 0, unsubscribe = () => {}, sinceDamage = Infinity;
+  const damagedBy = new Map();
   const team = id => rules()?.players.get(id)?.team;
   function remote(id) {
     if (!remotes.has(id)) {
@@ -72,19 +73,24 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       const rr = rules(); if (rr?.players.has(victim)) rr.kill(killer && rr.players.has(killer) ? killer : null, victim);
       if (remotes.has(victim)) { const v = remotes.get(victim); v.alive = false; const list = DEATHS[v.state?.stance === 'crouch' ? 'crouch' : v.state?.stance === 'prone' ? 'prone' : 'stand']; v.death = { clip: list[Math.floor(random() * list.length)], time: 0 }; }
       onFeed({ killer, victim, weapon: typeof d.weapon === 'string' ? d.weapon : '' });
+      if (Array.isArray(d.assists) && d.assists.includes(localId)) onAssist();
     }
     else if (msg.kind === 'respawn') { rules()?.respawn(msg.from); r.alive = true; r.death = null; }
   }
   function takeDamage(amount, from, weapon, location) {
     const damage = Math.max(0, Math.min(1000, amount));
     sinceDamage = 0;
+    if (typeof from === 'string' && from && from !== localId) damagedBy.set(from, Date.now());
     health -= damage; onDamage({ amount: damage, from, location, health: Math.max(0, health) });
     if (health <= 0) die(from, weapon);
   }
   function die(killer, weapon) {
     alive = false; deadFor = 0; health = 0;
+    const now = Date.now();
+    const assists = [...damagedBy].filter(([id, at]) => id !== killer && now - at < 10000).map(([id]) => id).slice(0, 8);
+    damagedBy.clear();
     rules()?.kill(killer && rules().players.has(killer) ? killer : null, localId);
-    net?.relay('kill', { victim: localId, killer, weapon: String(weapon ?? '').slice(0, 32) });
+    net?.relay('kill', { victim: localId, killer, weapon: String(weapon ?? '').slice(0, 32), assists });
     onFeed({ killer, victim: localId, weapon: weapon ?? '' });
     onLocalDeath({ killer });
   }

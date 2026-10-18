@@ -39,6 +39,37 @@ export function defaultClass(index = 0) {
   return { id: `class-${index + 1}`, name: `Custom ${index + 1}`, primary: 'mp5k_zm', secondary: 'm1911_zm' };
 }
 
+function listIds(value) {
+  return Array.isArray(value) ? [...new Set(value.filter(id => typeof id === 'string' && /^[a-z0-9_-]{1,64}$/.test(id)))].slice(0, 64) : [];
+}
+function normalizeCareer(value) {
+  const weapons = {};
+  if (value?.weapons && typeof value.weapons === 'object') {
+    for (const [id, row] of Object.entries(value.weapons)) {
+      if (!/^[a-z0-9_]{1,48}$/.test(id)) continue;
+      weapons[id] = { xp: count(row?.xp), kills: count(row?.kills) };
+    }
+  }
+  const challenges = {};
+  if (value?.challenges && typeof value.challenges === 'object') {
+    for (const [id, progress] of Object.entries(value.challenges)) {
+      if (!/^[a-z0-9-]{1,40}$/.test(id)) continue;
+      challenges[id] = count(progress);
+    }
+  }
+  return { weapons, challenges, bestStreak: count(value?.bestStreak), unlocks: {
+    cards: listIds(value?.unlocks?.cards), emblems: listIds(value?.unlocks?.emblems),
+    camos: listIds(value?.unlocks?.camos), attachments: listIds(value?.unlocks?.attachments),
+  } };
+}
+
+export function enterLocalPrestige(value) {
+  const profile = normalizeProfile(value);
+  if (rankForXP(profile.xp).level < 55 || profile.prestige >= 15) return profile;
+  profile.prestige += 1; profile.xp = 0;
+  return normalizeProfile(profile);
+}
+
 export function normalizeProfile(value) {
   const classes = Array.from({ length: CLASS_COUNT }, (_, index) => {
     const entry = value?.classes?.[index];
@@ -48,6 +79,8 @@ export function normalizeProfile(value) {
   });
   return { schema: 1, name: safeText(value?.name, 'Player', 20), nameStyle:normalizeNameStyle(value?.nameStyle??value),
     clan: typeof value?.clan === 'string' ? value.clan.replace(/[^a-z0-9]/gi, '').slice(0, 4) : '', xp: count(value?.xp),
+    prestige: Math.min(15, count(value?.prestige)),
+    career: normalizeCareer(value?.career),
     stats: normalizePlayerStats(value?.stats),
     zombieRecords: normalizeZombieRecords(value?.zombieRecords),
     settledMatches: Array.isArray(value?.settledMatches) ? [...new Set(value.settledMatches.filter(id => typeof id === 'string' && /^[a-z0-9-]{8,80}$/i.test(id)))].slice(-128) : [],

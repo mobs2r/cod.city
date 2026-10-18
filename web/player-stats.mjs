@@ -1,7 +1,7 @@
 // Device-local history. Never treat this editable save as a competitive ledger.
 export const STAT_MODES = Object.freeze(['zombies', 'campaign', 'survival', 'director', 'multiplayer']);
 export const ACTIVITY_STATS = Object.freeze(['sodasDrank', 'pillsPopped', 'powerupsCollected', 'mysteryBoxGambles', 'doorsOpened', 'weaponsUpgraded', 'wallBuys', 'powerSwitches']);
-const totals = ['matches', 'kills', 'deaths', 'wins', 'headshots', 'seconds', 'rounds', ...ACTIVITY_STATS];
+const totals = ['matches', 'kills', 'deaths', 'assists', 'objectives', 'wins', 'headshots', 'seconds', 'rounds', ...ACTIVITY_STATS];
 export const statCount = value => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 1_000_000_000) : 0;
 export const statMode = mode => mode === 'coop' ? 'campaign' : mode;
 export function purchaseStat(result) {
@@ -35,7 +35,7 @@ export function playerStatRows(profile = {}) {
   const stats = normalizePlayerStats(profile.stats ?? profile), m = stats.byMode;
   return [
     ['Matches', stats.matches], ['Wins', stats.wins], ['Kills', stats.kills], ['Deaths', stats.deaths],
-    ['Headshots', stats.headshots], ['Time Played', Math.floor(stats.seconds / 3600) + 'h ' + Math.floor(stats.seconds / 60) % 60 + 'm'],
+    ['Assists', stats.assists], ['Objectives', stats.objectives], ['Headshots', stats.headshots], ['Time Played', Math.floor(stats.seconds / 3600) + 'h ' + Math.floor(stats.seconds / 60) % 60 + 'm'],
     ['Zombie Kills', m.zombies.kills], ['Highest Round', m.zombies.highestRound],
     ['Zombie Rounds Survived', m.zombies.rounds], ['Sodas Drank', stats.sodasDrank], ['Pills Popped', stats.pillsPopped],
     ['Power-Ups Collected', stats.powerupsCollected], ['Mystery Box Gambles', stats.mysteryBoxGambles],

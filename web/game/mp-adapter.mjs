@@ -432,6 +432,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const teamBodies = resolved.models.soldier?.[0] ? { 0: resolved.models.soldier[0], 1: resolved.models.juggernaut?.[0] ?? resolved.models.soldier[0], ffa: resolved.models.soldier[0] } : undefined;
       if (!survival) netMatch = createMpNetMatch({ net, localId, actors: actorService, motion: playerMotion, bodies: teamBodies, stats, rules: () => rules, roundSurvival: directorMode,
         onLocalDeath: () => { recorder?.down(); renderer.setViewmodel(null); shown = null; shownWeapon = null; drink = null; },
+        onAssist: () => recorder?.combatAssist(),
         canRespawn: () => botMatch ? botMatch.canRespawn() : true,
         onLocalRespawn: (preset = null) => { const s = preset ?? chooseMpSpawn(spawns, { playlist: config.playlist === 'ffa' ? 'ffa' : 'tdm', team: rules?.players.get(localId)?.team ?? 0, initial: false, lands }); pmove.teleport(s.origin); inventory.refillAll(); return s; },
         // With bots, bot-involved kills come from the bot authority (one feed line each);
@@ -560,6 +561,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         if (hostId === localId) {
           const { createMpBots } = await import('./ai/mp-bots.mjs');
           botMatch = await createBotMatchHost({ mode: config.playlist, settings: botSettings, entities: entities.entities, mapId: entry.map, trace: sectorTrace, net, localId, rules: () => rules, local, infantry: botSw.infantry, createBots: createMpBots, onFeed: pushFeed,
+            onEvent: d => { if (['dom_captured', 'sd_planted', 'sd_defused', 'hq_captured'].includes(d?.e) && (!d.by || d.by === localId || d.by === 'local')) recorder?.objective(); },
             remotes: () => [...netMatch.remotes.values()].filter(r => r.state).map(r => ({ id: r.id, position: r.state.pos, stance: r.state.stance, velocity: r.state.vel, alive: r.alive && r.state.alive, health: r.state.health })) });
           offBotRelay = net?.onRelay(message => botMatch?.onRelay(message)) ?? null;
         } else botMatch = createBotMatchView({ mode: config.playlist, entities: entities.entities, net, hostId, localId, rules: () => rules, local, infantry: botSw.infantry, onFeed: pushFeed });

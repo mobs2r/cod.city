@@ -5,10 +5,19 @@ Endpoint: WebSocket at `/api/matchmaking`, JSON text messages.
 
 ## Connection rules
 
-- Same-origin upgrades only: the `Origin` header is required and must equal
-  `http(s)://<Host>`. On a loopback bind the host must be loopback; hosted
-  builds accept only hosts listed in `PUBLIC_HOSTS` (comma separated) or
-  `RAILWAY_PUBLIC_DOMAIN`. Anything else gets `403`.
+- The browser opens `/api/matchmaking` on the site it loaded (`cod.city` or
+  `www.cod.city`). When `CODCITY_MATCH_URL` or `CODCITY_MATCH_INTERNAL_URL` is
+  set on the web service, that process proxies the socket to Cod City Match
+  and sends the match ticket itself. Prefer the private address
+  `http://cod-city-match.railway.internal:<PORT>` so the hop stays on Railway's
+  network. The match process must set `CODCITY_MATCH_SERVICE=1` and the same
+  `CODCITY_API_SECRET`; it accepts the proxy via `X-CodCity-Key`.
+- A browser that connects straight to the match host is cross-origin: its
+  `Origin` is `https://www.cod.city` and the match `Host` is the Railway
+  domain. `PUBLIC_HOSTS` on that service only lists its own domain, so set
+  `CODCITY_MATCH_ORIGINS=https://cod.city,https://www.cod.city` if you are not
+  proxying. Loopback still requires a loopback origin. Anything else gets
+  `403` with a short reason.
 - Client frames must be masked text frames; at most 4096 bytes per message and
   240 messages per second, otherwise the socket closes (1009/1008). Every
   message is validated; unknown types are ignored.
