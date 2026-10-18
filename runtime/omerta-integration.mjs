@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
-import { emoteLibrary } from '../web/game/chat-protocol.mjs';
+import { emoteLibrary, readOmertaChatStyle } from '../web/game/chat-protocol.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
 import { normalizeDeveloperAccess } from './developer-access.mjs';
 
@@ -42,7 +42,9 @@ function normalizeLocker(value) {
   const weaponSkins = Object.fromEntries(Object.entries(customization.weaponSkins && typeof customization.weaponSkins === 'object' ? customization.weaponSkins : {})
     .filter(([weapon, finish]) => /^[a-z0-9_]{1,48}$/i.test(weapon) && /^[a-z0-9_-]{1,64}$/i.test(String(finish)))
     .slice(0, 128));
+  const chat = readOmertaChatStyle(source);
   return {
+    ...(chat ? { chat } : {}),
     progress: {
       level: Math.max(1, Math.min(10000, Math.floor(Number(source.progress?.level) || 1))),
       xp: Math.max(0, Math.min(1e12, Math.floor(Number(source.progress?.xp) || 0))),
@@ -135,7 +137,9 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     const data = await request('/api/integrations/codcity/ticket/redeem', { method: 'POST', body: { ticket } });
     if (data?.success !== true || !UUID.test(data.link_id || '')) throw Object.assign(new Error('Omerta returned an invalid account link.'), { statusCode: 502 });
     const account = { verified: true, linkId: data.link_id, name: safeText(data.identity?.name, 80) || 'Omerta player', avatar: safeAvatar(data.identity?.avatar) };
-    return { account, locker: normalizeLocker(data.locker), shares: { identity: data.shares?.identity === true, loadout: data.shares?.loadout === true } };
+    const lockerValue = normalizeLocker(data.locker);
+    const chat = lockerValue.chat || readOmertaChatStyle(data.identity) || readOmertaChatStyle(data);
+    return { account, locker: chat ? { ...lockerValue, chat } : lockerValue, ...(chat ? { chat } : {}), shares: { identity: data.shares?.identity === true, loadout: data.shares?.loadout === true } };
   }
 
   async function locker(account) {

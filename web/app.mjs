@@ -24,6 +24,7 @@ import { mountCustomizationMenu } from './customization-menu.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode } from './profile.mjs';
+import { readOmertaChatStyle } from './game/chat-protocol.mjs';
 import { CLASS_LETHALS, CLASS_TACTICALS, grenadeName } from './game/class-grenades.mjs';
 import { clockMarkup, clockValues } from './clock.mjs';
 import { updateMenuTicker } from './menu-ticker.mjs';
@@ -756,6 +757,11 @@ async function loadCatalog() {
   state.loading = false;
   if ($('#mode-dialog').open) renderModeView();
 }
+function applyOmertaChatStyle(payload) {
+  const style = payload?.chat || payload?.locker?.chat || readOmertaChatStyle(payload) || readOmertaChatStyle(payload?.locker) || readOmertaChatStyle(payload?.identity);
+  if (!style) return;
+  state.profile = normalizeProfile({ ...state.profile, nameStyle: { ...state.profile.nameStyle, ...style } });
+}
 async function connectOmertaAccount() {
   try { await resumeIllicitAccount(); }
   catch (error) { state.launchError = error.message; }
@@ -773,6 +779,7 @@ async function connectOmertaAccount() {
       const response = await fetch('/api/account/redeem', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Omerta sign-in failed.');
+      applyOmertaChatStyle(data);
     } catch (error) { state.launchError = error.message; }
   }
   try {
@@ -783,6 +790,7 @@ async function connectOmertaAccount() {
     state.account = data.account;
     state.accountProgress = data.locker?.progress ?? null;
     state.profile = normalizeProfile({ ...state.profile, name: data.account.name || state.profile.name });
+    applyOmertaChatStyle(data);
     persistProfile();
     const remote = data.locker?.customization;
     if (remote) {

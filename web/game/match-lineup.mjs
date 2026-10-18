@@ -1,11 +1,12 @@
-import { emblemSVG } from '../customization.mjs';
 import { loadCustomizationCatalog } from '../customization-preview.mjs';
 import { mountPlayerPreview } from '../player-preview.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
+import { playercardMarkup } from './killcam.mjs';
 
 import { normalizeLineupPlayer } from './match-presentation.mjs';
 import { mountMapLineup } from './map-lineup.mjs';
 import { lineupCosmeticPlan, paintLineupIdentity, attachLineupCape } from './lineup-cosmetics.mjs';
+import { OPERATOR_BODY } from './operator-state.mjs';
 
 export function mountMatchLineup(parent, players, stage = null) {
   if(stage)return mountMapLineup(parent,players,stage);
@@ -24,18 +25,17 @@ export function mountMatchLineup(parent, players, stage = null) {
       const card=doc.createElement('article'); card.className='aar-operator'; row.append(card);
       const canvas=doc.createElement('canvas'); canvas.setAttribute('aria-label',player.name+' match appearance'); card.append(canvas);
       const badge=doc.createElement('div'); badge.className='aar-operator-badge'; card.append(badge);
-      const emblem=doc.createElement('div'); emblem.className='aar-operator-emblem'; badge.append(emblem);
-      const name=doc.createElement('strong'); name.textContent=(player.clan?'['+player.clan+'] ':'')+player.name; name.style.color=player.nameStyle.color; name.style.fontFamily='"'+player.nameStyle.font+'", sans-serif'; badge.append(name);
       const weapon=doc.createElement('small'); weapon.textContent=player.favoriteWeapon?weaponDisplayName({id:player.favoriteWeapon,name:player.favoriteWeapon}):'No weapon used'; card.append(weapon);
       const status=doc.createElement('p'); status.setAttribute('role','status'); status.textContent='Loading appearance…'; card.append(status);
-      if(!player.appearance){canvas.hidden=true;status.textContent='Appearance unavailable';continue;}
+      if(!player.appearance){canvas.hidden=true;status.textContent='Appearance unavailable';badge.innerHTML=playercardMarkup({playercard:{name:player.name,clan:player.clan}},{prefix:'lineup-'+roster.indexOf(player),nameStyle:player.nameStyle});continue;}
       catalogPromise.then(async catalog=>{
         const live=()=>!disposed&&generation===current;
         if(!live())return;
-        emblem.innerHTML=emblemSVG(player.appearance,catalog.images,'lineup-'+roster.indexOf(player));
-        const plan=lineupCosmeticPlan(catalog,player.appearance,player.favoriteWeapon);
+        const plan=lineupCosmeticPlan(catalog,player.appearance,player.favoriteWeapon,{id:player.id});
         paintLineupIdentity(card,player,plan);
-        const entry=catalog.players.find(p=>p.id===plan.modelId)??catalog.players.find(p=>p.id===player.appearance.model);
+        const shown={...plan.appearance,playercard:{...plan.appearance.playercard,name:player.name,clan:player.clan||plan.appearance.playercard.clan}};
+        badge.innerHTML=playercardMarkup(shown,{prefix:'lineup-'+roster.indexOf(player),background:plan.card?.route||'',nameStyle:player.nameStyle});
+        const entry=catalog.players.find(p=>p.id===plan.modelId)??catalog.players.find(p=>p.id===OPERATOR_BODY);
         if(!entry){canvas.hidden=true;status.textContent='Player model unavailable';return;}
         const rig=await mountPlayerPreview(canvas,entry,status,live,plan.appearance,{weapon:plan.weapon,finish:plan.finish,head:plan.head,gloves:plan.gloves,hideBackpack:plan.hideBackpack});
         const cape=await attachLineupCape(rig,plan.cape).catch(()=>null);

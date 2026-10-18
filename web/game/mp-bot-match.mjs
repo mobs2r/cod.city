@@ -84,8 +84,10 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
   function emit(e, p = {}) {
     if (e === 'mp_kill') {
       const killer = p.killer ? ext(p.killer) : null, victim = ext(p.victim);
-      event('kill', { killer, victim, weapon: botWeapons.get(p.killer) ?? '', killerName: nameOf(killer), victimName: nameOf(victim) });
-      onFeed({ killer, victim, weapon: botWeapons.get(p.killer) ?? '' });
+      const special = /GRENADE|PROJECTILE|MELEE|KILLSTREAK/i.test(p.mod || '');
+      const weapon = p.weapon || (special ? '' : botWeapons.get(p.killer) ?? '');
+      event('kill', { killer, victim, weapon, location: p.location || '', mod: p.mod || '', penetrated: p.penetrated === true, killerName: nameOf(killer), victimName: nameOf(victim) });
+      onFeed({ killer, victim, weapon, location: p.location || '', mod: p.mod || '', penetrated: p.penetrated === true });
     } else if (e === 'mp_match_over') { const combined = scores(), winner = core.ffa ? leader(combined) : p.winner === 'draw' ? 'draw' : (combined.allies ?? 0) === (combined.axis ?? 0) ? p.winner : (combined.allies ?? 0) > (combined.axis ?? 0) ? 'allies' : 'axis'; event('match_over', { winner: ext(winner), scores: combined }); core.finish(ext(winner)); }
     else if (e === 'mp_objective') event('objective', { type: p.type, flag: p.flag, site: p.site, team: p.team, by: p.by ? ext(p.by) : undefined, winner: p.winner, why: p.why });
     else if (e === 'mp_round_reset') { const o = bots?.objective; event('round_reset', { attackers: o?.attackers ?? null }); respawnLocal(o?.attackers); }
@@ -151,7 +153,7 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
     // A local bullet hit an actor: a bot's body (handle id) -> damage with the original location multipliers.
     damage(actorId, hit, playerKey = 'local', stats = {}) {
       const amount = Math.round(hit.damage * locationMultiplier(stats[hit.weapon], hit.actor?.hitLocation ?? hit.hitLocation));
-      return bots.damageActor(actorId, { amount, playerId: playerKey === localId ? 'local' : playerKey, hitLocation: hit.actor?.hitLocation ?? hit.hitLocation, weapon: hit.weapon, point: hit.point });
+      return bots.damageActor(actorId, { amount, playerId: playerKey === localId ? 'local' : playerKey, hitLocation: hit.actor?.hitLocation ?? hit.hitLocation, weapon: hit.weapon, point: hit.point, penetrated: hit.penetrated === true, mod: typeof hit.mod === 'string' ? hit.mod : '' });
     },
     isBotActor: actorId => bots.bots.some(b => b.handle?.id === actorId),
     bodies: () => bots.bots.map(b => ({ id: b.id, pos: b.pos, yaw: b.yaw, dead: b.state === 'dead', stance: b.anim?.stance ?? b.stance, vel: b.vel, fire: !!b.anim?.fire, appearance: b.appearance ?? null, handle: b.handle })),
@@ -161,7 +163,7 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
       if (msg.kind === 'mpbot_hit') {
         const d = msg.data ?? {}, id = Number(d.bot); if (!Number.isInteger(id)) return;
         const amount = Math.max(0, Math.min(1000, Number(d.damage) || 0));
-        bots.damageActor(id, { amount, playerId: msg.from, hitLocation: typeof d.location === 'string' ? d.location : 'torso_upper', weapon: typeof d.weapon === 'string' ? d.weapon : '' });
+        bots.damageActor(id, { amount, playerId: msg.from, hitLocation: typeof d.location === 'string' ? d.location : 'torso_upper', weapon: typeof d.weapon === 'string' ? d.weapon : '', penetrated: d.penetrated === true, mod: typeof d.mod === 'string' ? d.mod.slice(0, 24) : '' });
       }
     },
     // Kills netMatch saw (human victims). Bot-involved ones are the bot authority's (mp_kill).
@@ -215,7 +217,7 @@ export function createBotMatchView({ mode, entities, net, hostId, localId, rules
       for (const b of d.bots) { if (!Number.isInteger(b?.id) || !Array.isArray(b.pos) || b.pos.length !== 3) continue; live.add(b.id); const v = ensure(b); v.target = b; }
       for (const [id, v] of shown) if (!live.has(id)) { v.handle?.remove(); if (v.handle) byActor.delete(v.handle.id); shown.delete(id); }
     } else if (msg.kind === 'mpbot_event') {
-      if (d.e === 'kill') onFeed({ killer: d.killer ?? null, victim: d.victim, weapon: d.weapon ?? '' });
+      if (d.e === 'kill') onFeed({ killer: d.killer ?? null, victim: d.victim, weapon: d.weapon ?? '', location: d.location ?? '', mod: d.mod ?? '', penetrated: d.penetrated === true });
       else if (d.e === 'match_over') core.finish(d.winner);
       else if (d.e === 'round_reset') { const spawn = humanSpawn(entities, mode, core.sideOf(localId), { attackers: d.attackers ?? 'allies', random }); try { local.respawn(spawn); } catch (error) { console.error(error); } }
       onEvent(d);
@@ -249,7 +251,10 @@ export function createBotMatchView({ mode, entities, net, hostId, localId, rules
     damage(actorId, hit, _key, stats = {}) {
       const id = byActor.get(actorId); if (id === undefined) return null;
       const location = hit.actor?.hitLocation ?? 'torso_upper';
-      net?.relay('mpbot_hit', { bot: id, damage: Math.round(hit.damage * locationMultiplier(stats[hit.weapon], location)), location, weapon: String(hit.weapon ?? '').slice(0, 32) });
+      const relayed = { bot: id, damage: Math.round(hit.damage * locationMultiplier(stats[hit.weapon], location)), location, weapon: String(hit.weapon ?? '').slice(0, 32) };
+      if (hit.penetrated) relayed.penetrated = true;
+      if (typeof hit.mod === 'string' && hit.mod) relayed.mod = hit.mod.slice(0, 24);
+      net?.relay('mpbot_hit', relayed);
       return { killed: false, pending: true };
     },
     humanKill: () => false,

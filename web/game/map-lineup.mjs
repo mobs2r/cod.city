@@ -2,8 +2,9 @@ import { normalizeLineupPlayer } from './match-presentation.mjs';
 import { loadCustomizationCatalog } from '../customization-preview.mjs';
 import { mountPlayerPreview } from '../player-preview.mjs';
 import { lineupCosmeticPlan, paintLineupIdentity, attachLineupCape } from './lineup-cosmetics.mjs';
-import { emblemSVG } from '../customization.mjs';
+import { playercardMarkup } from './killcam.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
+import { OPERATOR_BODY } from './operator-state.mjs';
 
 // Retail world units, Z-up. Only place operators on traced ground and prefer
 // camera directions with an unobstructed view. No map geometry is replaced.
@@ -32,17 +33,17 @@ export function mountMapLineup(parent,players,{renderer,origin,angles=[0,0,0],tr
     const row=doc.createElement('div');row.className='aar-map-names';root.append(row);row.style.setProperty('--players',visible.length);
     for(const [i,player]of visible.entries()){
       const card=doc.createElement('article');card.className='aar-map-player';row.append(card);
-      const emblem=doc.createElement('span');emblem.className='aar-operator-emblem';card.append(emblem);
-      const name=doc.createElement('strong');name.textContent=(player.clan?'['+player.clan+'] ':'')+player.name;name.style.color=player.nameStyle.color;name.style.fontFamily='"'+player.nameStyle.font+'", sans-serif';card.append(name);
+      const badge=doc.createElement('div');badge.className='aar-operator-badge';card.append(badge);
       const weapon=doc.createElement('small');weapon.textContent=player.favoriteWeapon?weaponDisplayName({id:player.favoriteWeapon,name:player.favoriteWeapon}):'No weapon used';card.append(weapon);
       const status=doc.createElement('p');status.setAttribute('role','status');status.textContent='Loading operator…';card.append(status);
-      if(!player.appearance){status.textContent='Appearance unavailable';continue;}
+      if(!player.appearance){status.textContent='Appearance unavailable';badge.innerHTML=playercardMarkup({playercard:{name:player.name,clan:player.clan}},{prefix:'map-lineup-'+i,nameStyle:player.nameStyle});continue;}
       catalogPromise.then(async catalog=>{
         const live=()=>!disposed&&token===generation;if(!live())return;
-        emblem.innerHTML=emblemSVG(player.appearance,catalog.images,'map-lineup-'+i);
-        const plan=lineupCosmeticPlan(catalog,player.appearance,player.favoriteWeapon);
+        const plan=lineupCosmeticPlan(catalog,player.appearance,player.favoriteWeapon,{id:player.id});
         paintLineupIdentity(card,player,plan);
-        const entry=catalog.players.find(p=>p.id===plan.modelId)??catalog.players.find(p=>p.id===player.appearance.model);if(!entry)throw Error('Model unavailable');
+        const shown={...plan.appearance,playercard:{...plan.appearance.playercard,name:player.name,clan:player.clan||plan.appearance.playercard.clan}};
+        badge.innerHTML=playercardMarkup(shown,{prefix:'map-lineup-'+i,background:plan.card?.route||'',nameStyle:player.nameStyle});
+        const entry=catalog.players.find(p=>p.id===plan.modelId)??catalog.players.find(p=>p.id===OPERATOR_BODY);if(!entry)throw Error('Model unavailable');
         const rig=await mountPlayerPreview(null,entry,status,live,plan.appearance,{worldScene:renderer.scene,weapon:plan.weapon,finish:plan.finish,head:plan.head,gloves:plan.gloves,hideBackpack:plan.hideBackpack});
         const cape=await attachLineupCape(rig,plan.cape).catch(()=>null);
         if(!live()){cape?.dispose();rig.dispose();return;}

@@ -149,7 +149,7 @@ export function createDedicatedAdapter() {
         for (const e of events) {
           hudView.event(e, client.you);
           if (e.type === 'death') {
-            killFeed.unshift({ killer: e.attacker ?? null, victim: e.target, weapon: e.weapon ?? '', location: e.location ?? '', kind: e.kind ?? '', until: performance.now() + 5000 });
+            killFeed.unshift({ killer: e.attacker ?? null, victim: e.target, weapon: e.weapon ?? '', location: e.location ?? '', kind: e.kind ?? '', mod: e.mod ?? '', penetrated: e.penetrated === true, until: performance.now() + 5000 });
             if (killFeed.length > 6) killFeed.length = 6;
           }
           if (e.type === 'shot') {
@@ -188,7 +188,7 @@ export function createDedicatedAdapter() {
         score: (p.kills ?? 0), kills: p.kills ?? 0, deaths: p.deaths ?? 0,
         alive: (p.health ?? 1) > 0 && p.out !== true, downed: !!p.downed || (p.health ?? 1) <= 0,
         position: p.position, you: p.id === you, friendly: p.id !== you && (zombies || (!ffa && p.team != null && p.team === me?.team)),
-        nameStyle: p.id === you ? identity?.nameStyle ?? null : null, weapon: p.weapon?.weapon ?? p.weapon ?? '',
+        nameStyle: p.nameStyle ?? (p.id === you ? identity?.nameStyle ?? null : null), weapon: p.weapon?.weapon ?? p.weapon ?? '',
       }));
       const allies = players.filter(p => p.side === 'allies').reduce((sum, p) => sum + (p.kills || 0), 0);
       const axis = players.filter(p => p.side === 'axis').reduce((sum, p) => sum + (p.kills || 0), 0);

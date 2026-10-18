@@ -89,9 +89,9 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
   }
   panel.querySelector('[data-streak="rcxd"]').onclick = () => launch('rcxd');
   panel.querySelector('[data-streak="predator"]').onclick = () => launch('predator');
-  function explode(origin, radius, amount, weapon) {
+  function explode(origin, radius, amount, weapon, kind = 'grenade') {
     const hits = blastTargets(origin, radius, contacts(), { amount });
-    onBlast({ origin, radius, hits, weapon });
+    onBlast({ origin, radius, hits, weapon, kind });
     say(weapon.replaceAll('_', ' ').toUpperCase(), 1.4);
   }
   function endVehicle(detonate) {
@@ -99,7 +99,7 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
     if (detonate) {
       const radius = vehicle.kind === 'rcxd' ? 260 : 340;
       const amount = vehicle.kind === 'rcxd' ? 180 : 250;
-      explode(vehicle.pos, radius, amount, vehicle.kind === 'rcxd' ? 'rcxd' : 'predator_missile');
+      explode(vehicle.pos, radius, amount, vehicle.kind === 'rcxd' ? 'rcxd' : 'predator_missile', 'killstreak');
     }
     vehicleMesh?.removeFromParent?.();
     vehicleMesh?.geometry?.dispose();

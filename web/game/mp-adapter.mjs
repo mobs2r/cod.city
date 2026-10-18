@@ -21,6 +21,7 @@ import { createDebugFire } from './debug-fire.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 import { createSurvivalCoop, isSurvivalCoopNet } from './survival-coop.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
+import { postGamePlayers } from './lineup-cosmetics.mjs';
 import { createMatchRecorder, multiplayerOutcome } from './match-results.mjs';
 import { createMatchPresentation } from './match-presentation.mjs';
 import { createCombatFeedback } from './combat-feedback.mjs';
@@ -221,8 +222,26 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     parent.classList.add('is-ended');
     try { if (parent.ownerDocument.pointerLockElement) parent.ownerDocument.exitPointerLock(); } catch {}
     hud.querySelector('[data-capture]')?.setAttribute('hidden', '');
-    survEnd = createEndScreen(parent, { round: wave, result, receipt, players: presentation?.players() ?? [], stage:{renderer,origin:endSpawn.origin,angles:endSpawn.angles,trace:r=>clip.trace(r)}, restart: survCoop ? (survCoop.isHost ? 'host' : 'waiting') : net ? 'waiting' : 'solo',
+    survEnd = createEndScreen(parent, { round: wave, result, receipt, players: endPlayers(), stage:{renderer,origin:endSpawn.origin,angles:endSpawn.angles,trace:r=>clip.trace(r)}, restart: survCoop ? (survCoop.isHost ? 'host' : 'waiting') : net ? 'waiting' : 'solo',
       onAction: action => { if (action === 'restart' && survCoop?.isHost) { survCoop.restartRequest(); resetSurvival?.(); return; } (canvasEl ?? parent).dispatchEvent(new CustomEvent('codcity:match-exit', { bubbles: true, detail: { action } })); } });
+  }
+  // After-action bodies use the same appearance the match rig mounted:
+  // customizer chunks when they arrived, otherwise the live operator state,
+  // and each bot's Recon CIA look from the bot snapshot.
+  function endPlayers() {
+    const presented = presentation?.players?.() ?? [];
+    const live = new Map();
+    for (const remote of netMatch?.remotes?.values?.() ?? []) if (remote.state?.appearance) live.set(remote.id, remote.state.appearance);
+    for (const remote of survCoop?.session?.remotes?.values?.() ?? []) if (remote.state?.appearance) live.set(remote.id, remote.state.appearance);
+    const people = presented.map(player => ({
+      ...player,
+      appearance: player.appearance ?? live.get(player.id) ?? (player.id === localId ? config?.player?.appearance : null),
+    }));
+    if (!people.some(player => player.id === localId) && config?.player) {
+      people.unshift({ id: localId, name: config.player.name, clan: config.player.clan, nameStyle: config.player.nameStyle, appearance: config.player.appearance });
+    }
+    const bots = (botMatch?.snapshot?.bots ?? []).map(bot => ({ id: bot.id, name: bot.name, weapon: bot.weapon, appearance: bot.appearance }));
+    return postGamePlayers(people, bots);
   }
   // Resident multiplayer XModels (e.g. weapon world models for the box) as meshes.
   function worldModelInstance(name) {
@@ -466,7 +485,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       };
       if (!survival && !directorMode && hud?.parentElement) combat = attachCombatSlice({ parent: hud.parentElement, loadout, appearance: config.player?.appearance, localId, trace: request => sectorTrace(request), THREE, scene: renderer.scene,
         contacts: combatContacts, teamOf: combatTeam, killerView: () => ({ self: { position: pmove.getState().position, yaw: lastCamera?.yaw ?? 0 } }),
-        onBlast: ({ hits, weapon }) => { if (botMatch?.role !== 'host') return; for (const hit of hits) if (hit.handle != null) botMatch.damage(hit.handle, { damage: hit.damage, weapon, point: hit.position, actor: { hitLocation: 'torso_upper' } }, 'local', stats); } });
+        onBlast: ({ hits, weapon, kind }) => { if (botMatch?.role !== 'host') return; const mod = kind === 'killstreak' ? 'MOD_KILLSTREAK' : 'MOD_GRENADE'; for (const hit of hits) if (hit.handle != null) botMatch.damage(hit.handle, { damage: hit.damage, weapon, mod, point: hit.position, actor: { hitLocation: 'torso_upper' } }, 'local', stats); } });
       if (!survival) netMatch = createMpNetMatch({ net, localId, actors: actorService, motion: playerMotion, bodies: teamBodies, stats, rules: () => rules, roundSurvival: directorMode,
         onLocalDeath: ({ killer, weapon } = {}) => {
           recorder?.down(); renderer.setViewmodel(null); shown = null; shownWeapon = null; drink = null;
