@@ -194,6 +194,7 @@ export function renderCodMenu(root, view, actions) {
   const ticker = menuTickerTrackMarkup(view.version,profile);
   root.innerHTML = '<div class="cod-menu" data-tone="' + view.mode.tone + '" data-screen="' + (view.overlay ?? view.screen) + '">' +
     '<section class="cod-column">' + cityWordmark('cod-brand') + '<h1 class="cod-header">' + escapeHTML(menuCaps(header)) + '</h1>' +
+    (view.catalogError ? '<p class="catalog-notice" role="alert">' + escapeHTML(view.catalogError) + ' <button type="button" data-catalog-retry>Retry map catalog</button></p>' : '') +
     '<nav class="cod-list" aria-label="' + escapeHTML(header) + ' menu">' + rows + '</nav>' +
     '<div class="cod-info" role="status">' + lines + '</div>' +
     '<p class="cod-desc" data-desc-target>' + escapeHTML(blurb ?? '') + '</p>' + extra + '</section>' +
@@ -209,6 +210,7 @@ export function renderCodMenu(root, view, actions) {
     if (root.isConnected) updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile);
   });
   on('#play-button', 'click', actions.play);
+  on('[data-catalog-retry]', 'click', () => actions.retryCatalog?.());
   on('#back-button,[data-menu-back]', 'click', actions.back);
   on('#playlist-select', 'change', event => actions.playlist(event.target.value));
   on('#map-select', 'change', event => actions.map(event.target.value));
