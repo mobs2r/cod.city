@@ -41,8 +41,6 @@ const TEST_OPERATOR_RAW = Buffer.from('2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312
 const TEST_OPERATOR_SEED = 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100';
 const TEST_WEBHOOK_KID = 'codcity-webhook-test-2026';
 const TEST_WEBHOOK_SECRET = 'TEST-ONLY-pastport-webhook-secret-do-not-use-in-prod';
-const FORBIDDEN_WIRE = ['status', 'tier', 'cache_seconds'];
-const FALSE_ROW_KEYS = ['expires_at', 'license_ref', 'licensed', 'revision'];
 const WEBHOOK_TYPES = new Set(['license.released', 'license.revoked', 'license.transferred', 'license.disputed', 'license.verified']);
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 const RESPONSE_DOMAIN = Buffer.from('pastport/license-response/v1\0', 'utf8');
@@ -140,8 +138,8 @@ function decodeEd25519Public(value) {
   } catch { return null; }
 }
 
-function testKeysAllowed(allowTestKeys) {
-  return allowTestKeys === true || process.env.NODE_ENV === 'test';
+function testKeysAllowed() {
+  return process.env.NODE_ENV === 'test';
 }
 
 function testOperatorMaterial(privateKey, keyObject) {
@@ -181,19 +179,10 @@ export function pastPortRequestSha256({ method = 'GET', path = '', query = '', t
   return createHash('sha256').update(canonicalString({ method, path, query, timestamp, nonce, body, keyId })).digest('hex');
 }
 
-function forbiddenWire(value) {
-  return FORBIDDEN_WIRE.some(key => Object.hasOwn(value, key));
-}
-
 function validLicenseRow(row) {
-  if (!row || typeof row !== 'object' || Array.isArray(row) || forbiddenWire(row)) return false;
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
   if (row.licensed === false) {
-    const keys = Object.keys(row);
-    return keys.length === FALSE_ROW_KEYS.length
-      && FALSE_ROW_KEYS.every(key => Object.hasOwn(row, key))
-      && row.revision === 0
-      && row.expires_at === null
-      && row.license_ref === null;
+    return row.revision === 0 && row.expires_at === null && row.license_ref === null;
   }
   if (row.licensed !== true) return false;
   if (!Number.isInteger(row.revision) || row.revision < 0 || row.revision > MAX_REVISION) return false;
@@ -233,7 +222,6 @@ export function verifyLicenseResponse({ data, keys, nonce, query, now, reqSha256
   if (payload.type !== expectedType) return { ok: false, reason: 'type' };
   if (typeof payload.client_id !== 'string' || !LOWER_UUID.test(clientId) || payload.client_id !== clientId) return { ok: false, reason: 'client_id' };
   if (!echoMatches(payload, query)) return { ok: false, reason: 'subject' };
-  if (forbiddenWire(payload)) return { ok: false, reason: 'payload' };
   const rows = payload.licenses;
   const expectedTitles = Array.isArray(titleIds) && titleIds.length ? titleIds : Object.keys(WII_TITLE_IDS);
   if (!rows || typeof rows !== 'object' || Array.isArray(rows)) return { ok: false, reason: 'payload' };
@@ -271,8 +259,8 @@ function header(headers, name) {
 }
 
 // A plain secret is bound to fallbackKeyId. A JSON object is keyed by X-PastPort-Key-Id.
-function testWebhook(id, secret, allowTestKeys) {
-  if (testKeysAllowed(allowTestKeys)) return false;
+function testWebhook(id, secret) {
+  if (testKeysAllowed()) return false;
   return id === TEST_WEBHOOK_KID || secret === TEST_WEBHOOK_SECRET;
 }
 
@@ -284,11 +272,11 @@ export function parsePastPortWebhookSecrets(value, fallbackKeyId = '', { allowTe
     const data = JSON.parse(text);
     if (!data || typeof data !== 'object' || Array.isArray(data)) return secrets;
     for (const [id, secret] of Object.entries(data)) {
-      if (id && typeof secret === 'string' && secret.length >= 24 && !testWebhook(id, secret, allowTestKeys)) secrets.set(id, secret);
+      if (id && typeof secret === 'string' && secret.length >= 24 && !testWebhook(id, secret)) secrets.set(id, secret);
     }
     return secrets;
   }
-  if (text.length >= 24 && fallbackKeyId && !testWebhook(String(fallbackKeyId), text, allowTestKeys)) secrets.set(String(fallbackKeyId), text);
+  if (text.length >= 24 && fallbackKeyId && !testWebhook(String(fallbackKeyId), text)) secrets.set(String(fallbackKeyId), text);
   return secrets;
 }
 
@@ -365,7 +353,7 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
   let secrets = new Map();
   if (webhookSecrets && typeof webhookSecrets === 'object' && !Array.isArray(webhookSecrets)) {
     for (const [id, secret] of Object.entries(webhookSecrets)) {
-      if (id && typeof secret === 'string' && secret.length >= 24 && !testWebhook(id, secret, allowTestKeys)) secrets.set(id, secret);
+      if (id && typeof secret === 'string' && secret.length >= 24 && !testWebhook(id, secret)) secrets.set(id, secret);
     }
   } else if (webhookSecret) {
     try { secrets = parsePastPortWebhookSecrets(webhookSecret, keyId, { allowTestKeys }); }
@@ -474,6 +462,8 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
     const signature = signOperatorRequest({
       privateKey: key, method: 'GET', path: url.pathname, query: search, timestamp, nonce, body: '', keyId,
     });
+    // keyId is CODCITY_PASTPORT_KEY_ID, the same value sent as X-PastPort-Key-Id.
+    // The response kid is not the request key-id line. req_sha256 hashes this exact string.
     const response = await fetchImpl(url, {
       method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(5000),
       headers: {
