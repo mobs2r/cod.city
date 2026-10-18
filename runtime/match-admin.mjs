@@ -29,7 +29,10 @@ export function createMatchAdmin({ authorize, apply, audit, resolveServer, now =
     entries.push(row);
     if (entries.length > 200) entries.shift();
     console.log(JSON.stringify({ audit: 'cod.city.match', ...row }));
-    if (report && server && typeof audit === 'function') Promise.resolve(audit(row)).catch(error => console.error(`Match admin audit failed: ${error?.message || 'rejected'}`));
+    // Omerta accepts server '' only on a denied row, so a probe that names
+    // nothing still appears there. ok and refused stay local when no server resolved.
+    const post = report && typeof audit === 'function' && (server || result === 'denied');
+    if (post) Promise.resolve(audit(row)).catch(error => console.error(`Match admin audit failed: ${error?.message || 'rejected'}`));
   }
   return {
     recent() { return entries.map(row => ({ ...row })); },

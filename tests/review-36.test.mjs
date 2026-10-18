@@ -776,6 +776,48 @@ test('match admin audits the resolved server and does not post an empty one', as
   assert.equal(calls, 0);
 });
 
+test('a denied admin attempt with no resolved server is posted with an empty server', async () => {
+  const sent = [];
+  const admin = createMatchAdmin({
+    authorize: async () => ({ allowed: false, error: 'Admin role required.' }),
+    paceMs: 0,
+    resolveServer: name => {
+      const text = String(name || '').trim().toLowerCase();
+      if (text === 'alpha' || text === 'alpha.example') return 'alpha';
+      return '';
+    },
+    audit: row => { sent.push({ action: row.action, server: row.server, result: row.result }); },
+    apply: async () => { throw new Error('apply must not run'); },
+  });
+  const unknown = await admin.handle({ verified: false }, { action: 'kick', target: 'guest', server: 'not-a-server' });
+  assert.equal(unknown.status, 401);
+  const missing = await admin.handle({ verified: true, linkId: ADMIN_LINK, name: 'adm' }, { action: 'kick', target: 'guest' });
+  assert.equal(missing.status, 403);
+  const resolved = await admin.handle({ verified: false }, { action: 'kick', target: 'guest', server: 'alpha.example' });
+  assert.equal(resolved.status, 401);
+  assert.deepEqual(sent, [
+    { action: 'kick', server: '', result: 'denied' },
+    { action: 'kick', server: '', result: 'denied' },
+    { action: 'kick', server: 'alpha', result: 'denied' },
+  ]);
+  const bodies = [];
+  const api = createOmertaIntegration({
+    origin: 'https://omerta.example',
+    apiKey: 'k'.repeat(32),
+    fetchImpl: async (_url, init) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({}) }; },
+  });
+  const posted = await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'kick', server: '', result: 'denied' });
+  assert.equal(posted.ok, true);
+  assert.equal(bodies[0].server, '');
+  assert.equal(bodies[0].result, 'denied');
+  const unknownName = await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'kick', server: 'not a server', result: 'denied' });
+  assert.equal(unknownName.ok, true);
+  assert.equal(bodies[1].server, '');
+  assert.equal(bodies[1].result, 'denied');
+  assert.equal(await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'kick', server: '', result: 'refused' }), null);
+  assert.equal(bodies.length, 2);
+});
+
 test('reportAudit warns when Omerta rejects the row', async () => {
   const warnings = [];
   const originalWarn = console.warn;
