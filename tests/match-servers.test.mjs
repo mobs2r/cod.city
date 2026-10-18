@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
 import { parseMatchServers, resolveMatchServer } from '../runtime/match-servers.mjs';
-import { createMatchTickets, verifyWorkerBody } from '../runtime/match-ticket.mjs';
+import { createMatchTickets } from '../runtime/match-ticket.mjs';
 import { execCvarLine } from '../web/game/client-cvars.mjs';
 import { connectMatchServer, listMatchServers, setMatchDirectory } from '../web/game/server-directory.mjs';
 
@@ -35,12 +34,16 @@ test('a match ticket is single-use and replaces the account’s previous ticket'
   assert.equal(tickets.consume(expired.ticket), null);
 });
 
-test('worker reports are signed with the match ticket key', () => {
-  const body = JSON.stringify({ server: 'alpha', players_online: 3 });
-  const signature = createHmac('sha256', key).update(body).digest('base64url');
-  assert.equal(verifyWorkerBody(key, body, signature), true);
-  assert.equal(verifyWorkerBody(key, body + ' ', signature), false);
-  assert.equal(verifyWorkerBody('other-match-ticket-key-value', body, signature), false);
+test('a roster report is accepted only for link ids that spent a ticket for that match', () => {
+  const started = 1_700_000_000_000;
+  const tickets = createMatchTickets({ key, now: () => started });
+  const issued = tickets.issue(account, 'alpha');
+  assert.equal(tickets.claimRoster({ server: 'alpha', match_id: '123e4567-e89b-42d3-a456-426614174111', started_at: new Date(started).toISOString(), ended_at: new Date(started + 60_000).toISOString(), players: [{ link_id: account.linkId }] }), false);
+  tickets.consume(issued.ticket);
+  const report = { server: 'alpha', match_id: '123e4567-e89b-42d3-a456-426614174111', started_at: new Date(started).toISOString(), ended_at: new Date(started + 60_000).toISOString(), players: [{ link_id: account.linkId }] };
+  assert.equal(tickets.claimRoster(report), true);
+  assert.equal(tickets.claimRoster({ ...report, match_id: '123e4567-e89b-42d3-a456-426614174222' }), false);
+  assert.equal(tickets.claimRoster({ ...report, server: 'bravo' }), false);
 });
 
 test('the console lists configured servers and connects by name or host', () => {

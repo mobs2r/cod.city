@@ -8,7 +8,7 @@ export const MATCH_ADMIN_ACTIONS = Object.freeze(['players', 'kick', 'ban', 'end
 
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
 
-export function createMatchAdmin({ authorize, apply, now = () => Date.now(), paceMs = 1000 } = {}) {
+export function createMatchAdmin({ authorize, apply, audit, now = () => Date.now(), paceMs = 1000 } = {}) {
   if (typeof authorize !== 'function' || typeof apply !== 'function') throw Error('Match admin needs authorize and apply.');
   const pace = new Map();
   const entries = [];
@@ -24,6 +24,7 @@ export function createMatchAdmin({ authorize, apply, now = () => Date.now(), pac
     entries.push(row);
     if (entries.length > 200) entries.shift();
     console.log(JSON.stringify({ audit: 'cod.city.match', ...row }));
+    if (typeof audit === 'function') Promise.resolve(audit(row)).catch(() => {});
   }
   return {
     recent() { return entries.map(row => ({ ...row })); },

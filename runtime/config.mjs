@@ -1,6 +1,7 @@
 import { onionOrigin } from './transport.mjs';
 import { parseOriginList, parseServerKeys, privateServiceOrigin } from './match-origin.mjs';
 import { parseMatchServers, serverNameOf } from './match-servers.mjs';
+import { createPrivateKey } from 'node:crypto';
 import { parseAdminAccountIds } from './access-role.mjs';
 
 // Instance configuration. Every deployment-specific value is read here from the
@@ -52,10 +53,13 @@ export function loadConfig(env = process.env, args = []) {
     matchService: env.CODCITY_MATCH_SERVICE === '1',
     matchTicketKey: env.CODCITY_MATCH_TICKET_KEY || null,
     // Bearer for the web-to-worker proxy and the HMAC on internal
-    // admin, presence, and report calls. Never the ticket key.
+    // admin, presence, and ticket consume. Never the ticket key and never
+    // the match-report signing key.
     matchProxyKey: optionalSecret(env.CODCITY_MATCH_PROXY_KEY, 'CODCITY_MATCH_PROXY_KEY'),
     matchServerKey: optionalSecret(env.CODCITY_MATCH_SERVER_KEY, 'CODCITY_MATCH_SERVER_KEY'),
     matchServerKeys: parseServerKeys(env.CODCITY_MATCH_SERVER_KEYS),
+    // Ed25519 PKCS8 (base64) for v1 match reports. Not a request header.
+    ...signingKeyOf(env.CODCITY_MATCH_SIGNING_KEY, env.CODCITY_MATCH_SIGNING_KEY_ID, serverNameOf(env.CODCITY_SERVER_NAME)),
     progressionSecret: env.CODCITY_PROGRESSION_SECRET || null,
     serverName: serverNameOf(env.CODCITY_SERVER_NAME),
     matchServers: parseMatchServers(env.CODCITY_MATCH_SERVERS),
@@ -87,6 +91,18 @@ export function loadConfig(env = process.env, args = []) {
 
 // Hosted instances must name their Illicit API explicitly: sign-in, access and
 // coins all depend on it. Local development falls back to the public default.
+function signingKeyOf(value, keyId, serverName) {
+  if (!value && !keyId) return { matchSigningKey: null, matchSigningKeyId: null };
+  if (!value || !keyId) throw Error('Set both CODCITY_MATCH_SIGNING_KEY and CODCITY_MATCH_SIGNING_KEY_ID.');
+  const id = String(keyId);
+  if (!/^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)) throw Error('CODCITY_MATCH_SIGNING_KEY_ID must look like alpha:2026-10.');
+  const server = id.slice(0, id.indexOf(':'));
+  if (serverName && server !== serverName) throw Error('CODCITY_MATCH_SIGNING_KEY_ID must start with CODCITY_SERVER_NAME.');
+  try { createPrivateKey({ key: Buffer.from(value, 'base64'), format: 'der', type: 'pkcs8' }); }
+  catch { throw Error('CODCITY_MATCH_SIGNING_KEY must be a PKCS8 Ed25519 private key, base64.'); }
+  return { matchSigningKey: value, matchSigningKeyId: id };
+}
+
 function requireSecret(value, name) {
   if (typeof value !== 'string' || value.length < 24) throw Error(`${name} is not set. Use a distinct random value of at least 24 characters.`);
 }
@@ -107,19 +123,23 @@ export function assertDeployable(config) {
     if (!config.matchProxyKey && !config.matchServerKey) throw Error('Set CODCITY_MATCH_PROXY_KEY, or CODCITY_MATCH_SERVER_KEY for this server. Do not send CODCITY_MATCH_TICKET_KEY as the proxy bearer.');
     if (config.matchProxyKey && config.matchProxyKey === config.matchTicketKey) throw Error('CODCITY_MATCH_PROXY_KEY must differ from CODCITY_MATCH_TICKET_KEY.');
     if (config.matchServerKey && config.matchServerKey === config.matchTicketKey) throw Error('CODCITY_MATCH_SERVER_KEY must differ from CODCITY_MATCH_TICKET_KEY.');
+    if (!config.matchSigningKey) throw Error('CODCITY_MATCH_SIGNING_KEY is not set. Each match server signs its reports with its own Ed25519 key.');
     return config;
   }
   if (!config.illicitApiConfigured) {
     throw Error('ILLICIT_API_URL is not set. cod.city needs the Illicit API for sign-in and access; set ILLICIT_API_URL (see .env.example).');
   }
   requireSecret(config.codcityApiSecret, 'CODCITY_API_SECRET');
-  requireSecret(config.progressionSecret, 'CODCITY_PROGRESSION_SECRET');
   if (config.matchServers.length || config.matchServerUrl || config.matchInternalUrl) {
     requireSecret(config.matchTicketKey, 'CODCITY_MATCH_TICKET_KEY');
     requireSecret(config.matchProxyKey, 'CODCITY_MATCH_PROXY_KEY');
   }
+  if (config.matchServers.length > 1) {
+    const missing = config.matchServers.filter(server => !config.matchServerKeys.has(server.name)).map(server => server.name);
+    if (missing.length) throw Error(`CODCITY_MATCH_SERVER_KEYS must include ${missing.join(', ')} when more than one match server is configured.`);
+  }
   const seen = new Map();
-  for (const [name, value] of [['CODCITY_API_SECRET', config.codcityApiSecret], ['CODCITY_MATCH_TICKET_KEY', config.matchTicketKey], ['CODCITY_PROGRESSION_SECRET', config.progressionSecret], ['CODCITY_MATCH_PROXY_KEY', config.matchProxyKey]]) {
+  for (const [name, value] of [['CODCITY_API_SECRET', config.codcityApiSecret], ['CODCITY_MATCH_TICKET_KEY', config.matchTicketKey], ['CODCITY_MATCH_PROXY_KEY', config.matchProxyKey]]) {
     if (!value) continue;
     if (seen.has(value)) throw Error(`${name} must differ from ${seen.get(value)}.`);
     seen.set(value, name);

@@ -169,9 +169,48 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return loadEmotes(account.linkId);
   }
 
-  async function reportMatch(account, match) {
-    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(new Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
-    return request('/api/integrations/codcity/matches', { method: 'POST', body: { ...match, link_id: account.linkId } });
+  // Forwards the exact signed bytes and the four v1 headers. This process
+  // does not add an API key, an xp field, or a new signature.
+  async function relayMatchReport(raw, headers) {
+    if (!configured) throw Object.assign(new Error('Cod.City account integration is not configured.'), { statusCode: 503 });
+    const body = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+    const response = await fetchImpl(origin + '/api/integrations/codcity/match-reports', {
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000),
+      headers: {
+        'content-type': 'application/json',
+        'x-codcity-key-id': String(headers?.['x-codcity-key-id'] || ''),
+        'x-codcity-timestamp': String(headers?.['x-codcity-timestamp'] || ''),
+        'x-codcity-nonce': String(headers?.['x-codcity-nonce'] || ''),
+        'x-codcity-signature': String(headers?.['x-codcity-signature'] || ''),
+      },
+      body,
+    });
+    if (response.redirected || (response.status >= 300 && response.status < 400)) throw Object.assign(new Error('Omerta returned a redirect.'), { statusCode: 502 });
+    return { status: response.status, ok: response.ok };
+  }
+  async function reportAudit(row) {
+    if (!configured || !row) return null;
+    try {
+      await request('/api/integrations/codcity/audit', { method: 'POST', body: {
+        product: 'codcity',
+        actor_link_id: row.actor?.linkId || null,
+        action: row.action,
+        target: row.target,
+        server: row.server,
+        result: row.result,
+        time: row.time,
+      } });
+    } catch { return null; }
+    return { ok: true };
+  }
+  async function reportBan({ linkId, server, actor, until } = {}) {
+    if (!configured || !UUID.test(linkId || '')) return null;
+    try {
+      await request('/api/integrations/codcity/bans', { method: 'POST', body: {
+        link_id: linkId, server: server || '', actor_link_id: actor || null, until: until || null,
+      } });
+    } catch { return null; }
+    return { ok: true };
   }
   function careerNumber(value) { return Number.isSafeInteger(value) && value >= 0 ? value : null; }
   function normalizeCareerPayload(data) {
@@ -205,22 +244,21 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { linked: data?.linked === true, banned: data?.banned === true, steamId: steamIdFromPayload(data) };
   }
 
-  // core.has_role(product, account_id, role). The owner satisfies every role,
-  // so the admin role is enough. Throws when Omerta has not shipped the route.
-  async function accessRole(steamId) {
-    const id = steamIdOf(steamId);
-    if (!id) throw Object.assign(new Error('Steam id required.'), { statusCode: 400 });
-    return request(`/api/private/access-role/${encodeURIComponent(id)}?product=cod.city&role=admin`);
+  // GET /api/integrations/codcity/access-role/:link with X-CodCity-Key.
+  // Grant only when the body says allowed === true. Never call /api/private/*.
+  async function accessRole(linkId) {
+    if (!UUID.test(linkId || '')) throw Object.assign(new Error('Link required.'), { statusCode: 400 });
+    return request(`/api/integrations/codcity/access-role/${encodeURIComponent(linkId)}`);
   }
   const accessRoles = createAccessRole({
-    lookup: steamId => accessRole(steamId),
+    lookup: linkId => accessRole(linkId),
     fallbackIds: adminAccountIds,
     now,
   });
-  // One call for the match-admin hook. A missing steamid64 refuses the role.
-  // A failed eligibility call does not consult the fallback list. A 404 from
-  // eligibility means that route is not deployed yet, so the steam id may
-  // still come from connections. A 404 from access-role falls back inside
+  // One call for the match-admin hook. A failed eligibility call does not
+  // consult the fallback list. A 404 from eligibility means that route is
+  // not deployed yet, so the steam id may still come from connections. The
+  // access-role route is by link id. A 404 there falls back inside
   // createAccessRole. Any other error denies the role.
   async function adminRole(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) return { allowed: false, role: null, source: 'invalid' };
@@ -240,8 +278,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
         steamId = steamIdOf(steam?.id) || steamIdOf(steam?.account_id) || steamIdOf(steam?.steam_id) || steamIdOf(steam?.steamId) || steamIdFromPayload(steam);
       } catch { /* Eligibility is the primary source of the steamid64. */ }
     }
-    if (!steamId) return { allowed: false, role: null, source: 'unavailable' };
-    return accessRoles.decide(steamId);
+    return accessRoles.decide({ linkId: account.linkId, steamId });
   }
 
   async function prestige(account, expectedPrestige) {
@@ -334,7 +371,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { url: url.href };
   }
 
-  return { configured, redeem, locker, emotes, reportMatch, career, prestige, equip, pills, heartbeat, eligibility, adminRole, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+  return { configured, redeem, locker, emotes, relayMatchReport, reportAudit, reportBan, career, prestige, equip, pills, heartbeat, eligibility, adminRole, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
     licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }

@@ -1,10 +1,13 @@
-// Omerta role checks for match-server admin. The owner satisfies any role inside
-// core.has_role, so cod.city asks only for the admin role on product cod.city.
+// Omerta role checks for match-server admin. Grant only when the integrations
+// route returns allowed === true. The role string is ignored, so a staff
+// role is not promoted. Never call /api/private/*.
 // Only a 404 means the endpoint is not live yet. That uses the fallback
-// steamid64 list. Any other error denies the role. A successful answer is
-// authoritative.
+// steamid64 list, which always includes the owner id below. Any other error
+// denies the role. A successful { allowed: false } is a denial and is not cached.
 
 const STEAM64 = /^7656119[0-9]{10}$/;
+export const OWNER_STEAM_ID = '76561199041513241';
+const MAX_TTL = 60_000;
 
 export function steamIdOf(value) {
   const text = String(value ?? '').trim();
@@ -28,45 +31,43 @@ export function steamIdFromPayload(data) {
 }
 
 export function roleAllowsAdmin(data) {
-  if (!data || typeof data !== 'object') return { allowed: false, role: null };
-  const roles = Array.isArray(data.roles) ? data.roles.filter(role => typeof role === 'string') : [];
-  const role = typeof data.role === 'string' ? data.role
-    : data.owner === true ? 'owner'
-    : data.admin === true ? 'admin'
-    : roles.includes('owner') ? 'owner'
-    : roles.includes('admin') ? 'admin'
-    : '';
-  const allowed = data.allowed === true || role === 'owner' || role === 'admin';
-  return { allowed, role: role || null };
+  if (!data || typeof data !== 'object' || typeof data.allowed !== 'boolean') return { allowed: false, role: null };
+  return { allowed: data.allowed === true, role: typeof data.role === 'string' ? data.role : null };
 }
 
-// lookup(steamId) resolves the Omerta response. A 404 means the route is not
-// deployed yet, and only then is the fallback steamid64 list used. Any other
-// error denies the role. A successful { allowed: false } is also a denial.
-export function createAccessRole({ lookup, fallbackIds = [], now = () => Date.now(), ttl = 60_000, errorTtl = 15_000 } = {}) {
+// lookup(linkId) resolves GET /api/integrations/codcity/access-role/:link.
+// A 404 uses the fallback steamid64 list. Allows cache for at most 60s.
+// A denial drops any cached allow and is not stored.
+export function createAccessRole({ lookup, fallbackIds = [], now = () => Date.now(), ttl = MAX_TTL } = {}) {
+  const allowTtl = Math.min(MAX_TTL, Math.max(0, ttl));
   const cache = new Map();
-  const fallback = new Set(fallbackIds);
+  const fallback = new Set([OWNER_STEAM_ID, ...fallbackIds].map(steamIdOf).filter(Boolean));
   return {
-    async decide(steamId) {
-      const id = steamIdOf(steamId);
-      if (!id) return { allowed: false, role: null, source: 'invalid' };
-      const hit = cache.get(id);
+    async decide(subject) {
+      const linkId = subject && typeof subject === 'object' ? String(subject.linkId || '') : '';
+      const steamId = steamIdOf(typeof subject === 'string' ? subject : subject?.steamId);
+      const cacheKey = linkId || steamId;
+      if (!cacheKey) return { allowed: false, role: null, source: 'invalid' };
+      const hit = cache.get(cacheKey);
       if (hit && now() - hit.at < hit.ttl) return hit.value;
       try {
-        const value = roleAllowsAdmin(await lookup(id));
-        const decision = { allowed: value.allowed, role: value.role, source: 'omerta' };
-        cache.set(id, { at: now(), ttl, value: decision });
+        const value = roleAllowsAdmin(await lookup(linkId || steamId));
+        if (value.allowed !== true) {
+          cache.delete(cacheKey);
+          return { allowed: false, role: null, source: 'omerta' };
+        }
+        const decision = { allowed: true, role: value.role, source: 'omerta' };
+        cache.set(cacheKey, { at: now(), ttl: allowTtl, value: decision });
         return decision;
       } catch (error) {
+        cache.delete(cacheKey);
         if (error?.statusCode === 404) {
-          const allowed = fallback.has(id);
+          const allowed = Boolean(steamId) && fallback.has(steamId);
           const decision = { allowed, role: allowed ? 'fallback' : null, source: 'fallback' };
-          cache.set(id, { at: now(), ttl: errorTtl, value: decision });
+          if (allowed) cache.set(cacheKey, { at: now(), ttl: allowTtl, value: decision });
           return decision;
         }
-        const decision = { allowed: false, role: null, source: 'error' };
-        cache.set(id, { at: now(), ttl: errorTtl, value: decision });
-        return decision;
+        return { allowed: false, role: null, source: 'error' };
       }
     },
   };

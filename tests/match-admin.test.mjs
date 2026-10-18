@@ -111,8 +111,8 @@ test('the role check stays on the Omerta adapter', async () => {
   assert.equal(decision.source, 'fallback');
   assert.equal(calls.length, 2);
   assert.match(calls[0], /eligibility/);
-  assert.match(calls[1], /access-role/);
-  assert.equal(api.audit, undefined);
+  assert.match(calls[1], /\/api\/integrations\/codcity\/access-role\//);
+  assert.doesNotMatch(calls.join('\n'), /\/api\/private\//);
   assert.equal(api.accessRole, undefined);
   const cold = createOmertaIntegration({ adminAccountIds: [OWNER] });
   assert.deepEqual(await cold.adminRole(alyx), { allowed: false, role: null, source: 'unavailable' });
@@ -122,25 +122,32 @@ test('Omerta role answers are cached and a missing endpoint uses the fallback li
   assert.deepEqual(parseAdminAccountIds(''), []);
   assert.deepEqual(parseAdminAccountIds(OWNER), [OWNER]);
   assert.throws(() => parseAdminAccountIds('not-a-steam-id'), /steamid64/);
-  assert.equal(roleAllowsAdmin({ role: 'owner' }).allowed, true);
+  assert.equal(roleAllowsAdmin({ role: 'owner' }).allowed, false);
+  assert.equal(roleAllowsAdmin({ allowed: false, role: 'admin' }).allowed, false);
+  assert.equal(roleAllowsAdmin({ allowed: true, role: 'staff' }).allowed, true);
   assert.equal(roleAllowsAdmin({ allowed: false, role: 'player' }).allowed, false);
   let clock = 1_000;
   let calls = 0;
   const roles = createAccessRole({
     now: () => clock,
-    lookup: async () => { calls += 1; if (calls === 1) return { role: 'admin' }; throw Object.assign(new Error('missing'), { statusCode: 404 }); },
+    ttl: 120_000,
+    lookup: async () => { calls += 1; if (calls === 1) return { allowed: true, role: 'staff' }; throw Object.assign(new Error('missing'), { statusCode: 404 }); },
   });
   assert.equal((await roles.decide(OWNER)).source, 'omerta');
   assert.equal((await roles.decide(OWNER)).allowed, true);
   assert.equal(calls, 1);
   clock += 60_000;
-  const denied = createAccessRole({ lookup: async () => ({ allowed: false }), fallbackIds: [OWNER] });
+  assert.equal((await roles.decide(OWNER)).source, 'fallback');
+  assert.equal(calls, 2);
+  let denials = 0;
+  const denied = createAccessRole({ lookup: async () => { denials += 1; return { allowed: false, role: 'admin' }; }, fallbackIds: [OWNER] });
   assert.equal((await denied.decide(OWNER)).allowed, false);
   assert.equal((await denied.decide(OWNER)).source, 'omerta');
+  assert.equal(denials, 2);
   const otherError = createAccessRole({ lookup: async () => { throw new Error('404'); }, fallbackIds: [OWNER] });
   assert.equal((await otherError.decide(OWNER)).source, 'error');
   assert.equal((await otherError.decide(OWNER)).allowed, false);
-  const fallback = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); }, fallbackIds: [OWNER] });
+  const fallback = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); } });
   assert.deepEqual(await fallback.decide(OWNER), { allowed: true, role: 'fallback', source: 'fallback' });
   assert.equal((await fallback.decide('76561198000000000')).allowed, false);
 });
@@ -167,4 +174,8 @@ test('the progression seed leaves out the six pills Omerta removed', async () =>
   for (const id of ['mint-condition', 'quick-fix', 'overtime', 'pocket-reserve', 'board-certified', 'second-wind']) {
     assert.doesNotMatch(sql, new RegExp(`\\('${id}'\\)`));
   }
+  assert.match(sql, /psql -1 -v ON_ERROR_STOP=1 -f/);
+  assert.match(sql, /conrelid = 'public\.codcity_weapon_progress'::regclass/);
+  assert.match(sql, /drop constraint if exists codcity_pill_offers_pill_id_check/);
+  assert.doesNotMatch(sql, /pg_get_constraintdef\(con\.oid\) ilike '%pill_id%'/);
 });

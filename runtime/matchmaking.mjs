@@ -334,6 +334,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return null;
     },
     get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
+    banned,
     botNames,
     commands,
   };

@@ -15,7 +15,7 @@ parentPort.on('message', async message => {
     if (message.type === 'start') {
       if (busy) throw Error('Dedicated worker is occupied.');
       busy = true; connections.clear();
-      host = createDedicatedHost({ standings, allowDevelopment: workerData.development,
+      host = createDedicatedHost({ standings, serverName: workerData.serverName || '', allowDevelopment: workerData.development,
         loadArena: options => loadDedicatedNativeArena({ ...options, root: workerData.root }) });
       const roster = message.roster.map(({ id, account }) => {
         const connection = { closed: false, send: data => {
@@ -46,9 +46,9 @@ const timer = setInterval(() => {
   const completion = host.pump();
   if (completion) {
     finishing = true;
-    Promise.resolve(completion).then(awards => {
+    Promise.resolve(completion).then(report => {
       host = null; busy = false; finishing = false;
-      if (Array.isArray(awards) && awards.length) send({ type: 'sim-report', awards });
+      if (report && typeof report === 'object') send({ type: 'sim-report', report });
       send({ type: 'finished' });
     }, () => { host = null; busy = false; finishing = false; send({ type: 'failed', reason: 'Dedicated simulation failed.' }); });
   }

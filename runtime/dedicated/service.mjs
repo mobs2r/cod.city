@@ -4,7 +4,7 @@ import { chatText, ownedTokens, relayNameStyle } from '../../web/game/chat-proto
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = { zombies: { mapId: 'zombie_theater', min: 1, max: 4 }, tdm: { mapId: 'mp_nuked', min: 2, max: 10 }, ffa: { mapId: 'mp_nuked', min: 2, max: 10 } };
-export function createDedicatedService({ root, directory = null, development = false, chatEmotes = async () => [], onAccountAward = null, now = Date.now, workerFactory = options => new Worker(new URL('./worker.mjs', import.meta.url), options) }) {
+export function createDedicatedService({ root, directory = null, development = false, serverName = '', chatEmotes = async () => [], onAccountAward = null, now = Date.now, workerFactory = options => new Worker(new URL('./worker.mjs', import.meta.url), options) }) {
   const members = new Map(), pending = new Map();
   let worker = null, online = false, busy = false, closed = false, active = new Set();
   const status = () => ({ authority: 'dedicated', available: online && development, ranked: false, persistent: !!directory,
@@ -18,7 +18,7 @@ export function createDedicatedService({ root, directory = null, development = f
   }
   function boot() {
     if (worker || closed) return;
-    worker = workerFactory({ workerData: { root, directory, development } });
+    worker = workerFactory({ workerData: { root, directory, development, serverName } });
     worker.on('message', m => {
       if (m.type === 'online') { online = true; for (const [c] of members) notice(c, 'Dedicated test server ready.'); }
       if (m.type === 'send') {
@@ -27,7 +27,7 @@ export function createDedicatedService({ root, directory = null, development = f
         if (found && !found[0].closed) found[0].send(m.data);
       }
       if (m.type === 'reply') { const job = pending.get(m.request); if (job) { clearTimeout(job.timer); pending.delete(m.request); m.error ? job.reject(Error(m.error)) : job.resolve(m.rows); } }
-      if (m.type === 'sim-report') Promise.resolve(onAccountAward?.(m.awards)).catch(() => {});
+      if (m.type === 'sim-report') Promise.resolve(onAccountAward?.(m.report)).catch(() => {});
       if (m.type === 'finished') {
         busy = false;
         for (const [c, p] of members) if (active.has(p.id)) members.delete(c);

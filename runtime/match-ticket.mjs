@@ -33,17 +33,19 @@ export function verifyWorkerBody(key, body, signature) {
 
 const AUTH_WINDOW_MS = 60_000;
 
-export function workerAuthMaterial({ ts, nonce, server, body }) {
-  const digest = createHash('sha256').update(body).digest('base64url');
-  return `${ts}.${nonce}.${server}.${digest}`;
+export function workerAuthMaterial({ method, path, ts, nonce, server, body }) {
+  const raw = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  const digest = createHash('sha256').update(raw).digest('hex');
+  return `${method}\n${path}\n${ts}.${nonce}.${server}.${digest}`;
 }
 
-export function signWorkerRequest(key, { server, body, now = Date.now(), nonce = randomBytes(16).toString('base64url') } = {}) {
-  if (!key || typeof body !== 'string' || typeof server !== 'string' || !server) throw Error('Worker request is missing a key or server.');
+export function signWorkerRequest(key, { method, path, server, body, now = Date.now(), nonce = randomBytes(16).toString('base64url') } = {}) {
+  const raw = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''));
+  if (!key || !method || !path || typeof server !== 'string' || !server) throw Error('Worker request is missing a key, method, path, or server.');
   const ts = String(Math.floor(now / 1000));
-  const signature = createHmac('sha256', key).update(workerAuthMaterial({ ts, nonce, server, body })).digest('base64url');
+  const signature = createHmac('sha256', key).update(workerAuthMaterial({ method, path, ts, nonce, server, body: raw })).digest('base64url');
   return {
-    body,
+    body: raw,
     headers: {
       'content-type': 'application/json',
       'x-codcity-ts': ts,
@@ -58,18 +60,19 @@ export function signWorkerRequest(key, { server, body, now = Date.now(), nonce =
 export function createWorkerAuth({ keyFor, now = () => Date.now(), windowMs = AUTH_WINDOW_MS, max = 10000 } = {}) {
   const seen = new Map();
   return {
-    verify(headers, body) {
+    verify(headers, body, { method, path } = {}) {
+      const raw = Buffer.isBuffer(body) ? body : null;
       const ts = headers?.['x-codcity-ts'];
       const nonce = headers?.['x-codcity-nonce'];
       const server = headers?.['x-codcity-server'];
       const signature = headers?.['x-codcity-signature'];
-      if (typeof body !== 'string' || typeof ts !== 'string' || typeof nonce !== 'string' || typeof server !== 'string' || typeof signature !== 'string') return false;
+      if (!raw || typeof method !== 'string' || typeof path !== 'string' || typeof ts !== 'string' || typeof nonce !== 'string' || typeof server !== 'string' || typeof signature !== 'string') return false;
       if (!/^[0-9]{10}$/.test(ts) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) || !/^[a-z][a-z0-9-]{0,31}$/.test(server)) return false;
       const at = Number(ts) * 1000;
       if (!Number.isFinite(at) || Math.abs(now() - at) > windowMs) return false;
       const key = keyFor?.(server);
       if (!key) return false;
-      const expected = createHmac('sha256', key).update(workerAuthMaterial({ ts, nonce, server, body })).digest('base64url');
+      const expected = createHmac('sha256', key).update(workerAuthMaterial({ method, path, ts, nonce, server, body: raw })).digest('base64url');
       const left = Buffer.from(signature), right = Buffer.from(expected);
       if (left.length !== right.length || !timingSafeEqual(left, right)) return false;
       const stamp = `${server}:${nonce}`;
@@ -86,6 +89,7 @@ export function createWorkerAuth({ keyFor, now = () => Date.now(), windowMs = AU
 // one. consume() spends it, so the same ticket cannot authenticate twice.
 export function createMatchTickets({ key, now = () => Date.now(), maxOpen = 10000 } = {}) {
   const open = new Map();
+  const spent = new Map();
   return {
     issue(account, serverName) {
       const server = serverNameOf(serverName);
@@ -109,7 +113,57 @@ export function createMatchTickets({ key, now = () => Date.now(), maxOpen = 1000
       const at = Math.floor(now() / 1000);
       if (!current || current.jti !== payload.jti || current.server !== payload.server || at < payload.iat || at > payload.exp) return null;
       open.delete(payload.linkId);
+      const linkId = payload.linkId.toLowerCase();
+      const rows = spent.get(linkId) || [];
+      rows.push({ server: payload.server, at: now(), matchId: null });
+      spent.set(linkId, rows.slice(-8));
       return { verified: true, linkId: payload.linkId, name: payload.name, server: payload.server };
+    },
+    // A report is accepted only when every roster link spent a ticket for
+    // this server during that match. One spend covers one match id.
+    claimRoster(report) {
+      const server = serverNameOf(report?.server);
+      const matchId = String(report?.match_id || '').toLowerCase();
+      const started = Date.parse(report?.started_at);
+      const ended = Date.parse(report?.ended_at);
+      const players = Array.isArray(report?.players) ? report.players : [];
+      if (!server || !UUID.test(matchId) || !Number.isFinite(started) || !Number.isFinite(ended) || ended < started || !players.length) return false;
+      const seen = new Set();
+      const chosen = [];
+      for (const player of players) {
+        const linkId = String(player?.link_id || '').toLowerCase();
+        if (!UUID.test(linkId) || seen.has(linkId)) return false;
+        seen.add(linkId);
+        const row = (spent.get(linkId) || []).find(item => item.server === server && (item.matchId === null || item.matchId === matchId) && item.at >= started - 180_000 && item.at <= ended + 5_000);
+        if (!row) return false;
+        chosen.push(row);
+      }
+      for (const row of chosen) row.matchId = matchId;
+      return true;
+    },
+  };
+}
+
+// In-memory bans checked at ticket issue. A restart clears them. Omerta is
+// the store that survives; this only covers the gap until that read exists.
+export function createServerBans({ now = () => Date.now(), ttlMs = 15 * 60 * 1000 } = {}) {
+  const bans = new Map();
+  return {
+    ban(server, linkId) {
+      const name = serverNameOf(server);
+      const id = String(linkId || '').toLowerCase();
+      if (!name || !UUID.test(id)) return false;
+      bans.set(`${name}\0${id}`, now() + ttlMs);
+      return true;
+    },
+    banned(server, linkId) {
+      const name = serverNameOf(server);
+      const id = String(linkId || '').toLowerCase();
+      const key = `${name || ''}\0${id}`;
+      const until = bans.get(key);
+      if (!until) return false;
+      if (until <= now()) { bans.delete(key); return false; }
+      return true;
     },
   };
 }

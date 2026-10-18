@@ -46,10 +46,10 @@ export function secureKeyEqual(presented, expected) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-// The presented bearer is the proxy key, never the match ticket key.
-// A per-server key wins when this process has one; otherwise the shared key.
+// The presented bearer is the proxy key, never the match ticket key and never
+// the report-signing key. When a per-server key is set, only that key matches.
 export function proxyBearerAllowed(presented, { shared = '', serverKey = '' } = {}) {
-  if (serverKey && secureKeyEqual(presented, serverKey)) return true;
+  if (serverKey) return secureKeyEqual(presented, serverKey);
   return Boolean(shared) && secureKeyEqual(presented, shared);
 }
 

@@ -4,7 +4,7 @@ import { settleMatch, createMatchRecorder, matchXP } from '../web/game/match-res
 import { camoUnlocked, weaponRank } from '../web/game/progression.mjs';
 import { enterLocalPrestige, normalizeProfile } from '../web/profile.mjs';
 import { awardFromServerSim, createProgressionTickets, issueProgressionTicket, verifiedTicketResult } from '../runtime/progression-ticket.mjs';
-import { awardsFromDedicatedResult } from '../runtime/dedicated/account-award.mjs';
+import { matchReportFromDedicatedResult } from '../runtime/dedicated/account-award.mjs';
 import { createWorkerAuth, signWorkerRequest } from '../runtime/match-ticket.mjs';
 import { matchmakingOriginAllowed, privateServiceOrigin } from '../runtime/match-origin.mjs';
 
@@ -69,32 +69,36 @@ test('a server simulation awards only counters it measured', () => {
   assert.equal(awardFromServerSim(account, { authoritative: true, training: true, matchId, mode: 'tdm', durationSeconds: 60, stats: { kills: 10 } }), null);
   assert.equal(awardFromServerSim(account, { matchId, mode: 'tdm', durationSeconds: 60, stats: { kills: 10 } }), null);
   const player = { id: 'p1', accountId: account.linkId, name: 'Alyx', team: 0, kills: 4, deaths: 1, headshots: 2 };
-  assert.deepEqual(awardsFromDedicatedResult({ authority: 'dedicated', eligible: false, mode: 'tdm', matchId, durationSeconds: 30, players: [player] }), []);
-  const [zombies] = awardsFromDedicatedResult({
+  assert.equal(matchReportFromDedicatedResult({ authority: 'dedicated', eligible: false, mode: 'tdm', matchId, durationSeconds: 30, players: [player] }, { server: 'alpha' }), null);
+  const zombies = matchReportFromDedicatedResult({
     authority: 'dedicated', eligible: true, mode: 'zombies', matchId, mapId: 'zombie_theater',
-    durationSeconds: 30, completedRounds: 2, winner: null, players: [player],
-  }, () => 1_700_000_000_000);
-  assert.equal(zombies.kills, 4);
-  assert.equal(zombies.rounds, 2);
-  assert.equal(zombies.objectives, 0);
-  assert.equal(zombies.assists, 0);
+    startedAt: 1_700_000_000_000, durationSeconds: 30, completedRounds: 2, winner: null, players: [player],
+  }, { server: 'alpha' });
+  assert.equal(zombies.players[0].kills, 4);
+  assert.equal(zombies.completed_rounds, 2);
+  assert.equal(zombies.players[0].objectives, undefined);
+  assert.equal(zombies.players[0].assists, undefined);
+  assert.equal(Object.hasOwn(zombies, 'xp'), false);
+  assert.equal(zombies.training, false);
+  assert.equal(zombies.bot_fill, false);
 });
 
-test('worker signatures bind time, nonce, and server and do not replay', () => {
+test('worker signatures bind method, path, time, nonce, and server and do not replay', () => {
   let now = 1_700_000_000_000;
   const key = 'proxy-secret-proxy-secret-proxy';
   const auth = createWorkerAuth({ keyFor: server => server === 'alpha' ? key : null, now: () => now });
-  const body = JSON.stringify({ server: 'alpha', sim: true });
-  const signed = signWorkerRequest(key, { server: 'alpha', body, now });
-  assert.equal(auth.verify(signed.headers, body), true);
-  assert.equal(auth.verify(signed.headers, body), false);
+  const body = Buffer.from(JSON.stringify({ server: 'alpha', players_online: 1 }));
+  const signed = signWorkerRequest(key, { method: 'POST', path: '/api/internal/presence', server: 'alpha', body, now });
+  assert.equal(auth.verify(signed.headers, signed.body, { method: 'POST', path: '/api/internal/presence' }), true);
+  assert.equal(auth.verify(signed.headers, signed.body, { method: 'POST', path: '/api/internal/presence' }), false);
+  assert.equal(auth.verify(signed.headers, signed.body, { method: 'POST', path: '/api/internal/admin' }), false);
   now += 61_000;
-  const later = signWorkerRequest(key, { server: 'alpha', body, now });
-  assert.equal(auth.verify(later.headers, body), true);
-  const stale = signWorkerRequest(key, { server: 'alpha', body, now: now - 61_000 });
-  assert.equal(auth.verify(stale.headers, body), false);
-  const other = signWorkerRequest(key, { server: 'bravo', body: JSON.stringify({ server: 'bravo' }), now });
-  assert.equal(auth.verify(other.headers, other.body), false);
+  const later = signWorkerRequest(key, { method: 'POST', path: '/api/internal/presence', server: 'alpha', body, now });
+  assert.equal(auth.verify(later.headers, later.body, { method: 'POST', path: '/api/internal/presence' }), true);
+  const stale = signWorkerRequest(key, { method: 'POST', path: '/api/internal/presence', server: 'alpha', body, now: now - 61_000 });
+  assert.equal(auth.verify(stale.headers, stale.body, { method: 'POST', path: '/api/internal/presence' }), false);
+  const other = signWorkerRequest(key, { method: 'POST', path: '/api/internal/presence', server: 'bravo', body: Buffer.from(JSON.stringify({ server: 'bravo' })), now });
+  assert.equal(auth.verify(other.headers, other.body, { method: 'POST', path: '/api/internal/presence' }), false);
 });
 
 test('the match service can accept the site origin or the web proxy key', () => {
@@ -104,6 +108,7 @@ test('the match service can accept the site origin or the web proxy key', () => 
   assert.equal(matchmakingOriginAllowed({ ...railway, matchService: false, proxyKey: 'proxy-secret', proxyBearer: 'proxy-secret' }).ok, true);
   assert.equal(matchmakingOriginAllowed({ ...railway, matchService: false, proxyKey: 'ticket-secret', proxyBearer: 'proxy-secret' }).ok, false);
   assert.equal(matchmakingOriginAllowed({ ...railway, matchService: false, proxyKey: 'server-secret', serverKey: 'server-secret', proxyBearer: 'shared-secret' }).ok, true);
+  assert.equal(matchmakingOriginAllowed({ ...railway, matchService: false, proxyKey: 'shared-secret', serverKey: 'server-secret', proxyBearer: 'shared-secret' }).ok, false);
   assert.equal(matchmakingOriginAllowed({ hostHeader: '127.0.0.1:4173', origin: 'http://evil.example', bindHost: '127.0.0.1', publicHosts: [] }).ok, false);
   assert.equal(privateServiceOrigin('http://cod-city-match.railway.internal:8080', 'CODCITY_MATCH_INTERNAL_URL'), 'http://cod-city-match.railway.internal:8080');
   assert.throws(() => privateServiceOrigin('http://cod-city-match.example.railway.app', 'CODCITY_MATCH_INTERNAL_URL'));

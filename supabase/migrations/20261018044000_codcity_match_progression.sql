@@ -3,9 +3,11 @@
 -- from this repository. Other codcity migrations live in crabcoin-api. Vlad
 -- decides the canonical home; this file may be mirrored there.
 --
--- There is no BEGIN/COMMIT. The Supabase CLI wraps a migration in its own
--- transaction. SET LOCAL applies inside that transaction. In the SQL editor,
--- run the file as one transaction so SET LOCAL and LOCK TABLE apply.
+-- There is no BEGIN/COMMIT. Apply this file as one transaction:
+--   psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261018044000_codcity_match_progression.sql
+-- The Supabase CLI also wraps a migration in its own transaction. SET LOCAL
+-- applies inside that transaction. Without a transaction, SET LOCAL is a
+-- no-op and LOCK TABLE fails closed.
 --
 -- Objects stay in public, next to the existing codcity_* tables. recorded_at
 -- is a column on public.codcity_matches. This file does not create a codcity
@@ -19,9 +21,9 @@
 --
 -- record_codcity_match is not defined here. Omerta's awardCodcityMatchProgress
 -- is the writer. The daily-cap rules are in docs/omerta-progress-api.md.
--- codcity_matches.recorded_at and the (account_id, recorded_at) index are
--- here so that writer can store the award time. The rest of this file is the
--- career tables, the pill seed, and the duplicate-row backup.
+-- The cap window is codcity_match_awards.awarded_at (ledger already exists).
+-- codcity_matches.recorded_at is not that window. The rest of this file is
+-- the career tables, the pill seed, and the duplicate-row backup.
 
 set local lock_timeout = '3s';
 set local statement_timeout = '60s';
@@ -270,29 +272,29 @@ create table if not exists codcity_unlocks (
 
 do $$
 begin
-  if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_xp_check') then
+  if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_xp_check' and conrelid = 'public.codcity_weapon_progress'::regclass) then
     alter table codcity_weapon_progress add constraint codcity_weapon_progress_xp_check check (xp >= 0) not valid;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_kills_check') then
+  if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_kills_check' and conrelid = 'public.codcity_weapon_progress'::regclass) then
     alter table codcity_weapon_progress add constraint codcity_weapon_progress_kills_check check (kills >= 0) not valid;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'codcity_challenge_progress_progress_check') then
+  if not exists (select 1 from pg_constraint where conname = 'codcity_challenge_progress_progress_check' and conrelid = 'public.codcity_challenge_progress'::regclass) then
     alter table codcity_challenge_progress add constraint codcity_challenge_progress_progress_check check (progress >= 0) not valid;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'codcity_unlocks_kind_check') then
+  if not exists (select 1 from pg_constraint where conname = 'codcity_unlocks_kind_check' and conrelid = 'public.codcity_unlocks'::regclass) then
     alter table codcity_unlocks add constraint codcity_unlocks_kind_check check (kind in ('card', 'emblem', 'camo', 'attachment')) not valid;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_account_id_fkey') then
+  if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_account_id_fkey' and conrelid = 'public.codcity_weapon_progress'::regclass) then
     alter table codcity_weapon_progress
       add constraint codcity_weapon_progress_account_id_fkey
       foreign key (account_id) references codcity_links (account_id) on delete cascade not valid;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'codcity_challenge_progress_account_id_fkey') then
+  if not exists (select 1 from pg_constraint where conname = 'codcity_challenge_progress_account_id_fkey' and conrelid = 'public.codcity_challenge_progress'::regclass) then
     alter table codcity_challenge_progress
       add constraint codcity_challenge_progress_account_id_fkey
       foreign key (account_id) references codcity_links (account_id) on delete cascade not valid;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'codcity_unlocks_account_id_fkey') then
+  if not exists (select 1 from pg_constraint where conname = 'codcity_unlocks_account_id_fkey' and conrelid = 'public.codcity_unlocks'::regclass) then
     alter table codcity_unlocks
       add constraint codcity_unlocks_account_id_fkey
       foreign key (account_id) references codcity_links (account_id) on delete cascade not valid;
@@ -422,33 +424,13 @@ where offer.pill_id in (
   'mint-condition', 'quick-fix', 'overtime', 'pocket-reserve', 'board-certified', 'second-wind'
 );
 
+alter table codcity_pill_offers drop constraint if exists codcity_pill_offers_pill_id_check;
+
 do $$
-declare
-  check_name text;
-  found boolean := false;
 begin
-  for check_name in
-    select con.conname
-    from pg_constraint as con
-    join pg_class as rel on rel.oid = con.conrelid
-    join pg_namespace as namespace on namespace.oid = rel.relnamespace
-    where namespace.nspname = current_schema()
-      and rel.relname = 'codcity_pill_offers'
-      and con.contype = 'c'
-      and pg_get_constraintdef(con.oid) ilike '%pill_id%'
-  loop
-    found := true;
-    execute format('alter table codcity_pill_offers drop constraint %I', check_name);
-  end loop;
-  if not found and not exists (
-    select 1 from pg_constraint
-    where conname = 'codcity_pill_offers_pill_id_fkey' and conrelid = 'codcity_pill_offers'::regclass
-  ) then
-    raise exception 'no CHECK constraint mentioning pill_id was found on codcity_pill_offers';
-  end if;
   if not exists (
     select 1 from pg_constraint
-    where conname = 'codcity_pill_offers_pill_id_fkey' and conrelid = 'codcity_pill_offers'::regclass
+    where conname = 'codcity_pill_offers_pill_id_fkey' and conrelid = 'public.codcity_pill_offers'::regclass
   ) then
     alter table codcity_pill_offers
       add constraint codcity_pill_offers_pill_id_fkey

@@ -9,7 +9,8 @@ import { acceptWebSocket } from './runtime/websocket.mjs';
 import { matchmakingOriginAllowed } from './runtime/match-origin.mjs';
 import { proxyMatchSocket } from './runtime/match-proxy.mjs';
 import { createProgressionTickets } from './runtime/progression-ticket.mjs';
-import { createMatchTickets, signWorkerBody, verifyWorkerBody, readMatchTicket, signWorkerRequest, createWorkerAuth } from './runtime/match-ticket.mjs';
+import { createMatchTickets, readMatchTicket, signWorkerRequest, createWorkerAuth, createServerBans } from './runtime/match-ticket.mjs';
+import { signMatchReport } from './runtime/match-report.mjs';
 import { resolveMatchServer } from './runtime/match-servers.mjs';
 import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
@@ -46,6 +47,7 @@ const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl }
 const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
 const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, authCookieDomain: config.authCookieDomain, adminAccountIds: config.adminAccountIds });
 const matchTickets = createMatchTickets({ key: config.matchTicketKey });
+const serverBans = createServerBans();
 const progressionTickets = createProgressionTickets({ apiKey: config.progressionSecret });
 function keyForServer(server) {
   if (server && config.matchServerKeys.has(server)) return config.matchServerKeys.get(server);
@@ -53,11 +55,11 @@ function keyForServer(server) {
   return config.matchProxyKey || null;
 }
 const workerAuth = createWorkerAuth({ keyFor: keyForServer });
-function signedWorkerBody(headers, raw) {
-  if (!workerAuth.verify(headers, raw)) return null;
+function signedWorkerBody(headers, raw, method, path) {
+  if (!workerAuth.verify(headers, raw, { method, path })) return null;
   try {
-    const body = JSON.parse(raw || '{}');
-    if (!body || typeof body !== 'object' || headers['x-codcity-server'] !== body.server) return null;
+    const body = JSON.parse(raw.toString('utf8'));
+    if (!body || typeof body !== 'object' || Array.isArray(body) || headers['x-codcity-server'] !== body.server) return null;
     return body;
   } catch { return null; }
 }
@@ -332,7 +334,7 @@ function readyMultiplayerMaps(playlist = null) {
 }
 const matchmaking = createMatchmaking({ readyMaps: readyMultiplayerMaps, testFill: client => client.local, chatEmotes: account => omerta.emotes(account) });
 let reportSimAwards = async () => {};
-const dedicated = createDedicatedService({ root, chatEmotes: account => omerta.emotes(account), onAccountAward: awards => reportSimAwards(awards),
+const dedicated = createDedicatedService({ root, serverName: config.serverName || 'match', chatEmotes: account => omerta.emotes(account), onAccountAward: report => reportSimAwards(report),
   directory: process.env.CODCITY_STANDINGS_DIRECTORY || null,
   // Incomplete coverage can only be exercised on an explicitly opted-in
   // loopback server. A deployed instance cannot waive competitive acceptance.
@@ -352,10 +354,19 @@ async function readRaw(request, limit = 16 * 1024) {
     if (length > limit) throw new Error("Request body is too large");
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
 async function readJson(request) {
-  return JSON.parse(await readRaw(request) || "{}");
+  const raw = await readRaw(request);
+  return JSON.parse(raw.length ? raw.toString('utf8') : '{}');
+}
+function sameOriginJson(request) {
+  let sameOrigin = false;
+  try {
+    const origin = new URL(request.headers.origin);
+    sameOrigin = ['http:', 'https:'].includes(origin.protocol) && origin.host === request.headers.host;
+  } catch { sameOrigin = false; }
+  return sameOrigin && /^application\/json(?:;|$)/i.test(request.headers['content-type'] ?? '');
 }
 function rememberReport(match, reported = null) {
   const key = `${match.link_id}:${match.match_id}`;
@@ -378,11 +389,17 @@ async function requireEligible(account) {
     if (!standing.linked) return { error: 'This account is not linked.', status: 403 };
     return null;
   } catch (error) {
-    // Omerta@4ebd90e has not shipped this route. Only a 404 keeps the
-    // previous behaviour. Any other error still refuses the ticket or socket.
+    // Omerta has not shipped this route. Only a 404 keeps the previous
+    // behaviour, so a missing route lets everyone through. Public match
+    // servers stay off until that route exists. Any other error refuses
+    // the ticket or socket. In-memory bans are still checked at ticket issue.
     if (error?.statusCode === 404) return null;
     throw error;
   }
+}
+function locallyBanned(account, serverName) {
+  if (serverBans.banned(serverName, account?.linkId) || matchmaking.banned(account?.linkId)) return { error: 'This account is banned.', status: 403 };
+  return null;
 }
 function adminServer(name) {
   const named = resolveMatchServer(config.matchServers, name);
@@ -395,22 +412,31 @@ function adminServer(name) {
 async function applyMatchCommand(command) {
   const server = adminServer(command?.server);
   if (!server) return { ok: false, error: 'Unknown match server. Type servers.' };
-  if (!server.origin) return matchmaking.commands.apply(command);
-  const key = keyForServer(server.name);
-  if (!key) throw Object.assign(new Error('Match admin forwarding is not configured.'), { statusCode: 503 });
-  const body = JSON.stringify({ ...command, server: server.name });
-  const signed = signWorkerRequest(key, { server: server.name, body });
-  const response = await fetch(new URL('/api/internal/admin', server.origin), {
-    method: 'POST', headers: signed.headers,
-    body, signal: AbortSignal.timeout(8000),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) return { ok: false, error: 'The match server rejected the admin command.' };
+  let data;
+  if (!server.origin) data = matchmaking.commands.apply(command);
+  else {
+    const key = keyForServer(server.name);
+    if (!key) throw Object.assign(new Error('Match admin forwarding is not configured.'), { statusCode: 503 });
+    const raw = Buffer.from(JSON.stringify({ ...command, server: server.name }));
+    const signed = signWorkerRequest(key, { method: 'POST', path: '/api/internal/admin', server: server.name, body: raw });
+    const response = await fetch(new URL('/api/internal/admin', server.origin), {
+      method: 'POST', headers: signed.headers,
+      body: signed.body, signal: AbortSignal.timeout(8000),
+    });
+    data = await response.json().catch(() => ({}));
+    if (!response.ok) return { ok: false, error: 'The match server rejected the admin command.' };
+  }
+  if (command?.action === 'ban' && data?.linkId) {
+    serverBans.ban(server.name, data.linkId);
+    const until = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    void omerta.reportBan({ linkId: data.linkId, server: server.name, actor: command.actor?.linkId, until });
+  }
   return data;
 }
 installMatchAdmin(createMatchAdmin({
   authorize: account => omerta.adminRole(account),
   apply: command => applyMatchCommand(command),
+  audit: row => omerta.reportAudit(row),
 }));
 installMatchCommand(command => matchmaking.commands.apply(command));
 
@@ -650,6 +676,8 @@ const server = createServer(async (request, response) => {
       if (!server) { json(response, 400, { error: 'Unknown match server. Type servers in the console.' }); return; }
       const refused = await requireEligible(account);
       if (refused) { json(response, refused.status, { error: refused.error }); return; }
+      const banned = locallyBanned(account, server.name);
+      if (banned) { json(response, banned.status, { error: banned.error }); return; }
       const issued = matchTickets.issue(account, server.name);
       if (!issued) { json(response, 400, { error: 'Could not issue a match ticket.' }); return; }
       json(response, 200, issued);
@@ -675,8 +703,9 @@ const server = createServer(async (request, response) => {
     if (config.matchService) { json(response, 404, { error: 'Match tickets are spent by the web service.' }); return; }
     try {
       const raw = await readRaw(request);
-      if (!verifyWorkerBody(config.matchTicketKey, raw, request.headers['x-codcity-signature'])) { json(response, 401, { error: 'Match ticket key required.' }); return; }
-      const opened = matchTickets.consume(JSON.parse(raw || '{}').ticket);
+      const body = signedWorkerBody(request.headers, raw, 'POST', '/api/internal/tickets/consume');
+      if (!body) { json(response, 401, { error: 'Match ticket key required.' }); return; }
+      const opened = matchTickets.consume(body.ticket);
       if (!opened) { json(response, 409, { error: 'That match ticket is no longer valid.' }); return; }
       json(response, 200, { account: opened });
     } catch { json(response, 400, { error: 'Invalid match ticket.' }); }
@@ -686,20 +715,8 @@ const server = createServer(async (request, response) => {
     if (config.matchService) { json(response, 404, { error: 'Rejected.' }); return; }
     try {
       const raw = await readRaw(request, 64 * 1024);
-      const body = signedWorkerBody(request.headers, raw);
-      const known = body && (config.matchServers.some(server => server.name === body.server) || body.server === (config.serverName || 'match'));
-      const match = body?.sim === true ? body.match : null;
-      if (!known || !match || match.training === true || typeof match.link_id !== 'string' || typeof match.match_id !== 'string') { json(response, 400, { error: 'Rejected.' }); return; }
-      const stored = recentReports.get(`${match.link_id}:${match.match_id}`);
-      if (stored) { json(response, 200, stored.reported ?? { ok: true, duplicate: true }); return; }
-      try {
-        const reported = await omerta.reportMatch({ verified: true, linkId: match.link_id }, match);
-        rememberReport(match, reported ?? { ok: true });
-        json(response, 200, reported ?? { ok: true });
-      } catch (error) {
-        if (error?.statusCode === 409) { const duplicate = { ok: true, duplicate: true }; rememberReport(match, duplicate); json(response, 200, duplicate); return; }
-        json(response, error?.statusCode || 502, { error: 'Rejected.' });
-      }
+      const result = await acceptMatchReport(request.headers, raw);
+      json(response, result.status, result.body);
     } catch { json(response, 400, { error: 'Rejected.' }); }
     return;
   }
@@ -707,7 +724,7 @@ const server = createServer(async (request, response) => {
     if (config.matchService) { json(response, 404, { error: 'Presence is recorded by the web service.' }); return; }
     try {
       const raw = await readRaw(request);
-      const body = signedWorkerBody(request.headers, raw);
+      const body = signedWorkerBody(request.headers, raw, 'POST', '/api/internal/presence');
       const known = body && (config.matchServers.some(server => server.name === body.server) || body.server === (config.serverName || 'match'));
       const players = Number(body?.players_online);
       if (!known || !Number.isInteger(players) || players < 0 || players > 100000) { json(response, 400, { error: 'Rejected.' }); return; }
@@ -721,7 +738,7 @@ const server = createServer(async (request, response) => {
     if (!config.matchService) { json(response, 404, { error: 'Match admin commands run on the match server.' }); return; }
     try {
       const raw = await readRaw(request);
-      const body = signedWorkerBody(request.headers, raw);
+      const body = signedWorkerBody(request.headers, raw, 'POST', '/api/internal/admin');
       if (!body || body.server !== config.serverName) { json(response, 401, { error: 'Rejected.' }); return; }
       const apply = matchCommand();
       if (!apply) { json(response, 503, { error: 'Rejected.' }); return; }
@@ -731,6 +748,7 @@ const server = createServer(async (request, response) => {
   }
   if (requestUrl.pathname === '/api/match/admin' && request.method === 'POST') {
     if (config.matchService) { json(response, 404, { error: 'Rejected.' }); return; }
+    if (!sameOriginJson(request)) { json(response, 403, { error: 'Rejected.' }); return; }
     const account = omerta.fromRequest(request);
     if (!account) { json(response, 401, { error: 'Rejected.' }); return; }
     const admin = matchAdmin();
@@ -968,35 +986,72 @@ const server = createServer(async (request, response) => {
 async function consumeMatchTicket(token) {
   const payload = readMatchTicket(token, config.matchTicketKey);
   if (!payload || payload.server !== config.serverName) return null;
+  if (serverBans.banned(config.serverName, payload.linkId) || matchmaking.banned(payload.linkId)) return null;
   if (!config.webUrl) return matchTickets.consume(token);
-  const body = JSON.stringify({ ticket: token });
+  const key = keyForServer(config.serverName);
+  if (!key) return null;
+  const raw = Buffer.from(JSON.stringify({ ticket: token, server: config.serverName }));
+  const signed = signWorkerRequest(key, { method: 'POST', path: '/api/internal/tickets/consume', server: config.serverName, body: raw });
   const response = await fetch(new URL('/api/internal/tickets/consume', config.webUrl), {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-codcity-signature': signWorkerBody(config.matchTicketKey, body) },
-    body, signal: AbortSignal.timeout(8000),
+    method: 'POST', headers: signed.headers, body: signed.body, signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) return null;
   const data = await response.json();
   return data?.account?.verified ? data.account : null;
 }
-reportSimAwards = async function (awards) {
-  for (const match of Array.isArray(awards) ? awards : []) {
-    if (!match || match.training === true || typeof match.link_id !== 'string' || typeof match.match_id !== 'string') continue;
-    try {
-      if (config.matchService) {
-        const key = keyForServer(config.serverName);
-        if (!key || !config.webUrl) continue;
-        const body = JSON.stringify({ server: config.serverName, sim: true, match });
-        const signed = signWorkerRequest(key, { server: config.serverName, body });
-        const response = await fetch(new URL('/api/internal/matches/report', config.webUrl), {
-          method: 'POST', headers: signed.headers, body, signal: AbortSignal.timeout(8000),
-        });
-        if (!response.ok) console.warn('Sim match report was rejected.');
-      } else if (omerta.configured) {
-        const reported = await omerta.reportMatch({ verified: true, linkId: match.link_id }, match);
-        rememberReport(match, reported ?? { ok: true });
-      }
-    } catch (error) { console.warn('Sim match report failed:', error?.message || 'rejected'); }
+function reportHeadersLookSigned(headers) {
+  const keyId = headers?.['x-codcity-key-id'];
+  const timestamp = headers?.['x-codcity-timestamp'];
+  const nonce = headers?.['x-codcity-nonce'];
+  const signature = headers?.['x-codcity-signature'];
+  if (typeof keyId !== 'string' || typeof timestamp !== 'string' || typeof nonce !== 'string' || typeof signature !== 'string') return false;
+  return /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(keyId)
+    && /^[0-9]{10}$/.test(timestamp)
+    && /^[A-Za-z0-9_-]{16,128}$/.test(nonce)
+    && /^[A-Za-z0-9_-]{40,128}$/.test(signature);
+}
+async function acceptMatchReport(headers, raw) {
+  if (!reportHeadersLookSigned(headers)) return { status: 400, body: { error: 'Rejected.' } };
+  let report;
+  try { report = JSON.parse(raw.toString('utf8')); } catch { return { status: 400, body: { error: 'Rejected.' } }; }
+  const keyServer = String(headers['x-codcity-key-id']).split(':')[0];
+  const known = report && (config.matchServers.some(server => server.name === report.server) || report.server === (config.serverName || 'match'));
+  if (!report || report.v !== 1 || Object.hasOwn(report, 'xp') || report.training === true || report.bot_fill === true || report.eligible !== true || report.authority !== 'dedicated' || !known || report.server !== keyServer || !Array.isArray(report.players)) {
+    return { status: 400, body: { error: 'Rejected.' } };
   }
+  const first = report.players?.[0]?.link_id;
+  const stored = first ? recentReports.get(`${first}:${report.match_id}`) : null;
+  if (stored && report.players.every(player => recentReports.has(`${player.link_id}:${report.match_id}`))) {
+    return { status: 200, body: stored.reported ?? { ok: true, duplicate: true } };
+  }
+  if (!matchTickets.claimRoster(report)) return { status: 400, body: { error: 'Rejected.' } };
+  if (!omerta.configured) return { status: 503, body: { error: 'Rejected.' } };
+  const relayed = await omerta.relayMatchReport(raw, headers);
+  if (!relayed.ok) return { status: relayed.status >= 400 ? relayed.status : 502, body: { error: 'Rejected.' } };
+  const ack = { ok: true, match_id: report.match_id };
+  for (const player of report.players) rememberReport({ link_id: player.link_id, match_id: report.match_id }, ack);
+  return { status: 200, body: ack };
+}
+reportSimAwards = async function (report) {
+  if (!report || report.v !== 1 || report.training === true || report.bot_fill === true || report.eligible !== true || Object.hasOwn(report, 'xp')) return;
+  if (!config.matchSigningKey || !config.matchSigningKeyId) return;
+  const raw = Buffer.from(JSON.stringify(report));
+  const post = async () => {
+    const signed = signMatchReport(config.matchSigningKey, { keyId: config.matchSigningKeyId, body: raw });
+    if (config.matchService) {
+      if (!config.webUrl) return null;
+      return fetch(new URL('/api/internal/matches/report', config.webUrl), {
+        method: 'POST', headers: signed.headers, body: signed.body, signal: AbortSignal.timeout(8000),
+      });
+    }
+    const accepted = await acceptMatchReport(signed.headers, signed.body);
+    return { ok: accepted.status < 300, status: accepted.status };
+  };
+  try {
+    let response = await post();
+    if (response && !response.ok && response.status >= 500) response = await post();
+    if (response && !response.ok) console.warn('Sim match report was rejected.');
+  } catch (error) { console.warn('Sim match report failed:', error?.message || 'rejected'); }
 };
 
 server.on('upgrade', (request, socket) => {
@@ -1016,6 +1071,8 @@ server.on('upgrade', (request, socket) => {
       try {
         const refused = await requireEligible(signedIn);
         if (refused) throw Error(refused.error);
+        const banned = locallyBanned(signedIn, proxyName);
+        if (banned) throw Error(banned.error);
         const issued = matchTickets.issue(signedIn, proxyName);
         if (!issued) throw Error('ticket');
         proxyMatchSocket({ request, socket, upstream, proxyKey: proxyBearer, authenticate: issued.ticket });
@@ -1072,10 +1129,10 @@ server.listen(port, host, () => {
   }
   if (config.matchService && config.webUrl && keyForServer(config.serverName)) {
     const postPresence = () => {
-      const body = JSON.stringify({ server: config.serverName, players_online: matchmaking.stats.clients });
-      const signed = signWorkerRequest(keyForServer(config.serverName), { server: config.serverName, body });
+      const raw = Buffer.from(JSON.stringify({ server: config.serverName, players_online: matchmaking.stats.clients }));
+      const signed = signWorkerRequest(keyForServer(config.serverName), { method: 'POST', path: '/api/internal/presence', server: config.serverName, body: raw });
       fetch(new URL('/api/internal/presence', config.webUrl), {
-        method: 'POST', headers: signed.headers, body,
+        method: 'POST', headers: signed.headers, body: signed.body,
       }).catch(error => console.warn('Presence report failed:', error.message));
     };
     postPresence(); setInterval(postPresence, 15000).unref();
