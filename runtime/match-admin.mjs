@@ -5,22 +5,47 @@
 // installMatchCommand when the effect itself must change.
 
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { serverNameOf } from './match-servers.mjs';
 
 export const MATCH_ADMIN_ACTIONS = Object.freeze(['players', 'kick', 'ban', 'end', 'announce']);
 
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
 
-export function createMatchAdmin({ authorize, apply, audit, resolveServer, now = () => Date.now(), paceMs = 1000, denyGapMs = 10_000, denyWindowMs = 60_000, refuseLimit = 8, ipDenyLimit = 30 } = {}) {
+function normalizeAddress(value) {
+  const text = String(value ?? '').replace(/^::ffff:/i, '').trim();
+  if (!text || text.length > 64 || /[\u0000-\u001f\s]/.test(text)) return '';
+  return text;
+}
+
+// Railway's public edge identifies the visitor in X-Real-IP. Trust that
+// header only when this process is running on Railway (RAILWAY_ENVIRONMENT
+// is set). The edge must overwrite a client-supplied X-Real-IP; a value the
+// visitor chose would let them pick their own cap key. Every other host
+// ignores the header and uses the socket address.
+export function clientAddress(request, env = process.env) {
+  const socket = normalizeAddress(request?.socket?.remoteAddress);
+  if (!env?.RAILWAY_ENVIRONMENT) return socket;
+  const header = request?.headers?.['x-real-ip'];
+  const raw = Array.isArray(header) ? header[0] : header;
+  const text = normalizeAddress(String(raw ?? '').split(',')[0]);
+  if (!text || isIP(text) === 0) return socket;
+  return text;
+}
+
+export function createMatchAdmin({ authorize, apply, audit, resolveServer, now = () => Date.now(), paceMs = 1000, denyGapMs = 10_000, denyWindowMs = 60_000, refuseLimit = 8, ipDenyLimit = 30, allowedForMs = 3_600_000 } = {}) {
   if (typeof authorize !== 'function' || typeof apply !== 'function') throw Error('Match admin needs authorize and apply.');
   const pace = new Map();
   const deniedAt = new Map();
   const refusals = new Map();
   const ipHits = new Map();
-  // One role check at a time per link (or per address when there is no link).
-  // A burst that arrives while that check is still running is refused here.
+  // Link ids authorized within the last hour. The address cap does not apply
+  // to them, so other visitors on a shared address cannot lock an admin out.
+  const allowedAt = new Map();
+  // One role check at a time per link. A second command from that link, while
+  // the check is still running, is refused here. In-flight checks are not
+  // counted toward the address cap.
   const inflight = new Set();
-  const ipPending = new Map();
   const entries = [];
   function trim(map) {
     if (map.size > 4000) map.delete(map.keys().next().value);
@@ -35,14 +60,29 @@ export function createMatchAdmin({ authorize, apply, audit, resolveServer, now =
   // Link id when the attempt has one. The socket address is the fallback,
   // and it is also a cap across accounts that share an address.
   function clientIp(value) {
-    const text = String(value ?? '').replace(/^::ffff:/i, '').trim();
-    if (!text || text.length > 64 || /[\u0000-\u001f\s]/.test(text)) return '';
-    return text;
+    return normalizeAddress(value);
   }
   function denialKey(link, ip) {
     if (link) return `link:${link}`;
     if (ip) return `ip:${ip}`;
     return '';
+  }
+  function recentlyAllowed(link) {
+    if (!link || allowedForMs <= 0) return false;
+    const at = allowedAt.get(link);
+    if (at == null) return false;
+    if (now() - at >= allowedForMs) {
+      allowedAt.delete(link);
+      return false;
+    }
+    return true;
+  }
+  function noteAllowed(link) {
+    if (!link || allowedForMs <= 0) return;
+    allowedAt.delete(link);
+    allowedAt.set(link, now());
+    trim(allowedAt);
+    deniedAt.delete(`link:${link}`);
   }
   function blocked(link, ip) {
     const key = denialKey(link, ip);
@@ -50,22 +90,18 @@ export function createMatchAdmin({ authorize, apply, audit, resolveServer, now =
     const denied = key ? deniedAt.get(key) : undefined;
     if (denied != null && denyGapMs > 0 && now() - denied < denyGapMs) return true;
     if (link && refuseLimit > 0 && prune(refusals, link, denyWindowMs).length >= refuseLimit) return true;
-    const pending = ip ? (ipPending.get(ip) || 0) : 0;
-    if (ip && ipDenyLimit > 0 && prune(ipHits, ip, denyWindowMs).length + pending >= ipDenyLimit) return true;
+    // A link authorized within the last hour is not gated by the shared address.
+    if (recentlyAllowed(link)) return false;
+    if (ip && ipDenyLimit > 0 && prune(ipHits, ip, denyWindowMs).length >= ipDenyLimit) return true;
     return false;
   }
-  function claim(link, ip) {
-    const key = denialKey(link, ip);
+  function claim(link) {
+    const key = link ? `link:${link}` : '';
     if (key) inflight.add(key);
-    if (ip && ipDenyLimit > 0) ipPending.set(ip, (ipPending.get(ip) || 0) + 1);
     return key;
   }
-  function release(key, ip) {
+  function release(key) {
     if (key) inflight.delete(key);
-    if (!ip || !ipPending.has(ip)) return;
-    const next = ipPending.get(ip) - 1;
-    if (next > 0) ipPending.set(ip, next);
-    else ipPending.delete(ip);
   }
   function remember(link, ip, result) {
     if (result === 'denied') {
@@ -80,7 +116,9 @@ export function createMatchAdmin({ authorize, apply, audit, resolveServer, now =
       refusals.set(link, hits);
       trim(refusals);
     }
-    if (ip && ipDenyLimit > 0 && (result === 'denied' || result === 'refused')) {
+    // Denied results only. In-flight role checks and validation refusals
+    // do not fill the address cap.
+    if (ip && ipDenyLimit > 0 && result === 'denied') {
       const hits = prune(ipHits, ip, denyWindowMs);
       hits.push(now());
       ipHits.set(ip, hits);
@@ -128,13 +166,17 @@ export function createMatchAdmin({ authorize, apply, audit, resolveServer, now =
         return { status, body };
       };
       if (!account?.verified || !account.linkId) return stop('denied', 401, { error: 'Sign in through Omerta Chat first.' });
-      const held = claim(link, ip);
+      const held = claim(link);
       let decision;
       try {
         decision = await authorize(account);
-        if (!decision?.allowed) return stop('denied', 403, { admin: false, error: decision?.error || 'Admin role required.' });
+        if (!decision?.allowed) {
+          allowedAt.delete(link);
+          return stop('denied', 403, { admin: false, error: decision?.error || 'Admin role required.' });
+        }
+        noteAllowed(link);
       } finally {
-        release(held, ip);
+        release(held);
       }
       const previous = pace.get(link) ?? 0;
       if (paceMs > 0 && now() - previous < paceMs) return { status: 429, body: { admin: true, error: 'Wait a moment before another admin command.' } };

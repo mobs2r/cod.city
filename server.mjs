@@ -12,7 +12,7 @@ import { createProgressionTickets } from './runtime/progression-ticket.mjs';
 import { createMatchTickets, readMatchTicket, signWorkerRequest, signRelayHeaders, createWorkerAuth, createServerBans, rosterAfterRelay } from './runtime/match-ticket.mjs';
 import { signMatchReport, verifyMatchReport, rosterWithinLimit } from './runtime/match-report.mjs';
 import { resolveMatchServer } from './runtime/match-servers.mjs';
-import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction, matchAdminRouteResult } from './runtime/match-admin.mjs';
+import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction, matchAdminRouteResult, clientAddress } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
@@ -388,11 +388,6 @@ async function readJson(request) {
     error.statusCode = 400;
     throw error;
   }
-}
-function clientAddress(request) {
-  const text = String(request?.socket?.remoteAddress || '').replace(/^::ffff:/i, '').trim();
-  if (!text || text.length > 64 || /[\u0000-\u001f\s]/.test(text)) return '';
-  return text;
 }
 function sameOriginJson(request) {
   let sameOrigin = false;

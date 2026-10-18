@@ -472,15 +472,22 @@ kept in the local audit and is not posted; that miss is logged with
 `console.error`. A local log line may say `partial`. A rejected audit post
 is logged with `console.warn`.
 Denied attempts are paced before the role check: one per 10 seconds for a
-link id, or for the socket address when the attempt has no link id. A bad
+link id, or for the client address when the attempt has no link id. A bad
 command from someone who is already an admin counts toward 8 refusals a
-minute. One socket address is also capped at 30 of those attempts a minute,
-so several accounts cannot share the pace. Over the limit the route returns
-429 and does not look up the role, write an audit row, or call Omerta. A
-second attempt that arrives while that check is still running is refused the
-same way, including when several accounts share one socket address and the
-address is already at its cap. An allowed admin's own commands stay on the
-one-second pace. That 429 does not write an audit row either.
+minute. One client address is also capped at 30 denied attempts a minute.
+That cap counts completed denials only, not a role check that is still
+running and not a bad command from an admin. A link id that was authorized
+within the last hour is not gated by the address cap, so other accounts on
+the same address cannot lock that admin out. Over the limit the route
+returns 429 and does not look up the role, write an audit row, or call
+Omerta. A second attempt from the same link that arrives while that check
+is still running is refused the same way. An allowed admin's own commands
+stay on the one-second pace. That 429 does not write an audit row either.
+On Railway (`RAILWAY_ENVIRONMENT` is set) the address is the first value of
+`X-Real-IP` when that value is an IP, and the socket address otherwise.
+Railway's edge must overwrite a client-supplied `X-Real-IP`. This process
+trusts that header only when `RAILWAY_ENVIRONMENT` is set. Any other host
+ignores it.
 The audit server is the server the command resolved to, not the client's
 `server` field. A denied row with no resolved server is posted with server
 `''`. Any other empty server is not posted. `/api/match/admin` returns
