@@ -1,6 +1,7 @@
 ﻿import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { resolve, sep } from 'node:path';
 import { probeMpZones } from './probe-mp-zones.mjs';
 import { readNativeWorldStreamDirectory } from '../web/runtime/native-world.mjs';
 import { readNativeWorldMp as readNativeWorld } from '../web/runtime/native-world-mp.mjs';
@@ -14,7 +15,11 @@ import { readNativeModelBounds } from '../web/runtime/native-xmodel.mjs';
 // GfxWorld (type 17) with its .sgm stream cells resolved by the original PAK
 // lookup, and the MapEnts (type 16) text. Returns the browser descriptors
 // (pak ranges + SHA-256) that build/native-mp-status.json records per map.
-const root = new URL('../', import.meta.url), host = new URL('.runtime/host/SC7E52/DATA/files/', root);
+const root = new URL('../', import.meta.url);
+const runtimeRoot = process.env.CODCITY_RUNTIME_ROOT
+  ? pathToFileURL(resolve(process.env.CODCITY_RUNTIME_ROOT) + sep)
+  : new URL('.runtime/', root);
+const host = new URL('host/SC7E52/DATA/files/', runtimeRoot);
 const sha = b => createHash('sha256').update(b).digest('hex');
 
 export async function probeMpWorld(map) {

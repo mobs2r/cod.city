@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { resolve, sep } from 'node:path';
 import { createNativeDatabaseCore } from '../web/runtime/native-database-core.mjs';
 import { createNativeCollisionCore, MP_COLLISION_ADDRESSES } from '../web/runtime/native-collision-core.mjs';
 import { mpMap, mpZoneChain } from '../web/runtime/native-mp-maps.mjs';
@@ -9,10 +10,14 @@ import { mpMap, mpZoneChain } from '../web/runtime/native-mp-maps.mjs';
 // missing translated region, print it so tools/build-mp-database.mjs can
 // grow the subset (the WASM module must be re-imported, hence a child).
 // usage: node tools/probe-mp-zones.mjs <map> [--json out]
-const root = new URL('../', import.meta.url), host = new URL('.runtime/host/SC7E52/DATA/', root);
+const root = new URL('../', import.meta.url);
+const runtimeRoot = process.env.CODCITY_RUNTIME_ROOT
+  ? pathToFileURL(resolve(process.env.CODCITY_RUNTIME_ROOT) + sep)
+  : new URL('.runtime/', root);
+const host = new URL('host/SC7E52/DATA/', runtimeRoot);
 export const MP_ZONE_CHAIN = map => { const entry = mpMap(map); if (!entry) throw new Error(`Unknown multiplayer map ${map}.`); return mpZoneChain(entry).map(z => z.file.replace(/\.ff$/, '')); };
 
-export async function probeMpZones(map, { factoryUrl = new URL('.runtime/database-mp-subset-wasm/database-mp-subset.mjs', root), profile } = {}) {
+export async function probeMpZones(map, { factoryUrl = new URL('database-mp-subset-wasm/database-mp-subset.mjs', runtimeRoot), profile } = {}) {
   profile ??= JSON.parse(await readFile(new URL('build/native-mp-profile.json', root), 'utf8'));
   const { default: factory } = await import(factoryUrl.href);
   const runtime = await factory();

@@ -48,6 +48,7 @@ import { loadKinoMap, createOffhand } from './kino-buyables.mjs';
 import { createPlaceableBox, chestPieceOffsets, loadPropBundles } from './mp-box.mjs';
 import { purchaseStat } from '../player-stats.mjs';
 import { createMapTriggers } from './map-triggers.mjs';
+import { createMapHazards } from './map-hazards.mjs';
 import { createDirectorNet } from './director-net.mjs';
 import { mountDirectorUI, mountSectorMenu } from './director-ui.mjs';
 import { createSectorWorld } from './sector-world.mjs';
@@ -159,7 +160,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let recorder, finishResult = () => null, feedback, presentation, endSpawn;
   let directorNet = null, directorUI = null, sectorWorld = null, sectorMenu = null, paVoice = null, isDirector = false, directorMode = false, directorRound = 1, sectorHudKey = '', sectorBundles = null, zombieActors = null, offDirectorEvents = null;
   let survivalSectors = null, drink = null, previousPerks = [], sectorSequence = 0;
-  let botMatch = null, botSw = null, botLooks = null, looseProps = null, offBotRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
+  let botMatch = null, botSw = null, botLooks = null, looseProps = null, mapHazards = null, offBotRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
   let combat = null; const guns = bindGunAudio();
   const navigationGraphs = new Set(), soloFriendlies = new Map(), supportTimers = new Map();
   const pendingDirectorDamage = new Map(); let directorDamageTimer = 0;
@@ -486,6 +487,13 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const coopNet = survival && isSurvivalCoopNet(netLink) ? netLink : null;
       const isHost = coopNet ? coopNet.players.find(p => p.id === coopNet.you)?.host !== false : !net || net.players.find(p => p.id === net.you)?.host !== false;
       const mapTriggers = createMapTriggers({ entities: entities.entities, brushModels: world.brushModels });
+      // The authored fall volumes on Array and Summit are verified; leave
+      // other maps' script-controlled hurt triggers to their game-mode logic.
+      mapHazards = ['mp_array', 'mp_mountain'].includes(entry.map) ? createMapHazards({ triggers: mapTriggers, entities: entities.entities, onHurt: hit => {
+        if (isDirector) return;
+        if (survival) damageSurvivor(hit.damage, { weapon: 'world', mapEntity: hit.entity });
+        else netMatch?.damageLocal(hit.damage, null, 'world');
+      } }) : null;
       if (aiMode) {
         try{
           arsenal=await createNpcArsenal({THREE,stats});
@@ -642,6 +650,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         else if (!hit.actor) renderer.addImpact(hit);
       }
       const p = pmove.getState();
+      if (!isDirector) mapHazards?.step(p.position);
       // Survival / DiRECTOR: regeneration, AI, the box and use prompts.
       surv.t += dt;
       if (surv.reviveAt && surv.t >= surv.reviveAt) { surv.reviveAt = null; surv.health = 100; pmove.teleport(spawn.origin); }
