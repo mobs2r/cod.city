@@ -59,7 +59,7 @@ create table if not exists codcity_pill_cleanup_backup_20261018 (
 );
 
 comment on table codcity_pill_cleanup_backup_20261018 is
-  'Backup of stuck pill holdings and stale loadout rows from 2026-10-18. Can be dropped after 2027-01-16 (90 days).';
+  'Backup of stuck pill holdings and stale loadout rows from 2026-10-18. Can be dropped after 2027-01-16 (90 days). Hand-run docs/runbooks/codcity-pill-backup-drop.sql; it is not a migration.';
 
 alter table codcity_pill_cleanup_backup_20261018 enable row level security;
 alter table codcity_pill_cleanup_backup_20261018 force row level security;

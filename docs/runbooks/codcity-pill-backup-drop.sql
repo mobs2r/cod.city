@@ -1,10 +1,14 @@
--- Review only. Not applied by the pull request.
--- Drops codcity_pill_cleanup_backup_20261018 on or after 2027-01-16 (90 days
--- after the 2026-10-18 cleanup). Applying it earlier aborts and leaves the
--- backup in place. The Supabase CLI wraps this file in one transaction.
+-- Run this by hand on or after 2027-01-16.
+-- Why: 90-day privacy retention for codcity_pill_cleanup_backup_20261018,
+-- the backup taken by the 2026-10-18 pill cleanup. Do not put this file back
+-- in supabase/migrations. It is not applied by the pull request or by
+-- supabase db push.
 --
--- pg_cron is not installed on the Omerta project, so this file is the drop.
--- If pg_cron is enabled later, an equivalent job is:
+-- The date guard below aborts the script before 2027-01-16 and leaves the
+-- backup in place. Run the whole file as one transaction so SET LOCAL applies.
+--
+-- pg_cron is not installed on the Omerta project. If it is enabled later, an
+-- equivalent job is:
 --   select cron.schedule(
 --     'drop-codcity-pill-cleanup-backup-20261018',
 --     '0 0 16 1 *',
