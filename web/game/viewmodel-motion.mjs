@@ -90,7 +90,8 @@ export class WeaponViewmodel {
     this.action = action; this.clip = clip; this.duration = duration ?? (clip.static?1:clip.duration); this.loop = loop; this.time = 0; this.serial++; this.startNotifies = true; this.aimHold = false;
   }
   resting() { if (this.dive === 'airborne' && this.supports('dtp_loop')) this.play('dtp_loop', { loop: true }); else if (this.sprint && !this.ads && this.supports('sprint')) this.play('sprint', { loop: true }); else if (this.ads && this.supports('ads_up')) { this.play('ads_up'); this.time = this.duration; this.aimHold = true; } else this.play('idle', { loop: true }); }
-  command(command = {}, { empty = this.empty, sprint = false, dive = 'none', fireAccepted = false, reloadAccepted = false, reloadDuration = null, adsAllowed = true } = {}) {
+  command(command = {}, { empty = this.empty, sprint = false, dive = 'none', ladder = false, fireAccepted = false, reloadAccepted = false, reloadDuration = null, adsAllowed = true } = {}) {
+    if (ladder) { sprint = false; dive = 'none'; }
     if (!['none', 'start', 'airborne', 'recover'].includes(dive)) throw Error('Invalid authoritative dive state.');
     const previousDive = this.dive, previousEmpty = this.empty; this.empty = !!empty; this.sprint = !!sprint; this.dive = dive;
     if (dive !== 'none') this.ads = false;

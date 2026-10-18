@@ -307,7 +307,9 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       }
       if (timer > 0) { timer -= dt; if (timer < 1e-6) timer = 0; } // ms timings vs 1/60 s ticks
       // Sprinting lowers the weapon; firing waits for the original sprint-out time.
-      if (player.sprint) { wasSprinting = true; } else if (wasSprinting) { wasSprinting = false; sprintRecovery = (wpn.stats.sprintOutTime || 0) / 1000; }
+      // A ladder keeps the gun raised, so a sprint into the rungs can still fire.
+      if (player.ladder) { wasSprinting = false; sprintRecovery = 0; }
+      else if (player.sprint) { wasSprinting = true; } else if (wasSprinting) { wasSprinting = false; sprintRecovery = (wpn.stats.sprintOutTime || 0) / 1000; }
       if (sprintRecovery > 0) sprintRecovery = Math.max(0, sprintRecovery - dt);
       if (phase === 'raising' && timer === 0) phase = 'ready';
       if (phase === 'dropping' && timer === 0) { current = pendingSwitch; alternate = false; pendingSwitch = null; startRaise(); raiseStarted = true; }

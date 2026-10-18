@@ -20,7 +20,8 @@ import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
-import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
+import { bindGunAudio, cueGunshot, cueReload, cueStep } from './gun-audio.mjs';
+import { ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { createRigLibrary, loadKinoWeaponStats, START_WEAPON } from './kino-adapter.mjs';
 import { createKinoEffects } from './kino-effects.mjs';
@@ -184,6 +185,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       perks?.step(dt,{inventory,economy,player:p});
       try { looseProps?.step(dt, [{ position: p.position }]); } catch (error) { console.error(error); }
       const motion=weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt);viewAds=motion.adsBlend;renderer?.setViewmodelMotion(motion);
+      if (motion.ladderStep || motion.footstep) cueStep({ retailAudio: audio, alias: motion.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint });
       projectiles?.step(dt);
       recorder?.tick(dt); player.t += dt;
       if (!player.downed && player.health < player.maxHealth && player.t - player.lastDamage > 2.5) player.health = player.maxHealth; // Kino regen (kino-adapter stepHealth)
@@ -255,7 +257,9 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       audio=createKinoAudio({session:cueSoundSession(cues)});audio?.warm(Object.values(SND));
       if(nuketown){bottleView=createPerkBottleView({library:rigs,sound:alias=>audio?.play(alias)});await Promise.all(PERK_BOTTLES.map(id=>bottleView.warm(id)));perks=createPerks({map:data.map,stats,power:{on:true,perkOn:()=>true},player,bottleReady:id=>bottleView.ready(id)});interactables.push(...perks.interactables);}
       pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers?.repairAll({origin:pmove.getState().position}),heal:()=>{player.health=player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.activity('pillsPopped');audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!player.downed,onEffect:(kind,payload={})=>{const origin=pmove?.getState?.().position?.slice?.()??spawn?.origin??[0,0,0];if(kind==='powerup')ai?.spawnPowerup?.(payload.name,origin);else if(kind==='activate'&&payload.pill?.effect?.slowEnemies)ai?.setPillControl?.({slowSeconds:payload.pill.effect.seconds??0});else if(kind==='reserveAmmo')inventory.addReserve(payload.amount);else if(kind==='crawl')ai?.makeCrawlers?.(origin);else if(kind==='freeze')ai?.setPillControl?.({freezeSeconds:payload.pill?.effect?.seconds??0});else if(kind==='allPerks')perks?.grantAll?.();else if(kind==='randomPerk')perks?.grantRandom?.();else if(kind==='teleport')try{pmove.teleport(spawn?.origin??origin);}catch{}}});
-      pmove = createKinoPmove({ trace: worldTrace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
+      const ladders = nuketown ? ladderVolumesFromSession({ map: 'mp_nuked', entities: entities.entities, staticModels: world.staticModels, brushModels: world.brushModels, database: session.database }) : { volumes: [] };
+      if (nuketown) console.info(`mp_nuked ladders: ${ladders.volumes.length} ${ladders.source} volumes (clip SURF_LADDER still climbs)`);
+      pmove = createKinoPmove({ trace: withLadderVolumes(worldTrace, ladders.volumes), accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         weaponSpeedScale: ads => { const s = inventory.current?.stats; if (!s) return 1; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * (ads ? pillRun?.adsScale ?? 1 : 1); } });
       shown = first; shownWeapon = START_WEAPON;
       // Zombies systems: windows, doors, box.

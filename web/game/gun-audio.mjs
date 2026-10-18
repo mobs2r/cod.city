@@ -74,6 +74,29 @@ export function synthesizeGunshot(kind, { rate = 22050, distant = false, suppres
   return { rate, pcm, peak: target };
 }
 
+// Short procedural steps. Footfalls are a low thud; ladder rungs are a dry metal tick.
+// Same generator as the gunshots: no retail samples.
+export function synthesizeStep(kind, { rate = 22050, sprint = false, seed = 2 } = {}) {
+  const ladder = kind === 'ladder';
+  const seconds = ladder ? 0.06 : sprint ? 0.07 : 0.09;
+  const pcm = new Float32Array(Math.max(1, Math.floor(rate * seconds)));
+  const state = { v: (seed >>> 0) || 1 };
+  for (let i = 0; i < pcm.length; i++) {
+    const t = i / rate;
+    const env = Math.exp(-t * (ladder ? 55 : sprint ? 42 : 32));
+    const noise = rand(state) * 2 - 1;
+    const tone = Math.sin(2 * Math.PI * (ladder ? 920 : 68) * t);
+    const ring = ladder ? Math.sin(2 * Math.PI * 1860 * t) * Math.exp(-t * 90) : 0;
+    pcm[i] = (noise * (ladder ? 0.4 : 0.5) + tone * (ladder ? 0.45 : 0.65) + ring * 0.4) * env;
+  }
+  let peak = 0;
+  for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+  const target = ladder ? 0.55 : 0.62;
+  const gain = peak > 1e-6 ? target / peak : 0;
+  for (let i = 0; i < pcm.length; i++) pcm[i] *= gain;
+  return { rate, pcm, peak: target };
+}
+
 export function synthesizeReload(kind, { rate = 22050, empty = false, seed = 4 } = {}) {
   const clicks = (kind === 'shotgun' ? 2 : 4) + (empty ? 1 : 0);
   const gap = kind === 'shotgun' ? 0.16 : kind === 'lmg' ? 0.11 : 0.085;
@@ -183,6 +206,17 @@ export function createGunAudio({ AudioContextImpl = globalThis.AudioContext ?? g
       playBuffer(bufferFor(`reload:${kind}:${empty}`, sample), { position: local ? null : position, gain: local ? 0.55 : 0.4 });
       return { played: true, kind, empty };
     },
+    step({ kind = 'foot', sprint = false } = {}) {
+      if (disposed) return null;
+      const ladder = kind === 'ladder';
+      const key = ladder ? 'ladder' : sprint ? 'foot-sprint' : 'foot';
+      const now = ctx.currentTime;
+      if (now - (last.get(key) ?? -1) < (ladder ? 0.11 : 0.14)) return null;
+      last.set(key, now);
+      const sample = synthesizeStep(kind, { sprint, seed: hash(key) });
+      playBuffer(bufferFor(`step:${key}`, sample), { position: null, gain: ladder ? 0.7 : sprint ? 0.55 : 0.48 });
+      return { played: true, kind: ladder ? 'ladder' : 'foot' };
+    },
     dispose() { disposed = true; for (const src of voices) try { src.stop(); } catch {} voices.clear(); try { ctx.close(); } catch {} },
   };
 }
@@ -201,6 +235,14 @@ export function bindGunAudio() {
     listen(position, forward) { audio?.listen(position, forward); },
     dispose() { try { audio?.dispose(); } catch {} audio = null; },
   };
+}
+
+// Retail gear alias when that bank is loaded. Otherwise the synthesized step.
+// Ladder rungs have no retail alias here, so they always take the synth path.
+export function cueStep({ retailAudio, alias, gunAudio, kind = 'foot', sprint = false } = {}) {
+  if (kind !== 'ladder' && alias && retailAudio?.has?.(alias)) { retailAudio.play(alias, { volume: sprint ? 0.5 : 0.45 }); return 'retail'; }
+  if (gunAudio?.step) { gunAudio.step({ kind, sprint }); return 'synth'; }
+  return 'silent';
 }
 
 export function cueReload({ retailAudio, alias, gunAudio, weapon, empty = false }) {
