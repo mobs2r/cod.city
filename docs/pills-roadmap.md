@@ -5,11 +5,11 @@ User-approved scope: adapt the **full supplied gum list** into original PiLLS ov
 ## Shipped foundation
 
 - One roll costs 1,000 COiNS and awards one owned pill.
-- Five distinct equipped types; random in-map collection from owned stock.
+- In-map collection is a random draw from owned stock. The old five-slot equip list is gone.
 - Inventory is spent only on a confirmed swallow, with idempotent receipts.
 - PiLLS are core gameplay: they do not disqualify personal records.
 - Account-wide PiLLS Popped counts confirmed swallows, not purchases or pickups.
-- Current six working effects: Mint Condition, Quick Fix, Overtime, Pocket Reserve, Board Certified, Second Wind. The roll odds remain equal across these six until later releases actually add effects.
+- The original six placeholder pills (Mint Condition, Quick Fix, Overtime, Pocket Reserve, Board Certified, Second Wind) were removed. They are not rollable or equippable.
 
 ## Full reference checklist — pending adaptation
 

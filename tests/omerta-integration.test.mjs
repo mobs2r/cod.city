@@ -33,6 +33,38 @@ test('sessions expire and tampering fails closed', () => {
   assert.equal(api.open(token), null);
 });
 
+test('illicit id lookup uses the codcity key and fails closed', async () => {
+  const core = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+  const none = '123e4567-e89b-42d3-a456-426614174001';
+  const missing = '123e4567-e89b-42d3-a456-426614174002';
+  const bad = '123e4567-e89b-42d3-a456-426614174003';
+  const boom = '123e4567-e89b-42d3-a456-426614174004';
+  const calls = [];
+  const api = createOmertaIntegration({
+    origin: 'https://illicit.example',
+    apiKey: secret,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), key: options.headers['X-CodCity-Key'] });
+      const path = String(url);
+      if (path.endsWith(none)) return response({ illicit_id: null });
+      if (path.endsWith(missing)) return response({ error: 'Not found' }, 404);
+      if (path.endsWith(bad)) return response({ illicit_id: 'A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D' });
+      if (path.endsWith(boom)) throw Error('timeout');
+      return response({ illicit_id: core });
+    },
+  });
+  assert.deepEqual(await api.illicitId(linkId), { illicitId: core, unavailable: false });
+  assert.equal(calls[0].url, `https://illicit.example/api/integrations/codcity/illicit-id/${linkId}`);
+  assert.equal(calls[0].key, secret);
+  assert.deepEqual(await api.illicitId(none), { illicitId: null, unavailable: true });
+  assert.deepEqual(await api.illicitId(missing), { illicitId: null, unavailable: true });
+  assert.deepEqual(await api.illicitId(bad), { illicitId: null, unavailable: true });
+  assert.deepEqual(await api.illicitId(boom), { illicitId: null, unavailable: true });
+  assert.equal(calls.length, 5);
+  assert.deepEqual(await api.illicitId('not-a-link'), { illicitId: null, unavailable: true });
+  assert.equal(calls.length, 5);
+});
+
 test('locker payload keeps only renderable identifiers and bounded progress', () => {
   assert.deepEqual(normalizeLocker({ progress: { level: -1, xp: Infinity }, customization: { model: 'bad/path', gloves: 'outfit', cape: { style: 'crimson', emblem: true }, weaponSkins: { m1911: 'city-night-ops' } } }).customization, {
     model: 'c_usa_cia_mp_body_camo', gloves: 'outfit', cape: { style: 'crimson', emblem: true }, weaponSkins: { m1911: 'city-night-ops' }

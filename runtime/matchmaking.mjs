@@ -72,7 +72,7 @@ export function validateDirectorMessage(kind, d) {
 const BOT_NAMES = ['Woods', 'Mason', 'Hudson', 'Reznov', 'Bowman', 'Weaver', 'Kravchenko', 'Steiner', 'Dragovich'];
 const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max) : '';
 
-export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random } = {}) {
+export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random, targetRank = null } = {}) {
   const clients = new Map(), lobbies = new Map();
   let rotation = 0;
   const pickMap = (p = null) => { if (p?.map) return { ...p.map }; const maps = readyMaps(p); if (!maps.length) return null; const m = maps[rotation++ % maps.length]; return { id: m.id, name: m.name }; };
@@ -210,12 +210,118 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return;
     }
     const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+    // Kill frames are client reports. They are relayed to other players and
+    // are not counted toward account XP.
     for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
   }
 
+  const BAN_MS = 15 * 60 * 1000;
+  const bans = new Map();
+  function banned(linkId) {
+    const until = bans.get(linkId);
+    if (!until) return false;
+    if (until <= now()) { bans.delete(linkId); return false; }
+    return true;
+  }
+  function listPlayers() {
+    return [...clients.values()].filter(client => !client.bot).map(client => ({
+      id: client.id, name: client.profile.name, phase: client.phase,
+      matchId: (client.lobbyId && lobbies.get(client.lobbyId)?.matchId) || null,
+    }));
+  }
+  function drop(client, notice) {
+    if (!client) return;
+    if (notice && !client.bot && !client.conn.closed) client.conn.send({ type: 'announce', text: notice });
+    leave(client);
+    clients.delete(client.conn);
+    if (!client.bot && !client.conn.closed) client.conn.close(4000);
+  }
+  function findPlayer(query) {
+    const text = String(query ?? '').trim();
+    const lower = text.toLowerCase();
+    const matches = [...clients.values()].filter(client => !client.bot && client.account?.linkId && (client.id === text || client.account.linkId.toLowerCase() === lower || client.profile.name.toLowerCase() === lower));
+    if (!matches.length) return { error: 'That player is not on this server.' };
+    const accounts = new Set(matches.map(client => client.account.linkId.toLowerCase()));
+    if (accounts.size > 1) return { error: 'That name is not unique. Use the id from players.' };
+    const linkId = matches[0].account.linkId.toLowerCase();
+    const sockets = [...clients.values()].filter(client => !client.bot && client.account?.linkId && client.account.linkId.toLowerCase() === linkId);
+    return { client: sockets[0], clients: sockets };
+  }
+  // Live effect only. The web process checks the role, then calls apply.
+  // Ban drops the connection and refuses that account on this process for
+  // 15 minutes. It is not stored past a restart. persisted stays false so a
+  // replacement module can record a real ban.
+  const commands = {
+    players: listPlayers,
+    async apply(command = {}) {
+      const action = command.action;
+      if (action === 'players') return { ok: true, players: listPlayers() };
+      if (action === 'announce') {
+        const text = String(command.text ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 200);
+        if (!text) return { ok: false, error: 'Announcement is empty.' };
+        for (const client of clients.values()) if (!client.bot && !client.conn.closed) client.conn.send({ type: 'announce', text });
+        return { ok: true, text };
+      }
+      if (action === 'end') {
+        const actor = [...clients.values()].find(client => client.account?.linkId && client.account.linkId === command.actor?.linkId);
+        const lobby = actor?.lobbyId ? lobbies.get(actor.lobbyId) : null;
+        if (!lobby) return { ok: false, error: 'Join a match on this server before ending it.' };
+        const members = [...lobby.members];
+        for (const member of members) if (!member.bot && !member.conn.closed) member.conn.send({ type: 'announce', text: 'An admin ended this match.' });
+        for (const member of members) drop(member);
+        return { ok: true, text: 'Match ended.', matchId: lobby.matchId || null };
+      }
+      if (action === 'resolve') {
+        const found = findPlayer(command.target);
+        if (found.error) return { ok: false, error: found.error };
+        const account = found.client.account || {};
+        return { ok: true, action: 'resolve', linkId: account.linkId, steamId: account.steamId || account.steamid64 || '', name: found.client.profile.name };
+      }
+      if (action === 'unban') {
+        const id = String(command.target || '');
+        if (id) bans.delete(id);
+        return { ok: true, action: 'unban', linkId: id };
+      }
+      if (action === 'kick' || action === 'ban') {
+        const found = findPlayer(command.target);
+        if (found.error) return { ok: false, error: found.error };
+        const targets = found.clients?.length ? found.clients : [found.client];
+        const { name } = targets[0].profile;
+        const linkId = targets[0].account.linkId;
+        if (typeof targetRank === 'function' && command.checkTargetRank !== false) {
+          let verdict = null;
+          try {
+            verdict = await targetRank({ linkId, name, steamId: targets[0].account?.steamId || targets[0].account?.steamid64 || '', actor: command.actor || null, action });
+          } catch {
+            return { ok: false, error: 'That account could not be checked. The action was refused.' };
+          }
+          if (!verdict?.ok) return { ok: false, error: verdict?.error || 'That rank is equal or higher.' };
+        }
+        const notice = action === 'ban' ? 'You are banned from this server.' : 'You were kicked from this server.';
+        for (const client of targets) drop(client, notice);
+        if (action === 'ban') {
+          bans.set(linkId, now() + BAN_MS);
+          return { ok: true, action: 'ban', name, linkId, persisted: false, ttlMs: BAN_MS, text: `Banned ${name} for 15 minutes.` };
+        }
+        return { ok: true, name, linkId, text: `Kicked ${name}.` };
+      }
+      return { ok: false, error: 'Unknown admin action.' };
+    },
+  };
+
   return {
     connect(conn, { local = false, account = null } = {}) {
-      const verifiedAccount = account?.verified === true && /^[0-9a-f-]{36}$/i.test(account.linkId || '') ? { linkId: account.linkId, name: clean(account.name, 24) || 'Omerta player' } : null;
+      const steam = String(account?.steamId || account?.steamid64 || '');
+      const verifiedAccount = account?.verified === true && /^[0-9a-f-]{36}$/i.test(account.linkId || '') ? {
+        linkId: account.linkId,
+        name: clean(account.name, 24) || 'Omerta player',
+        steamId: /^7656119[0-9]{10}$/.test(steam) ? steam : '',
+      } : null;
+      if (verifiedAccount && banned(verifiedAccount.linkId)) {
+        try { conn.send({ type: 'announce', text: 'You are banned from this server.' }); } catch { /* already closed */ }
+        conn.close(4000);
+        return null;
+      }
       const client = { id: randomUUID(), conn, phase: 'idle', playlist: null, profile: validProfile(account ? { name: account.name, level: account.level } : {}), lobbyId: null, searchStart: 0, team: null, host: false, role: 'player', note: '', local, account: verifiedAccount };
       clients.set(conn, client); push(client); return client;
     },
@@ -240,6 +346,8 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       } else if (message.type === 'cancel') { if (client.phase === 'searching') { client.phase = 'idle'; push(client); } }
       else if (message.type === 'leave') { leave(client); push(client); }
       else if (message.type === 'relay') relay(client, message);
+      // players, kick, ban, end, and announce are not socket messages. A client
+      // frame cannot apply them; the signed web request is the only path.
     },
     disconnect(conn) { const client = clients.get(conn); if (!client) return; leave(client); clients.delete(conn); },
     // Once per second: search timers, local test fill, lobby countdowns.
@@ -257,35 +365,22 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         broadcast(lobby);
       }
     },
-    // A persistent result must belong to an authenticated player in a match ID
-    // this server issued. The browser may describe its score, but duration and
-    // the match identity come from the server and all counters are bounded.
-    verifiedResult(account, matchId, result = {}) {
-      // Membership/duration checks qualify an economy report, not competitive proof.
-      if (result.ranked === true || result.competitive === true) return null;
-      if (!account?.verified || !/^[0-9a-f-]{36}$/i.test(account.linkId || '') || !/^[0-9a-f-]{36}$/i.test(matchId || '')) return null;
-      const lobby = [...lobbies.values()].find(entry => entry.matchId === matchId);
-      if (!lobby || !lobby.startedAt || lobby.test || !lobby.members.some(member => member.account?.linkId === account.linkId)) return null;
-      const duration = Math.max(0, Math.min(86400, Math.floor((now() - lobby.startedAt) / 1000)));
-      if (duration < 10 || result.completed !== true || result.assisted === true) return null;
-      const integer = (value, max) => Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : 0;
-      const killCap = Math.min(10000, duration * 2 + 20);
-      const kills = integer(result.kills, killCap), deaths = integer(result.deaths, killCap), headshots = Math.min(kills, integer(result.headshots, killCap));
-      const rounds = integer(result.rounds, 1000);
-      const outcome = ['victory', 'defeat', 'draw'].includes(result.outcome) ? result.outcome : 'defeat';
-      const xp = Math.min(2500, kills * (lobby.playlist.id === 'tdm' || lobby.playlist.id === 'ffa' ? 50 : 10) + headshots * 10 + rounds * 100 + (kills || rounds ? outcome === 'victory' ? 200 : 100 : 0));
-      return {
-        link_id: account.linkId,
-        match_id: lobby.matchId,
-        mode: lobby.playlist.id,
-        map: lobby.map?.name || lobby.map?.id || '',
-        result: outcome === 'victory' ? 'win' : outcome === 'draw' ? 'draw' : 'loss',
-        score: integer(result.score, 1e9), kills, deaths, assists: integer(result.assists, killCap), xp,
-        duration_seconds: duration,
-        played_at: new Date(now()).toISOString(),
-      };
+    // This process relays client frames. It does not simulate kills, rounds,
+    // or objectives, and bot lobbies are filled here. None of that is account
+    // XP. The arguments are ignored so a browser result cannot award any.
+    verifiedResult() {
+      return null;
     },
     get stats() { return { clients: clients.size, lobbies: lobbies.size }; },
+    banned,
     botNames,
+    findAccount(query) {
+      const found = findPlayer(query);
+      if (found.error) return found;
+      const account = found.client.account || {};
+      return { linkId: account.linkId || '', steamId: account.steamId || account.steamid64 || '', name: found.client.profile.name };
+    },
+    unban(linkId) { return bans.delete(linkId); },
+    commands,
   };
 }

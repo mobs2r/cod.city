@@ -11,6 +11,9 @@ server-only `BUNNY_TOKEN_AUTH_KEY`. The configured release must contain
 `cod-city-pack.json` and its referenced `data/` files. Missing files fail closed;
 safe logs identify the source stage and HTTP status without exposing credentials.
 The ordinary playable-pack and title entitlement gates remain unchanged.
+`GET /api/backpack-preview/catalog` and `GET /api/backpack-preview/file` require a
+signed-in account with verified title entitlements or a cod.city developer grant.
+They do not send `Access-Control-Allow-Origin`. Responses are `private, no-store`.
 
 `/web/backpack-preview.html` renders actual hashed player geometry and textures,
 with drag/keyboard rotation, zoom, selected gloves, optional weapon finishes and

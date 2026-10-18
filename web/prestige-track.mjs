@@ -1,3 +1,4 @@
+import { MAX_RANK } from './profile.mjs';
 // A single career, ordered by the original release (Reflex belongs to CoD4).
 // Native artwork is resolved only from the player's mounted catalog. Missing
 // art is explicitly labelled; it must not be replaced with another game's badge.
@@ -21,6 +22,6 @@ export function prestigeStage(prestige = 0) {
 }
 export function prestigeArtwork(images, prestige, rank = 1) {
   const stage = prestigeStage(prestige), eligible = (images ?? []).filter(i => i.source?.toUpperCase() === stage.source && /^\/api\/customization\/files\/[a-z0-9_-]+$/i.test(i.route));
-  const image = stage.icon ? eligible.find(i => new RegExp(`^(?:rank_)?prestige_${stage.icon}$`, 'i').test(i.name)) : eligible.filter(i => /^rank_(?!prestige)/i.test(i.name)).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }))[Math.max(0, Math.min(39, rank - 1))];
+  const image = stage.icon ? eligible.find(i => new RegExp(`^(?:rank_)?prestige_${stage.icon}$`, 'i').test(i.name)) : eligible.filter(i => /^rank_(?!prestige)/i.test(i.name)).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }))[Math.max(0, Math.min(MAX_RANK - 1, rank - 1))];
   return { ...stage, route: image?.route ?? null };
 }

@@ -18,8 +18,10 @@ test('profile sanitizes stale saves and class/weapon selections, persists select
 });
 
 test('level starts at one and is based on earned XP, with a capped level and bounded progress', () => {
-  assert.equal(rankForXP(0).level, 1); assert.equal(rankForXP(500).level, 2); assert.equal(rankForXP(2000).level, 3);
-  assert.equal(rankForXP(1e9).level, 55); assert.equal(rankForXP(1e9).next, null);
+  assert.equal(rankForXP(0).level, 1); assert.equal(rankForXP(500).level, 1); assert.equal(rankForXP(1000).level, 2);
+  assert.equal(rankForXP(2000).level, 2); assert.equal(rankForXP(2250).level, 3);
+  assert.equal(rankForXP(160999).level, 39); assert.equal(rankForXP(161000).level, 40);
+  assert.equal(rankForXP(1e9).level, 40); assert.equal(rankForXP(1e9).next, null);
   assert.ok(rankForXP(1700).progress < 1); assert.equal(rankForXP(NaN).xp, 0);
 });
 

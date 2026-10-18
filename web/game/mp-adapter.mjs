@@ -497,6 +497,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
           const id = killer ?? '', bot = (botMatch?.snapshot?.bots ?? []).find(b => `bot${b.id}` === id), remote = netMatch?.remotes?.get(id)?.state, player = net?.players?.find(p => p.id === id);
           combat.onDeath({ killer: id, weapon: weapon ?? '', name: id === localId ? (config.player?.name ?? 'You') : bot?.name ?? player?.name ?? (id || 'Unknown'), clan: id === localId ? (config.player?.clan ?? '') : '', appearance: id === localId ? config.player?.appearance : remote?.appearance ?? null, view: killerCamera(id) });
         },
+        onAssist: () => recorder?.combatAssist(),
         canRespawn: () => botMatch ? botMatch.canRespawn() : true,
         onLocalRespawn: (preset = null) => { combat?.onRespawn(); const s = preset ?? chooseMpSpawn(spawns, { playlist: config.playlist === 'ffa' ? 'ffa' : 'tdm', team: rules?.players.get(localId)?.team ?? 0, initial: false, lands }); pmove.teleport(s.origin); inventory.refillAll(); return s; },
         // With bots, bot-involved kills come from the bot authority (one feed line each);
@@ -635,6 +636,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         if (hostId === localId) {
           const { createMpBots } = await import('./ai/mp-bots.mjs');
           botMatch = await createBotMatchHost({ mode: config.playlist, settings: botSettings, entities: entities.entities, mapId: entry.map, trace: sectorTrace, net, localId, rules: () => rules, local, infantry: botSw.infantry, createBots: createMpBots, onFeed: pushFeed,
+            onEvent: d => { if (['dom_captured', 'sd_planted', 'sd_defused', 'hq_captured'].includes(d?.e) && (!d.by || d.by === localId || d.by === 'local')) recorder?.objective(); },
             remotes: () => [...netMatch.remotes.values()].filter(r => r.state).map(r => ({ id: r.id, position: r.state.pos, stance: r.state.stance, velocity: r.state.vel, alive: r.alive && r.state.alive, health: r.state.health })) });
           offBotRelay = net?.onRelay(message => botMatch?.onRelay(message)) ?? null;
         } else botMatch = createBotMatchView({ mode: config.playlist, entities: entities.entities, net, hostId, localId, rules: () => rules, local, infantry: botSw.infantry, onFeed: pushFeed });

@@ -46,8 +46,13 @@ export function mountDevConsole(parent, cvars, { onOpen } = {}) {
     event.preventDefault(); event.stopPropagation();
     setOpen(!open);
   };
+  const onConsole = event => {
+    const text = String(event.detail?.text ?? '');
+    for (const line of text.split('\n')) write({ cls: event.detail?.cls, text: line });
+  };
   win?.addEventListener('keydown', onKey, true);
+  doc.addEventListener('codcity:console', onConsole);
   root.addEventListener('pointerdown', event => event.stopPropagation());
   run('echo Ready. Type help.');
-  return { element: root, get open() { return open; }, exec: run, dispose() { win?.removeEventListener('keydown', onKey, true); root.remove(); } };
+  return { element: root, get open() { return open; }, exec: run, dispose() { win?.removeEventListener('keydown', onKey, true); doc.removeEventListener('codcity:console', onConsole); root.remove(); } };
 }

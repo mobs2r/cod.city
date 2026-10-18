@@ -7,9 +7,9 @@ const result = (changes = {}) => ({ id: 'match-12345678', mode: 'zombies', map: 
 
 test('completed modes contribute to one shared rank and saved lifetime stats', () => {
   const first = settleMatch(null, result());
-  assert.equal(first.receipt.gained, 550); assert.equal(first.receipt.after.level, 2);
+  assert.equal(first.receipt.gained, 550); assert.equal(first.receipt.after.level, 1);
   const second = settleMatch(first.profile, result({ id: 'match-87654321', mode: 'survival' }));
-  assert.equal(second.profile.xp, 1100); assert.equal(second.profile.stats.matches, 2); assert.equal(second.profile.stats.kills, 40);
+  assert.equal(second.profile.xp, 1100); assert.equal(second.receipt.after.level, 2); assert.equal(second.profile.stats.matches, 2); assert.equal(second.profile.stats.kills, 40);
   const storage = { value: '', setItem(k,v) { this.value=v; }, getItem() { return this.value; } };
   saveProfile(storage, second.profile); assert.deepEqual(readProfile(storage), second.profile);
 });

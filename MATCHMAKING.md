@@ -5,10 +5,28 @@ Endpoint: WebSocket at `/api/matchmaking`, JSON text messages.
 
 ## Connection rules
 
-- Same-origin upgrades only: the `Origin` header is required and must equal
-  `http(s)://<Host>`. On a loopback bind the host must be loopback; hosted
-  builds accept only hosts listed in `PUBLIC_HOSTS` (comma separated) or
-  `RAILWAY_PUBLIC_DOMAIN`. Anything else gets `403`.
+- The browser opens `/api/matchmaking` on the site it loaded (`cod.city` or
+  `www.cod.city`). When `CODCITY_MATCH_URL` or `CODCITY_MATCH_INTERNAL_URL` is
+  set on the web service, that process proxies the socket to one match worker
+  and sends the match ticket itself. Prefer the private address
+  `http://cod-city-match.railway.internal:<PORT>` so the hop stays on Railway's
+  network. The worker sets `CODCITY_MATCH_SERVICE=1` and the same
+  `CODCITY_MATCH_TICKET_KEY`. It accepts the proxy via `X-CodCity-Key`
+  using `CODCITY_MATCH_PROXY_KEY` (or `CODCITY_MATCH_SERVER_KEY` for this
+  server). The ticket key is not that header. The worker must not have
+  `CODCITY_API_SECRET`.
+- Named servers (`CODCITY_MATCH_SERVERS`) are joined from the console with
+  `connect <name or host>`. `servers` prints the configured list. The browser
+  then opens that server's own `/api/matchmaking` socket. The worker checks
+  `Origin` against `CODCITY_MATCH_ORIGINS`. For the public five, set
+  `https://cod.city`, `https://www.cod.city`, and
+  `https://alpha.cod.city` through `https://echo.cod.city`. The list is
+  configuration, not a hardcoded allow set. Loopback still requires a
+  loopback origin. Anything else gets `403` with a short reason.
+- Set the same `CODCITY_SERVER_NAME` on a proxied worker and on the web
+  service. If the web service leaves it unset, tickets for that single proxy
+  are named `match`, so the worker's name must be `match`. A direct `connect`
+  uses the directory name (`alpha`, and so on).
 - Client frames must be masked text frames; at most 4096 bytes per message and
   240 messages per second, otherwise the socket closes (1009/1008). Every
   message is validated; unknown types are ignored.
@@ -26,7 +44,9 @@ Endpoint: WebSocket at `/api/matchmaking`, JSON text messages.
 | `{type:"search", playlist:{id, teams}, profile:{name, clan, level}}` | Join the queue. `id`: `tdm`, `ffa`, `director`. Names are sanitized (24 chars), clan 6 chars, level 0..1000. |
 | `{type:"cancel"}` | Leave the queue while searching. |
 | `{type:"leave"}` | Leave the lobby or match. |
+| `{type:"authenticate", ticket}` | First message on a match worker. The ticket is single-use. |
 | `{type:"relay", kind, data}` | In-match message (only once the phase is `starting`), see below. |
+| `{type:"complete", match_id}` | Does not award account XP. The worker answers `{type:"recorded", ok:false}`. The simulation files its own signed report. |
 
 ## Server to client
 
@@ -294,3 +314,222 @@ before relaying it. Client-supplied entitlement lists and image URLs are ignored
 The picker pages rendered images without truncating search results. Local dev
 identity alone never grants Steam emotes. Ownership follows Omerta's last
 successful inventory sync, including its retained-cache behavior on Steam errors.
+
+## Named match servers, tickets, and reports
+
+Nothing in this section creates Railway services, DNS records, or database
+rows. Operators set the variables and apply the migration from crabcoin-api.
+
+The web service holds `CODCITY_API_SECRET` (Omerta and the session cookie),
+`CODCITY_MATCH_TICKET_KEY` (the ticket token only), and `CODCITY_MATCH_PROXY_KEY`
+(the `X-CodCity-Key` proxy bearer, and the HMAC for admin, presence, and
+ticket consume). Match reports are not signed with that key. Each worker
+holds `CODCITY_MATCH_SIGNING_KEY` (Ed25519 PKCS8, base64) and
+`CODCITY_MATCH_SIGNING_KEY_ID` (`alpha:2026-10`). That private key is never
+sent as a header. `CODCITY_PROGRESSION_SECRET` is unused and is not required.
+A match worker gets the ticket key and either the proxy key or
+`CODCITY_MATCH_SERVER_KEY`. Missing match keys, a missing signing key, or
+`CODCITY_API_SECRET` on a worker do not stop the process. Startup logs
+`MATCH SERVERS DISABLED` and turns match servers, tickets, and reporting
+off. The rest of the site keeps running. When `CODCITY_MATCH_SERVERS` lists
+more than one server, every name needs its own entry in
+`CODCITY_MATCH_SERVER_KEYS`, or those servers stay off. None of these
+values are set by this repository.
+
+`CODCITY_MATCH_SERVER_KEYS` on the web service is a comma list of
+`name=secret`. A listed server accepts only that secret, not the shared
+proxy key. The worker for that name sets the same secret as
+`CODCITY_MATCH_SERVER_KEY`.
+
+Issuing a match ticket calls
+`GET /api/integrations/codcity/eligibility/:link_id` on Omerta. That handler
+must use `core.resolve_account('omerta', account_id)` and
+`core.is_globally_banned`. `{linked:true, banned:false}` is the only pass.
+Omerta at `4ebd90e` does not serve this route, or
+`GET /api/integrations/codcity/progress/:link`, or
+`GET /api/integrations/codcity/access-role/:link`. Only an HTTP 404 means
+the route is not deployed yet: career stays on the locker level. A 404,
+error, or timeout from access-role denies admin for everyone, including the
+owner. Public match tickets are a
+separate switch. `CODCITY_PUBLIC_MATCH` unset refuses them. Set to `1`, an
+eligibility 404 denies that account, and the server still refuses public
+match tickets until a probe of the eligibility route answers 200 or 403.
+Any other error keeps the current failure.
+The session cookie lasts 30 days
+and cannot be revoked on its own. The in-memory ban set is still checked
+at ticket issue.
+
+Match tickets last 60 seconds. One open ticket per account lives in an
+in-process Map on the web process; a new ticket replaces the previous one,
+and the worker spends it by posting the raw body to
+`POST /api/internal/tickets/consume`. The HMAC uses the proxy key and binds
+the method, the path, and the SHA-256 of the raw body bytes.
+A restart drops every open ticket, and the player has to ask for a new one.
+A second web instance does not share that Map, so single-use and the
+one-open-ticket rule both break. Move ticket state into the database before
+running more than one web process. The daily XP cap is not a substitute for
+that.
+
+Account XP comes only from the match worker's simulation. The browser's
+`complete` message and `POST /api/matches/complete` do not carry stats that
+award XP. Local, Combat Training, and bot matches award none, because this
+relay does not simulate them. The progression-ticket functions return null.
+The dedicated simulation sends one v1 roster report (kills, deaths,
+headshots, duration, and zombie rounds) with no `xp` field. One to ten
+players. The worker signs it with Ed25519. The nonce is 22 to 43 characters.
+Zombies, co-op, and a match with no winner use result `completed`. An FFA
+`winner` is that player's `link_id`, not the sim's internal player id. The
+web verifies the Ed25519 signature with `CODCITY_MATCH_SIGNING_PUBKEYS`
+and a worker HMAC on `x-codcity-relay-ts`, `x-codcity-relay-nonce`, and
+`x-codcity-relay-signature` before it touches ticket rows. It then relays
+the exact bytes and the four `X-Codcity-*` headers to
+`/api/integrations/codcity/match-reports`. The spend's match id is committed
+only after Omerta returns 2xx. A definite 400, 401, or 422 releases that
+server's reservation. A timeout, a 5xx, or any other non-2xx leaves the rows
+pending, so the same match id can be retried. Objectives and assists are not on that
+simulation, so they are omitted. Development coverage (`eligible` false),
+training, and bot matches are not reported. A signing key without
+`CODCITY_SERVER_NAME` disables reporting. The key must be Ed25519.
+The daily cap in `docs/omerta-progress-api.md` is defense in depth.
+`awardCodcityMatchProgress` in Omerta is the writer and computes XP. This
+repository does not define `record_codcity_match`. Replay protection for
+reports is Omerta's nonce table. Two linked accounts can farm a future team
+match; the daily cap is the bound until rosters require distinct Steam ids.
+
+`/api/internal/admin`, `/api/internal/presence`, and
+`/api/internal/tickets/consume` sign the method, the path, `{ts, nonce, server}`,
+and the SHA-256 of the raw body bytes, using the proxy key (or that
+server's key only, when one is set). The headers are `x-codcity-ts`,
+`x-codcity-nonce`, `x-codcity-server`, and `x-codcity-signature`. The window
+is 60 seconds. The nonce is remembered for that server until the window
+ends. The header server must match `body.server`. Match reports do not use
+this HMAC. Every 15 seconds the worker posts presence. The web heartbeat
+sums reports from the last 30 seconds.
+
+## Match admin hook
+
+Console commands `players`, `kick <name or id>`, `ban <name or id>`, `end`,
+and `announce <text>` post to `POST /api/match/admin`. There is no admin
+panel and no ban table in this repo. A client frame is not an admin command.
+
+`server.mjs` installs the default handler with `installMatchAdmin`. That
+handler is the integration point: another module replaces it by calling
+`installMatchAdmin` with its own object whose `handle(account, input)`
+returns `{status, body}`. The default handler asks `omerta.adminRole(account)`
+and then `apply`. Role lookup and the access-role request stay inside that
+one adapter method. A build that does not call
+Illicit replaces the handler; it does not need the access-role route.
+
+`adminRole` reads eligibility, then
+`GET /api/integrations/codcity/access-role/:link` with `X-CodCity-Key`.
+Omerta implements that with `core.has_role('cod.city', account_id, 'admin')`
+and returns `{allowed, role}`. cod.city grants only when `allowed === true`
+and `role` is `owner` or `admin`. That role is the rank: owner outranks
+admin. Any other body denies. Match admin never calls `/api/private/*`. An
+allow is cached for at most 60 seconds. A denial drops the cache immediately
+and is not stored. A 404, an error, a timeout, or any other non-200 denies
+everyone, including the owner. There is no steamid64 fallback. A moderator
+role, a missing role, and `{allowed:true}` without `owner` or `admin` all
+deny. Eligibility should include
+`account_id` as the steamid64 (`codcity_links.account_id`). A 404 from
+eligibility continues on to connections, because that route is not deployed
+yet, and it also lets unmatched players through. Public servers stay off
+until eligibility ships. Any other eligibility error refuses the role.
+The handler keeps an in-memory audit of
+actor, action, target, server, result, and time, writes the same row to the
+console, and posts it to `POST /api/integrations/codcity/audit` so Omerta can
+call `core.audit('codcity', ...)`. `POST /api/match/admin` requires a
+same-origin `application/json` request and returns `{"error":"Rejected."}`
+for every failure.
+
+The default `apply` sends a signed body to the named worker's
+`POST /api/internal/admin`, or calls `matchmaking.commands.apply` when this
+process holds the lobby. The worker route trusts the signature and calls
+`matchCommand()`. Replace that effect with `installMatchCommand` when the
+live action must change. A kick or ban by name on a remote worker is resolved
+there first (`action: "resolve"`). The web then runs the owner and rank lock
+and forwards the link id with that check already done. The client cannot set
+that flag. `ban` resolves the target first. The owner, an equal or higher rank, and a
+failed lookup are refused before the player is dropped and before the
+15-minute local ban. A ban that passes that check drops the player and
+refuses that account on this process for 15 minutes, including at the next
+ticket issue. The same ban is posted to `POST /api/integrations/codcity/bans`.
+That local ban is lifted only when the post is a 403 with code `owner_target`
+or `protected_target`. The match is on that code, not the error text.
+`protected_target` is a staff target when the actor is not the owner, and it
+lifts. Any other code or status keeps the 15-minute ban, including 403
+`permanent_requires_staff`, 403 `all_scope_requires_staff`, 422 `stale_target`,
+and 503 `target_lookup_failed`. The admin sees Omerta's error and is not told
+the ban succeeded. When that 15-minute ban stays because Omerta did not
+record it, the message is `Banned <name> here for 15 minutes. <Omerta error>. Omerta did not record this ban.`
+Omerta is sent two audit rows for that case, both with the target link:
+`kick` with result `ok`, and `ban` with result `refused`. The same pair is
+sent when a lifted owner or protected target already dropped the player.
+Omerta accepts only `ok`, `refused`, and `denied`. A local log line may say
+`partial`. A rejected audit post is logged with `console.warn`.
+The audit server is the server the command resolved to, not the client's
+`server` field. A denied row with no resolved server is posted with server
+`''`. Any other empty server is not posted. `/api/match/admin` returns
+that admin body when `admin` is true, including the 15-minute ban message,
+Omerta's lift text, and an owner refusal. An unauthenticated or unauthorized
+caller still gets `{"error":"Rejected."}`.
+cod.city requires crabcoin-api #193 at `54afddf` or later for these
+ban codes. A 503 is retried once. A 403 and a 422 are not
+retried. The body is `event_id`,
+`actor_link_id`, `target_link_id`, `server`, `scope` (`server` or `all`),
+`reason_id`, `reason`, and `duration_seconds`. Audit posts `event_id`,
+`actor_link_id`, `target_link_id`, `action`, `target`, `server`, and
+`result`. Omerta ignores client time, so the body has no `time`. The same
+`event_id` is retried once. A 409 is success. Failures are logged. The local
+set is in memory and a restart clears it. `end` closes the match the admin is in on that
+server. `announce` is the server message. Groups, a stored ban, and the
+panel belong to the module that replaces this hook.
+
+There is no boot-time DDL. This branch contains #34's commits, including
+`supabase/migrations/20261018043000_codcity_pill_cleanup.sql`, so merging
+#35 also merges #34. The schema file added here is
+`supabase/migrations/20261018044000_codcity_match_progression.sql`, which is
+timestamped after `20261018043000`. Apply it as one transaction with
+`psql -1 -v ON_ERROR_STOP=1 -f`. Do not apply it from cod.city. Other
+codcity migrations live in crabcoin-api. Vlad decides the canonical home;
+this file may be mirrored there. It does not define `record_codcity_match`.
+It adds `recorded_at` and the `(account_id, recorded_at)` index, and it
+`FORCE`s row level security on `codcity_pills`. Objects stay in `public`.
+On Omerta Chat the match primary key already exists and the duplicate-row
+count was 0, so the delete does not run; the abort threshold is 0 if a
+later database has duplicates. `codcity_progress` is not rewritten. Any
+duplicate rows copied by that file stay in
+`codcity_match_dedupe_backup_20261018` until someone runs
+`docs/runbooks/codcity-match-dedupe-backup-drop.sql` by hand on or after
+2027-01-16. That runbook is not a migration. The six pill ids removed in
+Omerta #167 are omitted from this seed, so order versus #34 does not matter.
+
+### Railway services and DNS to create by hand
+
+| Service | Public name | Worker variables |
+| --- | --- | --- |
+| `cod-city-match-alpha` | `alpha.cod.city` | `CODCITY_MATCH_SERVICE=1`, `CODCITY_SERVER_NAME=alpha`, `PUBLIC_HOSTS=alpha.cod.city` |
+| `cod-city-match-bravo` | `bravo.cod.city` | same, with `bravo` |
+| `cod-city-match-charlie` | `charlie.cod.city` | same, with `charlie` |
+| `cod-city-match-delta` | `delta.cod.city` | same, with `delta` |
+| `cod-city-match-echo` | `echo.cod.city` | same, with `echo` |
+
+Each worker also needs `CODCITY_MATCH_TICKET_KEY` and either
+`CODCITY_MATCH_PROXY_KEY` or `CODCITY_MATCH_SERVER_KEY`, plus
+`CODCITY_MATCH_SIGNING_KEY` and `CODCITY_MATCH_SIGNING_KEY_ID`.
+`CODCITY_WEB_URL` points at the web origin. `CODCITY_MATCH_ORIGINS` lists
+`https://cod.city`, `https://www.cod.city`, and the five match origins.
+`PORT` comes from Railway. Do not set `CODCITY_API_SECRET` on a worker.
+Do not put secret values in git.
+
+DNS: CNAME `alpha.cod.city`, `bravo.cod.city`, `charlie.cod.city`,
+`delta.cod.city`, and `echo.cod.city` at each service's Railway domain.
+
+On the web service, set `CODCITY_MATCH_SERVERS` to
+`alpha=https://alpha.cod.city,bravo=https://bravo.cod.city,charlie=https://charlie.cod.city,delta=https://delta.cod.city,echo=https://echo.cod.city`,
+plus `CODCITY_MATCH_TICKET_KEY`, `CODCITY_MATCH_PROXY_KEY`, and
+`CODCITY_MATCH_SERVER_KEYS` with one secret per named server. Those secrets
+are distinct from `CODCITY_API_SECRET`. Do not put secret values in git.
+Leave `CODCITY_PUBLIC_MATCH` unset until Omerta's eligibility route answers
+200 or 403. A ticket consume whose `server` is not the ticket's server is
+rejected. Do not set values in git.

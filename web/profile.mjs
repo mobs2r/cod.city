@@ -32,12 +32,44 @@ export const CLASS_WEAPONS = Object.freeze([
   { id: 'ray_gun_zm', name: 'Ray Gun', kind: 'wonder' },
   { id: 'thundergun_zm', name: 'Thunder Gun', kind: 'wonder' },
 ]);
+export const MAX_RANK = 40;
 const ids = new Set(CLASS_WEAPONS.map(weapon => weapon.id));
 const safeText = (value, fallback, limit) => typeof value === 'string' && value.trim() ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, limit) || fallback : fallback;
 const count = value => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 1_000_000_000) : 0;
 
 export function defaultClass(index = 0) {
   return { id: `class-${index + 1}`, name: `Custom ${index + 1}`, primary: 'mp5k_zm', secondary: 'm1911_zm', lethal: 'frag', tactical: 'concussion' };
+}
+
+function listIds(value) {
+  return Array.isArray(value) ? [...new Set(value.filter(id => typeof id === 'string' && /^[a-z0-9_-]{1,64}$/.test(id)))].slice(0, 64) : [];
+}
+function normalizeCareer(value) {
+  const weapons = {};
+  if (value?.weapons && typeof value.weapons === 'object') {
+    for (const [id, row] of Object.entries(value.weapons)) {
+      if (!/^[a-z0-9_]{1,48}$/.test(id)) continue;
+      weapons[id] = { xp: count(row?.xp), kills: count(row?.kills) };
+    }
+  }
+  const challenges = {};
+  if (value?.challenges && typeof value.challenges === 'object') {
+    for (const [id, progress] of Object.entries(value.challenges)) {
+      if (!/^[a-z0-9-]{1,40}$/.test(id)) continue;
+      challenges[id] = count(progress);
+    }
+  }
+  return { weapons, challenges, bestStreak: count(value?.bestStreak), unlocks: {
+    cards: listIds(value?.unlocks?.cards), emblems: listIds(value?.unlocks?.emblems),
+    camos: listIds(value?.unlocks?.camos), attachments: listIds(value?.unlocks?.attachments),
+  } };
+}
+
+export function enterLocalPrestige(value) {
+  const profile = normalizeProfile(value);
+  if (rankForXP(profile.xp).level < MAX_RANK || profile.prestige >= 15) return profile;
+  profile.prestige += 1; profile.xp = 0;
+  return normalizeProfile(profile);
 }
 
 export function normalizeProfile(value) {
@@ -51,6 +83,8 @@ export function normalizeProfile(value) {
   });
   return { schema: 1, name: safeText(value?.name, 'Player', 20), nameStyle:normalizeNameStyle(value?.nameStyle??value),
     clan: typeof value?.clan === 'string' ? value.clan.replace(/[^a-z0-9]/gi, '').slice(0, 4) : '', xp: count(value?.xp),
+    prestige: Math.min(15, count(value?.prestige)),
+    career: normalizeCareer(value?.career),
     stats: normalizePlayerStats(value?.stats),
     zombieRecords: normalizeZombieRecords(value?.zombieRecords),
     settledMatches: Array.isArray(value?.settledMatches) ? [...new Set(value.settledMatches.filter(id => typeof id === 'string' && /^[a-z0-9-]{8,80}$/i.test(id)))].slice(-128) : [],
@@ -58,11 +92,28 @@ export function normalizeProfile(value) {
     classes, discs: SOURCES.filter(source => value?.discs?.some(disc => disc.source === source.discId && disc.status === 'recognized-header')).map(source => ({ source: source.discId, status: 'recognized-header' })) };
 }
 
-// This is cod.city progression, not a claim to reproduce retail XP tables.
+// Server progression, not a retail XP table. Leaving a level costs
+// min(5000, 1000 + 250 * (level - 1)) XP. Rank 40 starts at 161,000 XP.
+export function xpToNext(level) {
+  const current = Number.isSafeInteger(level) && level >= 1 ? level : 1;
+  if (current >= MAX_RANK) return 0;
+  return Math.min(5000, 1000 + 250 * (current - 1));
+}
+export function levelForXp(xp) {
+  const total = count(xp);
+  let level = 1, spent = 0;
+  while (level < MAX_RANK) {
+    const need = xpToNext(level);
+    if (total < spent + need) break;
+    spent += need;
+    level += 1;
+  }
+  const need = xpToNext(level);
+  return { level, xp: total, next: level >= MAX_RANK ? null : spent + need, progress: level >= MAX_RANK ? 1 : (total - spent) / need };
+}
 export function rankForXP(xp) {
-  const total = count(xp), level = Math.min(55, 1 + Math.floor(Math.sqrt(total / 500)));
-  const floor = 500 * (level - 1) ** 2, next = 500 * level ** 2;
-  return { level, xp: total, next: level === 55 ? null : next, progress: level === 55 ? 1 : (total - floor) / (next - floor) };
+  const rank = levelForXp(xp);
+  return { level: rank.level, xp: rank.xp, next: rank.next, progress: rank.progress };
 }
 
 export function loadoutForMode(profile, mode, level = rankForXP(profile?.xp).level) {

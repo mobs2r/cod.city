@@ -14,7 +14,12 @@ test('all five title checks are mandatory; identity, local disc headers, partial
   for (const title of REQUIRED_TITLES) { const value = grant(); delete value.access.titles[title]; assert.equal(hasGameAccess(value, 1000), false); }
   for (const mutate of [v => v.accountVerified = false, v => v.identity.sessionShared = false, v => v.access.status = 'locked', v => v.access.expiresAt = Infinity, v => v.access.titles.cod3.provider = 'browser']) { const v = grant(); mutate(v); assert.equal(hasGameAccess(v, 1000), false); }
   assert.equal(hasGameAccess({ accountVerified: true, discs: [{ source: 'SC7E52', status: 'recognized-header' }] }), false);
-  assert.equal(channelAccessible('customize', null), true);
+  assert.equal(channelAccessible('customize', null), false);
+  assert.equal(channelAccessible('info', null), true);
+  assert.equal(channelAccessible('licenses', null), true);
+  const discGrant = grant();
+  for (const title of REQUIRED_TITLES) discGrant.access.titles[title].provider = 'disc';
+  assert.equal(hasGameAccess(discGrant, 1000), true);
   for (const mode of ['multiplayer', 'zombies', 'survival', 'coop', 'unknown']) assert.equal(channelAccessible(mode, accessStatus()), false);
 });
 

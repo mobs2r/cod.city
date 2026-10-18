@@ -44,14 +44,12 @@ test('loadDiscFiles caches the needed files locally, reports status, and serves 
   await assert.rejects(later.read('RVYE52', 'files/mak.ff'), /not loaded/);
 });
 
-test('access: a loaded disc opens its offline modes without sign-in; multiplayer still needs Illicit', () => {
+test('access: a loaded disc does not open a channel; only iNFO and LiCENSES are public', () => {
   const signedOut = { schema: 1, accountVerified: false }, discs = [{ discId: 'SC7E52', modes: ['zombies', 'survival'] }];
   assert.deepEqual(OFFLINE_CHANNELS, ['zombies', 'survival', 'coop']);
-  assert.equal(channelOpen('zombies', signedOut, 'cod.city'), false);
-  assert.equal(channelOpen('zombies', signedOut, 'cod.city', Date.now(), { discs }), true);
-  assert.equal(channelOpen('survival', signedOut, 'cod.city', Date.now(), { discs }), true);
-  assert.equal(channelOpen('coop', signedOut, 'cod.city', Date.now(), { discs }), false, 'only the modes that disc provides');
-  assert.equal(channelOpen('multiplayer', signedOut, 'cod.city', Date.now(), { discs: [{ discId: 'SC7E52', modes: ['multiplayer'] }] }), false, 'online needs sign-in');
+  assert.equal(discOpensChannel('zombies', discs), false);
   assert.equal(discOpensChannel('multiplayer', [{ modes: ['multiplayer'] }]), false);
-  assert.equal(channelOpen('customize', signedOut, 'cod.city'), true);
+  for (const id of ['zombies', 'survival', 'coop', 'multiplayer', 'customize', 'director']) assert.equal(channelOpen(id, signedOut, 'cod.city', Date.now(), { discs }), false, id);
+  assert.equal(channelOpen('info', signedOut, 'cod.city'), true);
+  assert.equal(channelOpen('licenses', signedOut, 'cod.city'), true);
 });

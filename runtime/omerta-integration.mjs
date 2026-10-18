@@ -1,12 +1,16 @@
-import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomBytes, randomUUID } from 'node:crypto';
 import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
 import { normalizeDeveloperAccess } from './developer-access.mjs';
+import { createAccessRole, steamIdFromPayload, steamIdOf } from './access-role.mjs';
+import { serverNameOf } from './match-servers.mjs';
 
 const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const MATCH_TICKET_SECONDS = 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// PastPort illicit_id is a lowercase core.accounts uuid. Any version nibble is accepted.
+const CORE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TICKET = /^[A-Za-z0-9_-]{32,128}$/;
 const PENDING_COOKIE = 'codcity_onboarding';
 const NONCE_COOKIE = 'codcity_auth_nonce';
@@ -126,7 +130,12 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     });
     let data = null;
     try { data = await response.json(); } catch {}
-    if (!response.ok || response.redirected) throw Object.assign(new Error(safeText(data?.error, 180) || `Omerta returned ${response.status}`), { statusCode: response.status >= 400 && response.status < 500 ? response.status : 502 });
+    if (!response.ok || response.redirected) {
+      const upstream = response.status;
+      const statusCode = upstream >= 400 && upstream < 500 ? upstream : upstream >= 500 ? upstream : 502;
+      const code = typeof data?.code === 'string' ? data.code.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 64) : '';
+      throw Object.assign(new Error(safeText(data?.error, 180) || `Omerta returned ${response.status}`), { statusCode, code });
+    }
     return data;
   }
 
@@ -168,13 +177,175 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return loadEmotes(account.linkId);
   }
 
-  async function reportMatch(account, match) {
-    if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(new Error('Sign in through Omerta Chat first.'), { statusCode: 401 });
-    return request('/api/integrations/codcity/matches', { method: 'POST', body: { ...match, link_id: account.linkId } });
+  // Forwards the exact signed bytes and the four v1 headers. This process
+  // does not add an API key, an xp field, or a new signature.
+  async function relayMatchReport(raw, headers) {
+    if (!configured) throw Object.assign(new Error('Cod.City account integration is not configured.'), { statusCode: 503 });
+    const body = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+    const response = await fetchImpl(origin + '/api/integrations/codcity/match-reports', {
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000),
+      headers: {
+        'content-type': 'application/json',
+        'x-codcity-key-id': String(headers?.['x-codcity-key-id'] || ''),
+        'x-codcity-timestamp': String(headers?.['x-codcity-timestamp'] || ''),
+        'x-codcity-nonce': String(headers?.['x-codcity-nonce'] || ''),
+        'x-codcity-signature': String(headers?.['x-codcity-signature'] || ''),
+      },
+      body,
+    });
+    if (response.redirected || (response.status >= 300 && response.status < 400)) throw Object.assign(new Error('Omerta returned a redirect.'), { statusCode: 502 });
+    return { status: response.status, ok: response.ok };
+  }
+  const BAN_REASONS = new Set(['cheating', 'exploiting', 'griefing', 'harassment', 'hate_speech', 'impersonation', 'ban_evasion', 'underage', 'spam', 'other']);
+  // A 409 is success. A 5xx, or a call that never got a status, is retried once.
+  // A 403 and a 422 are not retried. The error text and code are returned for
+  // the admin. A local ban is lifted only for 403 owner_target or protected_target.
+  async function postIdempotent(path, body) {
+    let last = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await request(path, { method: 'POST', body });
+        return { ok: true };
+      } catch (error) {
+        last = error;
+        if (error?.statusCode === 409) return { ok: true, duplicate: true };
+        if (!(error?.statusCode >= 500 || error?.statusCode == null)) break;
+      }
+    }
+    console.error(`Omerta ${path} failed for event ${body.event_id}: ${last?.statusCode || 'no status'} ${last?.message || 'rejected'}`);
+    return {
+      ok: false,
+      status: Number.isInteger(last?.statusCode) ? last.statusCode : null,
+      error: String(last?.message || ''),
+      code: typeof last?.code === 'string' ? last.code : '',
+    };
+  }
+  async function reportAudit(row) {
+    if (!configured || !row) return null;
+    const named = serverNameOf(row.server);
+    // A denied probe may name no server. Omerta accepts '' for that result.
+    // ok and refused still need a resolved server name.
+    if (!named && row.result !== 'denied') return null;
+    const eventId = UUID.test(row.eventId || '') ? row.eventId : randomUUID();
+    const targetLink = UUID.test(row.targetLinkId || '') ? row.targetLinkId : null;
+    const result = await postIdempotent('/api/integrations/codcity/audit', {
+      event_id: eventId,
+      actor_link_id: UUID.test(row.actor?.linkId || '') ? row.actor.linkId : null,
+      target_link_id: targetLink,
+      action: row.action || '',
+      target: row.target ?? null,
+      server: named,
+      result: row.result || '',
+    });
+    if (result?.ok === false) console.warn(`Omerta audit was not recorded (${row.action || ''} ${row.result || ''}): ${result.status || 'no status'} ${result.error || 'rejected'}`);
+    return result;
+  }
+  async function reportBan({ linkId, server, actor, scope, reasonId, reason, durationSeconds } = {}) {
+    if (!configured || !UUID.test(linkId || '')) return null;
+    const eventId = randomUUID();
+    const seconds = durationSeconds === null ? null : Number.isInteger(durationSeconds) && durationSeconds > 0 ? durationSeconds : 900;
+    return postIdempotent('/api/integrations/codcity/bans', {
+      event_id: eventId,
+      actor_link_id: UUID.test(actor || '') ? actor : null,
+      target_link_id: linkId,
+      server: server || '',
+      scope: scope === 'all' ? 'all' : 'server',
+      reason_id: BAN_REASONS.has(reasonId) ? reasonId : 'other',
+      reason: String(reason || 'Banned from this server.').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 160) || 'Banned from this server.',
+      duration_seconds: seconds,
+    });
+  }
+  async function probeEligibility() {
+    if (!configured) throw Object.assign(new Error('Cod.City account integration is not configured.'), { statusCode: 503 });
+    const response = await fetchImpl(origin + '/api/integrations/codcity/eligibility/00000000-0000-4000-8000-000000000000', {
+      method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(7000),
+      headers: { Accept: 'application/json', 'X-CodCity-Key': apiKey },
+    });
+    return response.status;
+  }
+  function careerNumber(value) { return Number.isSafeInteger(value) && value >= 0 ? value : null; }
+  function normalizeCareerPayload(data) {
+    const progress = data?.progress && typeof data.progress === 'object' ? data.progress : data;
+    if (!progress || typeof progress !== 'object') return null;
+    return {
+      level: careerNumber(progress.level), xp: careerNumber(progress.xp), prestige: careerNumber(progress.prestige),
+      matches: careerNumber(progress.matches), kills: careerNumber(progress.kills), deaths: careerNumber(progress.deaths),
+      assists: careerNumber(progress.assists), wins: careerNumber(progress.wins), headshots: careerNumber(progress.headshots),
+      objectives: careerNumber(progress.objectives), bestZombieRound: careerNumber(progress.best_zombie_round ?? progress.bestZombieRound),
+      weapons: Array.isArray(progress.weapons) ? progress.weapons : [],
+      challenges: Array.isArray(progress.challenges) ? progress.challenges : [],
+      unlocks: progress.unlocks && typeof progress.unlocks === 'object' ? progress.unlocks : {},
+    };
+  }
+  async function career(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) return null;
+    return normalizeCareerPayload(await request(`/api/integrations/codcity/progress/${encodeURIComponent(account.linkId)}`));
   }
 
   async function heartbeat(status) {
     return request('/api/integrations/codcity/status', { method: 'POST', body: status });
+  }
+
+  // The 30-day session cookie cannot be revoked. Omerta resolves the link and
+  // answers with core.resolve_account('omerta', account_id) plus
+  // core.is_globally_banned. A failed lookup refuses the ticket.
+  async function eligibility(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) return { linked: false, banned: false };
+    const server = typeof account.server === 'string' ? account.server.trim() : '';
+    const query = server ? `?server=${encodeURIComponent(server)}` : '';
+    const data = await request(`/api/integrations/codcity/eligibility/${encodeURIComponent(account.linkId)}${query}`);
+    return { linked: data?.linked === true, banned: data?.banned === true, steamId: steamIdFromPayload(data) };
+  }
+
+  // GET /api/integrations/codcity/access-role/:link with X-CodCity-Key.
+  // Grant only when allowed === true and role is owner or admin. Never call /api/private/*.
+  // Draft Omerta route (crabcoin-api#192). It returns 200 {illicit_id: uuid|null}, 401, or 503.
+  // Null, 401, 404, 503, a bad body, a throw, or an answer equal to the link id
+  // means PastPort has no illicit_id. 404 stays unavailable too.
+  async function illicitId(linkId) {
+    const id = String(linkId || '');
+    if (!UUID.test(id)) return { illicitId: null, unavailable: true };
+    try {
+      const data = await request(`/api/integrations/codcity/illicit-id/${encodeURIComponent(id)}`);
+      const value = typeof data?.illicit_id === 'string' ? data.illicit_id.trim() : '';
+      if (!CORE_UUID.test(value) || value.toLowerCase() === id.toLowerCase()) return { illicitId: null, unavailable: true };
+      return { illicitId: value, unavailable: false };
+    } catch {
+      return { illicitId: null, unavailable: true };
+    }
+  }
+
+  async function accessRole(linkId) {
+    if (!UUID.test(linkId || '')) throw Object.assign(new Error('Link required.'), { statusCode: 400 });
+    return request(`/api/integrations/codcity/access-role/${encodeURIComponent(linkId)}`);
+  }
+  const accessRoles = createAccessRole({
+    lookup: linkId => accessRole(linkId),
+    now,
+  });
+  // One call for the match-admin hook. A 404 from eligibility means that
+  // route is not deployed yet, so the steam id may still come from
+  // connections. The access-role route is the only admin grant. A 404, an
+  // error, or a timeout there denies everyone.
+  async function adminRole(account) {
+    if (!account?.verified || !UUID.test(account.linkId || '')) return { allowed: false, role: null, source: 'invalid' };
+    let steamId = '';
+    try {
+      const standing = await eligibility(account);
+      if (standing.banned) return { allowed: false, role: null, source: 'banned', error: 'This account is banned.' };
+      if (!standing.linked) return { allowed: false, role: null, source: 'unlinked', error: 'This account is not linked.' };
+      steamId = standing.steamId || '';
+    } catch (error) {
+      if (error?.statusCode !== 404) return { allowed: false, role: null, source: 'unavailable' };
+    }
+    if (!steamId) {
+      try {
+        const data = await connections(account);
+        const steam = (data?.providers ?? []).find(entry => entry?.provider === 'steam');
+        steamId = steamIdOf(steam?.id) || steamIdOf(steam?.account_id) || steamIdOf(steam?.steam_id) || steamIdOf(steam?.steamId) || steamIdFromPayload(steam);
+      } catch { /* Eligibility is the primary source of the steamid64. */ }
+    }
+    return accessRoles.decide({ linkId: account.linkId, steamId });
   }
 
   async function prestige(account, expectedPrestige) {
@@ -267,7 +438,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { url: url.href };
   }
 
-  return { configured, redeem, locker, emotes, reportMatch, prestige, equip, pills, heartbeat, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+  return { configured, redeem, locker, emotes, relayMatchReport, reportAudit, reportBan, probeEligibility, career, prestige, equip, pills, heartbeat, eligibility, illicitId, accessRole, adminRole, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
     licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }

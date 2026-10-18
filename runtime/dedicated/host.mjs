@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { createDedicatedMatch } from './match.mjs';
+import { createDedicatedMatch, readDedicatedReceipt } from './match.mjs';
+import { matchReportFromDedicatedResult } from './account-award.mjs';
 import { createDedicatedClock } from './clock.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -9,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // server. A browser cannot start a match, pick its identity, choose teams or
 // submit results. Call pump() from the dedicated process's timer, not from an
 // incoming message. The dedicated worker uses it independently of legacy relays.
-export function createDedicatedHost({ loadArena, standings, now = () => performance.now(), allowDevelopment = false }) {
+export function createDedicatedHost({ loadArena, standings, serverName = '', now = () => performance.now(), allowDevelopment = false }) {
   let match = null, mounted = null, clock = null, loading = false, closed = false, closing = null, started = false;
   let deadline = 0, lastSnapshot = -1;
   const members = new Map(), ready = new Set();
@@ -21,13 +22,18 @@ export function createDedicatedHost({ loadArena, standings, now = () => performa
   }
   async function finalize() {
     const state = match.snapshot(), receipt = match.receipt();
-    let recorded = false, reason = state.reason;
+    let recorded = false, reason = state.reason, report = null;
     if (receipt && state.eligible) {
       try { recorded = (await standings.settle(receipt)).accepted; }
       catch { reason = 'standings_unavailable'; }
+      // The receipt never leaves this process. The report omits xp; Omerta
+      // computes it. Development coverage is not eligible, so it is not sent.
+      try { report = matchReportFromDedicatedResult(readDedicatedReceipt(receipt), { server: serverName }); }
+      catch { report = null; }
     } else if (receipt) reason = 'development_coverage';
     send({ type: 'dedicated_end', matchId: match.id, recorded, reason, snapshot: state });
     clock?.stop(); match.dispose(); mounted.arena.dispose(); closed = true;
+    return report;
   }
   return {
     async start({ mode, mapId, roster }) {

@@ -8,7 +8,7 @@ const connection = () => {
   return { sent, closed: false, send(message) { sent.push(message); }, last() { return sent.at(-1); } };
 };
 
-test('only authenticated members of a server-issued online match can persist a bounded result', () => {
+test('browser scores do not award account XP for a relay match', () => {
   let clock = 1_000;
   const matchmaking = createMatchmaking({
     now: () => clock,
@@ -28,22 +28,13 @@ test('only authenticated members of a server-issued online match can persist a b
   assert.deepEqual(first.last().players.map(player => player.name).sort(), ['Alyx', 'Klaus'], 'Omerta identity cannot be replaced by a browser profile');
 
   clock += 12_000;
-  const result = matchmaking.verifiedResult(alyx, matchId, {
-    completed: true, outcome: 'victory', kills: 99_999, deaths: 4, assists: 8, headshots: 99_999, score: 3_000,
-  });
-  assert.equal(result.link_id, alyx.linkId);
-  assert.equal(result.duration_seconds, 12);
-  assert.equal(result.kills, 44, 'kills are capped by server-known match duration');
-  assert.equal(result.xp, 2_500, 'the server-side award is capped');
-  assert.equal(result.result, 'win');
-  assert.equal(result.mode, 'tdm');
-
+  assert.equal(matchmaking.verifiedResult(alyx, matchId, {
+    completed: true, outcome: 'victory', kills: 99_999, deaths: 4, assists: 8, headshots: 99_999, rounds: 100, score: 3_000,
+  }), null);
   assert.equal(matchmaking.verifiedResult(account('123e4567-e89b-42d3-a456-426614174099', 'Outsider'), matchId, { completed: true }), null);
-  assert.equal(matchmaking.verifiedResult(alyx, '123e4567-e89b-42d3-a456-426614174099', { completed: true }), null);
-  assert.equal(matchmaking.verifiedResult(alyx, matchId, { completed: true, assisted: true }), null);
 });
 
-test('local bot-filled preview matches never mint persistent progression', () => {
+test('combat training bot lobbies do not award account XP', () => {
   let clock = 1_000;
   const matchmaking = createMatchmaking({
     now: () => clock,
@@ -58,5 +49,7 @@ test('local bot-filled preview matches never mint persistent progression', () =>
   matchmaking.tick();
   clock += 16_000;
   matchmaking.tick();
-  assert.equal(matchmaking.verifiedResult(alyx, player.last().matchId, { completed: true, kills: 10 }), null);
+  const matchId = player.last().matchId;
+  clock += 12_000;
+  assert.equal(matchmaking.verifiedResult(alyx, matchId, { completed: true, kills: 10, outcome: 'victory' }), null);
 });
