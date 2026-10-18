@@ -147,7 +147,7 @@ begin
   select pg_get_constraintdef(oid) into definition
   from pg_constraint
   where conname = 'codcity_matches_weapon_kills_check' and conrelid = 'codcity_matches'::regclass;
-  if definition is not null and position('strict' in definition) = 0 then
+  if definition is not null and position('floor()' in definition) = 0 then
     alter table codcity_matches drop constraint codcity_matches_weapon_kills_check;
   end if;
   if not exists (
