@@ -1,6 +1,6 @@
 -- Run this by hand on or after 2027-01-16.
 -- Why: 90-day retention for codcity_match_dedupe_backup_20261018, the backup
--- taken by supabase/migrations/20261018050000_codcity_match_progression.sql
+-- taken by supabase/migrations/20261018044000_codcity_match_progression.sql
 -- before any duplicate codcity_matches row is deleted. Do not put this file
 -- back in supabase/migrations. It is not applied by the pull request or by
 -- supabase db push.

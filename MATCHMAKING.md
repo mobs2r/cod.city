@@ -420,7 +420,7 @@ server. `announce` is the server message. Groups, a stored ban, and the
 panel belong to the module that replaces this hook.
 
 There is no boot-time DDL. The only schema change in this pull request is
-`supabase/migrations/20261018050000_codcity_match_progression.sql`, which is
+`supabase/migrations/20261018044000_codcity_match_progression.sql`, which is
 timestamped after `20261018043000`. Do not apply it from cod.city. Other
 codcity migrations live in crabcoin-api. Vlad decides the canonical home;
 this file may be mirrored there. It does not define `record_codcity_match`.

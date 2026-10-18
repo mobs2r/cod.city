@@ -163,7 +163,7 @@ test('console admin commands ask the server instead of acting locally', () => {
 });
 
 test('the progression seed leaves out the six pills Omerta removed', async () => {
-  const sql = await readFile(new URL('../supabase/migrations/20261018050000_codcity_match_progression.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261018044000_codcity_match_progression.sql', import.meta.url), 'utf8');
   for (const id of ['mint-condition', 'quick-fix', 'overtime', 'pocket-reserve', 'board-certified', 'second-wind']) {
     assert.doesNotMatch(sql, new RegExp(`\\('${id}'\\)`));
   }

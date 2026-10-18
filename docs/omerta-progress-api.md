@@ -1,7 +1,7 @@
 # Omerta match progress
 
 cod.city does not write account XP. `awardCodcityMatchProgress` in Omerta is
-the writer. `supabase/migrations/20261018050000_codcity_match_progression.sql`
+the writer. `supabase/migrations/20261018044000_codcity_match_progression.sql`
 does not define `record_codcity_match`. It adds `codcity_matches.recorded_at`
 and the index on `(account_id, recorded_at)` so this writer has a column.
 Apply and mirror that file from crabcoin-api, not from a cod.city deploy.
