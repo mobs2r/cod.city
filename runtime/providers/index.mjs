@@ -18,6 +18,7 @@ export function createLicenseProviders(env = process.env, { fetchImpl = globalTh
     keyId: env.CODCITY_PASTPORT_KEY_ID || '',
     privateKey: env.CODCITY_PASTPORT_KEY || '',
     clientId: env.CODCITY_PASTPORT_CLIENT_ID || '',
+    webhookKeyId: env.CODCITY_PASTPORT_WEBHOOK_KEY_ID || '',
     webhookSecret: env.CODCITY_PASTPORT_WEBHOOK_SECRET || '',
     fetchImpl,
     now,

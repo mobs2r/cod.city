@@ -18,6 +18,7 @@ const ILLICIT = '22222222-2222-4222-8222-222222222222';
 const TITLE_IDS = ['RCDE52', 'RJAE52', 'RVYE52', 'SC7E52', 'SM8E52'];
 const DOMAIN = Buffer.from('pastport/license-response/v1\0', 'utf8');
 const WEBHOOK_SECRET = 'webhook-secret-at-least-24';
+const WEBHOOK_KEY = 'cod-hook';
 const WEBHOOK_PATH = '/api/pastport/webhook';
 
 function ref(id) {
@@ -74,7 +75,7 @@ function bodyFrom(options, path, rows, extra = {}) {
 function provider(fetchImpl, now = () => NOW, random, extra = {}) {
   return createPastPortProvider({
     enabled: true, baseUrl: 'https://pastport.example', keyId: 'cod-1', privateKey: pem,
-    verifyKeys: VERIFY_KEYS, clientId: CLIENT, webhookSecrets: { 'cod-1': WEBHOOK_SECRET },
+    verifyKeys: VERIFY_KEYS, clientId: CLIENT, webhookSecrets: { [WEBHOOK_KEY]: WEBHOOK_SECRET },
     fetchImpl, now, random, log: { error() {}, warn() {} }, ...extra,
   });
 }
@@ -91,7 +92,7 @@ function check(data, extra = {}) {
   });
 }
 
-function webhookRequest({ type = 'license.revoked', eventId = 'evt-1', nonce = 'n'.repeat(22), timestamp = Math.floor(NOW / 1000), keyId = 'cod-1', secret = WEBHOOK_SECRET, illicitId = ILLICIT, path = WEBHOOK_PATH } = {}) {
+function webhookRequest({ type = 'license.revoked', eventId = 'evt-1', nonce = 'n'.repeat(22), timestamp = Math.floor(NOW / 1000), keyId = WEBHOOK_KEY, secret = WEBHOOK_SECRET, illicitId = ILLICIT, path = WEBHOOK_PATH } = {}) {
   const body = { event_id: eventId, type, game_id: 'SC7E52', illicit_id: illicitId, license_ref: ref('SC7E52'), revision: 8, occurred_at: new Date(NOW).toISOString() };
   const raw = JSON.stringify(body);
   const hash = createHash('sha256').update(raw).digest('hex');
@@ -379,6 +380,44 @@ test('a pass-6 webhook clears the cache and does not grant', async () => {
   assert.equal(disc.webhook(reused.headers, reused.raw).status, 401);
 });
 
+test('a console ban revoke only clears the cache and an unban lookup can license again', async () => {
+  let mode = 'grant';
+  let calls = 0;
+  let clock = NOW;
+  const fetchImpl = async (_url, options) => {
+    calls += 1;
+    const rows = mode === 'denied' ? titles(false) : titles(true, new Date(NOW + 3_600_000).toISOString());
+    return responseFor(bodyFrom(options, pathFor(), rows, { issuedAt: new Date(clock).toISOString() }));
+  };
+  const disc = provider(fetchImpl, () => clock);
+  assert.equal((await disc.verify({ illicitId: ILLICIT })).licensed, true);
+  const revokedNote = webhookRequest({ type: 'license.revoked', timestamp: Math.floor(clock / 1000) });
+  const revoked = disc.webhook(revokedNote.headers, revokedNote.raw);
+  assert.equal(revoked.status, 200);
+  assert.equal(revoked.body.type, 'license.revoked');
+  mode = 'denied';
+  clock = NOW + 1_000;
+  const banned = await disc.verify({ illicitId: ILLICIT });
+  assert.equal(banned.licensed, false);
+  assert.equal(banned.status, 'not-licensed');
+  assert.notEqual(banned.cached, true);
+  clock = NOW + 2_000;
+  const note = webhookRequest({ type: 'license.verified', eventId: 'evt-unban', nonce: 'u'.repeat(22), timestamp: Math.floor(clock / 1000) });
+  const verified = disc.webhook(note.headers, note.raw);
+  assert.equal(verified.status, 200);
+  assert.equal(verified.body.type, 'license.verified');
+  assert.equal(verified.body.licensed, undefined);
+  mode = 'grant';
+  clock = NOW + 3_000;
+  const back = await disc.verify({ illicitId: ILLICIT });
+  assert.equal(back.licensed, true);
+  assert.notEqual(back.cached, true);
+  const held = await disc.verify({ illicitId: ILLICIT });
+  assert.equal(held.licensed, true);
+  assert.equal(held.cached, true);
+  assert.equal(calls, 3);
+});
+
 test('small-order and non-canonical verify keys are dropped at load', () => {
   const small = Buffer.from('0100000000000000000000000000000000000000000000000000000000000000', 'hex');
   const nonCanonical = Buffer.from(`ed${'ff'.repeat(30)}7f`, 'hex');
@@ -405,6 +444,26 @@ test('an invalid or unset PastPort URL does not crash and stays not-licensed', a
   assert.equal((await http.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
   const unset = createLicenseProviders({ CODCITY_PROVIDER_PASTPORT: '1' }, { log: quiet, fetchImpl: async () => { throw Error('called'); } });
   assert.equal((await unset.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
+  const webhookBase = {
+    CODCITY_PROVIDER_PASTPORT: '1', CODCITY_PASTPORT_URL: 'https://pastport.example', CODCITY_PASTPORT_KEY_ID: 'cod-1',
+    CODCITY_PASTPORT_KEY: pem, CODCITY_PASTPORT_VERIFY_KEYS: VERIFY_KEYS, CODCITY_PASTPORT_CLIENT_ID: CLIENT,
+  };
+  const clocked = { log: quiet, now: () => NOW, fetchImpl: async () => { throw Error('no'); } };
+  const absent = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
+  const asRequest = webhookRequest({ keyId: 'cod-1' });
+  assert.equal(absent.pastport.webhook(asRequest.headers, asRequest.raw).status, 503);
+  const shared = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_KEY_ID: 'cod-1', CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
+  assert.equal(shared.pastport.webhook(asRequest.headers, asRequest.raw).status, 503);
+  const separate = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_KEY_ID: WEBHOOK_KEY, CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
+  const hooked = webhookRequest({ keyId: WEBHOOK_KEY });
+  assert.equal(separate.pastport.webhook(hooked.headers, hooked.raw).status, 200);
+  const mapped = createLicenseProviders({
+    ...webhookBase,
+    CODCITY_PASTPORT_WEBHOOK_SECRET: JSON.stringify({ 'cod-1': WEBHOOK_SECRET, [WEBHOOK_KEY]: WEBHOOK_SECRET }),
+  }, clocked);
+  assert.equal(mapped.pastport.webhook(asRequest.headers, asRequest.raw).status, 401);
+  assert.equal(mapped.pastport.webhook(hooked.headers, hooked.raw).status, 200);
+  assert.equal(parsePastPortWebhookSecrets('TEST-ONLY-pastport-kref-do-not-use-in-prod', WEBHOOK_KEY).size, 0);
   const noClient = createLicenseProviders({
     CODCITY_PROVIDER_PASTPORT: '1', CODCITY_PASTPORT_URL: 'https://pastport.example', CODCITY_PASTPORT_KEY_ID: 'cod-1',
     CODCITY_PASTPORT_KEY: pem, CODCITY_PASTPORT_VERIFY_KEYS: VERIFY_KEYS,
@@ -569,6 +628,23 @@ function publishedVectors() {
   assert.equal(request.headers['X-PastPort-Key-Id'], requestLine.split('\n').at(-1));
   const signedBytes = Buffer.from(requestLine);
   assert.equal(createHash('sha256').update(signedBytes).digest('hex'), 'a6233e66472b1582a3e390a9771aad5b22db3e2cc4c5db2fab0e8b0c42736c45');
+  const refs = file.license_ref_vectors;
+  assert.deepEqual(refs.map(row => row.label), ['l1_license_ref_RJAE52', 'l2_license_ref_SC7E52']);
+  const v1 = file.vectors.find(vector => vector.label === 'v1_get_illicit_mixed');
+  const v3 = file.vectors.find(vector => vector.label === 'v3_post_check_single');
+  assert.equal(v1.payload.licenses.RJAE52.license_ref, refs[0].license_ref);
+  assert.equal(v1.payload.licenses.SC7E52.license_ref, refs[1].license_ref);
+  assert.equal(v3.payload.licenses.SC7E52.license_ref, refs[1].license_ref);
+  assert.equal(JSON.parse(webhook.body).license_ref, refs[1].license_ref);
+  assert.equal(webhook.signature_hex.startsWith('b9d020e7'), true);
+  for (const row of refs) {
+    const input = Buffer.from(row.hmac_input_utf8_hex, 'hex');
+    assert.equal(input.length, 73, row.label);
+    assert.equal(input[36], 0, row.label);
+    assert.equal(input.subarray(0, 36).toString('ascii'), row.client_id, row.label);
+    assert.equal(input.subarray(37).toString('ascii'), row.claim_ref_internal_never_on_wire, row.label);
+    assert.equal(createHmac('sha256', file.test_k_ref.k_ref_utf8_TEST_ONLY).update(input).digest('hex'), row.license_ref, row.label);
+  }
   const signed = signOperatorRequest({
     secret: 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100',
     method: request.method,
