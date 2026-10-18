@@ -5,16 +5,126 @@
 // installMatchCommand when the effect itself must change.
 
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { serverNameOf } from './match-servers.mjs';
 
 export const MATCH_ADMIN_ACTIONS = Object.freeze(['players', 'kick', 'ban', 'end', 'announce']);
 
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
 
-export function createMatchAdmin({ authorize, apply, audit, resolveServer, now = () => Date.now(), paceMs = 1000 } = {}) {
+function normalizeAddress(value) {
+  const text = String(value ?? '').replace(/^::ffff:/i, '').trim();
+  if (!text || text.length > 64 || /[\u0000-\u001f\s]/.test(text)) return '';
+  return text;
+}
+
+// Railway's public edge identifies the visitor in X-Real-IP. Trust that
+// header only when this process is running on Railway (RAILWAY_ENVIRONMENT
+// is set). The edge must overwrite a client-supplied X-Real-IP; a value the
+// visitor chose would let them pick their own cap key. Every other host
+// ignores the header and uses the socket address.
+export function clientAddress(request, env = process.env) {
+  const socket = normalizeAddress(request?.socket?.remoteAddress);
+  if (!env?.RAILWAY_ENVIRONMENT) return socket;
+  const header = request?.headers?.['x-real-ip'];
+  const raw = Array.isArray(header) ? header[0] : header;
+  const text = normalizeAddress(String(raw ?? '').split(',')[0]);
+  if (!text || isIP(text) === 0) return socket;
+  return text;
+}
+
+export function createMatchAdmin({ authorize, apply, audit, resolveServer, now = () => Date.now(), paceMs = 1000, denyGapMs = 10_000, denyWindowMs = 60_000, refuseLimit = 8, ipDenyLimit = 30, allowedForMs = 3_600_000 } = {}) {
   if (typeof authorize !== 'function' || typeof apply !== 'function') throw Error('Match admin needs authorize and apply.');
   const pace = new Map();
+  const deniedAt = new Map();
+  const refusals = new Map();
+  const ipHits = new Map();
+  // Link ids authorized within the last hour. The address cap does not apply
+  // to them, so other visitors on a shared address cannot lock an admin out.
+  const allowedAt = new Map();
+  // One role check at a time per link. A second command from that link, while
+  // the check is still running, is refused here. In-flight checks are not
+  // counted toward the address cap.
+  const inflight = new Set();
   const entries = [];
+  function trim(map) {
+    if (map.size > 4000) map.delete(map.keys().next().value);
+  }
+  function prune(map, key, windowMs) {
+    const cutoff = now() - windowMs;
+    const hits = (map.get(key) || []).filter(at => at > cutoff);
+    if (hits.length) map.set(key, hits);
+    else map.delete(key);
+    return hits;
+  }
+  // Link id when the attempt has one. The socket address is the fallback,
+  // and it is also a cap across accounts that share an address.
+  function clientIp(value) {
+    return normalizeAddress(value);
+  }
+  function denialKey(link, ip) {
+    if (link) return `link:${link}`;
+    if (ip) return `ip:${ip}`;
+    return '';
+  }
+  function recentlyAllowed(link) {
+    if (!link || allowedForMs <= 0) return false;
+    const at = allowedAt.get(link);
+    if (at == null) return false;
+    if (now() - at >= allowedForMs) {
+      allowedAt.delete(link);
+      return false;
+    }
+    return true;
+  }
+  function noteAllowed(link) {
+    if (!link || allowedForMs <= 0) return;
+    allowedAt.delete(link);
+    allowedAt.set(link, now());
+    trim(allowedAt);
+    deniedAt.delete(`link:${link}`);
+  }
+  function blocked(link, ip) {
+    const key = denialKey(link, ip);
+    if (key && inflight.has(key)) return true;
+    const denied = key ? deniedAt.get(key) : undefined;
+    if (denied != null && denyGapMs > 0 && now() - denied < denyGapMs) return true;
+    if (link && refuseLimit > 0 && prune(refusals, link, denyWindowMs).length >= refuseLimit) return true;
+    // A link authorized within the last hour is not gated by the shared address.
+    if (recentlyAllowed(link)) return false;
+    if (ip && ipDenyLimit > 0 && prune(ipHits, ip, denyWindowMs).length >= ipDenyLimit) return true;
+    return false;
+  }
+  function claim(link) {
+    const key = link ? `link:${link}` : '';
+    if (key) inflight.add(key);
+    return key;
+  }
+  function release(key) {
+    if (key) inflight.delete(key);
+  }
+  function remember(link, ip, result) {
+    if (result === 'denied') {
+      const key = denialKey(link, ip);
+      if (key && denyGapMs > 0) {
+        deniedAt.set(key, now());
+        trim(deniedAt);
+      }
+    } else if (result === 'refused' && link && refuseLimit > 0) {
+      const hits = prune(refusals, link, denyWindowMs);
+      hits.push(now());
+      refusals.set(link, hits);
+      trim(refusals);
+    }
+    // Denied results only. In-flight role checks and validation refusals
+    // do not fill the address cap.
+    if (ip && ipDenyLimit > 0 && result === 'denied') {
+      const hits = prune(ipHits, ip, denyWindowMs);
+      hits.push(now());
+      ipHits.set(ip, hits);
+      trim(ipHits);
+    }
+  }
   function record({ actor, action, target, targetLinkId, server, result }, { report = true } = {}) {
     const row = {
       eventId: randomUUID(),
@@ -36,7 +146,12 @@ export function createMatchAdmin({ authorize, apply, audit, resolveServer, now =
   }
   return {
     recent() { return entries.map(row => ({ ...row })); },
-    async handle(account, input = {}) {
+    async handle(account, input = {}, context = {}) {
+      const link = typeof account?.linkId === 'string' ? account.linkId.trim().toLowerCase() : '';
+      const ip = clientIp(context?.ip);
+      // Denied and validation-refused attempts are paced before authorize.
+      // Over the limit there is no role lookup, no audit row, and no Omerta call.
+      if (blocked(link, ip)) return { status: 429, body: { error: 'Wait a moment before another admin command.' } };
       const actor = account?.linkId ? { linkId: account.linkId, name: account.name || '' } : null;
       const action = input?.action;
       const target = clean(input?.target, 80);
@@ -45,15 +160,30 @@ export function createMatchAdmin({ authorize, apply, audit, resolveServer, now =
       const server = serverNameOf(named && typeof named === 'object' ? named.name : named);
       const text = clean(input?.text, 200);
       const note = (result, targetLinkId = null) => record({ actor, action, target: target || text || null, targetLinkId, server, result });
-      if (!account?.verified || !account.linkId) { note('denied'); return { status: 401, body: { error: 'Sign in through Omerta Chat first.' } }; }
-      const decision = await authorize(account);
-      if (!decision?.allowed) { note('denied'); return { status: 403, body: { admin: false, error: decision?.error || 'Admin role required.' } }; }
-      const previous = pace.get(account.linkId) ?? 0;
-      if (now() - previous < paceMs) { note('refused'); return { status: 429, body: { admin: true, error: 'Wait a moment before another admin command.' } }; }
-      pace.set(account.linkId, now());
-      if (!MATCH_ADMIN_ACTIONS.includes(action)) { note('refused'); return { status: 400, body: { admin: true, error: 'Unknown admin command.' } }; }
-      if ((action === 'kick' || action === 'ban') && !target) { note('refused'); return { status: 400, body: { admin: true, error: `${action} needs a player name or id.` } }; }
-      if (action === 'announce' && !text) { note('refused'); return { status: 400, body: { admin: true, error: 'Announcement is empty.' } }; }
+      const stop = (result, status, body) => {
+        remember(link, ip, result);
+        note(result);
+        return { status, body };
+      };
+      if (!account?.verified || !account.linkId) return stop('denied', 401, { error: 'Sign in through Omerta Chat first.' });
+      const held = claim(link);
+      let decision;
+      try {
+        decision = await authorize(account);
+        if (!decision?.allowed) {
+          allowedAt.delete(link);
+          return stop('denied', 403, { admin: false, error: decision?.error || 'Admin role required.' });
+        }
+        noteAllowed(link);
+      } finally {
+        release(held);
+      }
+      const previous = pace.get(link) ?? 0;
+      if (paceMs > 0 && now() - previous < paceMs) return { status: 429, body: { admin: true, error: 'Wait a moment before another admin command.' } };
+      if (paceMs > 0) pace.set(link, now());
+      if (!MATCH_ADMIN_ACTIONS.includes(action)) return stop('refused', 400, { admin: true, error: 'Unknown admin command.' });
+      if ((action === 'kick' || action === 'ban') && !target) return stop('refused', 400, { admin: true, error: `${action} needs a player name or id.` });
+      if (action === 'announce' && !text) return stop('refused', 400, { admin: true, error: 'Announcement is empty.' });
       // checkTargetRank is set only after this process has already guarded the
       // target. A client field of that name is not copied onto the command.
       const result = await apply({

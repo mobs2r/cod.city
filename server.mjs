@@ -12,7 +12,7 @@ import { createProgressionTickets } from './runtime/progression-ticket.mjs';
 import { createMatchTickets, readMatchTicket, signWorkerRequest, signRelayHeaders, createWorkerAuth, createServerBans, rosterAfterRelay } from './runtime/match-ticket.mjs';
 import { signMatchReport, verifyMatchReport, rosterWithinLimit } from './runtime/match-report.mjs';
 import { resolveMatchServer } from './runtime/match-servers.mjs';
-import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction, matchAdminRouteResult } from './runtime/match-admin.mjs';
+import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction, matchAdminRouteResult, clientAddress } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
@@ -878,7 +878,7 @@ async function onRequest(request, response) {
     const admin = matchAdmin();
     if (!admin) { json(response, 503, { error: 'Rejected.' }); return; }
     try {
-      const result = await admin.handle(account, await readJson(request));
+      const result = await admin.handle(account, await readJson(request), { ip: clientAddress(request) });
       const shown = matchAdminRouteResult(result);
       json(response, shown.status, shown.body);
     } catch { json(response, 503, { error: 'Rejected.' }); }
