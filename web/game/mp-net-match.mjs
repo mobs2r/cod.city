@@ -24,6 +24,13 @@ export function locationMultiplier(stats, location) {
   const value = stats?.['loc' + camel(location || 'none')];
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
+function readCam(cam) {
+  if (!cam || !Array.isArray(cam.position) || !Array.isArray(cam.forward)) return null;
+  const nums = list => list.length >= 3 && list.slice(0, 3).every(n => Number.isFinite(n)) ? list.slice(0, 3) : null;
+  const position = nums(cam.position), forward = nums(cam.forward);
+  if (!position || !forward) return null;
+  return { position, forward, fov: Number.isFinite(cam.fov) ? cam.fov : 65, hideViewmodel: true, yaw: Math.atan2(forward[1], forward[0]), pitch: Math.atan2(-forward[2], Math.hypot(forward[0], forward[1]) || 1) };
+}
 
 // DiRECTOR: the director (lobby players[].role) plays from an overhead camera
 // and has no body: no actor, no hit box, and hits addressed to them are ignored.
@@ -64,7 +71,7 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       if (roundSurvival && !isDirector(msg.from)) return;
       // The host runs the multiplayer bots: its hits may name the bot that fired (mp-bot-match.mjs).
       const byBot = typeof d.by === 'string' && /^bot\d{1,3}$/.test(d.by) && net?.players.find(p => p.id === msg.from)?.host;
-      takeDamage(Number(d.damage) || 0, byBot ? d.by : msg.from, d.weapon, d.location);
+      takeDamage(Number(d.damage) || 0, byBot ? d.by : msg.from, d.weapon, d.location, readCam(d.cam));
     }
     else if (msg.kind === 'kill') {
       const victim = String(d.victim ?? ''), killer = d.killer == null ? null : String(d.killer);
@@ -75,18 +82,18 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
     }
     else if (msg.kind === 'respawn') { rules()?.respawn(msg.from); r.alive = true; r.death = null; }
   }
-  function takeDamage(amount, from, weapon, location) {
+  function takeDamage(amount, from, weapon, location, cam = null) {
     const damage = Math.max(0, Math.min(1000, amount));
     sinceDamage = 0;
     health -= damage; onDamage({ amount: damage, from, location, health: Math.max(0, health) });
-    if (health <= 0) die(from, weapon, location);
+    if (health <= 0) die(from, weapon, location, cam);
   }
-  function die(killer, weapon, location = '') {
+  function die(killer, weapon, location = '', cam = null) {
     alive = false; deadFor = 0; health = 0;
     rules()?.kill(killer && rules().players.has(killer) ? killer : null, localId);
     net?.relay('kill', { victim: localId, killer, weapon: String(weapon ?? '').slice(0, 32), location: String(location ?? '').slice(0, 24) });
     onFeed({ killer, victim: localId, weapon: weapon ?? '', location: location ?? '' });
-    onLocalDeath({ killer, weapon: weapon ?? '', location: location ?? '' });
+    onLocalDeath({ killer, weapon: weapon ?? '', location: location ?? '', view: cam });
   }
   if (net) unsubscribe = net.onRelay(onRelay) ?? (() => {});
   return {
@@ -119,9 +126,9 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       if (net && sendTimer <= 0) { sendTimer = 1 / STATE_HZ; net.relay('state', stateMessage({ ...local, health, alive })); }
     },
     // Host-run bots hit the host's own player here (no relay); ignored while dead.
-    damageLocal(amount, killer = null, weapon = '', location = 'torso_upper') {
+    damageLocal(amount, killer = null, weapon = '', location = 'torso_upper', cam = null) {
       if (!alive || isDirector(localId)) return { health, dead: !alive, ignored: true };
-      takeDamage(Number(amount) || 0, killer, weapon, location); return { health: Math.max(0, health), dead: !alive, killed: !alive };
+      takeDamage(Number(amount) || 0, killer, weapon, location, readCam(cam)); return { health: Math.max(0, health), dead: !alive, killed: !alive };
     },
     // Round-based modes (S&D): everyone comes back at the round start, wherever the round puts them.
     forceRespawn(spawn = null) {

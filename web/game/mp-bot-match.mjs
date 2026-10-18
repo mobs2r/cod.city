@@ -21,6 +21,12 @@ export const SNAPSHOT_HZ = 10;
 export const botDifficulty = d => d === 'mixed' ? ['recruit', 'regular', 'hardened'] : d;
 export const matchRules = mode => ({ ...MP_RULES, ...MP_RULES[mode], ...OBJECTIVE_RULES[mode] });
 export const BOT_KEY = /^bot\d{1,3}$/;
+function packCam(cam) {
+  if (!cam?.position || !cam?.forward) return null;
+  const nums = list => Array.isArray(list) && list.length >= 3 && list.slice(0, 3).every(n => Number.isFinite(n)) ? list.slice(0, 3).map(n => Math.round(n * 10) / 10) : null;
+  const position = nums(cam.position), forward = nums(cam.forward);
+  return position && forward ? { position, forward, fov: Number.isFinite(cam.fov) ? cam.fov : 65 } : null;
+}
 const sideName = team => team === 0 ? 'allies' : team === 1 ? 'axis' : null;
 const sideIndex = side => side === 'allies' ? 0 : side === 'axis' ? 1 : null;
 
@@ -84,8 +90,9 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
   function emit(e, p = {}) {
     if (e === 'mp_kill') {
       const killer = p.killer ? ext(p.killer) : null, victim = ext(p.victim);
-      event('kill', { killer, victim, weapon: botWeapons.get(p.killer) ?? '', killerName: nameOf(killer), victimName: nameOf(victim) });
-      onFeed({ killer, victim, weapon: botWeapons.get(p.killer) ?? '' });
+      const weapon = p.weapon || botWeapons.get(p.killer) || '';
+      event('kill', { killer, victim, weapon, killerName: nameOf(killer), victimName: nameOf(victim) });
+      onFeed({ killer, victim, weapon });
     } else if (e === 'mp_match_over') { const combined = scores(), winner = core.ffa ? leader(combined) : p.winner === 'draw' ? 'draw' : (combined.allies ?? 0) === (combined.axis ?? 0) ? p.winner : (combined.allies ?? 0) > (combined.axis ?? 0) ? 'allies' : 'axis'; event('match_over', { winner: ext(winner), scores: combined }); core.finish(ext(winner)); }
     else if (e === 'mp_objective') event('objective', { type: p.type, flag: p.flag, site: p.site, team: p.team, by: p.by ? ext(p.by) : undefined, winner: p.winner, why: p.why });
     else if (e === 'mp_round_reset') { const o = bots?.objective; event('round_reset', { attackers: o?.attackers ?? null }); respawnLocal(o?.attackers); }
@@ -105,22 +112,23 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
   const world = {
     mapId, random, trace, infantry, emit,
     player: {
-      state: () => { const p = local.state(); return { position: p.position, eyeHeight: p.eyeHeight, stance: p.stance, velocity: p.velocity, health: p.health, team: core.ffa ? 'local' : core.sideOf(localId), downed: !p.alive, role: 'player' }; },
+      state: () => { const p = local.state(); return { position: p.position, eyeHeight: p.eyeHeight, stance: p.stance, velocity: p.velocity, health: p.health, team: core.ffa ? 'local' : core.sideOf(localId), downed: !p.alive, role: 'player', targetable: p.targetable !== false }; },
       // A shot on a dead / respawning human is ignored; health 1 keeps mp-bots from scoring it again.
-      damage: (amount, info = {}) => { const by = info.attackerId ? 'bot' + info.attackerId : null, r = local.damage(amount, by, botWeapons.get(by) ?? '', info); return r?.ignored ? { health: 1 } : r; },
+      damage: (amount, info = {}) => { const by = info.killer ?? (info.attackerId != null ? 'bot' + info.attackerId : null), r = local.damage(amount, by, info.weapon || botWeapons.get(by) || '', info); return r?.ignored ? { health: 1 } : r; },
     },
     players: () => [...remotes(), ...slotStates()].filter(r => r.position).map(r => ({ id: r.id, position: r.position, stance: r.stance ?? 'stand', velocity: r.velocity ?? [0, 0, 0], team: core.sideOf(r.id), downed: !r.alive })),
     // The target client applies it (mp-net-match, `by` names the bot); a host-side shadow of
     // its health tells mp-bots when the hit killed so the kill scores once.
     damageRemotePlayer(id, amount, info = {}) {
       const slot = slots.get(id);
-      if (slot) { const by = info.attackerId ? 'bot' + info.attackerId : null, r = slot.damage(amount, by, botWeapons.get(by) ?? '', info); return r?.ignored ? { health: 1 } : r; }
+      if (slot) { const by = info.killer ?? (info.attackerId != null ? 'bot' + info.attackerId : null), r = slot.damage(amount, by, info.weapon || botWeapons.get(by) || '', info); return r?.ignored ? { health: 1 } : r; }
       const r = remotes().find(x => x.id === id); if (!r) return { health: 1 };
       let sh = shadow.get(id); if (!sh || (sh.dead && r.alive && sh.sawDead)) { sh = { health: r.health ?? 100, dead: false, sawDead: false }; shadow.set(id, sh); }
       if (!r.alive) sh.sawDead = true;
       if (sh.dead || !r.alive) return { health: 1 };
-      const by = info.attackerId ? 'bot' + info.attackerId : null, damage = Math.max(0, Math.min(1000, Math.round(amount)));
-      relay('hit', { target: id, weapon: botWeapons.get(by) ?? 'bot', damage, location: info.hitLocation ?? 'torso_upper', ...(by ? { by } : {}) });
+      const by = info.killer && BOT_KEY.test(info.killer) ? info.killer : (info.attackerId != null ? 'bot' + info.attackerId : null), damage = Math.max(0, Math.min(1000, Math.round(amount)));
+      const cam = packCam(info.cam);
+      relay('hit', { target: id, weapon: info.weapon || botWeapons.get(by) || 'bot', damage, location: info.hitLocation ?? 'torso_upper', ...(by ? { by } : {}), ...(cam ? { cam } : {}) });
       sh.health = Math.min(sh.health, r.health ?? 100) - damage;
       if (sh.health <= 0) { sh.dead = true; return { health: 0, killed: true }; }
       return { health: sh.health };
@@ -154,6 +162,19 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
       return bots.damageActor(actorId, { amount, playerId: playerKey === localId ? 'local' : playerKey, hitLocation: hit.actor?.hitLocation ?? hit.hitLocation, weapon: hit.weapon, point: hit.point });
     },
     isBotActor: actorId => bots.bots.some(b => b.handle?.id === actorId),
+    // RC-XD / Predator blasts. Bot killers score through the bot world; a human
+    // streak against another human is a normal hit so the victim's client scores it once.
+    streakHit(targetId, amount, { killer, weapon, cam } = {}) {
+      const damage = Math.max(0, Math.min(1000, Math.round(Number(amount) || 0)));
+      const playerKey = killer === localId ? 'local' : killer;
+      const botKiller = BOT_KEY.test(String(killer ?? ''));
+      if (BOT_KEY.test(String(targetId ?? ''))) return this.damage(targetId, { damage, weapon, actor: { hitLocation: 'torso_upper' }, point: cam?.position }, playerKey, {});
+      if (targetId === localId) return botKiller ? bots.damageHuman?.('local', damage, { killer: playerKey, weapon, cam }) ?? { killed: false } : { killed: false };
+      if (botKiller) return bots.damageHuman?.(targetId, damage, { killer: playerKey, weapon, cam }) ?? { killed: false };
+      const packed = packCam(cam);
+      relay('hit', { target: targetId, weapon: weapon || 'rcxd', damage, location: 'torso_upper', ...(packed ? { cam: packed } : {}) });
+      return { killed: false, pending: true };
+    },
     bodies: () => bots.bots.map(b => ({ id: b.id, pos: b.pos, yaw: b.yaw, dead: b.state === 'dead', stance: b.anim?.stance ?? b.stance, vel: b.vel, fire: !!b.anim?.fire, appearance: b.appearance ?? null, handle: b.handle })),
     // Relay from a lobby member: their shots on bots, and kills between humans.
     onRelay(msg) {
@@ -247,7 +268,10 @@ export function createBotMatchView({ mode, entities, net, hostId, localId, rules
     isBotActor: actorId => byActor.has(actorId),
     // A local bullet hit a bot body: the host applies it.
     damage(actorId, hit, _key, stats = {}) {
-      const id = byActor.get(actorId); if (id === undefined) return null;
+      let id = byActor.get(actorId);
+      if (id == null && BOT_KEY.test(String(actorId ?? ''))) id = Number(String(actorId).slice(3));
+      else if (id == null && Number.isInteger(actorId)) id = actorId;
+      if (id == null) return null;
       const location = hit.actor?.hitLocation ?? 'torso_upper';
       net?.relay('mpbot_hit', { bot: id, damage: Math.round(hit.damage * locationMultiplier(stats[hit.weapon], location)), location, weapon: String(hit.weapon ?? '').slice(0, 32) });
       return { killed: false, pending: true };

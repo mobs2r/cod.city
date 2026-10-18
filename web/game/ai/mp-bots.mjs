@@ -74,8 +74,9 @@ export async function createMpBots(world, options = {}) {
   // ---- humans ----
   function humans() {
     const list = [], s = world.player?.state?.();
-    if (s && s.role !== 'director' && s.targetable !== false) list.push({ ...s, id: 'local', team: s.team ?? 'allies', local: true });
-    for (const p of world.players?.() ?? []) if (p?.position && p.id !== 'local' && p.role !== 'director') list.push({ position: p.position, stance: p.stance ?? 'stand', velocity: p.velocity ?? [0, 0, 0], id: p.id, team: p.team ?? 'axis', downed: !!(p.downed || p.dead), remote: true });
+    // A driver stays in the lobby count (targetable false) so filling slots does not spawn a replacement bot.
+    if (s && s.role !== 'director') list.push({ ...s, id: 'local', team: s.team ?? 'allies', local: true, targetable: s.targetable !== false });
+    for (const p of world.players?.() ?? []) if (p?.position && p.id !== 'local' && p.role !== 'director') list.push({ position: p.position, stance: p.stance ?? 'stand', velocity: p.velocity ?? [0, 0, 0], id: p.id, team: p.team ?? 'axis', downed: !!(p.downed || p.dead), remote: true, targetable: p.targetable !== false });
     return list;
   }
 
@@ -104,16 +105,17 @@ export async function createMpBots(world, options = {}) {
   let combatantCache = null;
   function combatants() {
     if (combatantCache) return combatantCache;
-    const list = humans().map(h => ({ ...h, actor: true }));
+    const list = humans().filter(h => h.targetable !== false).map(h => ({ ...h, actor: true }));
     for (const b of bots.values()) if (b.state !== 'dead') list.push({ position: b.pos, stance: b.stance, velocity: b.vel ?? [0, 0, 0], id: 'bot' + b.id, botId: b.id, team: b.team, actor: true });
     return (combatantCache = list);
   }
   function hurt(target, amount, info) {
-    const killerKey = info.attackerId ? 'bot' + info.attackerId : null;
-    if (target.botId) { const b = bots.get(target.botId); if (b) applyBotDamage(b, amount, { ...info, killer: killerKey }); return; }
+    const killerKey = info.killer ?? (info.attackerId != null ? 'bot' + info.attackerId : null);
+    if (target.botId) { const b = bots.get(target.botId); return b ? applyBotDamage(b, amount, { ...info, killer: killerKey }) : { killed: false }; }
     let r = null;
-    try { r = target.remote ? world.damageRemotePlayer?.(target.id, amount, info) : world.player?.damage?.(amount, info); } catch (error) { console.error(error); }
-    if (r && (r.killed || r.dead || r.health <= 0)) scoreKill(killerKey, target.id, target.team);
+    try { r = target.remote ? world.damageRemotePlayer?.(target.id, amount, { ...info, killer: killerKey }) : world.player?.damage?.(amount, { ...info, killer: killerKey }); } catch (error) { console.error(error); }
+    if (r && (r.killed || r.dead || r.health <= 0)) scoreKill(killerKey, target.id, target.team, info.weapon ?? '');
+    return r ?? { killed: false };
   }
   function teamFor(i) { if (ffa) return 'bot' + i; const h = humans(), n = { allies: 0, axis: 0 }; for (const x of h) n[x.team] = (n[x.team] ?? 0) + 1; for (const b of bots.values()) n[b.team]++; return n.allies <= n.axis ? 'allies' : 'axis'; }
   function pickSpawn(team, first) {
@@ -167,17 +169,17 @@ export async function createMpBots(world, options = {}) {
     if (info.killer || info.playerId) b.hurtBy = info.killer ?? (info.playerId === 'local' ? 'local' : info.playerId);
     if (b.health > 0) return { killed: false };
     killInfantry(env, b, info); b.respawnAt = time + rules.respawnDelay; b.diedAt = time; combatantCache = null;
-    scoreKill(info.killer ?? (info.playerId ? info.playerId : null), 'bot' + b.id, b.team);
+    scoreKill(info.killer ?? (info.playerId ? info.playerId : null), 'bot' + b.id, b.team, info.weapon ?? '');
     return { killed: true };
   }
   function teamOf(key) { if (!key) return null; if (key.startsWith('bot')) return bots.get(Number(key.slice(3)))?.team ?? null; return humans().find(h => h.id === key)?.team ?? null; }
-  function scoreKill(killer, victim, victimTeam) {
+  function scoreKill(killer, victim, victimTeam, weapon = '') {
     stat(victim).deaths++;
     if (killer && killer !== victim) {
       stat(killer).kills++;
       if (ffa) scores[killer] = (scores[killer] ?? 0) + 1; else if (!objectiveMode) { const t = teamOf(killer); if (t && t !== victimTeam) scores[t]++; } // objective modes score objectives
     }
-    emit('mp_kill', { killer, victim, scores: { ...scores } });
+    emit('mp_kill', { killer, victim, scores: { ...scores }, weapon: weapon || '' });
     const top = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
     if (top && top[1] >= rules.scoreLimit) endMatch(top[0]);
   }
@@ -186,7 +188,15 @@ export async function createMpBots(world, options = {}) {
     const b = byHandle.get(actorId) ?? bots.get(actorId) ?? bots.get(Number(String(actorId).replace(/^bot/, '')));
     if (!b) return { killed: false, points: 0 };
     if (!ffa && info.playerId && teamOf(info.playerId) === b.team) return { killed: false, points: 0 };
-    const r = applyBotDamage(b, info.amount ?? 0, { ...info, killer: info.playerId ?? null }); return { ...r, points: r.killed ? (ffa ? 50 : 100) : 0 };
+    const r = applyBotDamage(b, info.amount ?? 0, { ...info, killer: info.killer ?? info.playerId ?? null }); return { ...r, points: r.killed ? (ffa ? 50 : 100) : 0 };
+  }
+  // Streaks and other host effects that are not a bullet. `local` is this machine's player.
+  function damageHuman(id, amount, info = {}) {
+    const human = humans().find(h => h.id === (id === 'local' ? 'local' : id));
+    if (!human || human.downed) return { killed: false };
+    const killer = info.killer ?? (info.attackerId != null ? 'bot' + info.attackerId : null);
+    if (!ffa && killer && teamOf(killer) && human.team && teamOf(killer) === human.team) return { killed: false };
+    return hurt(human, amount, { ...info, killer });
   }
 
   // ---- perception: nearest visible enemy ----
@@ -320,7 +330,7 @@ export async function createMpBots(world, options = {}) {
   }, options.objectiveRules) : null;
   fillSlots();
   return {
-    step, render, damageActor, debugGraph: graph,
+    step, render, damageActor, damageHuman, debugGraph: graph,
     hitTest({ start, end }) {
       let best = null;
       for (const b of bots.values()) {

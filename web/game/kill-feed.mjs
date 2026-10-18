@@ -6,9 +6,11 @@ const stem = value => String(value ?? '').toLowerCase().replace(/_(?:upgraded|pa
 // Weapon family plus an optional kill-type mark. Headshots keep the weapon icon.
 export function classifyKill({ weapon = '', location = '', kind = '', mod = '' } = {}) {
   const w = stem(weapon), loc = String(location ?? '').toLowerCase(), how = `${kind} ${mod}`.toLowerCase();
-  const headshot = loc === 'head' || loc === 'helmet' || how.includes('head');
+  const streak = /rcxd|predator/.test(w);
+  const headshot = !streak && (loc === 'head' || loc === 'helmet' || how.includes('head'));
   let family = 'rifle', label = 'Rifle';
   if (!w && !how.trim()) { family = 'world'; label = 'World'; }
+  else if (streak) { family = 'explosive'; label = w.includes('predator') ? 'Predator Missile' : 'RC-XD'; }
   else if (how.includes('melee') || /knife|bowie|melee|knuckle/.test(w)) { family = 'melee'; label = 'Melee'; }
   else if (/frag|grenade|claymore|explosive|rocket|rpg|c4|mine/.test(w) || /grenade|projectile|explosive/.test(how)) { family = 'explosive'; label = 'Explosive'; }
   else if (/ray_?gun|thunder|wunder/.test(w)) { family = 'wonder'; label = 'Wonder weapon'; }
@@ -85,6 +87,7 @@ export function renderKillFeed(host, entries, players = []) {
     row.className = 'kill-row';
     row.dataset.family = info.family;
     row.dataset.headshot = String(info.headshot);
+    if (/rcxd|predator/.test(stem(entry.weapon))) row.dataset.streak = info.label;
     const name = (person, fallback) => {
       const el = doc.createElement('b');
       el.className = 'kill-name';
@@ -103,6 +106,12 @@ export function renderKillFeed(host, entries, players = []) {
     icon.setAttribute('aria-label', info.label);
     icon.innerHTML = killIcon(info.family) + (info.headshot ? killIcon('headshot') : '');
     row.append(icon);
+    if (row.dataset.streak) {
+      const tag = doc.createElement('span');
+      tag.className = 'kill-streak';
+      tag.textContent = info.label;
+      row.append(tag);
+    }
     row.append(name(victim, entry.victim ? String(entry.victim) : 'Unknown'));
     host.append(row);
   }

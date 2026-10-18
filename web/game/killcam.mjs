@@ -5,6 +5,12 @@ import { emblemSVG, normalizeCustomization } from '../customization.mjs';
 import { EMBLEM_SHAPES } from '../emblem/emblem-shapes.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function weaponTitle(used) {
+  const name = String(used || '').toLowerCase();
+  if (name.includes('predator')) return 'PREDATOR MISSILE';
+  if (name.includes('rcxd') || name.includes('rc-xd')) return 'RC-XD';
+  return String(used).replace(/_(zm|mp)$/i, '').replaceAll('_', ' ').toUpperCase();
+}
 
 export function killerCard({ name = 'Player', clan = '', appearance = null, seed = 0 } = {}) {
   const base = normalizeCustomization(appearance ?? {});
@@ -40,7 +46,7 @@ export function mountKillcam(parent) {
       root.hidden = false;
       root.querySelector('[data-killcam-kicker]').textContent = headline;
       root.querySelector('[data-killcam-card]').innerHTML = playercardMarkup(card ?? killerCard({}), { prefix: 'killcam' + Math.floor(Math.random() * 999) });
-      root.querySelector('[data-killcam-weapon]').textContent = weapon ? used.replace(/_(zm|mp)$/i, '').replaceAll('_', ' ').toUpperCase() : '';
+      root.querySelector('[data-killcam-weapon]').textContent = weapon ? weaponTitle(used) : '';
     },
     hide() { active = false; root.hidden = true; },
     dispose() { root.remove(); active = false; },
