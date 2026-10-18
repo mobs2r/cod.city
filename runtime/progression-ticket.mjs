@@ -45,7 +45,7 @@ export function verifiedTicketResult(account, matchId, token, result = {}, { api
   return {
     link_id: account.linkId, match_id: payload.matchId, mode: payload.mode, map: payload.map || '',
     result: outcome === 'victory' ? 'win' : outcome === 'draw' ? 'draw' : 'loss',
-    score: integer(result.score, 1e9), kills, deaths, assists, headshots, objectives, killstreak_xp: streakXp,
+    score: integer(result.score, 1e9), kills, deaths, assists, headshots, objectives, rounds, killstreak_xp: streakXp,
     weapon_kills: boundedWeaponKills(result.weaponKills, kills), xp, duration_seconds: duration,
     played_at: new Date(now()).toISOString(), training: true,
   };
