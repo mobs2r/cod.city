@@ -1,0 +1,509 @@
+{
+  "_comment": "PastPort test vectors, pass 9 (Claude Jr. P7-M1/P7-L2/P8-I1; license_ref now a real HMAC). ALL KEYS AND SECRETS HERE ARE TEST-ONLY; NOT production keys. Production configs must refuse these kids/keys (P7-I2).",
+  "generated": "2026-10-18 pass 9 (America/Regina)",
+  "algorithm": "Ed25519 (RFC 8032, strict) over bytes: b'pastport/license-response/v1\\x00' + JCS(payload) (RFC 8785)",
+  "jcs_profile": {
+    "strings": "ASCII only",
+    "uuid": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ (lowercase)",
+    "subject": "^pps_[A-Za-z0-9_-]{22,}$",
+    "title": "^[A-Z0-9]{6}$",
+    "license_ref": "^[0-9a-f]{64}$ when licensed, else null",
+    "expires_at": "RFC 3339 UTC ending in Z when licensed, else null",
+    "revision": "integer 0..2147483647; always 0 when licensed is false (P7-M1)",
+    "false_row": "exactly {licensed:false, revision:0, expires_at:null, license_ref:null} for EVERY non-live state (P7-M1)",
+    "json": "I-JSON, no duplicate keys, object keys sorted by UTF-16 code unit, no insignificant whitespace"
+  },
+  "test_key": {
+    "warning": "TEST-ONLY -- PastPort response-signing key -- do not use in production",
+    "kid": "pastport-test-ed25519-2026",
+    "alg": "Ed25519",
+    "public_key_raw_hex": "3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b",
+    "public_key_base64url": "PM0kHP_Js2GARLl9A22GFFk9iwF8NA8d7odzOFUXZUs",
+    "jwks": {
+      "keys": [
+        {
+          "kty": "OKP",
+          "crv": "Ed25519",
+          "kid": "pastport-test-ed25519-2026",
+          "x": "PM0kHP_Js2GARLl9A22GFFk9iwF8NA8d7odzOFUXZUs"
+        }
+      ]
+    },
+    "private_key_seed_hex_TEST_ONLY": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+  },
+  "test_operator_key": {
+    "warning": "TEST-ONLY -- operator (cod.city) request-signing key -- do not use in production",
+    "key_id": "codcity-test-ed25519-2026",
+    "alg": "Ed25519",
+    "public_key_raw_hex": "2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40",
+    "public_key_base64url": "Lk6D_bLYj4jF8D5mPDnqP5x1NjErYqKwmpVxLczxGkA",
+    "private_key_seed_hex_TEST_ONLY": "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100"
+  },
+  "test_k_ref": {
+    "warning": "TEST-ONLY -- K_ref (license_ref HMAC key) -- do not use in production",
+    "k_ref_utf8_TEST_ONLY": "TEST-ONLY-pastport-kref-do-not-use-in-prod",
+    "format": "license_ref = lowercase hex HMAC-SHA256(K_ref, ascii(client_id) || 0x00 || ascii(claim_ref)); both ids 36-char lowercase hyphenated UUID text; K_ref is used as raw bytes (here the UTF-8 bytes of the string)"
+  },
+  "test_webhook_secret": {
+    "warning": "TEST-ONLY -- webhook HMAC secret -- do not use in production",
+    "key_id": "codcity-webhook-test-2026",
+    "secret_utf8_TEST_ONLY": "TEST-ONLY-pastport-webhook-secret-do-not-use-in-prod"
+  },
+  "domain_prefix_hex": "70617374706f72742f6c6963656e73652d726573706f6e73652f763100",
+  "clock_note": "Each response vector's issued_at equals its request timestamp (same second). Mock the verifier clock to issued_at.",
+  "vectors": [
+    {
+      "label": "v1_get_illicit_mixed",
+      "description": "GET /v1/licenses?illicit_id=<uuid> first-party; all five catalog titles; two licensed, three not.",
+      "request": {
+        "method": "GET",
+        "path": "/v1/licenses",
+        "query_params": [
+          [
+            "illicit_id",
+            "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+          ]
+        ],
+        "timestamp": 1792281540,
+        "nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "body": "",
+        "key_id": "codcity-test-ed25519-2026",
+        "canonical_request_string": "GET\n/v1/licenses\nillicit_id=a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\n1792281540\nAAECAwQFBgcICQoLDA0ODw\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\ncodcity-test-ed25519-2026",
+        "req_sha256": "a6233e66472b1582a3e390a9771aad5b22db3e2cc4c5db2fab0e8b0c42736c45"
+      },
+      "payload": {
+        "type": "pastport.license.v1",
+        "kid": "pastport-test-ed25519-2026",
+        "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+        "subject": null,
+        "illicit_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+        "licenses": {
+          "RCDE52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "RJAE52": {
+            "licensed": true,
+            "revision": 3,
+            "expires_at": "2027-01-15T18:30:00Z",
+            "license_ref": "3e157df3a5cd650e45d1ac49140696c723ba822da593c0f3d33abadba23c1fd0"
+          },
+          "RVYE52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "SC7E52": {
+            "licensed": true,
+            "revision": 7,
+            "expires_at": "2027-02-01T00:00:00Z",
+            "license_ref": "9b02e1cebab4072c9bcf66a1fc1d21c0d60a8fc5c95e58e643b8bab6c866bca3"
+          },
+          "SM8E52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          }
+        },
+        "issued_at": "2026-10-17T23:59:00Z",
+        "nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "req_sha256": "a6233e66472b1582a3e390a9771aad5b22db3e2cc4c5db2fab0e8b0c42736c45"
+      },
+      "jcs_payload_utf8_hex": "7b22636c69656e745f6964223a2263306465633064652d303030302d343030302d383030302d303030303030303063306465222c22696c6c696369745f6964223a2261316232633364342d653566362d346137622d386339642d306531663261336234633564222c226973737565645f6174223a22323032362d31302d31375432333a35393a30305a222c226b6964223a2270617374706f72742d746573742d656432353531392d32303236222c226c6963656e736573223a7b22524344453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22524a41453532223a7b22657870697265735f6174223a22323032372d30312d31355431383a33303a30305a222c226c6963656e73655f726566223a2233653135376466336135636436353065343564316163343931343036393663373233626138323264613539336330663364333361626164626132336331666430222c226c6963656e736564223a747275652c227265766973696f6e223a337d2c22525659453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534337453532223a7b22657870697265735f6174223a22323032372d30322d30315430303a30303a30305a222c226c6963656e73655f726566223a2239623032653163656261623430373263396263663636613166633164323163306436306138666335633935653538653634336238626162366338363662636133222c226c6963656e736564223a747275652c227265766973696f6e223a377d2c22534d38453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d7d2c226e6f6e6365223a2241414543417751464267634943516f4c4441304f4477222c227265715f736861323536223a2261363233336536363437326231353832613365333930613937373161616435623232646233653263633463356462326661623065386230633432373336633435222c227375626a656374223a6e756c6c2c2274797065223a2270617374706f72742e6c6963656e73652e7631227d",
+      "signed_message_hex": "70617374706f72742f6c6963656e73652d726573706f6e73652f7631007b22636c69656e745f6964223a2263306465633064652d303030302d343030302d383030302d303030303030303063306465222c22696c6c696369745f6964223a2261316232633364342d653566362d346137622d386339642d306531663261336234633564222c226973737565645f6174223a22323032362d31302d31375432333a35393a30305a222c226b6964223a2270617374706f72742d746573742d656432353531392d32303236222c226c6963656e736573223a7b22524344453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22524a41453532223a7b22657870697265735f6174223a22323032372d30312d31355431383a33303a30305a222c226c6963656e73655f726566223a2233653135376466336135636436353065343564316163343931343036393663373233626138323264613539336330663364333361626164626132336331666430222c226c6963656e736564223a747275652c227265766973696f6e223a337d2c22525659453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534337453532223a7b22657870697265735f6174223a22323032372d30322d30315430303a30303a30305a222c226c6963656e73655f726566223a2239623032653163656261623430373263396263663636613166633164323163306436306138666335633935653538653634336238626162366338363662636133222c226c6963656e736564223a747275652c227265766973696f6e223a377d2c22534d38453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d7d2c226e6f6e6365223a2241414543417751464267634943516f4c4441304f4477222c227265715f736861323536223a2261363233336536363437326231353832613365333930613937373161616435623232646233653263633463356462326661623065386230633432373336633435222c227375626a656374223a6e756c6c2c2274797065223a2270617374706f72742e6c6963656e73652e7631227d",
+      "envelope": {
+        "payload": {
+          "type": "pastport.license.v1",
+          "kid": "pastport-test-ed25519-2026",
+          "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+          "subject": null,
+          "illicit_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+          "licenses": {
+            "RCDE52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "RJAE52": {
+              "licensed": true,
+              "revision": 3,
+              "expires_at": "2027-01-15T18:30:00Z",
+              "license_ref": "3e157df3a5cd650e45d1ac49140696c723ba822da593c0f3d33abadba23c1fd0"
+            },
+            "RVYE52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "SC7E52": {
+              "licensed": true,
+              "revision": 7,
+              "expires_at": "2027-02-01T00:00:00Z",
+              "license_ref": "9b02e1cebab4072c9bcf66a1fc1d21c0d60a8fc5c95e58e643b8bab6c866bca3"
+            },
+            "SM8E52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            }
+          },
+          "issued_at": "2026-10-17T23:59:00Z",
+          "nonce": "AAECAwQFBgcICQoLDA0ODw",
+          "req_sha256": "a6233e66472b1582a3e390a9771aad5b22db3e2cc4c5db2fab0e8b0c42736c45"
+        },
+        "sig": "njSMOKwXpsPsE255hMlV7tZ27SfkvddkwpVLcj2O7BX48VRH_ZlT0Op-CxP2b3Rj3UVxf66MziEoDu-vP5RiAg",
+        "kid": "pastport-test-ed25519-2026"
+      }
+    },
+    {
+      "label": "v2_get_subject_all_false",
+      "description": "GET /v1/licenses?subject=pps_... (outside fork); uniform false row (unknown/opted-out/banned look identical).",
+      "request": {
+        "method": "GET",
+        "path": "/v1/licenses",
+        "query_params": [
+          [
+            "subject",
+            "pps_AAAABBBBCCCCDDDDEEEEFF"
+          ]
+        ],
+        "timestamp": 1792281570,
+        "nonce": "EBESExQVFhcYGRobHB0eHw",
+        "body": "",
+        "key_id": "codcity-test-ed25519-2026",
+        "canonical_request_string": "GET\n/v1/licenses\nsubject=pps_AAAABBBBCCCCDDDDEEEEFF\n1792281570\nEBESExQVFhcYGRobHB0eHw\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\ncodcity-test-ed25519-2026",
+        "req_sha256": "2a9f175bd44bae332e46217dff57953edc3dbef4703456fb3179d4c83c7c32b2"
+      },
+      "payload": {
+        "type": "pastport.license.v1",
+        "kid": "pastport-test-ed25519-2026",
+        "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+        "subject": "pps_AAAABBBBCCCCDDDDEEEEFF",
+        "illicit_id": null,
+        "licenses": {
+          "RCDE52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "RJAE52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "RVYE52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "SC7E52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "SM8E52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          }
+        },
+        "issued_at": "2026-10-17T23:59:30Z",
+        "nonce": "EBESExQVFhcYGRobHB0eHw",
+        "req_sha256": "2a9f175bd44bae332e46217dff57953edc3dbef4703456fb3179d4c83c7c32b2"
+      },
+      "jcs_payload_utf8_hex": "7b22636c69656e745f6964223a2263306465633064652d303030302d343030302d383030302d303030303030303063306465222c22696c6c696369745f6964223a6e756c6c2c226973737565645f6174223a22323032362d31302d31375432333a35393a33305a222c226b6964223a2270617374706f72742d746573742d656432353531392d32303236222c226c6963656e736573223a7b22524344453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22524a41453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22525659453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534337453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534d38453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d7d2c226e6f6e6365223a2245424553457851564668635947526f62484230654877222c227265715f736861323536223a2232613966313735626434346261653333326534363231376466663537393533656463336462656634373033343536666233313739643463383363376333326232222c227375626a656374223a227070735f41414141424242424343434344444444454545454646222c2274797065223a2270617374706f72742e6c6963656e73652e7631227d",
+      "signed_message_hex": "70617374706f72742f6c6963656e73652d726573706f6e73652f7631007b22636c69656e745f6964223a2263306465633064652d303030302d343030302d383030302d303030303030303063306465222c22696c6c696369745f6964223a6e756c6c2c226973737565645f6174223a22323032362d31302d31375432333a35393a33305a222c226b6964223a2270617374706f72742d746573742d656432353531392d32303236222c226c6963656e736573223a7b22524344453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22524a41453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22525659453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534337453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534d38453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d7d2c226e6f6e6365223a2245424553457851564668635947526f62484230654877222c227265715f736861323536223a2232613966313735626434346261653333326534363231376466663537393533656463336462656634373033343536666233313739643463383363376333326232222c227375626a656374223a227070735f41414141424242424343434344444444454545454646222c2274797065223a2270617374706f72742e6c6963656e73652e7631227d",
+      "envelope": {
+        "payload": {
+          "type": "pastport.license.v1",
+          "kid": "pastport-test-ed25519-2026",
+          "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+          "subject": "pps_AAAABBBBCCCCDDDDEEEEFF",
+          "illicit_id": null,
+          "licenses": {
+            "RCDE52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "RJAE52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "RVYE52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "SC7E52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "SM8E52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            }
+          },
+          "issued_at": "2026-10-17T23:59:30Z",
+          "nonce": "EBESExQVFhcYGRobHB0eHw",
+          "req_sha256": "2a9f175bd44bae332e46217dff57953edc3dbef4703456fb3179d4c83c7c32b2"
+        },
+        "sig": "WfOyXJljoFMQMqaH4RFdNEOqZE3kLCNCV25Nb6M7aIfk9HD6APVXqyEpshvp5_b6fvODDVHSRViGt_8v9mmxDA",
+        "kid": "pastport-test-ed25519-2026"
+      }
+    },
+    {
+      "label": "v3_post_check_single",
+      "description": "POST /v1/licenses/check single-title; type=pastport.license_check.v1 distinguishes it from the GET.",
+      "request": {
+        "method": "POST",
+        "path": "/v1/licenses/check",
+        "query_params": [],
+        "timestamp": 1792281600,
+        "nonce": "WltYWV5fXF1SU1BRVldUVQ",
+        "body": "{\"game_id\":\"SC7E52\",\"illicit_id\":\"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\"}",
+        "key_id": "codcity-test-ed25519-2026",
+        "canonical_request_string": "POST\n/v1/licenses/check\n\n1792281600\nWltYWV5fXF1SU1BRVldUVQ\nf4380d41d70277d4a56cff0aaa891391395f2cfe2ffcc3f6907a97228777a78e\ncodcity-test-ed25519-2026",
+        "req_sha256": "1cc6bb6916f907b566729cfdcd2d1d1168809d80b42a9579a4336516e6654fa7"
+      },
+      "payload": {
+        "type": "pastport.license_check.v1",
+        "kid": "pastport-test-ed25519-2026",
+        "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+        "subject": null,
+        "illicit_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+        "licenses": {
+          "SC7E52": {
+            "licensed": true,
+            "revision": 7,
+            "expires_at": "2027-02-01T00:00:00Z",
+            "license_ref": "9b02e1cebab4072c9bcf66a1fc1d21c0d60a8fc5c95e58e643b8bab6c866bca3"
+          }
+        },
+        "issued_at": "2026-10-18T00:00:00Z",
+        "nonce": "WltYWV5fXF1SU1BRVldUVQ",
+        "req_sha256": "1cc6bb6916f907b566729cfdcd2d1d1168809d80b42a9579a4336516e6654fa7"
+      },
+      "jcs_payload_utf8_hex": "7b22636c69656e745f6964223a2263306465633064652d303030302d343030302d383030302d303030303030303063306465222c22696c6c696369745f6964223a2261316232633364342d653566362d346137622d386339642d306531663261336234633564222c226973737565645f6174223a22323032362d31302d31385430303a30303a30305a222c226b6964223a2270617374706f72742d746573742d656432353531392d32303236222c226c6963656e736573223a7b22534337453532223a7b22657870697265735f6174223a22323032372d30322d30315430303a30303a30305a222c226c6963656e73655f726566223a2239623032653163656261623430373263396263663636613166633164323163306436306138666335633935653538653634336238626162366338363662636133222c226c6963656e736564223a747275652c227265766973696f6e223a377d7d2c226e6f6e6365223a22576c7459575635665846315355314252566c64555651222c227265715f736861323536223a2231636336626236393136663930376235363637323963666463643264316431313638383039643830623432613935373961343333363531366536363534666137222c227375626a656374223a6e756c6c2c2274797065223a2270617374706f72742e6c6963656e73655f636865636b2e7631227d",
+      "signed_message_hex": "70617374706f72742f6c6963656e73652d726573706f6e73652f7631007b22636c69656e745f6964223a2263306465633064652d303030302d343030302d383030302d303030303030303063306465222c22696c6c696369745f6964223a2261316232633364342d653566362d346137622d386339642d306531663261336234633564222c226973737565645f6174223a22323032362d31302d31385430303a30303a30305a222c226b6964223a2270617374706f72742d746573742d656432353531392d32303236222c226c6963656e736573223a7b22534337453532223a7b22657870697265735f6174223a22323032372d30322d30315430303a30303a30305a222c226c6963656e73655f726566223a2239623032653163656261623430373263396263663636613166633164323163306436306138666335633935653538653634336238626162366338363662636133222c226c6963656e736564223a747275652c227265766973696f6e223a377d7d2c226e6f6e6365223a22576c7459575635665846315355314252566c64555651222c227265715f736861323536223a2231636336626236393136663930376235363637323963666463643264316431313638383039643830623432613935373961343333363531366536363534666137222c227375626a656374223a6e756c6c2c2274797065223a2270617374706f72742e6c6963656e73655f636865636b2e7631227d",
+      "envelope": {
+        "payload": {
+          "type": "pastport.license_check.v1",
+          "kid": "pastport-test-ed25519-2026",
+          "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+          "subject": null,
+          "illicit_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+          "licenses": {
+            "SC7E52": {
+              "licensed": true,
+              "revision": 7,
+              "expires_at": "2027-02-01T00:00:00Z",
+              "license_ref": "9b02e1cebab4072c9bcf66a1fc1d21c0d60a8fc5c95e58e643b8bab6c866bca3"
+            }
+          },
+          "issued_at": "2026-10-18T00:00:00Z",
+          "nonce": "WltYWV5fXF1SU1BRVldUVQ",
+          "req_sha256": "1cc6bb6916f907b566729cfdcd2d1d1168809d80b42a9579a4336516e6654fa7"
+        },
+        "sig": "JtBwC9a9_lkdTFmJYHGStjfsaC15nyTSO4ufFmCs_6mcjUYS5iwVcTZ7J010F3vuU_AV-RenOXuaruXye3U1Bg",
+        "kid": "pastport-test-ed25519-2026"
+      }
+    },
+    {
+      "label": "v4_get_illicit_stale_all_false",
+      "description": "P7-M1: same player as v1, but every claim is past the 90-day re-attest window (stale/expired). Every row is EXACTLY {licensed:false, revision:0, expires_at:null, license_ref:null} -- byte-identical to an unknown/opted-out/banned/no-claim player. No prior revision, no past expires_at, no license_ref, no status/tier/cache_seconds.",
+      "request": {
+        "method": "GET",
+        "path": "/v1/licenses",
+        "query_params": [
+          [
+            "illicit_id",
+            "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+          ]
+        ],
+        "timestamp": 1792281630,
+        "nonce": "ICEiIyQlJicoKSorLC0uLw",
+        "body": "",
+        "key_id": "codcity-test-ed25519-2026",
+        "canonical_request_string": "GET\n/v1/licenses\nillicit_id=a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\n1792281630\nICEiIyQlJicoKSorLC0uLw\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\ncodcity-test-ed25519-2026",
+        "req_sha256": "bba956c78485746031b6dc369a0b3eee48dccb134028af5ee24b6bbf00e06427"
+      },
+      "payload": {
+        "type": "pastport.license.v1",
+        "kid": "pastport-test-ed25519-2026",
+        "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+        "subject": null,
+        "illicit_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+        "licenses": {
+          "RCDE52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "RJAE52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "RVYE52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "SC7E52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          },
+          "SM8E52": {
+            "licensed": false,
+            "revision": 0,
+            "expires_at": null,
+            "license_ref": null
+          }
+        },
+        "issued_at": "2026-10-18T00:00:30Z",
+        "nonce": "ICEiIyQlJicoKSorLC0uLw",
+        "req_sha256": "bba956c78485746031b6dc369a0b3eee48dccb134028af5ee24b6bbf00e06427"
+      },
+      "jcs_payload_utf8_hex": "7b22636c69656e745f6964223a2263306465633064652d303030302d343030302d383030302d303030303030303063306465222c22696c6c696369745f6964223a2261316232633364342d653566362d346137622d386339642d306531663261336234633564222c226973737565645f6174223a22323032362d31302d31385430303a30303a33305a222c226b6964223a2270617374706f72742d746573742d656432353531392d32303236222c226c6963656e736573223a7b22524344453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22524a41453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22525659453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534337453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534d38453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d7d2c226e6f6e6365223a22494345694979516c4a69636f4b536f724c4330754c77222c227265715f736861323536223a2262626139353663373834383537343630333162366463333639613062336565653438646363623133343032386166356565323462366262663030653036343237222c227375626a656374223a6e756c6c2c2274797065223a2270617374706f72742e6c6963656e73652e7631227d",
+      "signed_message_hex": "70617374706f72742f6c6963656e73652d726573706f6e73652f7631007b22636c69656e745f6964223a2263306465633064652d303030302d343030302d383030302d303030303030303063306465222c22696c6c696369745f6964223a2261316232633364342d653566362d346137622d386339642d306531663261336234633564222c226973737565645f6174223a22323032362d31302d31385430303a30303a33305a222c226b6964223a2270617374706f72742d746573742d656432353531392d32303236222c226c6963656e736573223a7b22524344453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22524a41453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22525659453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534337453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d2c22534d38453532223a7b22657870697265735f6174223a6e756c6c2c226c6963656e73655f726566223a6e756c6c2c226c6963656e736564223a66616c73652c227265766973696f6e223a307d7d2c226e6f6e6365223a22494345694979516c4a69636f4b536f724c4330754c77222c227265715f736861323536223a2262626139353663373834383537343630333162366463333639613062336565653438646363623133343032386166356565323462366262663030653036343237222c227375626a656374223a6e756c6c2c2274797065223a2270617374706f72742e6c6963656e73652e7631227d",
+      "envelope": {
+        "payload": {
+          "type": "pastport.license.v1",
+          "kid": "pastport-test-ed25519-2026",
+          "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+          "subject": null,
+          "illicit_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+          "licenses": {
+            "RCDE52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "RJAE52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "RVYE52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "SC7E52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            },
+            "SM8E52": {
+              "licensed": false,
+              "revision": 0,
+              "expires_at": null,
+              "license_ref": null
+            }
+          },
+          "issued_at": "2026-10-18T00:00:30Z",
+          "nonce": "ICEiIyQlJicoKSorLC0uLw",
+          "req_sha256": "bba956c78485746031b6dc369a0b3eee48dccb134028af5ee24b6bbf00e06427"
+        },
+        "sig": "N8HTFGDNgMFEaOCeuKW7Js4xXSyBs4UKD0GCZdpM1rGWDPFuorVA4q1juGuOPEtA-0lygOjukKNycog2xHXdAQ",
+        "kid": "pastport-test-ed25519-2026"
+      }
+    }
+  ],
+  "webhook_vectors": [
+    {
+      "label": "w1_webhook_license_released",
+      "description": "Outbound PastPort -> cod.city webhook (license.released, seller side). HMAC-SHA256, hex, over the 8-line string. TEST-ONLY secret.",
+      "secret_utf8_TEST_ONLY": "TEST-ONLY-pastport-webhook-secret-do-not-use-in-prod",
+      "method": "POST",
+      "path": "/v1/pastport/webhook",
+      "headers": {
+        "X-PastPort-Key-Id": "codcity-webhook-test-2026",
+        "X-PastPort-Timestamp": "1792281660",
+        "X-PastPort-Nonce": "MDEyMzQ1Njc4OTo7PD0-Pw",
+        "X-PastPort-Event-Id": "e7e7e7e7-0000-4000-8000-0000000000e1",
+        "X-PastPort-Signature": "b9d020e70c5c2eac2d702c45844d1f621617a871a0576f6fa1eb19281d8ccd09"
+      },
+      "body": "{\"event_id\":\"e7e7e7e7-0000-4000-8000-0000000000e1\",\"game_id\":\"SC7E52\",\"illicit_id\":\"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\",\"license_ref\":\"9b02e1cebab4072c9bcf66a1fc1d21c0d60a8fc5c95e58e643b8bab6c866bca3\",\"occurred_at\":\"2026-10-18T00:00:55Z\",\"revision\":8,\"type\":\"license.released\"}",
+      "body_sha256_hex": "945123c9653613464876d704299387e587cbfaa3e6d8f27237e2debe93637d96",
+      "hmac_input_string": "pastport-webhook-v1\nPOST\n/v1/pastport/webhook\n1792281660\nMDEyMzQ1Njc4OTo7PD0-Pw\ne7e7e7e7-0000-4000-8000-0000000000e1\ncodcity-webhook-test-2026\n945123c9653613464876d704299387e587cbfaa3e6d8f27237e2debe93637d96",
+      "hmac_input_utf8_hex": "70617374706f72742d776562686f6f6b2d76310a504f53540a2f76312f70617374706f72742f776562686f6f6b0a313739323238313636300a4d4445794d7a51314e6a63344f546f375044302d50770a65376537653765372d303030302d343030302d383030302d3030303030303030303065310a636f64636974792d776562686f6f6b2d746573742d323032360a39343531323363393635333631333436343837366437303432393933383765353837636266616133653664386632373233376532646562653933363337643936",
+      "signature_hex": "b9d020e70c5c2eac2d702c45844d1f621617a871a0576f6fa1eb19281d8ccd09"
+    }
+  ],
+  "request_signature_vectors": [
+    {
+      "label": "r1_operator_request_signature",
+      "description": "Inbound cod.city -> PastPort GET /v1/licenses (same request as v1). Ed25519 over the UTF-8 7-line canonical string, no trailing newline, no domain prefix. TEST-ONLY operator key.",
+      "method": "GET",
+      "path": "/v1/licenses",
+      "query_params": [
+        [
+          "illicit_id",
+          "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+        ]
+      ],
+      "url_query": "illicit_id=a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "headers": {
+        "X-PastPort-Key-Id": "codcity-test-ed25519-2026",
+        "X-PastPort-Timestamp": "1792281540",
+        "X-PastPort-Nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "X-PastPort-Signature": "aoN4w2ekGRnn2i7CZiB_Xt5azhhM-kEPMcfEZ8tSQu-VIc3VRX_IT3vB59adBNN6F6A6grcHzOP5-gMAKycIDg"
+      },
+      "canonical_request_string": "GET\n/v1/licenses\nillicit_id=a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\n1792281540\nAAECAwQFBgcICQoLDA0ODw\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\ncodcity-test-ed25519-2026",
+      "canonical_request_utf8_hex": "4745540a2f76312f6c6963656e7365730a696c6c696369745f69643d61316232633364342d653566362d346137622d386339642d3065316632613362346335640a313739323238313534300a41414543417751464267634943516f4c4441304f44770a653362306334343239386663316331343961666266346338393936666239323432376165343165343634396239333463613439353939316237383532623835350a636f64636974792d746573742d656432353531392d32303236",
+      "req_sha256": "a6233e66472b1582a3e390a9771aad5b22db3e2cc4c5db2fab0e8b0c42736c45",
+      "signature_base64url": "aoN4w2ekGRnn2i7CZiB_Xt5azhhM-kEPMcfEZ8tSQu-VIc3VRX_IT3vB59adBNN6F6A6grcHzOP5-gMAKycIDg"
+    }
+  ],
+  "license_ref_vectors": [
+    {
+      "label": "l1_license_ref_RJAE52",
+      "description": "license_ref for RJAE52 in v1/v3/w1 (TEST-ONLY K_ref).",
+      "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+      "claim_ref_internal_never_on_wire": "0c1a0000-0000-4000-8000-00000000c1a1",
+      "hmac_input_utf8_hex": "63306465633064652d303030302d343030302d383030302d3030303030303030633064650030633161303030302d303030302d343030302d383030302d303030303030303063316131",
+      "license_ref": "3e157df3a5cd650e45d1ac49140696c723ba822da593c0f3d33abadba23c1fd0"
+    },
+    {
+      "label": "l2_license_ref_SC7E52",
+      "description": "license_ref for SC7E52 in v1/v3/w1 (TEST-ONLY K_ref).",
+      "client_id": "c0dec0de-0000-4000-8000-00000000c0de",
+      "claim_ref_internal_never_on_wire": "0c1a0000-0000-4000-8000-00000000c1a7",
+      "hmac_input_utf8_hex": "63306465633064652d303030302d343030302d383030302d3030303030303030633064650030633161303030302d303030302d343030302d383030302d303030303030303063316137",
+      "license_ref": "9b02e1cebab4072c9bcf66a1fc1d21c0d60a8fc5c95e58e643b8bab6c866bca3"
+    }
+  ],
+  "key_id_rule": "Line 7 of the request-signing string is the exact X-PastPort-Key-Id value, i.e. the operator's request_ed25519 key id (here codcity-test-ed25519-2026), never PastPort's response kid. Request, webhook and response key ids are three separate namespaces (P8-L1/P8-L2).",
+  "webhook_path_note": "w1's HMAC covers path /v1/pastport/webhook. A fixture test must feed the vector's path to the verifier; production verifies against the path exactly as received (P8-I2)."
+}

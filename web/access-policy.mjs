@@ -16,7 +16,7 @@ export function hasGameAccess(status, now = Date.now()) {
   return hasVerifiedAccount(status) &&
     access?.status === 'verified' && Number.isSafeInteger(access.expiresAt) && access.expiresAt > now &&
     REQUIRED_TITLES.every(title => access.titles?.[title]?.status === 'verified' &&
-      ['steam', 'xbox', 'psn'].includes(access.titles[title].provider));
+      ['steam', 'xbox', 'psn', 'disc'].includes(access.titles[title].provider));
 }
 export function channelAccessible(channel, status, now = Date.now()) {
   return channel === 'customize' || ['multiplayer', 'zombies', 'survival', 'coop', 'director'].includes(channel) && hasGameAccess(status, now);
