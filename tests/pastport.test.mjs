@@ -432,44 +432,51 @@ test('small-order and non-canonical verify keys are dropped at load', () => {
 });
 
 test('an invalid or unset PastPort URL does not crash and stays not-licensed', async () => {
+  const previousEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
   const quiet = { error() {}, warn() {} };
-  assert.equal(pastPortBaseUrl('http://pastport.example').ok, false);
-  assert.equal(pastPortBaseUrl('https://user:pass@pastport.example').ok, false);
-  assert.equal(pastPortBaseUrl('').ok, false);
-  const http = createLicenseProviders({
-    CODCITY_PROVIDER_PASTPORT: '1', CODCITY_PASTPORT_URL: 'http://pastport.example', CODCITY_PASTPORT_KEY_ID: 'k',
-    CODCITY_PASTPORT_KEY: pem, CODCITY_PASTPORT_VERIFY_KEYS: VERIFY_KEYS, CODCITY_PASTPORT_CLIENT_ID: CLIENT,
-  }, { log: quiet });
-  assert.equal(http.pastport.enabled, false);
-  assert.equal((await http.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
-  const unset = createLicenseProviders({ CODCITY_PROVIDER_PASTPORT: '1' }, { log: quiet, fetchImpl: async () => { throw Error('called'); } });
-  assert.equal((await unset.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
-  const webhookBase = {
-    CODCITY_PROVIDER_PASTPORT: '1', CODCITY_PASTPORT_URL: 'https://pastport.example', CODCITY_PASTPORT_KEY_ID: 'cod-1',
-    CODCITY_PASTPORT_KEY: pem, CODCITY_PASTPORT_VERIFY_KEYS: VERIFY_KEYS, CODCITY_PASTPORT_CLIENT_ID: CLIENT,
-  };
-  const clocked = { log: quiet, now: () => NOW, fetchImpl: async () => { throw Error('no'); } };
-  const absent = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
-  const asRequest = webhookRequest({ keyId: 'cod-1' });
-  assert.equal(absent.pastport.webhook(asRequest.headers, asRequest.raw).status, 503);
-  const shared = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_KEY_ID: 'cod-1', CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
-  assert.equal(shared.pastport.webhook(asRequest.headers, asRequest.raw).status, 503);
-  const separate = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_KEY_ID: WEBHOOK_KEY, CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
-  const hooked = webhookRequest({ keyId: WEBHOOK_KEY });
-  assert.equal(separate.pastport.webhook(hooked.headers, hooked.raw).status, 200);
-  const mapped = createLicenseProviders({
-    ...webhookBase,
-    CODCITY_PASTPORT_WEBHOOK_SECRET: JSON.stringify({ 'cod-1': WEBHOOK_SECRET, [WEBHOOK_KEY]: WEBHOOK_SECRET }),
-  }, clocked);
-  assert.equal(mapped.pastport.webhook(asRequest.headers, asRequest.raw).status, 401);
-  assert.equal(mapped.pastport.webhook(hooked.headers, hooked.raw).status, 200);
-  assert.equal(parsePastPortWebhookSecrets('TEST-ONLY-pastport-kref-do-not-use-in-prod', WEBHOOK_KEY).size, 0);
-  const noClient = createLicenseProviders({
-    CODCITY_PROVIDER_PASTPORT: '1', CODCITY_PASTPORT_URL: 'https://pastport.example', CODCITY_PASTPORT_KEY_ID: 'cod-1',
-    CODCITY_PASTPORT_KEY: pem, CODCITY_PASTPORT_VERIFY_KEYS: VERIFY_KEYS,
-  }, { log: quiet, fetchImpl: async () => { throw Error('called'); } });
-  assert.equal(noClient.pastport.enabled, false);
-  assert.equal((await noClient.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
+  try {
+    assert.equal(pastPortBaseUrl('http://pastport.example').ok, false);
+    assert.equal(pastPortBaseUrl('https://user:pass@pastport.example').ok, false);
+    assert.equal(pastPortBaseUrl('').ok, false);
+    const http = createLicenseProviders({
+      CODCITY_PROVIDER_PASTPORT: '1', CODCITY_PASTPORT_URL: 'http://pastport.example', CODCITY_PASTPORT_KEY_ID: 'k',
+      CODCITY_PASTPORT_KEY: pem, CODCITY_PASTPORT_VERIFY_KEYS: VERIFY_KEYS, CODCITY_PASTPORT_CLIENT_ID: CLIENT,
+    }, { log: quiet });
+    assert.equal(http.pastport.enabled, false);
+    assert.equal((await http.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
+    const unset = createLicenseProviders({ CODCITY_PROVIDER_PASTPORT: '1' }, { log: quiet, fetchImpl: async () => { throw Error('called'); } });
+    assert.equal((await unset.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
+    const webhookBase = {
+      CODCITY_PROVIDER_PASTPORT: '1', CODCITY_PASTPORT_URL: 'https://pastport.example', CODCITY_PASTPORT_KEY_ID: 'cod-1',
+      CODCITY_PASTPORT_KEY: pem, CODCITY_PASTPORT_VERIFY_KEYS: VERIFY_KEYS, CODCITY_PASTPORT_CLIENT_ID: CLIENT,
+    };
+    const clocked = { log: quiet, now: () => NOW, fetchImpl: async () => { throw Error('no'); } };
+    const absent = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
+    const asRequest = webhookRequest({ keyId: 'cod-1' });
+    assert.equal(absent.pastport.webhook(asRequest.headers, asRequest.raw).status, 503);
+    const shared = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_KEY_ID: 'cod-1', CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
+    assert.equal(shared.pastport.webhook(asRequest.headers, asRequest.raw).status, 503);
+    const separate = createLicenseProviders({ ...webhookBase, CODCITY_PASTPORT_WEBHOOK_KEY_ID: WEBHOOK_KEY, CODCITY_PASTPORT_WEBHOOK_SECRET: WEBHOOK_SECRET }, clocked);
+    const hooked = webhookRequest({ keyId: WEBHOOK_KEY });
+    assert.equal(separate.pastport.webhook(hooked.headers, hooked.raw).status, 200);
+    const mapped = createLicenseProviders({
+      ...webhookBase,
+      CODCITY_PASTPORT_WEBHOOK_SECRET: JSON.stringify({ 'cod-1': WEBHOOK_SECRET, [WEBHOOK_KEY]: WEBHOOK_SECRET }),
+    }, clocked);
+    assert.equal(mapped.pastport.webhook(asRequest.headers, asRequest.raw).status, 401);
+    assert.equal(mapped.pastport.webhook(hooked.headers, hooked.raw).status, 200);
+    assert.equal(parsePastPortWebhookSecrets('TEST-ONLY-pastport-kref-do-not-use-in-prod', WEBHOOK_KEY).size, 0);
+    const noClient = createLicenseProviders({
+      CODCITY_PROVIDER_PASTPORT: '1', CODCITY_PASTPORT_URL: 'https://pastport.example', CODCITY_PASTPORT_KEY_ID: 'cod-1',
+      CODCITY_PASTPORT_KEY: pem, CODCITY_PASTPORT_VERIFY_KEYS: VERIFY_KEYS,
+    }, { log: quiet, fetchImpl: async () => { throw Error('called'); } });
+    assert.equal(noClient.pastport.enabled, false);
+    assert.equal((await noClient.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
+  } finally {
+    if (previousEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnv;
+  }
 });
 
 test('unknown top-level and row keys are ignored when the signature covers them', () => {
@@ -486,36 +493,37 @@ test('unknown top-level and row keys are ignored when the signature covers them'
 });
 
 test('the published test kid and public key are refused outside tests', () => {
-  const testKid = 'pastport-test-ed25519-2026';
-  const testKey = 'PM0kHP_Js2GARLl9A22GFFk9iwF8NA8d7odzOFUXZUs';
-  const map = JSON.stringify({
-    [testKid]: { key: testKey, not_after: NOT_AFTER },
-    alias: { key: testKey, not_after: NOT_AFTER },
-    'past-1': { key: jwk.x, not_after: NOT_AFTER },
-  });
-  const blocked = parsePastPortVerifyKeys(map);
-  assert.equal(blocked.has(testKid), false);
-  assert.equal(blocked.has('alias'), false);
-  assert.equal(blocked.has('past-1'), true);
-  assert.equal(parsePastPortVerifyKeys(map, { allowTestKeys: true }).has(testKid), false);
-  const operatorRaw = Buffer.from('2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40', 'hex').toString('base64url');
-  const operatorMap = JSON.stringify({ 'codcity-test-ed25519-2026': { key: operatorRaw, not_after: NOT_AFTER } });
-  assert.equal(parsePastPortVerifyKeys(operatorMap).size, 0);
-  assert.equal(parsePastPortVerifyKeys(operatorMap, { allowTestKeys: true }).size, 0);
-  const webhookMap = JSON.stringify({ 'codcity-webhook-test-2026': 'TEST-ONLY-pastport-webhook-secret-do-not-use-in-prod', 'cod-1': WEBHOOK_SECRET });
-  assert.equal(parsePastPortWebhookSecrets(webhookMap).has('codcity-webhook-test-2026'), false);
-  assert.equal(parsePastPortWebhookSecrets(webhookMap).has('cod-1'), true);
-  assert.equal(parsePastPortWebhookSecrets(webhookMap, '', { allowTestKeys: true }).has('codcity-webhook-test-2026'), false);
-  const quiet = { error() {}, warn() {} };
-  const blockedProvider = createPastPortProvider({
-    enabled: true, baseUrl: 'https://pastport.example', keyId: 'codcity-test-ed25519-2026',
-    privateKey: 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100',
-    verifyKeys: VERIFY_KEYS, clientId: CLIENT, log: quiet,
-  });
-  assert.equal(blockedProvider.enabled, false);
   const previous = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'test';
+  process.env.NODE_ENV = 'production';
   try {
+    const testKid = 'pastport-test-ed25519-2026';
+    const testKey = 'PM0kHP_Js2GARLl9A22GFFk9iwF8NA8d7odzOFUXZUs';
+    const map = JSON.stringify({
+      [testKid]: { key: testKey, not_after: NOT_AFTER },
+      alias: { key: testKey, not_after: NOT_AFTER },
+      'past-1': { key: jwk.x, not_after: NOT_AFTER },
+    });
+    const blocked = parsePastPortVerifyKeys(map);
+    assert.equal(blocked.has(testKid), false);
+    assert.equal(blocked.has('alias'), false);
+    assert.equal(blocked.has('past-1'), true);
+    assert.equal(parsePastPortVerifyKeys(map, { allowTestKeys: true }).has(testKid), false);
+    const operatorRaw = Buffer.from('2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40', 'hex').toString('base64url');
+    const operatorMap = JSON.stringify({ 'codcity-test-ed25519-2026': { key: operatorRaw, not_after: NOT_AFTER } });
+    assert.equal(parsePastPortVerifyKeys(operatorMap).size, 0);
+    assert.equal(parsePastPortVerifyKeys(operatorMap, { allowTestKeys: true }).size, 0);
+    const webhookMap = JSON.stringify({ 'codcity-webhook-test-2026': 'TEST-ONLY-pastport-webhook-secret-do-not-use-in-prod', 'cod-1': WEBHOOK_SECRET });
+    assert.equal(parsePastPortWebhookSecrets(webhookMap).has('codcity-webhook-test-2026'), false);
+    assert.equal(parsePastPortWebhookSecrets(webhookMap).has('cod-1'), true);
+    assert.equal(parsePastPortWebhookSecrets(webhookMap, '', { allowTestKeys: true }).has('codcity-webhook-test-2026'), false);
+    const quiet = { error() {}, warn() {} };
+    const blockedProvider = createPastPortProvider({
+      enabled: true, baseUrl: 'https://pastport.example', keyId: 'codcity-test-ed25519-2026',
+      privateKey: 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100',
+      verifyKeys: VERIFY_KEYS, clientId: CLIENT, log: quiet,
+    });
+    assert.equal(blockedProvider.enabled, false);
+    process.env.NODE_ENV = 'test';
     assert.equal(parsePastPortVerifyKeys(map).has(testKid), true);
     assert.equal(parsePastPortVerifyKeys(operatorMap).has('codcity-test-ed25519-2026'), true);
     assert.equal(parsePastPortWebhookSecrets(webhookMap).has('codcity-webhook-test-2026'), true);

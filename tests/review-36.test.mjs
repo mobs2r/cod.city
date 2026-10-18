@@ -840,6 +840,182 @@ test('reportAudit warns when Omerta rejects the row', async () => {
   }
 });
 
+test('denied attempts are paced before authorization, and an allowed admin is not', async () => {
+  let clock = 1_000_000;
+  let auths = 0;
+  const sent = [];
+  const admin = createMatchAdmin({
+    now: () => clock,
+    authorize: async () => { auths += 1; return { allowed: false, error: 'Admin role required.' }; },
+    apply: async () => { throw new Error('apply must not run'); },
+    audit: row => { sent.push({ action: row.action, result: row.result }); },
+    resolveServer: () => 'match',
+  });
+  const actor = { verified: true, linkId: ADMIN_LINK, name: 'adm' };
+  assert.equal((await admin.handle(actor, { action: 'kick', target: 'guest' })).status, 403);
+  assert.equal(auths, 1);
+  assert.deepEqual(sent, [{ action: 'kick', result: 'denied' }]);
+  const paced = await admin.handle(actor, { action: 'grant_owner', target: 'guest' });
+  assert.equal(paced.status, 429);
+  assert.equal(auths, 1, 'a repeat denial does not look up the role');
+  assert.equal(sent.length, 1, 'a repeat denial does not write another audit');
+  clock += 10_000;
+  assert.equal((await admin.handle(actor, { action: 'kick', target: 'guest' })).status, 403);
+  assert.equal(auths, 2);
+  const other = await admin.handle({ verified: true, linkId: PLAYER_LINK, name: 'p' }, { action: 'kick', target: 'guest' });
+  assert.equal(other.status, 403);
+  assert.equal(auths, 3);
+  let audits = 0;
+  const anon = createMatchAdmin({
+    now: () => clock,
+    authorize: async () => { throw new Error('authorize must not run'); },
+    apply: async () => { throw new Error('apply must not run'); },
+    audit: () => { audits += 1; },
+  });
+  assert.equal((await anon.handle({ verified: false }, { action: 'kick' }, { ip: '203.0.113.8' })).status, 401);
+  assert.equal(audits, 1);
+  assert.equal((await anon.handle({ verified: false }, { action: 'kick' }, { ip: '203.0.113.8' })).status, 429);
+  assert.equal(audits, 1);
+  assert.equal((await anon.handle({ verified: false }, { action: 'kick' }, { ip: '::ffff:203.0.113.9' })).status, 401);
+  assert.equal(audits, 2);
+  let allowedAuths = 0;
+  let allowedAudits = 0;
+  const allowed = createMatchAdmin({
+    now: () => clock,
+    paceMs: 1000,
+    authorize: async () => { allowedAuths += 1; return { allowed: true, role: 'admin', immunity: 80 }; },
+    apply: async () => ({ ok: true }),
+    resolveServer: () => 'match',
+    audit: () => { allowedAudits += 1; },
+  });
+  assert.equal((await allowed.handle(actor, { action: 'announce', text: 'one' })).status, 200);
+  clock += 1000;
+  assert.equal((await allowed.handle(actor, { action: 'announce', text: 'two' })).status, 200);
+  const fast = await allowed.handle(actor, { action: 'announce', text: 'three' });
+  assert.equal(fast.status, 429);
+  assert.equal(fast.body.admin, true);
+  assert.equal(allowedAuths, 3);
+  assert.equal(allowedAudits, 2, 'the one-second pace does not call Omerta');
+});
+
+test('eight refused commands stop the next attempt before authorization', async () => {
+  let clock = 0;
+  let auths = 0;
+  const admin = createMatchAdmin({
+    now: () => clock,
+    paceMs: 0,
+    authorize: async () => { auths += 1; return { allowed: true, role: 'admin', immunity: 80 }; },
+    apply: async () => { throw new Error('apply must not run'); },
+    audit: () => {},
+    resolveServer: () => 'match',
+  });
+  const actor = { verified: true, linkId: ADMIN_LINK, name: 'adm' };
+  for (let i = 0; i < 8; i += 1) assert.equal((await admin.handle(actor, { action: 'nuke', target: 'x' })).status, 400);
+  assert.equal(auths, 8);
+  const stopped = await admin.handle(actor, { action: 'announce', text: 'hi' });
+  assert.equal(stopped.status, 429);
+  assert.equal(auths, 8);
+});
+
+test('one address cannot fan denied attempts across accounts', async () => {
+  let auths = 0;
+  const admin = createMatchAdmin({
+    now: () => 0,
+    paceMs: 0,
+    ipDenyLimit: 2,
+    authorize: async () => { auths += 1; return { allowed: false, error: 'Admin role required.' }; },
+    apply: async () => { throw new Error('apply must not run'); },
+    audit: () => {},
+  });
+  const ip = '198.51.100.10';
+  const account = linkId => ({ verified: true, linkId, name: 'p' });
+  assert.equal((await admin.handle(account(ADMIN_LINK), { action: 'kick', target: 'g' }, { ip })).status, 403);
+  assert.equal((await admin.handle(account(PLAYER_LINK), { action: 'kick', target: 'g' }, { ip })).status, 403);
+  const third = '44444444-4444-4444-8444-444444444444';
+  assert.equal((await admin.handle(account(third), { action: 'kick', target: 'g' }, { ip })).status, 429);
+  assert.equal(auths, 2);
+});
+
+test('a burst during the role check does not authorize twice or fan out past the address cap', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let auths = 0;
+  const sent = [];
+  const admin = createMatchAdmin({
+    now: () => 1_000_000,
+    authorize: async () => { auths += 1; await gate; return { allowed: false, error: 'Admin role required.' }; },
+    apply: async () => { throw new Error('apply must not run'); },
+    audit: row => { sent.push(row.action); },
+  });
+  const actor = { verified: true, linkId: ADMIN_LINK, name: 'adm' };
+  const first = admin.handle(actor, { action: 'kick', target: 'guest' });
+  const paced = await admin.handle(actor, { action: 'grant_owner', target: 'guest' });
+  assert.equal(paced.status, 429);
+  assert.equal(auths, 1);
+  assert.equal(sent.length, 0);
+  release();
+  assert.equal((await first).status, 403);
+  assert.equal(auths, 1);
+  assert.deepEqual(sent, ['kick']);
+
+  let fanAuths = 0;
+  let fanRelease;
+  const fanGate = new Promise(resolve => { fanRelease = resolve; });
+  const fan = createMatchAdmin({
+    now: () => 1_000_000,
+    paceMs: 0,
+    ipDenyLimit: 2,
+    authorize: async () => { fanAuths += 1; await fanGate; return { allowed: false, error: 'Admin role required.' }; },
+    apply: async () => { throw new Error('apply must not run'); },
+    audit: () => {},
+  });
+  const ip = '198.51.100.20';
+  const account = linkId => ({ verified: true, linkId, name: 'p' });
+  const third = '44444444-4444-4444-8444-444444444444';
+  const left = fan.handle(account(ADMIN_LINK), { action: 'kick', target: 'g' }, { ip });
+  const right = fan.handle(account(PLAYER_LINK), { action: 'kick', target: 'g' }, { ip });
+  const extra = await fan.handle(account(third), { action: 'kick', target: 'g' }, { ip });
+  assert.equal(extra.status, 429);
+  assert.equal(fanAuths, 2);
+  fanRelease();
+  assert.equal((await left).status, 403);
+  assert.equal((await right).status, 403);
+  assert.equal(fanAuths, 2);
+});
+
+test('reportAudit sends only actions Omerta accepts', async () => {
+  const bodies = [];
+  const errors = [];
+  const originalError = console.error;
+  console.error = (...args) => errors.push(args.map(String).join(' '));
+  try {
+    const api = createOmertaIntegration({
+      origin: 'https://omerta.example',
+      apiKey: 'k'.repeat(32),
+      fetchImpl: async (_url, init) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({}) }; },
+    });
+    const denied = await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'say', server: '', result: 'denied' });
+    assert.equal(denied.ok, true);
+    assert.equal(bodies[0].action, 'announce');
+    assert.equal(bodies[0].result, 'denied');
+    const junk = await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'grant_owner', target: 'guest', server: '', result: 'denied' });
+    assert.equal(junk.ok, false);
+    assert.equal(junk.sent, false);
+    assert.equal(bodies.length, 1);
+    assert.match(errors.join('\n'), /Omerta audit was not sent \(grant_owner denied\): action is not one Omerta accepts/);
+    assert.match(errors.join('\n'), /The local audit row was kept/);
+    const banall = await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'banall', target: 'guest', server: 'match', result: 'ok' });
+    assert.equal(banall.ok, true);
+    assert.equal(bodies.at(-1).action, 'ban');
+    assert.equal(bodies.at(-1).result, 'ok');
+    const restart = await api.reportAudit({ actor: { linkId: ADMIN_LINK }, action: 'restart', server: 'match', result: 'ok' });
+    assert.equal(restart.ok, true);
+    assert.equal(bodies.at(-1).action, 'end');
+  } finally {
+    console.error = originalError;
+  }
+});
+
 test('an admin stored with an uppercase link keeps immunity to kick and ban', async () => {
   const rootDir = await mkdtemp(join(tmpdir(), 'codcity-upper-'));
   const upper = 'ABCDEFAB-CDEF-4ABC-8DEF-ABCDEFABCDEF';

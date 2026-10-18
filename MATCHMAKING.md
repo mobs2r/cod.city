@@ -465,8 +465,22 @@ record it, the message is `Banned <name> here for 15 minutes. <Omerta error>. Om
 Omerta is sent two audit rows for that case, both with the target link:
 `kick` with result `ok`, and `ban` with result `refused`. The same pair is
 sent when a lifted owner or protected target already dropped the player.
-Omerta accepts only `ok`, `refused`, and `denied`. A local log line may say
-`partial`. A rejected audit post is logged with `console.warn`.
+Omerta accepts only `ok`, `refused`, and `denied`, and only the actions
+`players`, `kick`, `ban`, `end`, and `announce`. `say` is sent as `announce`,
+`restart` as `end`, and `banall` or `banid` as `ban`. Any other action is
+kept in the local audit and is not posted; that miss is logged with
+`console.error`. A local log line may say `partial`. A rejected audit post
+is logged with `console.warn`.
+Denied attempts are paced before the role check: one per 10 seconds for a
+link id, or for the socket address when the attempt has no link id. A bad
+command from someone who is already an admin counts toward 8 refusals a
+minute. One socket address is also capped at 30 of those attempts a minute,
+so several accounts cannot share the pace. Over the limit the route returns
+429 and does not look up the role, write an audit row, or call Omerta. A
+second attempt that arrives while that check is still running is refused the
+same way, including when several accounts share one socket address and the
+address is already at its cap. An allowed admin's own commands stay on the
+one-second pace. That 429 does not write an audit row either.
 The audit server is the server the command resolved to, not the client's
 `server` field. A denied row with no resolved server is posted with server
 `''`. Any other empty server is not posted. `/api/match/admin` returns

@@ -389,6 +389,11 @@ async function readJson(request) {
     throw error;
   }
 }
+function clientAddress(request) {
+  const text = String(request?.socket?.remoteAddress || '').replace(/^::ffff:/i, '').trim();
+  if (!text || text.length > 64 || /[\u0000-\u001f\s]/.test(text)) return '';
+  return text;
+}
 function sameOriginJson(request) {
   let sameOrigin = false;
   try {
@@ -878,7 +883,7 @@ async function onRequest(request, response) {
     const admin = matchAdmin();
     if (!admin) { json(response, 503, { error: 'Rejected.' }); return; }
     try {
-      const result = await admin.handle(account, await readJson(request));
+      const result = await admin.handle(account, await readJson(request), { ip: clientAddress(request) });
       const shown = matchAdminRouteResult(result);
       json(response, shown.status, shown.body);
     } catch { json(response, 503, { error: 'Rejected.' }); }

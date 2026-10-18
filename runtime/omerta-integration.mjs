@@ -197,6 +197,16 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { status: response.status, ok: response.ok };
   }
   const BAN_REASONS = new Set(['cheating', 'exploiting', 'griefing', 'harassment', 'hate_speech', 'impersonation', 'ban_evasion', 'underage', 'spam', 'other']);
+  // Omerta's audit CHECK. players, kick, ban, end, and announce are the only
+  // action values that route accepts. say, restart, banall, and banid are the
+  // same operations under the local command names.
+  const AUDIT_ACTIONS = new Set(['announce', 'ban', 'end', 'kick', 'players']);
+  const AUDIT_ALIAS = Object.freeze({ say: 'announce', restart: 'end', banall: 'ban', banid: 'ban' });
+  function auditAction(value) {
+    const text = String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().toLowerCase().slice(0, 32);
+    const mapped = AUDIT_ALIAS[text] || text;
+    return AUDIT_ACTIONS.has(mapped) ? mapped : '';
+  }
   // A 409 is success. A 5xx, or a call that never got a status, is retried once.
   // A 403 and a 422 are not retried. The error text and code are returned for
   // the admin. A local ban is lifted only for 403 owner_target or protected_target.
@@ -226,13 +236,19 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     // A denied probe may name no server. Omerta accepts '' for that result.
     // ok and refused still need a resolved server name.
     if (!named && row.result !== 'denied') return null;
+    const action = auditAction(row.action);
+    if (!action) {
+      const raw = String(row.action ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40);
+      console.error(`Omerta audit was not sent (${raw || 'empty'} ${row.result || ''}): action is not one Omerta accepts. The local audit row was kept.`);
+      return { ok: false, sent: false, status: 400, error: 'unsupported action' };
+    }
     const eventId = UUID.test(row.eventId || '') ? row.eventId : randomUUID();
     const targetLink = UUID.test(row.targetLinkId || '') ? row.targetLinkId : null;
     const result = await postIdempotent('/api/integrations/codcity/audit', {
       event_id: eventId,
       actor_link_id: UUID.test(row.actor?.linkId || '') ? row.actor.linkId : null,
       target_link_id: targetLink,
-      action: row.action || '',
+      action,
       target: row.target ?? null,
       server: named,
       result: row.result || '',
