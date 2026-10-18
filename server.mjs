@@ -12,7 +12,7 @@ import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
 import { applyXboxLicenses } from './runtime/license-status.mjs';
 import { applyDeveloperAccess } from './runtime/developer-access.mjs';
 import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
-import { createDiscEntitlementCache, applyDiscEntitlement, discDeliveryOpen, discBindAllowed, createRateLimit, normalizeDiscEntitlement } from './runtime/disc-entitlement.mjs';
+import { createDiscEntitlementCache, applyDiscEntitlement, browserDiscEntitlement, discDeliveryOpen, discBindAllowed, createRateLimit, normalizeDiscEntitlement } from './runtime/disc-entitlement.mjs';
 import { deriveDiscIdentity, REQUIRED_DISCS } from './web/disc-identity.mjs';
 import { createBackpackPreview } from './runtime/backpack-preview.mjs';
 import { createHostedPack } from './runtime/hosted-pack.mjs';
@@ -44,6 +44,28 @@ const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: c
 const discEntitlements = createDiscEntitlementCache({ load: linkId => omerta.discStatus({ verified: true, linkId }) });
 const allowDiscRate = createRateLimit();
 const BIND_LIMIT = 8, BIND_REVIEW_LIMIT = 4, BIND_WINDOW_MS = 60 * 60 * 1000, UNLINK_LIMIT = 6, UNLINK_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DISC_IDEMPOTENCY = /^[A-Za-z0-9_-]{8,128}$/;
+const discIdempotencySeen = new Map();
+function discIdempotencyKey(request, input) {
+  const header = request.headers['idempotency-key'];
+  const fromHeader = typeof header === 'string' ? header : '';
+  const fromBody = input?.idempotencyKey ?? input?.idempotency_key ?? '';
+  if (fromHeader && fromBody && fromHeader !== fromBody) throw Object.assign(Error('Idempotency-Key does not match.'), { statusCode: 400 });
+  const value = fromHeader || fromBody || '';
+  if (!value) return null;
+  if (!DISC_IDEMPOTENCY.test(value)) throw Object.assign(Error('Idempotency-Key is not valid.'), { statusCode: 400 });
+  return value;
+}
+function allowDisc(bucket, limit, windowMs, idem) {
+  const seen = idem ? discIdempotencySeen.get(bucket + '\0' + idem) : 0;
+  if (seen && Date.now() - seen < windowMs) return true;
+  if (!allowDiscRate(bucket, limit, windowMs)) return false;
+  if (idem) {
+    if (discIdempotencySeen.size > 5000) discIdempotencySeen.delete(discIdempotencySeen.keys().next().value);
+    discIdempotencySeen.set(bucket + '\0' + idem, Date.now());
+  }
+  return true;
+}
 async function authenticatedAccess(request) {
   const status = await illicitStatus(), account = omerta.fromRequest(request);
   if (!account) return status;
@@ -60,7 +82,7 @@ async function authenticatedAccess(request) {
   try { applyDiscEntitlement(licensed, await discEntitlements.get(account.linkId)); } catch { /* A missing disc service never becomes a grant. */ }
   return licensed;
 }
-const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey });
+const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey, tokenIp: config.bunnyTokenIp });
 const developerPack = createHostedPack({ gateway: bunnyAssets });
 const mapThumbnails = createMapThumbnails({ readSource: async descriptor => {
   if (!config.hosted) return readFile(join(root,'.runtime','host',descriptor.disc,'DATA','files',descriptor.file));
@@ -286,8 +308,9 @@ function sameSitePost(request) {
   return sameOrigin && /^application\/json(?:;|$)/i.test(request.headers['content-type'] ?? '');
 }
 
-// Signed Bunny URLs stay on the server. COEP require-corp would block a
-// cross-origin redirect unless the Pull Zone sends Cross-Origin-Resource-Policy.
+// Signed Bunny URLs stay on the server. The master-file path is pending a
+// legal and business decision; this proxy is the implementation that decision
+// still has to accept. COEP require-corp would block a cross-origin redirect.
 async function proxySignedAsset(response, signedUrl, contentType) {
   const upstream = await fetch(signedUrl, { redirect: 'error', signal: AbortSignal.timeout(120000) });
   if (!upstream.ok || !upstream.body) { await upstream.body?.cancel().catch(() => {}); json(response, 502, { error: 'Protected asset delivery failed.' }); return; }
@@ -513,13 +536,13 @@ const server = createServer(async (request, response) => {
     if (!hasGameAccess(status) || (!hasDeveloperAccess(status) && !hosted)) {
       json(response, 403, { error: 'Verified title entitlements and asset delivery permission are required before protected playable-pack delivery.' }); return;
     }
-    if (hosted) {
+    // Production never redirects the browser at Bunny. Loopback developer
+    // sessions still 302 so a local COEP page can be tested with Pull Zone headers.
+    if (hosted || config.hosted) {
       try { await proxySignedAsset(response, bunnyAssets.manifest(), 'application/json'); }
       catch { if (!response.headersSent) json(response, 502, { error: 'Protected asset delivery failed.' }); }
       return;
     }
-    // Developer grant only. A browser that follows this redirect under COEP
-    // require-corp needs Cross-Origin-Resource-Policy: cross-origin on Bunny.
     response.writeHead(302, { Location: bunnyAssets.manifest(), 'Cache-Control': 'no-store' }); response.end(); return;
   }
   if (requestUrl.pathname === '/api/discs' || requestUrl.pathname === '/api/discs/bind' || requestUrl.pathname === '/api/discs/unlink') {
@@ -527,30 +550,32 @@ const server = createServer(async (request, response) => {
     if (!account) { json(response, 401, { error: 'Sign in through Omerta Chat first.' }); return; }
     try {
       if (requestUrl.pathname === '/api/discs' && request.method === 'GET') {
-        const entitlement = await discEntitlements.get(account.linkId);
+        const entitlement = browserDiscEntitlement(await discEntitlements.get(account.linkId));
         json(response, 200, { ...entitlement, required: REQUIRED_DISCS.map(disc => ({ discCode: disc.discCode, titleId: disc.titleId, title: disc.title })) });
         return;
       }
       if (request.method !== 'POST' || !sameSitePost(request)) { json(response, 403, { error: 'Continue on Cod.City to change disc bindings.' }); return; }
       const input = await readJson(request);
-      if (requestUrl.pathname !== '/api/discs/unlink' && !allowDiscRate(account.linkId + ':bind-attempt', 20, BIND_WINDOW_MS)) { json(response, 429, { error: 'Disc verification limit reached. Try again later.' }); return; }
+      const idem = discIdempotencyKey(request, input);
+      if (requestUrl.pathname !== '/api/discs/unlink' && !allowDisc(account.linkId + ':bind-attempt', 20, BIND_WINDOW_MS, idem)) { json(response, 429, { error: 'Disc verification limit reached. Try again later.' }); return; }
       if (requestUrl.pathname === '/api/discs/unlink') {
         if (!/^[0-9a-f]{64}$/.test(input.internalId || '')) { json(response, 400, { error: 'Unknown disc.' }); return; }
-        if (!allowDiscRate(account.linkId + ':unlink', UNLINK_LIMIT, UNLINK_WINDOW_MS)) { json(response, 429, { error: 'Unlink limit reached. Try again tomorrow.' }); return; }
-        await omerta.unlinkDisc(account, input.internalId);
+        if (!allowDisc(account.linkId + ':unlink', UNLINK_LIMIT, UNLINK_WINDOW_MS, idem)) { json(response, 429, { error: 'Unlink limit reached. Try again tomorrow.' }); return; }
+        await omerta.unlinkDisc(account, input.internalId, idem);
         discEntitlements.invalidate(account.linkId);
         json(response, 200, { unlinked: true, internalId: input.internalId });
         return;
       }
       const identity = await deriveDiscIdentity(input);
       const standing = normalizeDiscEntitlement(await omerta.discStatus(account));
+      if (standing.standing === 'banned') discEntitlements.invalidate(account.linkId);
       const gate = discBindAllowed(standing);
       if (!gate.ok) { json(response, gate.statusCode, { error: gate.error }); return; }
-      if (!allowDiscRate(account.linkId + ':bind', gate.review ? BIND_REVIEW_LIMIT : BIND_LIMIT, BIND_WINDOW_MS)) { json(response, 429, { error: 'Disc verification limit reached. Try again later.' }); return; }
-      await omerta.bindDisc(account, identity);
+      if (!allowDisc(account.linkId + ':bind', gate.review ? BIND_REVIEW_LIMIT : BIND_LIMIT, BIND_WINDOW_MS, idem)) { json(response, 429, { error: 'Disc verification limit reached. Try again later.' }); return; }
+      await omerta.bindDisc(account, identity, idem);
       discEntitlements.invalidate(account.linkId);
-      const entitlement = await discEntitlements.get(account.linkId);
-      json(response, 200, { bound: true, internalId: identity.internalId, discCode: identity.discCode, titleId: identity.titleId, complete: entitlement.complete === true, review: gate.review === true });
+      const entitlement = browserDiscEntitlement(await discEntitlements.get(account.linkId));
+      json(response, 200, { bound: true, internalId: identity.internalId, discCode: identity.discCode, titleId: identity.titleId, complete: entitlement.complete === true });
     } catch (error) { json(response, error?.statusCode || 400, { error: error?.message || 'Disc verification failed.' }); }
     return;
   }

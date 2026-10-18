@@ -8,12 +8,18 @@ const EMPTY = Object.freeze({ schema: 1, complete: false, standing: 'unavailable
 // asset byte. A review-band account is refreshed sooner (soft friction).
 export function createDiscEntitlementCache({ load, now = Date.now, ttlMs = 60000, reviewTtlMs = 15000, failOpenMs = 600000 } = {}) {
   const fresh = new Map(), lastGood = new Map();
-  return {
+  const cache = {
     async get(linkId) {
       const hit = fresh.get(linkId);
       if (hit && hit.until > now()) return hit.value;
       try {
         const value = normalizeDiscEntitlement(await load(linkId), now());
+        if (value.standing === 'banned') {
+          // Drop any fail-open grant. A later Omerta outage must not serve bytes.
+          cache.invalidate(linkId);
+          fresh.set(linkId, { value, until: now() + ttlMs });
+          return value;
+        }
         fresh.set(linkId, { value, until: now() + (value.trustBand === 'review' ? reviewTtlMs : ttlMs) });
         if (value.complete && value.standing === 'clear') lastGood.set(linkId, { value, until: now() + failOpenMs });
         return value;
@@ -25,6 +31,7 @@ export function createDiscEntitlementCache({ load, now = Date.now, ttlMs = 60000
     },
     invalidate(linkId) { fresh.delete(linkId); lastGood.delete(linkId); },
   };
+  return cache;
 }
 
 export function normalizeDiscEntitlement(value, now = Date.now()) {
@@ -49,7 +56,6 @@ export function applyDiscEntitlement(status, entitlement, now = Date.now()) {
   status.discs = {
     status: entitlement.complete ? 'verified' : 'incomplete',
     standing: entitlement.standing,
-    trustBand: entitlement.trustBand,
     failOpen: entitlement.failOpen === true,
     expiresAt: entitlement.expiresAt,
     bound: entitlement.discs.map(disc => ({ discCode: disc.discCode, titleId: disc.titleId, internalId: disc.internalId })),
@@ -71,6 +77,21 @@ export function applyDiscEntitlement(status, entitlement, now = Date.now()) {
   status.assetDeliveryPermission = 'established';
   status.automaticHostedAssets = true;
   return status;
+}
+
+// Browser payloads. Trust score, band, and review status stay on the server.
+export function browserDiscEntitlement(entitlement) {
+  const standing = entitlement?.standing === 'banned' || entitlement?.standing === 'clear' ? entitlement.standing : 'unavailable';
+  return {
+    schema: 1,
+    complete: entitlement?.complete === true,
+    standing,
+    failOpen: entitlement?.failOpen === true,
+    expiresAt: entitlement?.expiresAt || 0,
+    discs: Array.isArray(entitlement?.discs) ? entitlement.discs.map(disc => ({
+      discCode: disc.discCode, titleId: disc.titleId, title: disc.title, internalId: disc.internalId, boundAt: disc.boundAt ?? null,
+    })) : [],
+  };
 }
 
 export function discDeliveryOpen(entitlement) {

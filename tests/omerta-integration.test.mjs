@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
 import { createOmertaIntegration, normalizeLocker } from '../runtime/omerta-integration.mjs';
 
 const secret = 'correct horse battery staple cod city';
@@ -31,6 +32,29 @@ test('sessions expire and tampering fails closed', () => {
   assert.equal(api.open(token.slice(0, -1) + (token.endsWith('a') ? 'b' : 'a')), null);
   clock += 31 * 24 * 60 * 60 * 1000;
   assert.equal(api.open(token), null);
+});
+
+test('disc calls sign method path body and timestamp and keep the link id out of the path', async () => {
+  let call;
+  const api = createOmertaIntegration({ origin: 'https://illicit.example', apiKey: secret, now: () => 1_800_000_000_000, fetchImpl: async (url, options) => {
+    call = { url, options };
+    return response({ standing: 'clear', discs: [], trust: { score: 9, band: 'review', review_status: 'open', overridden: false } });
+  } });
+  await api.discStatus({ verified: true, linkId });
+  const path = '/api/integrations/codcity/discs/status';
+  assert.equal(call.url, 'https://illicit.example' + path);
+  assert.equal(call.options.method, 'POST');
+  assert.doesNotMatch(call.url, /123e4567/);
+  const raw = call.options.body;
+  assert.equal(JSON.parse(raw).link_id, linkId);
+  const canonical = `POST\n${path}\n1800000000\n${createHash('sha256').update(raw).digest('hex')}`;
+  assert.equal(call.options.headers['X-CodCity-Timestamp'], '1800000000');
+  assert.equal(call.options.headers['X-CodCity-Signature'], createHmac('sha256', secret).update(canonical).digest('base64url'));
+  assert.equal(call.options.headers['X-CodCity-Key'], secret);
+  await api.bindDisc({ verified: true, linkId }, { discCode: 'RVYE52', titleId: 'waw', internalId: 'ab'.repeat(32), recipe: 'codcity-disc-id/v1', container: 'folder' }, 'retry-key-1');
+  assert.equal(call.url, 'https://illicit.example/api/integrations/codcity/discs/bind');
+  assert.equal(JSON.parse(call.options.body).idempotency_key, 'retry-key-1');
+  assert.doesNotMatch(call.url, /link|123e4567/);
 });
 
 test('locker payload keeps only renderable identifiers and bounded progress', () => {

@@ -7,7 +7,7 @@ const shortId = id => id ? `${id.slice(0, 8)}…${id.slice(-4)}` : '';
 
 export function mountDiscChannel(root, { signedIn, request, onSignIn, onChanged }) {
   const pending = new Map();
-  let remote = { discs: [], standing: null, trustBand: null, complete: false };
+  let remote = { discs: [], standing: null, complete: false };
   let note = 'Choose the extracted folders for your five Wii discs.';
   let busy = false;
 
@@ -27,7 +27,7 @@ export function mountDiscChannel(root, { signedIn, request, onSignIn, onChanged 
       return `<li class="disc-slot${owned ? ' is-bound' : ''}"><div><b>${escapeHTML(spec.title)}</b><small>${spec.discCode} · ${escapeHTML(spec.titleId)}</small><span>${escapeHTML(state)}</span><small>${escapeHTML(detail)}</small></div>${actions}</li>`;
     }).join('');
     root.innerHTML = `<header class="city-dialog-head"><div><small>cod.city · DiSC</small><h1>Disc channel</h1></div><button type="button" data-disc-close aria-label="Back to channels">×</button></header>
-      <div class="city-dialog-body disc-channel"><p class="disc-lead">${remote.standing === 'banned' ? 'A global ban blocks new verification and hosted files. Unlink still works, and your rank is left alone.' : remote.complete ? 'All five discs are bound. Hosted files can load for this account.' : 'Each disc is read on this device, then bound to your Illicit account. One disc can belong to one account until you unlink it.'}${remote.trustBand === 'review' && remote.standing === 'clear' ? ' This account is under review, so verification has a lower limit.' : ''}${remote.standing === 'unavailable' ? ' Account standing could not be confirmed. Discs you already own still load. New verification stays closed.' : ''}</p>
+      <div class="city-dialog-body disc-channel"><p class="disc-lead">${remote.standing === 'banned' ? 'A global ban blocks new verification and hosted files. Unlink still works, and your rank is left alone.' : remote.complete ? 'All five discs are bound. Hosted files can load for this account.' : 'Each disc is read on this device, then bound to your Illicit account. One disc can belong to one account until you unlink it.'}${remote.standing === 'unavailable' ? ' Account standing could not be confirmed. Discs you already own still load. New verification stays closed.' : ''}</p>
       <ol class="disc-slots">${rows}</ol>
       <label class="disc-picker">Choose extracted disc folders<input type="file" webkitdirectory multiple ${busy ? 'disabled' : ''}></label>
       <p class="disc-note" role="status">${escapeHTML(note)}</p>
@@ -39,7 +39,7 @@ export function mountDiscChannel(root, { signedIn, request, onSignIn, onChanged 
   }
 
   async function refresh() {
-    if (!signedIn()) { remote = { discs: [], standing: null, trustBand: null, complete: false }; return; }
+    if (!signedIn()) { remote = { discs: [], standing: null, complete: false }; return; }
     try { remote = await request('/api/discs'); }
     catch (error) { note = error.message; }
   }
@@ -66,7 +66,7 @@ export function mountDiscChannel(root, { signedIn, request, onSignIn, onChanged 
     busy = true; note = `Binding ${local.title}…`; render();
     try {
       const result = await request('/api/discs/bind', local.witness);
-      note = result.review ? `${local.title} is bound. This account is under review, so later checks are stricter.` : `${local.title} is bound to this account.`;
+      note = `${local.title} is bound to this account.`;
       pending.delete(discCode);
       await refresh();
       onChanged();

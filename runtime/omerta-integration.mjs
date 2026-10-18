@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { emoteLibrary } from '../web/game/chat-protocol.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
 import { normalizeDeveloperAccess } from './developer-access.mjs';
@@ -119,10 +119,20 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
 
   async function request(path, { method = 'GET', body, timeout = 7000 } = {}) {
     if (!configured) throw Object.assign(new Error('Cod.City account integration is not configured.'), { statusCode: 503 });
+    const raw = body === undefined ? '' : JSON.stringify(body);
+    const timestamp = String(Math.floor(now() / 1000));
+    // method, path, timestamp, sha256(body). Omerta compares the key and this
+    // signature in constant time and rejects a timestamp outside 60 seconds.
+    const canonical = `${method}\n${path}\n${timestamp}\n${createHash('sha256').update(raw).digest('hex')}`;
+    const signature = createHmac('sha256', apiKey).update(canonical).digest('base64url');
     const response = await fetchImpl(origin + path, {
       method, redirect: 'manual', signal: AbortSignal.timeout(timeout),
-      headers: { Accept: 'application/json', 'X-CodCity-Key': apiKey, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      headers: {
+        Accept: 'application/json', 'X-CodCity-Key': apiKey,
+        'X-CodCity-Timestamp': timestamp, 'X-CodCity-Signature': signature,
+        ...(raw === '' ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(raw === '' ? {} : { body: raw }),
     });
     let data = null;
     try { data = await response.json(); } catch {}
@@ -258,20 +268,29 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     await request(`/api/integrations/codcity/xbox-licenses/${account.linkId}`, { method: 'DELETE' });
     return { disconnected: true };
   }
+  function idempotencyField(value) {
+    if (value == null || value === '') return {};
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(String(value))) throw Object.assign(Error('Idempotency-Key is not valid.'), { statusCode: 400 });
+    return { idempotency_key: String(value) };
+  }
   async function discStatus(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
-    return request(`/api/integrations/codcity/discs/${encodeURIComponent(account.linkId)}`);
+    // link_id stays in the signed body. It is not a path segment.
+    return request('/api/integrations/codcity/discs/status', { method: 'POST', body: { link_id: account.linkId } });
   }
-  async function bindDisc(account, identity) {
+  async function bindDisc(account, identity, idempotencyKey = null) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
     return request('/api/integrations/codcity/discs/bind', { method: 'POST', body: {
       link_id: account.linkId, disc_code: identity.discCode, title_id: identity.titleId,
       internal_id: identity.internalId, recipe: identity.recipe, container: identity.container,
+      ...idempotencyField(idempotencyKey),
     } });
   }
-  async function unlinkDisc(account, internalId) {
+  async function unlinkDisc(account, internalId, idempotencyKey = null) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
-    return request('/api/integrations/codcity/discs/unlink', { method: 'POST', body: { link_id: account.linkId, internal_id: internalId } });
+    return request('/api/integrations/codcity/discs/unlink', { method: 'POST', body: {
+      link_id: account.linkId, internal_id: internalId, ...idempotencyField(idempotencyKey),
+    } });
   }
   async function linkConnection(account, provider) {
     if (!['steam', 'xbox', 'psn'].includes(provider)) throw Object.assign(Error('Unknown provider.'), { statusCode: 400 });
