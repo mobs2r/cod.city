@@ -17,7 +17,7 @@ export const PLAYLISTS = Object.freeze({
   zombies: { id: 'zombies', name: 'Zombies Co-op', teams: false, min: 2, max: 4, coop: 'zombies', map: { id: 'zombie_theater', name: 'Kino der Toten' } },
   survival_coop: { id: 'survival_coop', name: 'Survival Co-op', teams: false, min: 2, max: 2, coop: 'survival' },
 });
-const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit']);
+const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit']);
 // Co-op channel (co-op playlists only): the host relays AI snapshots (zsnap) and
 // awarded points; clients send their shots on actors to the host (zhit);
 // coop carries world events (doors, box, revives, downs) to everyone.
@@ -144,6 +144,14 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return;
     }
     if (!lobby?.matchId || !RELAY_KINDS.has(message.kind) || typeof message.data !== 'object' || message.data === null || Array.isArray(message.data)) return;
+    if (message.kind === 'map_prop') {
+      const { type, id } = message.data;
+      if (!(lobby.map?.id === 'mp_nuked' && type === 'mannequin' && /^mannequin:\d{1,2}$/.test(id) || lobby.map?.id === 'mp_firingrange' && type === 'target' && /^brush:\d{1,3}$/.test(id))) return;
+      if (now() - (client.mapPropAt ?? -Infinity) < 45) return;
+      client.mapPropAt = now();
+      for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'map_prop', data: { type, id }, t: now() });
+      return;
+    }
     if (message.kind === 'chat') {
       const text = chatText(message.data.text), channel = message.data.channel;
       if (!text || !['all', 'team'].includes(channel) || now() - (client.chatAt ?? -Infinity) < 700 || client.chatPending) return;

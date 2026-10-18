@@ -32,6 +32,21 @@ test('appearance relay is bounded, match-scoped and cannot add authoritative fie
  mm.message(a,{type:'relay',kind:'appearance',data:{...data,parts:100}});mm.message(outside,{type:'relay',kind:'appearance',data});assert.equal(b.sent.filter(m=>m.kind==='appearance').length,1);
 });
 
+test('map prop reactions relay only valid cosmetic IDs for the active map', () => {
+  let t = 0; const mm = createMatchmaking({ now: () => t, readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }] });
+  const a = conn(), b = conn(); mm.connect(a); mm.connect(b);
+  for (const [c, name] of [[a, 'A'], [b, 'B']]) mm.message(c, { type: 'search', playlist: { id: 'ffa' }, profile: profile(name) });
+  t = 16000; mm.tick();
+  const send = data => mm.message(a, { type: 'relay', kind: 'map_prop', data });
+  send({ type: 'target', id: 'brush:15' });
+  send({ type: 'mannequin', id: 'mannequin:1', xp: 999 });
+  assert.deepEqual(b.sent.filter(m => m.kind === 'map_prop').map(m => m.data), [{ type: 'mannequin', id: 'mannequin:1' }]);
+  t += 50; send({ type: 'mannequin', id: 'mannequin:2' });
+  assert.equal(b.sent.filter(m => m.kind === 'map_prop').length, 2);
+  send({ type: 'mannequin', id: 'mannequin:3' });
+  assert.equal(b.sent.filter(m => m.kind === 'map_prop').length, 2, 'bursts are rate limited');
+});
+
 test('search, test fill, lobby countdown and starting follow the menu protocol', () => {
   let t = 0; const mm = createMatchmaking({ now: () => t, readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }], testFill: c => c.local });
   const a = conn(); mm.connect(a, { local: true });

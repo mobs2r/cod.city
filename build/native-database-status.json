@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-14T22:08:14.886Z",
+  "generatedAt": "2026-10-18T04:31:12.873Z",
   "status": "native-kino-database-model-and-collision-verified",
   "environment": "Node WebAssembly; browser execution and game FPS not verified by this report",
   "gameplayReady": false,
@@ -43,7 +43,7 @@
     },
     {
       "file": "web/runtime/native-collision.mjs",
-      "sha256": "364db118d5083b12a45cbc4a55d1d591135f6e1331c9c6ededa78b41d42fda64"
+      "sha256": "7ddaaec711a6665850009c57fe3e91bed323e8656071ad498a103bd6db34cc82"
     },
     {
       "file": "web/runtime/native-weapons.mjs",
@@ -131,7 +131,7 @@
     },
     {
       "file": "web/runtime/native-sound-banks.mjs",
-      "sha256": "22cb8c7ec8ac034f12b9091b89b62eae092a98e715c2dafadb50dcd1631dee27"
+      "sha256": "2961537b0ecd8351f2f519fed5d53860c6160494f4df04088a23f28c52393acc"
     },
     {
       "file": "web/runtime/wii-dsp-adpcm.mjs",
@@ -139,7 +139,7 @@
     },
     {
       "file": "web/game/kino-sound-events.mjs",
-      "sha256": "1ffae70989808c2a3d04e6a5e37e9944b2433b20a16cdf9076fc1ec8ed802ec0"
+      "sha256": "4600fa6d8d9c1d3c5885c2f287cb8b713d473a05a28be15910c0ec8fe4b349fc"
     },
     {
       "file": "tools/verify-native-database.mjs",
@@ -5982,6 +5982,44 @@
           }
         ]
       },
+      "evt_carpenter": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_global\\powerup\\carpenter\\loop\\loop_00_l.wds",
+            "file": "sound.pak",
+            "key": 2338279547,
+            "offset": 525457408,
+            "size": 108992,
+            "sha256": "cc13b2f28c127bbec7d78b9bf3015a87536e97898acd6f0242b1cdab2e7fb114",
+            "samples": 75722,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "evt_laststand_loop": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_global\\laststand\\laststand_loop_l.wds",
+            "file": "sound.pak",
+            "key": 2977304059,
+            "offset": 659785728,
+            "size": 644608,
+            "sha256": "53602106f80ab9122e2ea394b08c37015c806f0420dd01f9f1d77afed28bf9e3",
+            "samples": 554325,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
       "evt_nuked": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -6855,6 +6893,101 @@
             "samples": 148991,
             "rate": 32000,
             "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "mus_zombie_dog_end": {
+        "bank": "zmb_common.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "mus\\zombie\\zombie_global\\mus_doground_end.wds",
+            "file": "sound.pak",
+            "key": 3569745805,
+            "offset": 785285120,
+            "size": 455776,
+            "sha256": "fbf8b36e07ac91ec68c8160ab7ce09c36284aeb401dd777c76e7156093489dd9",
+            "samples": 395889,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "mus_zombie_dog_start": {
+        "bank": "zmb_common.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "mus\\zombie\\zombie_global\\mus_zombie_dog_start.wds",
+            "file": "sound.pak",
+            "key": 2065205349,
+            "offset": 465211392,
+            "size": 373856,
+            "sha256": "55535488914ad09e5f1287c06fb285f1f4ff36bee8a894f164edbc3f1b9a7ca1",
+            "samples": 309878,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "mus_zombie_game_over": {
+        "bank": "zmb_common.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "mus\\zombie\\game_over\\mus_gameover_abracadavre.wds",
+            "file": "sound.pak",
+            "key": 1931362399,
+            "offset": 432855040,
+            "size": 835872,
+            "sha256": "959e2d41c708431734f55f7f69f3b18db30d2b3df79d6dff416294fa41f3bad8",
+            "samples": 716978,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "mus_zombie_round_over": {
+        "bank": "zmb_common.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "mus\\zombie\\zombie_global\\mus_zombie_round_over.wds",
+            "file": "sound.pak",
+            "key": 3798085743,
+            "offset": 814080000,
+            "size": 365184,
+            "sha256": "c9cd949a831141525ec746464c479187668e150c2bae53bd6038b14292350690",
+            "samples": 294688,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "mus_zombie_round_start": {
+        "bank": "zmb_common.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "mus\\zombie\\zombie_global\\mus_zombie_round_start.wds",
+            "file": "sound.pak",
+            "key": 3954007287,
+            "offset": 851824640,
+            "size": 518624,
+            "sha256": "a8b463bea0e567570b37976c3d1b6c3481d46fb9e0d694e78b1545d744a81694",
+            "samples": 448512,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9233,6 +9366,17 @@
           }
         ]
       },
+      "zmb_hellhound_explode": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "evt\\zombie_tron\\hellhounds\\explode\\explode_00.wds",
+            "samples": 21600,
+            "rate": 24000
+          }
+        ]
+      },
       "zmb_hellhound_spawn": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -9247,6 +9391,339 @@
             "samples": 39824,
             "rate": 32000,
             "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "zmb_hellhound_vocals_amb": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_00.wds",
+            "file": "sound.pak",
+            "key": 1826883025,
+            "offset": 407842816,
+            "size": 51040,
+            "sha256": "10019580b6bf5429fd2954862de50382f43189d0a57d47bfda284651c1261de1",
+            "samples": 89002,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_01.wds",
+            "file": "sound.pak",
+            "key": 2966447314,
+            "offset": 658608128,
+            "size": 33920,
+            "sha256": "7abaf71ebc574885ee83bf05895de92cb24cad52a33029350b1ff6bc2b20a52b",
+            "samples": 59050,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_02.wds",
+            "file": "sound.pak",
+            "key": 4106011603,
+            "offset": 884983808,
+            "size": 58144,
+            "sha256": "278a98b8e065c02961646529b2ea5818fa13fed1f7cb10cb2da5f65a04b76d57",
+            "samples": 101461,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_03.wds",
+            "file": "sound.pak",
+            "key": 950608596,
+            "offset": 220710912,
+            "size": 34304,
+            "sha256": "c744b52a3784a173d7a1981f5e5c46780a8a994778d2f2f7eccd27dd585d9e88",
+            "samples": 59733,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_04.wds",
+            "file": "sound.pak",
+            "key": 2090172885,
+            "offset": 473804800,
+            "size": 34112,
+            "sha256": "c2325076dccc97840090b288a98036a5c120414deb3dc75288dcdb3e75f41842",
+            "samples": 59392,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_05.wds",
+            "file": "sound.pak",
+            "key": 3229737174,
+            "offset": 706222080,
+            "size": 24864,
+            "sha256": "7ddacf9ca3b7113f94b272423c735ea212e0879aa14483290e7e8396675d9706",
+            "samples": 43178,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_06.wds",
+            "file": "sound.pak",
+            "key": 74334167,
+            "offset": 15820800,
+            "size": 18592,
+            "sha256": "1cde2fd42666a21e5c5f88f0a66c14f77528357927dfbc8eb6997b175c9e189f",
+            "samples": 32256,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_07.wds",
+            "file": "sound.pak",
+            "key": 1213898456,
+            "offset": 268357632,
+            "size": 45824,
+            "sha256": "24b489fcd05c8359d5137f6bc6d3b8690537e136b3e044de8d514c4b0c5bdf18",
+            "samples": 79898,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_08.wds",
+            "file": "sound.pak",
+            "key": 2353462745,
+            "offset": 528011264,
+            "size": 43872,
+            "sha256": "c1143c2d964c07842ef056b9c98197dbffc2c32f4732bcdb3f90bc692fac2c0b",
+            "samples": 76450,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_09.wds",
+            "file": "sound.pak",
+            "key": 3493027034,
+            "offset": 774533120,
+            "size": 40736,
+            "sha256": "d83ffea4e03138338629d90c68208bc2e10e44b234bc0567afed7a9011fa14ba",
+            "samples": 70975,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_10.wds",
+            "file": "sound.pak",
+            "key": 2198890256,
+            "offset": 489498624,
+            "size": 31936,
+            "sha256": "40e1abe5e4df2ad24a267455cb182bc7dcc8b0ddb8c6a236482f0323fd447fbc",
+            "samples": 55564,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\move\\move_11.wds",
+            "file": "sound.pak",
+            "key": 3338454545,
+            "offset": 738701312,
+            "size": 39232,
+            "sha256": "d1782fb6ea1f1fa727b160137f8e014c071b787c255dcda3ee0cb6a069047b86",
+            "samples": 68339,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "zmb_hellhound_vocals_bite": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\bite\\bite_00.wds",
+            "file": "sound.pak",
+            "key": 1448598801,
+            "offset": 330999808,
+            "size": 20544,
+            "sha256": "c19b699aace32e174df92268512a205e424f83e1d7b0a1951faed36f00e0ad45",
+            "samples": 35666,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\bite\\bite_01.wds",
+            "file": "sound.pak",
+            "key": 2588163090,
+            "offset": 571467776,
+            "size": 16448,
+            "sha256": "b164761d917221f75b262352f002f9f36a6e206f6c1b4962bfdf6847d72ef2cd",
+            "samples": 28498,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\bite\\bite_02.wds",
+            "file": "sound.pak",
+            "key": 3727727379,
+            "offset": 806510592,
+            "size": 17728,
+            "sha256": "5dfb1e943539c549419f88050cf5e61f60d897dfc34a02b4092ee211b5d1bfca",
+            "samples": 30702,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\bite\\bite_03.wds",
+            "file": "sound.pak",
+            "key": 572324372,
+            "offset": 142489600,
+            "size": 24544,
+            "sha256": "9703c89cdf109b4d5657b57f0916a4479de6b2241978159f1b2251301220ce54",
+            "samples": 42656,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "zmb_hellhound_vocals_death": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_00.wds",
+            "file": "sound.pak",
+            "key": 4088339335,
+            "offset": 884512768,
+            "size": 45472,
+            "sha256": "55c97754f7babb622d2f88a066e535957750cd53f964ebb77a5b615219209a33",
+            "samples": 79247,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_01.wds",
+            "file": "sound.pak",
+            "key": 932936328,
+            "offset": 215187456,
+            "size": 38304,
+            "sha256": "e90ecf68e46e87f78d846b25b43c7e6d09f89f9e72bba00ccf829b033ccae5df",
+            "samples": 66734,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_02.wds",
+            "file": "sound.pak",
+            "key": 2072500617,
+            "offset": 466733056,
+            "size": 37760,
+            "sha256": "d87e3b0439dd7fda29ff2cfda711e5de68f5495a26045669247d20e61e5c4026",
+            "samples": 65756,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_03.wds",
+            "file": "sound.pak",
+            "key": 3212064906,
+            "offset": 705331200,
+            "size": 39200,
+            "sha256": "3fa00aa4b890ff8492e734b4ffc8fc4592b8a02a1e2e3b5e8ed85cf2bf9985e6",
+            "samples": 68309,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_04.wds",
+            "file": "sound.pak",
+            "key": 56661899,
+            "offset": 10999808,
+            "size": 26592,
+            "sha256": "c90220ac8c025fb958ec92d42e654d44d68d6faf85fcfe53a94c322ab6b96df8",
+            "samples": 46235,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_05.wds",
+            "file": "sound.pak",
+            "key": 1196226188,
+            "offset": 267491328,
+            "size": 38880,
+            "sha256": "bf13b82b54858d03d2e7d05efbcd2f11a0c9fb6fc7e06ae704d2faba831d14fd",
+            "samples": 67731,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_tron\\hellhounds\\vox\\death\\death_06.wds",
+            "file": "sound.pak",
+            "key": 2335790477,
+            "offset": 525383680,
+            "size": 39328,
+            "sha256": "a34ec1f3dd8d53c4016e83a11b0fa63bf9e48b8b7b306934fbfcae49f5120630",
+            "samples": 68542,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          }
+        ]
+      },
+      "zmb_insta_kill": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "evt\\zombie_global\\powerup\\instakill\\instakill_00.wds",
+            "file": "sound.pak",
+            "key": 3155467111,
+            "offset": 691447808,
+            "size": 105728,
+            "sha256": "88c68c867f2c071ee680b186b74fe67a75be0122d55fc7ea55522a7b511a6192",
+            "samples": 70014,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
             "route": "/api/slice/files/sound-pak"
           }
         ]
@@ -9342,6 +9819,17 @@
           }
         ]
       },
+      "zmb_quad_explo": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "loaded",
+            "path": "evt\\zombie_global\\quad\\explo\\explo_00.wds",
+            "samples": 20400,
+            "rate": 24000
+          }
+        ]
+      },
       "zmb_quad_spawn": {
         "bank": "zmb_theater.all",
         "variants": [
@@ -9410,6 +9898,167 @@
             "path": "evt\\zombie_global\\switch\\flip\\flip_00.wds",
             "samples": 14112,
             "rate": 22050
+          }
+        ]
+      },
+      "zmb_vocals_quad_ambience": {
+        "bank": "zmb_theater.all",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_00.wds",
+            "file": "sound.pak",
+            "key": 3398319912,
+            "offset": 751755264,
+            "size": 55872,
+            "sha256": "f893a03049e5f4e0bbcfcb28bd64627b863c6bfbb04fa3c1103f4555d023fac1",
+            "samples": 97450,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_01.wds",
+            "file": "sound.pak",
+            "key": 242916905,
+            "offset": 63129600,
+            "size": 37824,
+            "sha256": "7c3fbf8475fd9d70d14c711d0bb26182b94dd154883ecfa9299caafacf7b4529",
+            "samples": 65877,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_02.wds",
+            "file": "sound.pak",
+            "key": 1382481194,
+            "offset": 307214336,
+            "size": 43872,
+            "sha256": "b6c01d7138644bc934ce1343463b408fbe257edf695162da507178de0b5ccc3e",
+            "samples": 76458,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_03.wds",
+            "file": "sound.pak",
+            "key": 2522045483,
+            "offset": 554944512,
+            "size": 29152,
+            "sha256": "6be173a903071a4ee340253740c3c04ff38f3bf9af262f49401d408f17705dde",
+            "samples": 50688,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_04.wds",
+            "file": "sound.pak",
+            "key": 3661609772,
+            "offset": 801189888,
+            "size": 71552,
+            "sha256": "f55a91633929d763df045da032ad0327d08c69b9596191cd7011337481b4c1a1",
+            "samples": 124928,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_05.wds",
+            "file": "sound.pak",
+            "key": 506206765,
+            "offset": 126703616,
+            "size": 75072,
+            "sha256": "f521b496eb101cffe4084f132cebf4f3799a52ea434f2d6013bb64a6ae03af85",
+            "samples": 131072,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_06.wds",
+            "file": "sound.pak",
+            "key": 1645771054,
+            "offset": 368128000,
+            "size": 58496,
+            "sha256": "616fe7108dccad6ab620a8b2a05f277935828de6acd63b56ca63e16b98a38337",
+            "samples": 102058,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_07.wds",
+            "file": "sound.pak",
+            "key": 2785335343,
+            "offset": 612952064,
+            "size": 31872,
+            "sha256": "4895b94ce40ad87c24be2bb2d14b6158a4edddb17575c7611ac47b22170f4608",
+            "samples": 55466,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_08.wds",
+            "file": "sound.pak",
+            "key": 3924899632,
+            "offset": 843479040,
+            "size": 35584,
+            "sha256": "c0303a18d69b3cdc5a76f55336bfd042c752491375e3c462e741fa1ed83aab14",
+            "samples": 61952,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_09.wds",
+            "file": "sound.pak",
+            "key": 769496625,
+            "offset": 175353856,
+            "size": 52640,
+            "sha256": "3e240f004012634bb45e9b9a21aa1e8dd1c3ffd0258a29cfb6a0a506cfebd5fa",
+            "samples": 91818,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_10.wds",
+            "file": "sound.pak",
+            "key": 3770327143,
+            "offset": 809615360,
+            "size": 42304,
+            "sha256": "b000e81713ec0d5c343dfabd7853b199f4a4170684e8eff661c58b12c1b7547b",
+            "samples": 73728,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
+          },
+          {
+            "type": "streamed",
+            "path": "vox\\zmb\\quads\\ambient\\quad_ambient_11.wds",
+            "file": "sound.pak",
+            "key": 614924136,
+            "offset": 147734528,
+            "size": 28640,
+            "sha256": "fc58b378205b0704667cd387d17963ee3b625ed0eff6b5c9f36394099babe0de",
+            "samples": 49834,
+            "rate": 32000,
+            "channels": 1,
+            "route": "/api/slice/files/sound-pak"
           }
         ]
       },
@@ -10293,6 +10942,120 @@
           }
         ]
       },
+      "zmb_vox_ann_carpenter": {
+        "bank": "zmb_theater.english",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\ann\\ann_carpenter.wds",
+            "file": "voice.pak",
+            "key": 1043701771,
+            "offset": 123981824,
+            "size": 100928,
+            "sha256": "e921d1236bfd6e38343982d16ef485ec97751638864b10e446342c902414c5f3",
+            "samples": 61610,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/voice-pak"
+          }
+        ]
+      },
+      "zmb_vox_ann_dogstart": {
+        "bank": "zmb_theater.english",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\ann\\ann_dog_start_vox_b.wds",
+            "file": "voice.pak",
+            "key": 1173278161,
+            "offset": 139571200,
+            "size": 441472,
+            "sha256": "5bc91417faf62b3fbc33573e64f96abf83eec5bf45b77ae7b5f014fd5c0fadbe",
+            "samples": 370866,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/voice-pak"
+          }
+        ]
+      },
+      "zmb_vox_ann_doublepoints": {
+        "bank": "zmb_theater.english",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\ann\\ann_doublepoints.wds",
+            "file": "voice.pak",
+            "key": 1317802965,
+            "offset": 158552064,
+            "size": 107840,
+            "sha256": "041c8d2479d0bff90b4bc8d18dfe5897a822748a04a9c30d88b6d2ad7c472f3f",
+            "samples": 73712,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/voice-pak"
+          }
+        ]
+      },
+      "zmb_vox_ann_instakill": {
+        "bank": "zmb_theater.english",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\ann\\ann_instakill.wds",
+            "file": "voice.pak",
+            "key": 2046343720,
+            "offset": 246364160,
+            "size": 116896,
+            "sha256": "fbcc3a0e8b0d273dbedebe4de727e9129d6008eb1d76f1c3f7c069cb6059903c",
+            "samples": 89600,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/voice-pak"
+          }
+        ]
+      },
+      "zmb_vox_ann_maxammo": {
+        "bank": "zmb_theater.english",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\ann\\ann_maxammo.wds",
+            "file": "voice.pak",
+            "key": 90705761,
+            "offset": 10330112,
+            "size": 118816,
+            "sha256": "71738a8f9e21ef3b1b73ada397601ba2a23025bb8a68c08ad01cd49bb6078792",
+            "samples": 92934,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/voice-pak"
+          }
+        ]
+      },
+      "zmb_vox_ann_nuke": {
+        "bank": "zmb_theater.english",
+        "variants": [
+          {
+            "type": "streamed",
+            "path": "voiceovers\\zmb\\ann\\ann_nuke.wds",
+            "file": "voice.pak",
+            "key": 4232721314,
+            "offset": 546299904,
+            "size": 108320,
+            "sha256": "172a0023c3e94559318cb5453b50b7374c6d9e7979f37f155c45d5e715017cd0",
+            "samples": 74564,
+            "rate": 32000,
+            "channels": 2,
+            "layout": "shared-header-interleaved-32768",
+            "route": "/api/slice/files/voice-pak"
+          }
+        ]
+      },
       "zmb_vox_monkey_raise": {
         "bank": "zmb_theater.english",
         "variants": [
@@ -10553,6 +11316,7 @@
         ],
         "surfaceFlags": 0,
         "contents": 0,
+        "material": "",
         "allSolid": false,
         "startSolid": false,
         "originalEntry": 2158087004,
@@ -10567,6 +11331,7 @@
         ],
         "surfaceFlags": 0,
         "contents": 0,
+        "material": "",
         "allSolid": false,
         "startSolid": false,
         "originalEntry": 2158087004,
@@ -10581,6 +11346,7 @@
         ],
         "surfaceFlags": 160,
         "contents": 1,
+        "material": "",
         "allSolid": false,
         "startSolid": false,
         "originalEntry": 2158087004,
@@ -10595,6 +11361,7 @@
         ],
         "surfaceFlags": 160,
         "contents": 134217729,
+        "material": "",
         "allSolid": false,
         "startSolid": false,
         "originalEntry": 2158087004,
@@ -10609,6 +11376,7 @@
         ],
         "surfaceFlags": 0,
         "contents": 1,
+        "material": "",
         "allSolid": true,
         "startSolid": true,
         "originalEntry": 2158087004,

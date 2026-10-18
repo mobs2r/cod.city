@@ -145,7 +145,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       if(onProjectile && s.weaponType===2 && s.projectileSpeed>0){onProjectile({weapon:wpn.name,origin:eye,dir,stats:s});continue;}
       const impacts = tracePenetratingShot({ trace, start: eye, dir, range: SHOT_RANGE, mask: MASK_SHOT, weapon: wpn.name, stats: s });
       for (const r of impacts) {
-        const hit = { weapon: wpn.name, point: r.point, normal: (r.normal ?? [0, 0, 1]).slice(), contents: r.contents ?? 0, surfaceFlags: r.surfaceFlags ?? 0, distance: r.distance, damage: r.cosmetic ? 0 : damageAtDistance(s, r.distance) * r.damageScale, shot: shots, actor: r.cosmetic ? null : (r.actor ?? null), mod: methodOfDeath(s), penetrated: !!r.penetrated, surface: r.surface?.kind ?? null, material: r.material ?? r.surface?.name ?? '', cosmetic: !!r.cosmetic };
+        const hit = { weapon: wpn.name, point: r.point, normal: (r.normal ?? [0, 0, 1]).slice(), contents: r.contents ?? 0, surfaceFlags: r.surfaceFlags ?? 0, distance: r.distance, damage: r.cosmetic ? 0 : damageAtDistance(s, r.distance) * r.damageScale, shot: shots, actor: r.cosmetic ? null : (r.actor ?? null), entity: r.entity ?? null, mod: methodOfDeath(s), penetrated: !!r.penetrated, surface: r.surface?.kind ?? null, material: r.material ?? r.surface?.name ?? '', cosmetic: !!r.cosmetic };
         hits.push(hit); results.push(hit);
       }
     }

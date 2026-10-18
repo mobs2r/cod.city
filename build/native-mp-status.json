@@ -5,12 +5,12 @@
   "sources": {
     "web/runtime/native-world.mjs": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe",
     "web/runtime/native-xmodel.mjs": "f5d969e400aaadd329e37b7388cf174045676e11db8fe1646ac8e84b87e3597a",
-    "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
+    "web/runtime/native-collision-core.mjs": "7d138cba16f1902f08c8315c01e8af2fb9fc255f689cb2115e5b1d5145e5b20b",
     "web/runtime/native-mp-maps.mjs": "6c7175f576eb88f62d03644700941151414fd021d49ca19db49c079aee74db8c",
     "web/runtime/native-world-mp.mjs": "10cc21d630c825fd70c85ec4fd3146b61fe32b9209a8f000573cc7e31631607c",
     "web/runtime/native-mp-ents.mjs": "ecc39a12837704794eee61380a188887b28db5586057a83a40f2e639d753422b",
     "web/runtime/native-mp-session.mjs": "1e5ebbef786ca7c8b6d916b8eec667b24648cd811f99d076b3aad3d4ab7e421d",
-    "tools/probe-mp-world.mjs": "d214017dc061d16d9fd2cfb50ddd6d4fa704d6d4fa6eef5a87ce6763559102d4",
+    "tools/probe-mp-world.mjs": "d9d7dd6236384cca1a6ffa604a7c9e84d1d06fe18b7d7de118954aa2db56e873",
     "tools/verify-native-mp.mjs": "83723532d2cba60d3b2ddd0190fa0dd2afb94805a637f6140cc2362a34060cef",
     ".runtime/movement-subset-wasm/movement-subset.mjs": "2b67683865830bd20981225b7661fe8dfd445fee2db055c074ff2fe5c3a39959",
     ".runtime/movement-subset-wasm/movement-subset.wasm": "317834ba66d4048692f92224fa208c63afd34458c55b4388c152f3ea6ec36de7",
@@ -20,7 +20,7 @@
     "build/native-mp-profile.json": "810d58e52af7cf7a93bc129d265ceec1882f64c8bbc76da441da0dffe930b576",
     "build/database-mp-subset-growth.json": "946cd7d070c9d5fd37bd3b710bf9a1643dd1c06eb1d1e14c296bf00e4d293db4",
     "build/mp-rel-address-map.json": "a82272d14064dfc88e5ae4021d0a98ec2dff66b2861ec2088d36d0d99815b58a",
-    "tools/probe-mp-zones.mjs": "2ac0de755a0fa9d11d0bd0e8f014d7d158aeaa4c3928b6320c731bf7bcb3c010"
+    "tools/probe-mp-zones.mjs": "24d834cb4c7a244afef89ad1ed498900a25b653de78760e7e41dbf222087df85"
   },
   "executable": {
     "dol": {
@@ -241,7 +241,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-14T22:07:31.390Z",
+      "verifiedAt": "2026-10-18T04:30:46.342Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_cia_mp_body_standard",
@@ -701,7 +701,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-14T22:07:59.443Z",
+      "verifiedAt": "2026-10-18T04:31:13.319Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_cub_tropas_mp_body_standard",
@@ -1314,7 +1314,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-14T22:08:20.584Z",
+      "verifiedAt": "2026-10-18T04:31:33.308Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_ciawin_mp_body_standard",
@@ -1727,7 +1727,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-14T22:08:40.313Z",
+      "verifiedAt": "2026-10-18T04:31:53.268Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_ciawin_mp_body_standard",
@@ -2223,7 +2223,7 @@
           "contents": 134217729
         }
       },
-      "verifiedAt": "2026-10-14T22:09:00.460Z",
+      "verifiedAt": "2026-10-18T04:32:12.939Z",
       "gameplayReady": false,
       "survival": {
         "soldier": "c_usa_cia_mp_body_standard",
