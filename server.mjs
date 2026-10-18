@@ -16,6 +16,7 @@ import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, m
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
+import { createAdminSuite } from './runtime/admin/index.mjs';
 import { applyXboxLicenses } from './runtime/license-status.mjs';
 import { applyDeveloperAccess } from './runtime/developer-access.mjs';
 import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
@@ -46,6 +47,7 @@ const illicitStatus = createIllicitStatusLoader({ origin: config.illicitApiUrl }
 // Illicit session and match service are connected. Never trust browser totals.
 const cosmeticProgression = createCosmeticProgressionService({ readCoinBalance: createOmertaCoinReader({ apiKey: config.illicitApiKey, origin: config.illicitApiUrl }) });
 const omerta = createOmertaIntegration({ origin: config.illicitApiUrl, apiKey: config.codcityApiSecret, authCookieDomain: config.authCookieDomain });
+let adminSuite;
 const matchTickets = createMatchTickets({ key: config.matchTicketKey });
 const serverBans = createServerBans();
 const progressionTickets = createProgressionTickets({ apiKey: config.progressionSecret });
@@ -66,8 +68,16 @@ function signedWorkerBody(headers, raw, method, path) {
 const workerPresence = new Map();
 const recentReports = new Map();
 async function authenticatedAccess(request) {
-  const status = await illicitStatus(), account = omerta.fromRequest(request);
+  const status = await illicitStatus();
+  const account = omerta.fromRequest(request) || (config.mode !== 'illicit' ? adminSuite?.session.fromRequest(request) : null);
   if (!account) return status;
+  const blocked = adminSuite ? await adminSuite.contentBlock(account) : null;
+  if (blocked) {
+    status.accountVerified = true;
+    status.identity = { ...status.identity, status: 'verified', sessionShared: true, account: { name: account.name, avatar: account.avatar } };
+    status.access = { status: 'locked', requiredTitles: ['cod3', 'cod4', 'waw', 'black-ops', 'mw3'], expiresAt: 0, titles: {}, licensed: false, reason: blocked.reason };
+    return status;
+  }
   status.accountVerified = true;
   status.identity = { ...status.identity, status: 'verified', sessionShared: true, account: { name: account.name, avatar: account.avatar } };
   try {
@@ -77,7 +87,9 @@ async function authenticatedAccess(request) {
   let licenses;
   try { licenses = await omerta.licenses(account); }
   catch { licenses = { provider: 'xbox', status: 'service-unavailable', configured: false }; }
-  return applyXboxLicenses(status, account, licenses);
+  const licensed = applyXboxLicenses(status, account, licenses);
+  if (adminSuite) await adminSuite.applyLicenses(licensed, account);
+  return licensed;
 }
 const bunnyAssets = createBunnyAssetGateway({ origin: config.assetCdnOrigin, release: config.assetRelease, tokenKey: config.bunnyTokenAuthKey });
 const developerPack = createHostedPack({ gateway: bunnyAssets });
@@ -333,6 +345,10 @@ function readyMultiplayerMaps(playlist = null) {
   try { const data = JSON.parse(readFileSync(join(root, 'build', 'multiplayer-maps.json'), 'utf8')); return ((playlist?.coop === 'survival' ? data.survival : data.maps) ?? []).filter(m => m.ready === true && typeof m.id === 'string' && typeof m.name === 'string'); } catch { return []; }
 }
 const matchmaking = createMatchmaking({ readyMaps: readyMultiplayerMaps, testFill: client => client.local, chatEmotes: account => omerta.emotes(account) });
+adminSuite = await createAdminSuite({
+  config, omerta, rootDir: root,
+  getMatchAdmin: () => matchmaking.commands.apply,
+});
 let reportSimAwards = async () => {};
 const dedicated = createDedicatedService({ root, serverName: config.serverName || 'match', chatEmotes: account => omerta.emotes(account), onAccountAward: report => reportSimAwards(report),
   directory: process.env.CODCITY_STANDINGS_DIRECTORY || null,
@@ -357,8 +373,14 @@ async function readRaw(request, limit = 16 * 1024) {
   return Buffer.concat(chunks);
 }
 async function readJson(request) {
-  const raw = await readRaw(request);
-  return JSON.parse(raw.length ? raw.toString('utf8') : '{}');
+  try {
+    const raw = await readRaw(request);
+    return JSON.parse(raw.length ? raw.toString('utf8') : '{}');
+  } catch {
+    const error = Error('Invalid request body.');
+    error.statusCode = 400;
+    throw error;
+  }
 }
 function sameOriginJson(request) {
   let sameOrigin = false;
@@ -448,34 +470,61 @@ async function applyMatchCommand(command) {
   }
   if (command?.action === 'ban' && data?.linkId) {
     serverBans.ban(server.name, data.linkId);
-    const until = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-    void omerta.reportBan({
-      linkId: data.linkId,
-      server: server.name,
-      actor: command.actor?.linkId,
-      scope: command.scope,
-      reasonId: command.reason_id,
-      reason: command.reason || command.text,
-      durationSeconds: Number.isInteger(data.ttlMs) ? Math.floor(data.ttlMs / 1000) : 900,
-    });
+    let scope = command.scope === 'all' ? 'all' : 'server';
+    if (scope === 'all') {
+      const described = await adminSuite.access.describe({ accountId: command.actor?.linkId || '', name: command.actor?.name || '' });
+      if (described.rank !== 'owner') scope = null;
+    }
+    if (scope) {
+      void omerta.reportBan({
+        linkId: data.linkId,
+        server: server.name,
+        actor: command.actor?.linkId,
+        scope,
+        reasonId: command.reason_id,
+        reason: command.reason || command.text,
+        durationSeconds: Number.isInteger(data.ttlMs) ? Math.floor(data.ttlMs / 1000) : 900,
+      });
+    }
   }
   return data;
 }
 installMatchAdmin(createMatchAdmin({
-  authorize: account => omerta.adminRole(account),
+  authorize: async account => {
+    const described = await adminSuite.access.describe({
+      accountId: account.linkId,
+      name: account.name || '',
+      verified: account.verified === true,
+    });
+    if (described.rank !== 'owner' && described.rank !== 'admin') return { allowed: false, role: null, error: 'Admin role required.' };
+    return { allowed: true, role: described.rank };
+  },
   apply: command => applyMatchCommand(command),
   audit: row => omerta.reportAudit(row),
 }));
 installMatchCommand(command => matchmaking.commands.apply(command));
 
-const server = createServer(async (request, response) => {
+const server = createServer((request, response) => {
+  onRequest(request, response).catch(error => {
+    console.error('[cod.city] request failed:', error?.message || error);
+    if (!response.headersSent) json(response, 400, { error: 'Rejected.' });
+  });
+});
+async function onRequest(request, response) {
   const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
   const transport = transportFor(request, config);
   if (transport.redirect) { response.writeHead(301, { Location: transport.redirect }); response.end(); return; }
   for (const [name, value] of Object.entries(transport.headers)) response.setHeader(name, value);
 
   if (requestUrl.pathname === "/api/health" && request.method === "GET") {
-    json(response, 200, { ok: true, service: config.matchService ? 'cod.city-match' : 'cod.city', stage: config.matchService ? 'match-worker' : 'browser-shell' });
+    json(response, 200, { ok: true, service: config.matchService ? 'cod.city-match' : 'cod.city', stage: config.matchService ? 'match-worker' : 'browser-shell', adminStore: adminSuite.adminStore });
+    return;
+  }
+  try {
+    if (await adminSuite.handleRequest(request, response, requestUrl)) return;
+  } catch (error) {
+    console.error('[cod.city] admin request failed:', error?.message || error);
+    if (!response.headersSent) json(response, 400, { error: 'Rejected.' });
     return;
   }
 
@@ -707,6 +756,8 @@ const server = createServer(async (request, response) => {
       if (closed) { json(response, 403, { error: closed }); return; }
       const refused = await requireEligible(account);
       if (refused) { json(response, refused.status, { error: refused.error }); return; }
+      const gate = await adminSuite.beforeTicket(account, server.name);
+      if (!gate.ok) { json(response, gate.status || 403, gate.body || { error: 'You cannot join this server.' }); return; }
       const banned = locallyBanned(account, server.name);
       if (banned) { json(response, banned.status, { error: banned.error }); return; }
       const issued = matchTickets.issue(account, server.name);
@@ -971,6 +1022,9 @@ const server = createServer(async (request, response) => {
         return;
       }
       // Never accept a browser-supplied ownership flag.
+      const signedIn = omerta.fromRequest(request) || (config.mode !== 'illicit' ? adminSuite.session.fromRequest(request) : null);
+      const blocked = signedIn ? await adminSuite.contentBlock(signedIn) : null;
+      if (blocked) { json(response, 403, { error: 'Verified title entitlements required', reason: blocked.reason }); return; }
       if (!hasGameAccess(await authenticatedAccess(request))) {
         json(response, 403, { error: 'Verified title entitlements required', requiredTitles: ['cod3', 'cod4', 'waw', 'black-ops', 'mw3'] });
         return;
@@ -998,7 +1052,13 @@ const server = createServer(async (request, response) => {
     const finalPath = info.isDirectory() ? join(path, "index.html") : path;
     let body = await readFile(finalPath);
     // The shell's footer links follow this instance's ILLICIT_SITE_URL and OMERTA_URL.
-    if (finalPath === join(root, 'web', 'index.html')) body = body.toString('utf8').replaceAll('https://illicit.page/', config.illicitSiteUrl + '/').replaceAll('https://omerta.chat/', config.omertaUrl + '/');
+    if (finalPath === join(root, 'web', 'index.html')) {
+      let html = body.toString('utf8');
+      if (config.illicitSiteUrl) html = html.replaceAll('https://illicit.page/', config.illicitSiteUrl + '/');
+      if (config.omertaUrl) html = html.replaceAll('https://omerta.chat/', config.omertaUrl + '/');
+      if (!config.illicitSiteUrl && !config.omertaUrl) html = html.replace('class="corporation-footer illicit-footer"', 'class="corporation-footer illicit-footer" hidden');
+      body = html;
+    }
     response.writeHead(200, {
       "Content-Type": mime[extname(finalPath)] ?? "application/octet-stream",
       ...(finalPath === join(root, 'web', 'local-assets-worker.mjs') ? { 'Service-Worker-Allowed': '/' } : {}),
@@ -1013,7 +1073,7 @@ const server = createServer(async (request, response) => {
     });
     response.end(error?.code === "ENOENT" ? "Not found" : "Server error");
   }
-});
+}
 
 async function consumeMatchTicket(token) {
   const payload = readMatchTicket(token, config.matchTicketKey);
@@ -1107,9 +1167,16 @@ reportSimAwards = async function (report) {
   } catch (error) { console.warn('Sim match report failed:', error?.message || 'rejected'); }
 };
 
-server.on('upgrade', (request, socket) => {
+server.on('upgrade', async (request, socket) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-  const allowed = url.pathname === '/api/matchmaking' ? upgradeAllowed(request) : { ok: false, reason: 'Matchmaking upgrade refused.' };
+  let allowed;
+  try {
+    allowed = url.pathname === '/api/matchmaking' ? upgradeAllowed(request) : { ok: false, reason: 'Matchmaking upgrade refused.' };
+  } catch (error) {
+    console.warn('matchmaking upgrade refused:', error?.message || 'upgrade gate failed');
+    socket.end('HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\nMatchmaking upgrade refused.\r\n');
+    return;
+  }
   if (!allowed.ok) {
     console.warn('matchmaking upgrade refused:', allowed.reason);
     socket.end(`HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n${allowed.reason}\r\n`);
@@ -1131,6 +1198,8 @@ server.on('upgrade', (request, socket) => {
         if (closed) throw Error(closed);
         const refused = await requireEligible(signedIn);
         if (refused) throw Error(refused.error);
+        const gate = await adminSuite.beforeJoin(signedIn);
+        if (!gate.ok) throw Error(gate.body?.error || 'You cannot join this server.');
         const banned = locallyBanned(signedIn, proxyName);
         if (banned) throw Error(banned.error);
         const issued = matchTickets.issue(signedIn, proxyName);
@@ -1141,31 +1210,48 @@ server.on('upgrade', (request, socket) => {
     return;
   }
   const local = !config.matchService && localDevelopmentStatus(request, { bindHost: host }).unlocked;
-  let account = config.matchService ? null : omerta.fromRequest(request), authTimer = null, authenticating = false;
+  let account = config.matchService ? null : omerta.fromRequest(request), authTimer = null, authenticating = false, admitted = false;
   const conn = acceptWebSocket(request, socket, { maxMessageBytes: 4096, maxMessagesPerSecond: 240,
     onMessage: (message, c) => {
       if (config.matchService && !account) {
         if (message.type !== 'authenticate' || authenticating) { c.close(4401); return; }
         authenticating = true;
-        void consumeMatchTicket(message.ticket).then(opened => {
+        void consumeMatchTicket(message.ticket).then(async opened => {
           if (!opened) { c.close(4401); return; }
-          account = opened; clearTimeout(authTimer); authTimer = null; matchmaking.connect(c, { local: false, account });
+          const gate = await adminSuite.beforeJoin(opened);
+          if (!gate.ok) { c.close(4403); return; }
+          account = gate.identity || opened; clearTimeout(authTimer); authTimer = null; admitted = true;
+          matchmaking.connect(c, { local: false, account });
+          adminSuite.attach(c, account);
         }).catch(() => c.close(4401));
         return;
       }
+      if (account?.authorizing || (!admitted && !local && !config.matchService)) return;
       if (message.type === 'complete') {
         c.send({ type: 'recorded', ok: false, error: 'Rejected.' });
         return;
       }
+      if (adminSuite.consumeClientMessage(c, account, message)) return;
       if (!dedicated.message(c, message, account)) matchmaking.message(c, message);
     },
-    onClose: c => { clearTimeout(authTimer); dedicated.disconnect(c); matchmaking.disconnect(c); } });
+    onClose: c => { clearTimeout(authTimer); dedicated.disconnect(c); matchmaking.disconnect(c); adminSuite.detach(c); } });
   if (!conn) return;
   if (config.matchService) { authTimer = setTimeout(() => conn.close(4401), 5000); return; }
-  // Online play needs a verified Illicit identity; until the trusted session
-  // exchange exists, non-loopback clients are told to sign in and closed.
-  if (!local && !account) { conn.send({ type: 'state', phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: 'Launch from Omerta Chat to play online.', test: false, signInRequired: true }); conn.close(4401); return; }
+  // Online play needs a verified identity. Standalone accepts the platform
+  // cookie. Illicit mode accepts the Omerta session. Ban and age gates run
+  // only when CODCITY_OMERTA_GATES=1; with it off, a missing route does not refuse.
+  const platform = account || (config.mode !== 'illicit' ? adminSuite.session.fromRequest(request) : null);
+  if (!local && !platform) { conn.send({ type: 'state', phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: 'Launch from Omerta Chat to play online.', test: false, signInRequired: true }); conn.close(4401); return; }
+  if (platform && !local) {
+    try {
+      const gate = await adminSuite.beforeJoin(platform);
+      if (!gate.ok) { conn.send({ type: 'announce', text: gate.body?.error || 'You cannot join this server.' }); conn.close(4403); return; }
+      account = gate.identity || platform;
+    } catch { conn.close(4403); return; }
+  }
+  admitted = true;
   matchmaking.connect(conn, { local, account });
+  adminSuite.attach(conn, account);
 });
 
 let stopping = false;
@@ -1174,7 +1260,7 @@ async function shutdown() {
   server.close();
   // Give the dedicated journal time to flush and release its single-writer
   // lock before a deployment restart. Forced termination still fails closed.
-  try { await dedicated.close(); process.exit(0); }
+  try { await adminSuite?.close(); await dedicated.close(); process.exit(0); }
   catch { console.error('Dedicated shutdown failed; inspect the private standings volume before restarting.'); process.exit(1); }
 }
 process.once('SIGTERM', shutdown);

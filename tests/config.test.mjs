@@ -7,15 +7,16 @@ import { trustedIllicitSignIn } from '../web/illicit-access.mjs';
 test('local development runs on the public defaults without any variables', () => {
   const config = assertDeployable(loadConfig({}));
   assert.equal(config.port, 4173); assert.equal(config.host, '127.0.0.1'); assert.equal(config.hosted, false);
-  assert.equal(config.illicitApiUrl, 'https://illicit.up.railway.app'); assert.equal(config.omertaUrl, 'https://omerta.chat');
+  assert.equal(config.mode, 'standalone'); assert.equal(config.illicitApiUrl, null); assert.equal(config.omertaUrl, null);
   assert.equal(loadConfig({}, ['--port', '4190']).port, 4190);
 });
 
-test('a hosted instance refuses to start without ILLICIT_API_URL', () => {
+test('a hosted instance requires a session secret when standalone and an Omerta key when Illicit', () => {
   const api = 'a-secure-test-key-that-is-long';
   const ticket = 'c-secure-test-key-that-is-long';
   const proxy = 'd-secure-test-key-that-is-long';
-  assert.throws(() => assertDeployable(loadConfig({ PORT: '8080' })), /ILLICIT_API_URL/);
+  assert.throws(() => assertDeployable(loadConfig({ PORT: '8080' })), /CODCITY_SESSION_SECRET/);
+  assert.equal(assertDeployable(loadConfig({ PORT: '8080', CODCITY_SESSION_SECRET: api })).mode, 'standalone');
   assert.throws(() => assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/' })), /CODCITY_API_SECRET/);
   const config = assertDeployable(loadConfig({ PORT: '8080', ILLICIT_API_URL: 'https://api.example.test/', CODCITY_API_SECRET: api, RAILWAY_PUBLIC_DOMAIN: 'a.up.railway.app,b.example.test' }));
   assert.equal(config.host, '0.0.0.0'); assert.equal(config.illicitApiUrl, 'https://api.example.test');

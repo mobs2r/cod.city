@@ -8,6 +8,8 @@ const COOKIE = 'codcity_session';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const MATCH_TICKET_SECONDS = 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// PastPort illicit_id is a lowercase core.accounts uuid. Any version nibble is accepted.
+const CORE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TICKET = /^[A-Za-z0-9_-]{32,128}$/;
 const PENDING_COOKIE = 'codcity_onboarding';
 const NONCE_COOKIE = 'codcity_auth_nonce';
@@ -275,6 +277,20 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
 
   // GET /api/integrations/codcity/access-role/:link with X-CodCity-Key.
   // Grant only when allowed === true and role is owner or admin. Never call /api/private/*.
+  // Draft Omerta route (crabcoin-api#192). 200 {illicit_id} or {illicit_id:null}.
+  // Null, 404, a bad body, or a throw means PastPort has no illicit_id.
+  async function illicitId(linkId) {
+    if (!UUID.test(String(linkId || ''))) return { illicitId: null, unavailable: true };
+    try {
+      const data = await request(`/api/integrations/codcity/illicit-id/${encodeURIComponent(linkId)}`);
+      const value = typeof data?.illicit_id === 'string' ? data.illicit_id.trim() : '';
+      if (!CORE_UUID.test(value)) return { illicitId: null, unavailable: true };
+      return { illicitId: value, unavailable: false };
+    } catch {
+      return { illicitId: null, unavailable: true };
+    }
+  }
+
   async function accessRole(linkId) {
     if (!UUID.test(linkId || '')) throw Object.assign(new Error('Link required.'), { statusCode: 400 });
     return request(`/api/integrations/codcity/access-role/${encodeURIComponent(linkId)}`);
@@ -398,7 +414,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     return { url: url.href };
   }
 
-  return { configured, redeem, locker, emotes, relayMatchReport, reportAudit, reportBan, probeEligibility, career, prestige, equip, pills, heartbeat, eligibility, adminRole, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
+  return { configured, redeem, locker, emotes, relayMatchReport, reportAudit, reportBan, probeEligibility, career, prestige, equip, pills, heartbeat, eligibility, illicitId, accessRole, adminRole, fromRequest, setCookie, clearCookie, seal, open, matchTicket, openMatchTicket,
     beginSignIn, pendingFromRequest, pendingCookies, clearPendingCookies, claimOnboarding, onboardingStatus, completeOnboarding, connections, linkConnection,
     licenses, developerAccess, connectXboxLicenses, disconnectXboxLicenses };
 }

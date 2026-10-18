@@ -1,0 +1,101 @@
+# Self-hosting cod.city
+
+A fork runs its own Node process. It does not need the Illicit API, Omerta, or a Supabase database. Copy `.env.example` to `.env` and set only the values this host should use. Leave every secret blank in the example file.
+
+Standalone SQLite needs **Node >= 22.13** (`node:sqlite`) for a file that survives restart. That module is imported only when a SQLite file is opened. On Node 20, where `node:sqlite` is missing, the process logs an error and keeps the standalone admin store in memory for that process. Illicit mode never imports it. Use Postgres there.
+
+## Standalone and Illicit mode
+
+`ILLICIT_API_URL` chooses the mode.
+
+- Unset: **standalone**. Admins, bans, the audit log, and player progression/loadouts stay on this host. Nothing calls Illicit or Omerta at boot.
+- Set to your Illicit origin: **Illicit mode**. Omerta Chat stays behind the existing adapter. Progression stays on Omerta. The local store still holds per-server bans, groups, and the audit log.
+
+There is no baked-in `illicit.up.railway.app`, `illicit.page`, or `omerta.chat` origin. Set `ILLICIT_SITE_URL` and `OMERTA_URL` only when this instance should link to those sites. A fork that leaves both blank hides those footer links.
+
+Hosted mode is any process with `PORT` set.
+
+- Hosted standalone requires `CODCITY_SESSION_SECRET` (at least 24 characters). It signs the platform session cookie. It does not fall back to `CODCITY_API_SECRET`. Illicit mode uses the Omerta session and does not serve Steam OpenID, so it boots without that secret.
+- Hosted Illicit mode also requires `CODCITY_API_SECRET` (at least 24 characters) **or** both `CODCITY_OPERATOR_KEY_ID` and `CODCITY_OPERATOR_KEY_SECRET`. The operator key is Ed25519. The contract is in [illicit-operator-keys.md](./illicit-operator-keys.md).
+- Illicit mode boots when `CODCITY_DATABASE_URL` is unset. Reads and gameplay keep working. Every admin write (ban, unban, group or member edit) returns HTTP 503 `{"error":"admin_store_not_configured"}`. `GET /api/health` reports `adminStore: "not_configured"`, and the admin panel keeps a banner. In-match kick and slay still work. `memory` is refused in Illicit mode.
+- A local process with no `PORT` starts without the session secret. The platform cookie then uses an ephemeral in-memory secret, so sign-in does not survive a restart.
+
+`CODCITY_API_SECRET` is still the `X-CodCity-Key` header. An operator key never sends its private key. HTTP 403 turns a feature off only when the body is `missing_scope`. Any other 403 is an error.
+
+Steam OpenID builds its return URL from `CODCITY_PUBLIC_ORIGIN`. It does not trust `X-Forwarded-Host`. The return must match `{origin}/api/auth/steam/return` exactly.
+
+## Database
+
+Default standalone store: `sqlite:data/codcity.sqlite` (gitignored). Override with `CODCITY_DATABASE_URL`:
+
+| Value | Store |
+| --- | --- |
+| unset, in standalone | `data/codcity.sqlite` next to the server (Node >= 22.13) |
+| unset, in Illicit mode | not configured. The process boots. Admin writes return 503 |
+| `memory` | standalone only. Process memory, lost on restart. Refused in Illicit mode |
+| `sqlite:/absolute/path.sqlite` | that file (Node >= 22.13). Standalone only |
+| `postgres://` or `postgresql://` | the operator's own Postgres. Use this on Node 20, or a volume for SQLite on Node >= 22.13 |
+
+Postgres uses the `pg` dependency. An unrecognized URL scheme is refused. It is not treated as a SQLite path.
+
+The host check follows the same fields `pg` uses: the URL hostname and every `?host=` value, including comma-separated hosts. A trailing dot is stripped, so `db.supabase.co.` is still refused. Refused suffixes are `supabase.co`, `supabase.com`, and `supabase.in` (this includes `pooler.supabase.com`). After connect, and before any `CREATE TABLE`, Postgres is refused when `pg_namespace` contains an `auth` or `storage` schema or `pg_roles` contains `supabase_admin`. If that inspection fails, startup fails closed and no DDL runs. SQLite skips the catalog check. Boot does not run DDL against the Illicit database.
+
+Tables: `admin_groups`, `admin_members`, `bans`, `audit_log`, `local_profiles`, `server_config`, `schema_migrations`. The migration id is `admin-v1` and it is idempotent. `local_profiles` is written only in standalone (`GET`/`PUT /api/local/profile`).
+
+## License providers
+
+Owning `cod3`, `cod4`, `waw`, `black-ops`, and `mw3` is the only hard play requirement. Each provider stays off until its flag is `1`.
+
+| Flag | Also set |
+| --- | --- |
+| `CODCITY_PROVIDER_STEAM` | `STEAM_WEB_API_KEY`. Optional `CODCITY_STEAM_APP_IDS`. |
+| `CODCITY_PROVIDER_XBOX` | `CODCITY_XBOX_LICENSE_URL`. Optional `CODCITY_XBOX_LICENSE_TOKEN`. |
+| `CODCITY_PROVIDER_PSN` | `CODCITY_PSN_LICENSE_URL`. Optional `CODCITY_PSN_LICENSE_TOKEN`. |
+| `CODCITY_PROVIDER_PASTPORT` | `CODCITY_PASTPORT_URL`, `CODCITY_PASTPORT_KEY_ID`, `CODCITY_PASTPORT_KEY`, `CODCITY_PASTPORT_CLIENT_ID`, and `CODCITY_PASTPORT_VERIFY_KEYS`. Optional `CODCITY_PASTPORT_WEBHOOK_SECRET`. |
+
+PastPort is a separate Wii homebrew channel. Disc access comes only from `license_for_illicit` or `license_for_subject`, signed with the PastPort key. It does not read client disc data. Until the URL, client id, and key are set, `disc` is not-licensed. A 503 keeps the last verified response for at most 15 minutes and never past `expires_at`. See [license-providers.md](./license-providers.md).
+
+`illicit_id` is the core.accounts uuid. Illicit mode asks Omerta `GET /api/integrations/codcity/illicit-id/:link` with the verified session link and `X-CodCity-Key` (`CODCITY_API_SECRET`). A 200 body `{ "illicit_id": "<lowercase uuid>" }` is what PastPort receives. `{ "illicit_id": null }`, HTTP 404, a malformed body, or any error sends no `illicit_id` and leaves PastPort unavailable for that player. That is not a not-licensed denial, and it does not remove Steam, Xbox, PlayStation, or developer titles. The answer is cached for about 60 seconds. The route is the unmerged Omerta draft (crabcoin-api#192), so a host that does not have it yet keeps PastPort unavailable. That uuid is only a label for the licence lookup. It is not proof of who the player is, and a PastPort answer does not grant a rank or a session. Ranks, bans, and age checks still come from the verified Illicit session. Client `illicit_id` and, in Illicit mode, a client `subject` are ignored. Forks send `subject`.
+
+`GET /api/licenses/verify` returns `200` with `{ "licensed": true }` only when every required title is verified. A ban or a failed age check returns `200` `{ "licensed": false, "reason": "banned" }` or `"age"`. `401` is only for a missing sign-in. PastPort adds disc titles. It does not take a title away from Steam, Xbox, or PSN.
+
+## Admin
+
+Open `/admin` after starting the server. The page is the same city style as the channel menu.
+
+Sign-in:
+
+- Standalone: Steam OpenID at `GET /api/auth/steam/start`. Set `CODCITY_PUBLIC_ORIGIN` to the exact public origin. The return URL must match `{origin}/api/auth/steam/return`. `claimed_id` must be `https://steamcommunity.com/openid/id/` plus 17 digits, `op_endpoint` must be `https://steamcommunity.com/openid/login`, `openid.signed` must cover the required fields, and a reused `response_nonce` is rejected. Steam's `check_authentication` still has to return `is_valid:true`. The cookie is `codcity_platform`.
+- Illicit mode: the existing Omerta session cookie still counts. The Steam platform cookie is an additional path.
+
+`CODCITY_ROOT_ADMIN_IDS` is a comma-separated steamid64 list. Use your own ids. A placeholder looks like `7656119XXXXXXXXXX`. Do not commit a real value. In standalone mode the owner rank counts only after Steam (or another platform provider) has verified the id. In Illicit mode that list and `CODCITY_ADMIN_ACCOUNT_IDS` grant no rank. Admin there comes only from Omerta access-role. The root steamid is kept as an immunity marker so another admin still cannot kick or ban that account. Neither the rank nor the marker skips the 18+ check, and neither skips Omerta's global ban.
+
+`CODCITY_ADMIN_ACCOUNT_IDS` adds the admin rank for those verified steamid64 values in standalone mode only. It never removes a local group.
+
+`CODCITY_SERVER_NAME` is this process's server (`local` by default, or `alpha`, `bravo`, `charlie`, `delta`, `echo` on the named-server hosts). Per-server bans and group scope use that name. A group with scope `*` applies on every server that shares the database.
+
+Ranks are owner, admin, moderator, and operator (a custom group under moderator). Lower ranks cannot act on an equal or higher immunity. Nobody can kick or ban the owner.
+
+In-game console and chat commands (`!kick`, `!ban`, and the rest) are authorized on the server. Kick, ban, gag, mute, and end round close or drop the socket here. Slay, slap, freeze, teleport, god, noclip, and team changes are server-authorized orders the match client applies. The relay simulation itself still runs in the browser.
+
+`CODCITY_OMERTA_GATES` stays unset. Set it to `1` only after Omerta ships the ban, age, and access-role routes. While it is off, those routes do not refuse a join, a ticket, a pack, a thumbnail, a licence check, the playable-pack manifest, launch, or the match WebSocket. Local bans and groups still apply. The decision that a route is missing is made once, at startup, never from a later request.
+
+`CODCITY_BAN_FAIL` is `closed` (default) or `open`, and it applies only when `CODCITY_OMERTA_GATES=1`. In Illicit mode the join and ticket issue then ask Omerta's global ban (`GET /api/integrations/codcity/eligibility/:link_id`, or `omerta.eligibility`). A skipped or failed lookup is not treated as "not banned". Closed refuses the join. Open logs the error and allows it. The owner is included. A local or per-server ban is enforced either way. Comms bans mute and gag on attach; they do not block join. A global report uses `reportBan` revision 2. `scope: "all"` is sent only for an owner.
+
+Ban reason ids are shared with gKnuckle. See [ban-reasons.md](./ban-reasons.md).
+
+`CODCITY_AGE_CHECK` is `auto`, `on`, or `off`. Auto runs in Illicit mode only when `CODCITY_OMERTA_GATES=1`, and it is off in standalone. The client calls `GET /api/integrations/codcity/age/:link`, which answers `{ "adult", "checked_at" }`. `CODCITY_AGE_MAX_AGE_SECONDS` defaults to 86400. The age check is turned off for the process only when the startup probe of `/api/integrations/codcity/age/probe` sees `route_missing` or HTTP 404. That is logged as a missing route and is not an owner bypass. A request-time 404, timeout, or malformed body denies that request and does not turn the feature off. An adult answer is cached for about five minutes. A denial is cached briefly. `not_shared`, `adult: false`, and a stale `checked_at` deny every account, including the owner. `CODCITY_AGE_CHECK=on` keeps failing closed even when the probe says the route is missing.
+
+Every admin action is written to `audit_log` (who, what, target, reason, server, time).
+
+## Named match servers
+
+This branch includes the match-server work. `server.mjs` calls `createAdminSuite` and passes `matchmaking.commands.apply` as `getMatchAdmin`. Kick, ban, end, say, and players forward there. There is one admin stack: `/api/match/admin` is the match-admin handler, and its allow decision is `adminSuite.access`, which calls `omerta.accessRole`. A grant is cached for at most 60 seconds and only when `allowed === true` and `role` is `owner` or `admin`. A 404 does not grant anyone. The suite does not register a second `/api/match/admin`. Global bans go through `omerta.reportBan` with `scope: "all"` only when the actor is the owner.
+
+## What boot does not do
+
+- No migration against Illicit or Supabase.
+- No env values are set by the server.
+- No default call to a public Illicit host.
+- A provider that is off, or PastPort without both its URL and its key, returns not-licensed.
+- No call to `http://127.0.0.1` as a stand-in Omerta origin. Standalone leaves the Omerta origin unset.

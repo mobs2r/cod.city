@@ -50,6 +50,13 @@ build/host-weapon-structs.json
 # Decoded decal images if a tool is pointed at the repo by mistake
 decal-*.png
 
+# Local admin / standalone database. Never the Illicit database.
+data/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
 # Secrets and local settings
 .env
 .env.*

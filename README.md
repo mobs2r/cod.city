@@ -231,26 +231,24 @@ analysis operate locally on user-supplied dumps.
 
 ## Run your own instance
 
-cod.city is forkable: one server admin can run their own instance against the
-Illicit API without editing code. Every deployment-specific value is an
-environment variable read by `runtime/config.mjs`; `.env.example` lists them all.
+A fork runs standalone with no Illicit API. Set `ILLICIT_API_URL` only for Illicit mode. Every deployment-specific value is an environment variable read by `runtime/config.mjs`. `.env.example` lists them, and [docs/self-hosting.md](docs/self-hosting.md) covers providers, the local database, and admin setup.
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `ILLICIT_API_URL` | yes, when hosted | `https://illicit.up.railway.app` | Illicit API: Steam/Xbox/PSN sign-in, access, omerta.chat coins |
-| `ILLICIT_API_KEY` | no | – | Server-only key for read-only coin balances |
-| `ILLICIT_SITE_URL` | no | `https://illicit.page` | Footer link |
-| `OMERTA_URL` | no | `https://omerta.chat` | Footer link to your community chat |
+| `ILLICIT_API_URL` | no | unset (standalone) | Illicit API origin. Unset means this host does not call Illicit |
+| `CODCITY_SESSION_SECRET` | hosted standalone | unset | Session cookie secret, at least 24 characters. Illicit mode does not need it |
+| `CODCITY_API_SECRET` | hosted Illicit, unless an operator key is set | unset | Legacy Omerta key. See docs/illicit-operator-keys.md |
+| `CODCITY_DATABASE_URL` | no | sqlite file in standalone | Bans, groups, and audit. Unset in Illicit mode boots; admin writes return 503 |
+| `ILLICIT_API_KEY` | no | unset | Server-only key for read-only coin balances |
+| `ILLICIT_SITE_URL` | no | unset | Footer link |
+| `OMERTA_URL` | no | unset | Footer link to community chat |
 | `INSTANCE_NAME` | no | `cod.city` | Instance name (`GET /api/instance`) |
 | `PORT` | set by Railway | `4173` locally | Listening port; setting it switches to hosted mode |
 | `HOST` | no | `0.0.0.0` hosted, `127.0.0.1` locally | Bind address |
 | `PUBLIC_HOSTS` | no | `RAILWAY_PUBLIC_DOMAIN` | Hostnames allowed to open the matchmaking WebSocket |
 | `COD_CITY_DEV_UNLOCK` | no | on for loopback | `0` turns off the local developer unlock |
 
-The Illicit API is required: a hosted server (one with `PORT` set) refuses to
-start without `ILLICIT_API_URL` and says so. Locally it falls back to the
-public Illicit API. `GET /api/instance` returns the public settings only; keys
-never reach the browser.
+A hosted standalone process refuses to start without `CODCITY_SESSION_SECRET`. A hosted Illicit process refuses to start without `CODCITY_API_SECRET` or both operator-key variables. It boots with no database URL; admin writes then return 503. Local standalone starts with neither secret. `GET /api/instance` returns the public settings only; keys never reach the browser. `GET /api/health` includes `adminStore`.
 
 ```bash
 cp .env.example .env
@@ -261,9 +259,12 @@ node --env-file=.env server.mjs
 
 1. Fork this repository and create a Railway project from it. `railway.json`
    already sets `npm start` and the `/api/health` health check.
-2. Add the variables: at least `ILLICIT_API_URL`, plus `ILLICIT_API_KEY`,
-   `OMERTA_URL`, `ILLICIT_SITE_URL` and `INSTANCE_NAME` as needed. Railway
-   provides `PORT` and `RAILWAY_PUBLIC_DOMAIN` itself.
+2. For standalone, set `CODCITY_SESSION_SECRET`. For Illicit mode, set
+   `ILLICIT_API_URL` and either `CODCITY_API_SECRET` or the operator key.
+   Set `CODCITY_DATABASE_URL` when bans and groups should persist.
+   Add `ILLICIT_API_KEY`, `OMERTA_URL`, `ILLICIT_SITE_URL`, and `INSTANCE_NAME`
+   only when this instance uses them. Railway provides `PORT` and
+   `RAILWAY_PUBLIC_DOMAIN` itself.
 3. For a custom domain, list it (and the Railway domain) in `PUBLIC_HOSTS`.
 4. `.railwayignore` keeps tools, tests and every local disc extraction out of
    the deployment; hosted instances never serve retail data.

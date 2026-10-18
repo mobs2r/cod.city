@@ -6,12 +6,9 @@ import { createPrivateKey } from 'node:crypto';
 // Instance configuration. Every deployment-specific value is read here from the
 // environment so another server admin can run their own cod.city instance by
 // setting variables (Railway, Docker, a local .env) without editing code.
-// Defaults point at the public cod.city / omerta.chat setup.
+// Illicit and Omerta origins stay unset until the operator sets them.
 
 const DEFAULTS = Object.freeze({
-  ILLICIT_API_URL: 'https://illicit.up.railway.app',
-  ILLICIT_SITE_URL: 'https://illicit.page',
-  OMERTA_URL: 'https://omerta.chat',
   LOCAL_PORT: 4173,
 });
 
@@ -75,17 +72,22 @@ export function loadConfig(env = process.env, args = []) {
     publicHosts: list(env.PUBLIC_HOSTS ?? env.RAILWAY_PUBLIC_DOMAIN),
     // Optional Tor mirror address from the Illicit onion gateway.
     onionUrl: onionOrigin(env.ONION_URL),
-    // Illicit API: identity (Steam/Xbox/PSN sign-in) and the omerta.chat coin ledger.
-    illicitApiUrl: originOf(env.ILLICIT_API_URL || DEFAULTS.ILLICIT_API_URL, 'ILLICIT_API_URL'),
+    // Illicit API. Unset means standalone: no call to a hosted Illicit origin.
+    illicitApiUrl: env.ILLICIT_API_URL ? originOf(env.ILLICIT_API_URL, 'ILLICIT_API_URL') : null,
     illicitApiConfigured: Boolean(env.ILLICIT_API_URL),
+    mode: env.ILLICIT_API_URL ? 'illicit' : 'standalone',
     // Server-only key for read-only coin balances. Never sent to the browser.
     illicitApiKey: env.ILLICIT_API_KEY || null,
     // Omerta Chat only: X-CodCity-Key and the session cookie. A match worker
     // must not set this. Match tickets use CODCITY_MATCH_TICKET_KEY.
     codcityApiSecret: env.CODCITY_API_SECRET || null,
+    sessionSecret: env.CODCITY_SESSION_SECRET || null,
+    operatorKeyId: env.CODCITY_OPERATOR_KEY_ID || null,
+    operatorKeySecret: env.CODCITY_OPERATOR_KEY_SECRET || null,
     authCookieDomain: env.CODCITY_AUTH_COOKIE_DOMAIN || '',
-    illicitSiteUrl: originOf(env.ILLICIT_SITE_URL || DEFAULTS.ILLICIT_SITE_URL, 'ILLICIT_SITE_URL'),
-    omertaUrl: originOf(env.OMERTA_URL || DEFAULTS.OMERTA_URL, 'OMERTA_URL'),
+    illicitSiteUrl: env.ILLICIT_SITE_URL ? originOf(env.ILLICIT_SITE_URL, 'ILLICIT_SITE_URL') : null,
+    omertaUrl: env.OMERTA_URL ? originOf(env.OMERTA_URL, 'OMERTA_URL') : null,
+    publicOrigin: env.CODCITY_PUBLIC_ORIGIN ? originOf(env.CODCITY_PUBLIC_ORIGIN, 'CODCITY_PUBLIC_ORIGIN') : null,
     instanceName: (env.INSTANCE_NAME || 'cod.city').replace(/[<>&"']/g, '').slice(0, 40) || 'cod.city',
   });
 }
@@ -138,9 +140,6 @@ function signingKeyOf(value, keyId, serverName) {
   return { matchSigningKey: value, matchSigningKeyId: id, matchSigningWarning: null };
 }
 
-function requireSecret(value, name) {
-  if (typeof value !== 'string' || value.length < 24) throw Error(`${name} is not set. Use a distinct random value of at least 24 characters.`);
-}
 function optionalSecret(value, name) {
   if (!value) return null;
   if (typeof value !== 'string' || value.length < 24) throw Error(`${name} must be at least 24 characters.`);
@@ -187,11 +186,17 @@ export function assertDeployable(config) {
       disable: false,
     });
   }
-  if (config.hosted) {
-    if (!config.illicitApiConfigured) {
-      throw Error('ILLICIT_API_URL is not set. cod.city needs the Illicit API for sign-in and access; set ILLICIT_API_URL (see .env.example).');
+  if (config.hosted && !config.matchService) {
+    if (config.mode === 'standalone' && !secretOk(config.sessionSecret)) {
+      throw Error('CODCITY_SESSION_SECRET is not set. A hosted standalone instance needs a random value of at least 24 characters. See docs/self-hosting.md.');
     }
-    requireSecret(config.codcityApiSecret, 'CODCITY_API_SECRET');
+    if (config.mode === 'illicit') {
+      const legacy = secretOk(config.codcityApiSecret);
+      const operator = Boolean(config.operatorKeyId) && secretOk(config.operatorKeySecret);
+      if (!legacy && !operator) {
+        throw Error('Set CODCITY_API_SECRET or both CODCITY_OPERATOR_KEY_ID and CODCITY_OPERATOR_KEY_SECRET. See docs/illicit-operator-keys.md.');
+      }
+    }
   }
   const match = Boolean(config.matchServers.length || config.matchServerUrl || config.matchInternalUrl);
   if (match) {
