@@ -132,7 +132,16 @@ export function createObjective(mode, entities, ctx, overrides = {}) {
         if (b.team === attackers) {
           if (bomb.planted) return { origin: bomb.site.origin, radius: 260, hold: d2(b.pos, bomb.site.origin) < 300, key: 'guard' }; // guard the planted bomb
           if (bomb.carrier === 'bot' + b.id) return { origin: bomb.target.origin, radius: 24, hold: inside(b.pos, bomb.target.origin, R.siteRadius, 96), key: 'plant' };
-          if (!bomb.carrier) { const nearest = ctx.bots().filter(o => o.team === attackers && o.state !== 'dead').sort((x, y) => d2(x.pos, bomb.at) - d2(y.pos, bomb.at))[0]; if (nearest === b) return { origin: bomb.at, radius: 8, hold: false, key: 'bomb' }; }
+          if (!bomb.carrier) {
+            // One attacker keeps the pickup. Swapping the nearest bot every tick makes
+            // two paths that cross the bomb walk back and forth and never pick it up.
+            const near = ctx.bots().filter(o => o.team === attackers && o.state !== 'dead').sort((x, y) => d2(x.pos, bomb.at) - d2(y.pos, bomb.at));
+            const lead = near[0];
+            const held = near.find(o => o.id === bomb.seeker);
+            const runner = held && lead && d2(held.pos, bomb.at) <= d2(lead.pos, bomb.at) + 64 ? held : lead;
+            bomb.seeker = runner?.id ?? null;
+            if (runner === b) return { origin: bomb.at, radius: 8, hold: false, key: 'bomb' };
+          }
           return { origin: bomb.target.origin, radius: 300, hold: false, key: 'escort' };
         }
         if (bomb.planted) return { origin: bomb.site.origin, radius: 24, hold: inside(b.pos, bomb.site.origin, R.siteRadius, 96), key: 'defuse' };

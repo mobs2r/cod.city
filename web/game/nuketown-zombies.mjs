@@ -2,6 +2,9 @@
 // collision and compiled paths, with Kino's existing Zombies systems/assets.
 export const NUKETOWN_ZOMBIES=Object.freeze({id:'SC7E52:zm_nuketown',mapId:'zm_nuketown',source:'SC7E52',name:'Nuketown · Zombies Remix'});
 export const NUKETOWN_ZOMBIES_STAGE=Object.freeze({id:'nuketown-zombies-remix',label:'Nuketown Zombies Remix',summary:'BO1 Nuketown with Kino zombies, perk machines, PiLLS and a shared Mystery Box; a custom remix, not the BO2 original',deferred:Object.freeze(['combatLoop','originalActorsRendered','verifiedPlayableMap'])});
+// Playable now: Nuketown geometry and collision, Kino round/chase AI, four perk machines, the shared Mystery Box, PiLLS, and loose-prop physics.
+// Still absent: the retail BO2 layout (bus, mannequins, green/yellow house flow), window boards, zone doors, a power switch, and a verified gameplayReady flag.
+export const NUKETOWN_ZOMBIES_REMAINING=Object.freeze(['bo2-layout','window-boards','zone-doors','power-switch','verifiedPlayableMap']);
 const finite3=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 export function buildNuketownZombies(pack,kino){
  if(pack?.map!=='mp_nuked'||pack.status!=='survival-pack'||!pack.paths?.nodes?.length||!pack.spawns?.length||!kino?.zombieVars)throw Error('Verified Nuketown paths and Kino rules are required');
