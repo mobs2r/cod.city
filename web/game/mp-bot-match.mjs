@@ -223,6 +223,7 @@ export function createBotMatchView({ mode, entities, net, hostId, localId, rules
   const off = net?.onRelay?.(onRelay) ?? (() => {});
   return {
     role: 'view', mode, onRelay,
+    get snapshot() { return last; },
     get objective() { return last?.objective ?? null; },
     get remaining() { return core.limits.timeLimit ? Math.max(0, core.limits.timeLimit - (last?.t ?? 0) - at) : null; },
     get scores() { return last?.scores ?? {}; },

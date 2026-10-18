@@ -5,11 +5,14 @@ import { weaponDisplayName } from './armory-catalog.mjs';
 
 import { normalizeLineupPlayer } from './match-presentation.mjs';
 import { mountMapLineup } from './map-lineup.mjs';
+import { lineupCosmeticPlan, paintLineupIdentity, attachLineupCape } from './lineup-cosmetics.mjs';
 
 export function mountMatchLineup(parent, players, stage = null) {
   if(stage)return mountMapLineup(parent,players,stage);
   const doc = parent.ownerDocument, root = doc.createElement('section'); root.className = 'aar-lineup'; root.setAttribute('aria-label', 'Match players'); parent.append(root);
-  const roster = players.slice(0, 10).map(normalizeLineupPlayer); let page = 0, generation = 0, disposed = false, rigs = [];
+  const roster = players.slice(0, 10).map(normalizeLineupPlayer); let page = 0, generation = 0, disposed = false, rigs = [], capeFrame = 0;
+  const tickCapes = time => { if (disposed) return; for (const item of rigs) item.cape?.update((time || 0) / 1000); capeFrame = requestAnimationFrame(tickCapes); };
+  capeFrame = requestAnimationFrame(tickCapes);
   const release = () => { generation++; rigs.forEach(r=>r.dispose()); rigs=[]; };
   const catalogPromise = loadCustomizationCatalog();
   async function paint() {
@@ -30,14 +33,18 @@ export function mountMatchLineup(parent, players, stage = null) {
         const live=()=>!disposed&&generation===current;
         if(!live())return;
         emblem.innerHTML=emblemSVG(player.appearance,catalog.images,'lineup-'+roster.indexOf(player));
-        const entry=catalog.players.find(p=>p.id===player.appearance.model);
+        const plan=lineupCosmeticPlan(catalog,player.appearance,player.favoriteWeapon);
+        paintLineupIdentity(card,player,plan);
+        const entry=catalog.players.find(p=>p.id===plan.modelId)??catalog.players.find(p=>p.id===player.appearance.model);
         if(!entry){canvas.hidden=true;status.textContent='Player model unavailable';return;}
-        const selected=player.favoriteWeapon, gun=catalog.weapons.find(w=>w.id===selected)||catalog.weapons.find(w=>w.id===selected?.replace(/_mp$/,'_zm'));
-        const rig=await mountPlayerPreview(canvas,entry,status,live,player.appearance,{weapon:gun,finish:catalog.finishes?.find(f=>f.id===(player.appearance.weaponSkins[selected]??player.appearance.weaponSkins[gun?.id])),gloves:catalog.players.find(p=>p.id===player.appearance.gloves)});
-        if(!live())rig.dispose();else { rigs.push(rig); if(selected&&!gun){status.hidden=false;status.textContent='Weapon model unavailable';} }
+        const rig=await mountPlayerPreview(canvas,entry,status,live,plan.appearance,{weapon:plan.weapon,finish:plan.finish,head:plan.head,gloves:plan.gloves,hideBackpack:plan.hideBackpack});
+        const cape=await attachLineupCape(rig,plan.cape).catch(()=>null);
+        if(!live()){cape?.dispose();rig.dispose();return;}
+        rigs.push({cape,dispose(){cape?.dispose();rig.dispose();}});
+        if(player.favoriteWeapon&&!plan.weapon){status.hidden=false;status.textContent='Weapon model unavailable';}
       }).catch(()=>{if(!disposed&&generation===current){status.hidden=false;status.textContent='Appearance unavailable';}});
     }
     if(roster.length>4){const nav=doc.createElement('nav');nav.className='aar-lineup-pages';nav.setAttribute('aria-label','Lineup pages');root.append(nav);for(const [label,delta]of[['Previous players',-1],['Next players',1]]){const b=doc.createElement('button');b.type='button';b.textContent=label;b.disabled=page+delta<0||(page+delta)*4>=roster.length;b.onclick=()=>{page+=delta;paint();};nav.append(b);}}
   }
-  paint(); return {dispose(){disposed=true;release();root.remove();}};
+  paint(); return {dispose(){disposed=true;cancelAnimationFrame(capeFrame);release();root.remove();}};
 }

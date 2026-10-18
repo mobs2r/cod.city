@@ -105,7 +105,7 @@
 .kino-stage{display:none}
 .kino-ammo b{font-size:clamp(28px,3.3vw,42px);font-weight:500}.kino-ammo em{font-size:20px}
 .kino-hint{background:transparent;border:0;font-family:inherit;font-weight:600;text-shadow:0 1px 4px #000,0 0 5px #000}
-.mp-score{left:var(--hud-inset);top:auto;bottom:112px;transform:none;font-size:20px}
+.mp-score{left:50%;right:auto;top:max(18px,env(safe-area-inset-top));bottom:auto;transform:translateX(-50%);font-size:22px}
 .mp-score span{background:transparent;padding:0;font-size:14px}
 .kino-banner{top:21%;font-size:clamp(18px,2.1vw,25px);letter-spacing:.1em}
 .combat-confirm{position:absolute;left:50%;top:50%;opacity:0;transition:opacity .13s;width:0;height:0;color:#f6f5e8}

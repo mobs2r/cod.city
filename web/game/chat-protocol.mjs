@@ -16,10 +16,14 @@ export const emoteUrl = name => {
   const clean = /^:?[A-Za-z0-9_\- ]{1,80}:?$/.test(String(name ?? '')) ? normalizeEmoteName(name) : '';
   return clean ? `https://community.cloudflare.steamstatic.com/economy/emoticon/${encodeURIComponent(clean)}` : null;
 };
+const STEAM_CDN = /^(?:community\.steamstatic\.com|(?:community|cdn|shared)\.(?:cloudflare|fastly|akamai)\.steamstatic\.com|steamcommunity-a\.akamaihd\.net|steamcdn-a\.akamaihd\.net)$/i;
 function steamEconomyImageUrl(value) {
   value = String(value ?? '').trim();
   if (!value) return '';
-  if (/^https:\/\/(?:community\.steamstatic\.com|community\.cloudflare\.steamstatic\.com|cdn\.cloudflare\.steamstatic\.com|steamcommunity-a\.akamaihd\.net)\/[^\s"'<>\\]+$/i.test(value)) return value.slice(0, 300);
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && STEAM_CDN.test(url.hostname) && !url.username && !url.password && !/[\s"'<>\\]/.test(value)) return value.slice(0, 300);
+  } catch { /* inventory rows sometimes store the economy hash alone */ }
   return /^[a-zA-Z0-9/_\-.]+$/.test(value) && !value.includes('..') ? `https://community.cloudflare.steamstatic.com/economy/image/${value}`.slice(0, 300) : '';
 }
 // apiOrigin is the Omerta API origin (Telegram stickers are proxied there);
@@ -32,7 +36,8 @@ export function emoteImageUrl(row, { apiOrigin = null } = {}) {
   try {
     const url = new URL(String(icon ?? '').trim()), host = url.hostname.toLowerCase();
     if (url.protocol !== 'https:' || url.username || url.password) return '';
-    const ok = provider === 'twitch' ? host === 'static-cdn.jtvnw.net' || host.endsWith('.jtvnw.net')
+    const twitchHost = host === 'static-cdn.jtvnw.net' || host.endsWith('.jtvnw.net') || host === 'cdn.betterttv.net' || host.endsWith('.betterttv.net') || host === 'cdn.7tv.app' || host.endsWith('.7tv.app');
+    const ok = provider === 'twitch' ? twitchHost
       : provider === 'kick' ? host === 'kick.com' || host.endsWith('.kick.com') || host.endsWith('.kickcdn.com')
       : provider === 'discord' ? host === 'cdn.discordapp.com' && /^\/emojis\/\d{15,25}\.webp$/.test(url.pathname)
       : /^\/api\/emotes\/telegram\/[a-f0-9]{32}$/.test(url.pathname) && !url.search && (!apiOrigin || url.origin === new URL(apiOrigin).origin);
@@ -74,6 +79,19 @@ export function chatParts(text, emotes) {
   }
   if (at < text.length) parts.push(text.slice(at));
   return parts;
+}
+const NAME_FONT = /^[a-z][a-z0-9 -]{0,49}$/i;
+const NAME_COLOR = /^#[0-9a-f]{6}$/i;
+// Presentation only. Defaults stay off the wire so an untouched profile does not
+// look like a synced Omerta account, and CSS/URL values never become a font or color.
+export function relayNameStyle(value) {
+  if (!value || typeof value !== 'object') return null;
+  const color = typeof value.color === 'string' && NAME_COLOR.test(value.color) ? value.color.toLowerCase() : '';
+  const font = typeof value.font === 'string' && NAME_FONT.test(value.font.trim()) ? value.font.trim() : '';
+  const style = {};
+  if (color && color !== '#e4ebdb') style.color = color;
+  if (font && font.toLowerCase() !== 'arial') style.font = font;
+  return style.color || style.font ? style : null;
 }
 export function sameChatTeam(playlist, a, b) {
   if (playlist === 'director') return a.role === b.role;

@@ -2,6 +2,7 @@ import { FPSInput } from './fps-input.mjs';
 import { FPSController } from './fps-controller.mjs';
 import { MultiplayerRules, PLAYLISTS } from './session.mjs';
 import { mountMatchChat } from './match-chat.mjs';
+import { mountMatchShell } from './match-shell.mjs';
 import { matchNet } from './match-net.mjs';
 import { cityWordmark } from '../brand.mjs';
 import { wiiDevices, WiiCaptureInput } from './wii-devices.mjs';
@@ -33,10 +34,10 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
   if (!availability.available) throw new Error('This match is not available in this build. Original map rendering, animated actors and the combat loop still need integration.');
   if (!canvas?.ownerDocument || !canvas.isConnected) throw new Error('A connected game canvas is required.');
   if (config.mode === 'multiplayer' && !PLAYLISTS.some(entry => entry.id === config.playlist)) throw new Error('Unknown playlist.');
-  const input = new FPSInput(), wiiCapture = new WiiCaptureInput(); let controls, controller, frame, chat, disposed = false, previousTime = null;
+  const input = new FPSInput(), wiiCapture = new WiiCaptureInput(); let controls, controller, frame, chat, shell, disposed = false, previousTime = null;
   const watermark = canvas.parentElement ? canvas.ownerDocument.createElement('div') : null;
   if (watermark) { watermark.className = 'match-watermark'; watermark.innerHTML = cityWordmark(); (canvas.ownerDocument.body ?? canvas.parentElement).append(watermark); }
-  const dispose=()=>{if(disposed)return;disposed=true;cancelAnimationFrame(frame);chat?.dispose();watermark?.remove();try{controls?.dispose();}finally{try{controller?.dispose();}finally{adapter.dispose();}}};
+  const dispose=()=>{if(disposed)return;disposed=true;cancelAnimationFrame(frame);shell?.dispose();chat?.dispose();watermark?.remove();try{controls?.dispose();}finally{try{controller?.dispose();}finally{adapter.dispose();}}};
   try {
     // Test options (e.g. unlimited points) only reach a preview launch.
     const initial = await adapter.initialize(config, availability.slice, { canvas, preview: availability.preview, test: availability.preview ? test : {}, onResult });
@@ -47,6 +48,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
     // Adapters wire input options (Wii Remote over WebHID, DolphinBar pointer
     // mode, pointer aim geometry) without owning the input object.
     adapter.attachInput?.(input);
+    shell = canvas.parentElement ? mountMatchShell({ parent: canvas.parentElement, canvas, input, controller, adapter, capture: () => controls.capture(), getChatOpen: () => !!chat?.open }) : null;
     chat = canvas.parentElement ? mountMatchChat({ parent: canvas.parentElement, canvas, net: matchNet(), input, capture: () => controls.capture(), freePointer: adapter.freePointer }) : { open: false, update() {}, dispose() {} };
     const recapture = () => controls.capture(); canvas.addEventListener('codcity:recapture', recapture);
     const previousDispose = controls.dispose.bind(controls); controls.dispose = () => { canvas.removeEventListener('codcity:recapture', recapture); previousDispose(); };
@@ -59,9 +61,10 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
       // pauses below. Never resume on a held menu button or in a hidden tab.
       const focused = !canvas.ownerDocument.hidden && canvas.ownerDocument.hasFocus();
       const resume = wiiCapture.sample(input.wiimote?.state, { active: input.active, focused, now });
-      if (resume && !chat.open && !adapter.freePointer) { input.clear(); input.active = true; adapter.setCaptured?.(true); }
+      const blocked = chat.open || !!shell?.blocking;
+      if (resume && !blocked && !adapter.freePointer) { input.clear(); input.active = true; adapter.setCaptured?.(true); }
       const pad = [...(navigator.getGamepads?.() ?? [])].find(pad => pad?.connected && pad.mapping === 'standard');
-      let command = chat.open || resume ? { active: true, resetSerial: input.resetSerial, moveX: 0, moveY: 0, pressed: {} } : input.sample(dt, pad);
+      let command = blocked || resume ? { active: true, resetSerial: input.resetSerial, moveX: 0, moveY: 0, pressed: {} } : input.sample(dt, pad);
       if (command.pressed?.pause && !adapter.freePointer) {
         input.active = false; input.clear(); adapter.setCaptured?.(false);
         if (canvas.ownerDocument.pointerLockElement === canvas) canvas.ownerDocument.exitPointerLock();
@@ -74,7 +77,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
       }
       const playerFrame=controller.advance(command,dt);
       if (input.active || adapter.freePointer || chat.open) { adapter.step(command, dt, rules, playerFrame); if (config.playlist !== 'director' && !adapter.ownsMatchClock) rules?.tick(dt); }
-      adapter.render(playerFrame); chat.update(); frame = requestAnimationFrame(draw);
+      adapter.render(playerFrame); shell?.frame(playerFrame); chat.update(); frame = requestAnimationFrame(draw);
       } catch(error) {dispose();onRuntimeError(error);}
     };
     frame = requestAnimationFrame(draw);

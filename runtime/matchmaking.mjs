@@ -4,7 +4,7 @@
 // The relay forwards small validated JSON between members of one match; it
 // never carries or serves asset data.
 import { randomUUID } from 'node:crypto';
-import { chatText, ownedTokens, sameChatTeam } from '../web/game/chat-protocol.mjs';
+import { chatText, ownedTokens, relayNameStyle, sameChatTeam } from '../web/game/chat-protocol.mjs';
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
 import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
@@ -152,6 +152,8 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       Promise.resolve().then(() => chatEmotes(client.account ? { ...client.account, verified: true } : null)).catch(() => []).then(library => {
         if (!lobby.members.includes(client) || client.lobbyId !== lobby.id || client.conn.closed) return;
         const data = { channel, text, name: client.profile.name, emotes: ownedTokens(text, library) };
+        const nameStyle = relayNameStyle(message.data.nameStyle);
+        if (nameStyle) data.nameStyle = nameStyle;
         for (const m of lobby.members) if (!m.bot && !m.conn.closed && (channel === 'all' || sameChatTeam(lobby.playlist.id, client, m))) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'chat', data, t: now() });
       }).finally(() => { client.chatPending = false; });
       return;

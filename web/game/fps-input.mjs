@@ -68,6 +68,7 @@ export class FPSInput {
     // pointer drives the absolute mouse cursor; B/A arrive as right/left click).
     this.wiimote = null; this.pointerMode = false; this.rawPointer = null; this.wiiSettings = { ...WII_POINTER_DEFAULTS };
     this.pointerFilter = createPointerFilter(this.wiiSettings); this.aimGeometry = null; this.cHeld = 0; this.shakeCooldown = 0;
+    this.lookSuppressed = false;
   }
   resetWii() { this.wiiSprint = false; this.wiiOne = false; this.wiiTwo = false; this.wiiEquipmentChord = false; this.wiiPillChord = false; this.wiiUnderbarrelChord = false; this.cHeld = 0; this.shakeCooldown = 0; this.pointerFilter.reset(); }
   setWiimote(driver) { if (driver !== this.wiimote) this.resetWii(); this.wiimote = driver; }
@@ -75,6 +76,14 @@ export class FPSInput {
   setWiiSettings(settings) { Object.assign(this.wiiSettings, settings); this.pointerFilter = createPointerFilter(this.wiiSettings); }
   // () => ({ hfov (degrees), aspect }) so shots and the crosshair follow the pointer.
   setAimGeometry(fn) { this.aimGeometry = fn; }
+  // sensitivity 1 keeps the default 0.002 rad/px. The console scale stays in (0, 1] radians.
+  setLookScale(scale) {
+    if (!Number.isFinite(scale) || scale <= 0) return false;
+    const radians = 0.002 * scale;
+    if (radians <= 0 || radians > 1) return false;
+    this.mouseRadiansPerPixel = radians;
+    return true;
+  }
   wiiActions(dt) {
     const wii = this.wiimote?.state, out = {};
     let pointer = this.pointerMode ? this.rawPointer : null, move = null;
@@ -130,12 +139,15 @@ export class FPSInput {
     let moveX = axis('right', 'left') + (state?.moveX ?? 0) + (wii.move?.[0] ?? 0), moveY = axis('forward', 'back') + (state?.moveY ?? 0) + (wii.move?.[1] ?? 0);
     const length = Math.hypot(moveX, moveY); if (length > 1) { moveX /= length; moveY /= length; }
     const lookDt = Math.min(dt, .05);
+    if (this.lookSuppressed) this.mouse[0] = this.mouse[1] = 0;
     const result = { active: true, resetSerial: this.resetSerial, moveX, moveY,
-      yawDelta: this.mouse[0] * this.mouseRadiansPerPixel + (state?.lookX ?? 0) * this.padRadiansPerSecond * lookDt,
-      pitchDelta: (this.mouse[1] * this.mouseRadiansPerPixel + (state?.lookY ?? 0) * this.padRadiansPerSecond * lookDt) * (this.invertY ? -1 : 1),
+      yawDelta: this.lookSuppressed ? 0 : this.mouse[0] * this.mouseRadiansPerPixel + (this.lookSuppressed ? 0 : (state?.lookX ?? 0) * this.padRadiansPerSecond * lookDt),
+      pitchDelta: this.lookSuppressed ? 0 : (this.mouse[1] * this.mouseRadiansPerPixel + (state?.lookY ?? 0) * this.padRadiansPerSecond * lookDt) * (this.invertY ? -1 : 1),
       needsMapping: !!state?.needsMapping, pressed: {}, released: {} };
-    result.yawDelta += wii.out.gyroYaw ?? 0;
-    result.pitchDelta += (wii.out.gyroPitch ?? 0) * (this.invertY ? -1 : 1);
+    if (!this.lookSuppressed) {
+      result.yawDelta += wii.out.gyroYaw ?? 0;
+      result.pitchDelta += (wii.out.gyroPitch ?? 0) * (this.invertY ? -1 : 1);
+    }
     // DolphinBar pointer mode: B (right click) fires, A (left click) uses.
     const mouseFire = this.pointerMode ? 2 : 0, mouseAds = this.pointerMode ? -1 : 2, mouseUse = this.pointerMode ? 0 : -1;
     for (const action of ACTIONS) {
@@ -145,7 +157,7 @@ export class FPSInput {
     }
     // Pointer aiming: free reticle inside the bounding box, turning past it;
     // shots and the crosshair follow the pointer.
-    if (wii.pointer) {
+    if (wii.pointer && !this.lookSuppressed) {
       const turn = boundingBoxTurn(wii.pointer, lookDt, this.wiiSettings, result.ads);
       result.yawDelta += turn.yawDelta; result.pitchDelta += turn.pitchDelta; result.pointer = { ...wii.pointer };
       const geometry = this.aimGeometry?.();

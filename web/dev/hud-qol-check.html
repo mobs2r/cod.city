@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>HUD QoL check</title>
+  <link rel="stylesheet" href="../game/kino-hud.css" />
+  <link rel="stylesheet" href="../game/dedicated-hud.css" />
+  <link rel="stylesheet" href="../game/hud-shell.css" />
+  <link rel="stylesheet" href="../playercard-polish.css" />
+  <style>
+    html, body { margin: 0; background: #102018; color: #e7fff4; }
+    #stage { position: relative; width: 1280px; height: 720px; overflow: hidden; background: linear-gradient(#243246, #101820 55%, #1b140f); }
+    .mp-hud, .dedicated-hud { position: absolute; inset: 0; }
+    #report { position: absolute; left: 12px; bottom: 12px; margin: 0; max-width: 640px; white-space: pre-wrap; font: 12px/1.4 Consolas, monospace; color: #d7ffe8; text-shadow: 0 1px 2px #000; }
+    .kill-row .chat-emote { width: 48px; height: 48px; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <script type="module" src="./hud-qol-check.mjs"></script>
+</body>
+</html>

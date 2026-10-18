@@ -7,6 +7,9 @@
 .player-tint input{accent-color:#8da988;width:100%}
 .custom-workspace[data-tab=player] [data-panel=player]{display:flex;flex-direction:column;gap:10px}
 .custom-workspace[data-tab=player] [data-panel=player] h2{margin-bottom:4px}
+.emote-wheel-setup{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 0;padding:10px;border:1px solid #78988166}
+.emote-wheel-setup legend{padding:0 6px;letter-spacing:.12em;font-size:11px;color:#d5e6cf}
+.emote-wheel-setup p{grid-column:1/-1;margin:0 0 4px;color:#9bb4a4;font-size:11px}
 .custom-workspace[data-tab=player] .player-tint{margin:4px 0;gap:10px;grid-template-columns:minmax(0,1fr)}
 .player-accessories{display:flex;flex-wrap:wrap;gap:12px 24px}
 .player-accessories label{flex-direction:row;align-items:center;min-height:32px}

@@ -9,6 +9,8 @@ import { sharedArmory, migrateArmorySelection } from './game/armory-catalog.mjs'
 import { cosmeticAccess } from './cosmetic-unlocks.mjs';
 import { mountPlayerPreview } from './player-preview.mjs';
 import { PLAYER_PART_NAMES } from './player-parts.mjs';
+import { OPERATOR_EMOTES } from './operator-emotes.mjs';
+import { readEmoteWheel, saveEmoteWheel } from './game/emote-wheel.mjs';
 import { playerPaletteMarkup, mountPlayerPalette } from './player-palette.mjs';
 import { GLOVE_STYLES } from './player-gloves.mjs';
 import { cityWordmark } from './brand.mjs';
@@ -25,7 +27,7 @@ export function mountCustomizationMenu(parent,storage,onClose){
   const events=new AbortController(),signal=events.signal,$=s=>parent.querySelector(s);let armory=[],colorTarget='uniform';
   parent.innerHTML=`<header class="city-dialog-head"><div><small class="custom-brand">${cityWordmark()}</small><h1>MY PLAYERCARD</h1></div><button id="custom-close" aria-label="Back to channels">×</button></header><nav class="profile-tabs custom-tabs" aria-label="Customization sections">${['player','weapon','emblem','playercard'].map(t=>`<button data-tab="${t}" aria-pressed="${t===tab}">${{player:'Player',weapon:'Weapons',emblem:'Emblem',playercard:'Playercard'}[t]}</button>`).join('')}</nav>
   <div class="custom-workspace" data-tab="player"><section class="retail-appearance"><canvas id="appearance-preview" aria-label="Character preview: drag to rotate, scroll to zoom"></canvas><p id="appearance-status" role="status"></p></section>
-  <section data-panel="player"><h2>HOODED OPERATIVE</h2><label>Head<select id="player-head"><option value="outfit">CIA operative</option></select></label><label id="player-eye-controls" hidden>Zombie eye glow<input type="color" id="player-eye-color" value="${value.zombieEyeColor}"></label><label>Gloves<select id="player-gloves"><option value="outfit">CIA gloves</option></select></label><label>Equipped weapon<select id="player-weapon"><option>Loading…</option></select></label><label>Cape<select id="player-cape" disabled><option value="none">No cape</option></select></label><div class="player-tint"><label>Color area<select id="player-color-target"><option value="uniform">Uniform</option></select></label>${playerPaletteMarkup()}</div><button id="player-original" class="city-button">Reset all colors</button></section>
+  <section data-panel="player"><h2>HOODED OPERATIVE</h2><label>Head<select id="player-head"><option value="outfit">CIA operative</option></select></label><label id="player-eye-controls" hidden>Zombie eye glow<input type="color" id="player-eye-color" value="${value.zombieEyeColor}"></label><label>Gloves<select id="player-gloves"><option value="outfit">CIA gloves</option></select></label><label>Equipped weapon<select id="player-weapon"><option>Loading…</option></select></label><label>Cape<select id="player-cape" disabled><option value="none">No cape</option></select></label><fieldset class="emote-wheel-setup"><legend>EMOTE WHEEL</legend><p>Hold B in a match. A tap plays slot 1.</p>${[0,1,2,3,4,5,6,7].map(i=>`<label>Slot ${i+1}<select data-emote-slot="${i}"></select></label>`).join('')}</fieldset><div class="player-tint"><label>Color area<select id="player-color-target"><option value="uniform">Uniform</option></select></label>${playerPaletteMarkup()}</div><button id="player-original" class="city-button">Reset all colors</button></section>
   <section data-panel="weapon" hidden><h2>ARMORY</h2><label>Weapon<select id="custom-weapon"><option value="m1911_zm">M1911</option></select></label><label>Camo<select id="custom-skin" disabled><option>Original</option></select></label><h3>CAMOS</h3><div id="camo-library" class="retail-image-grid"></div></section>
   <section class="emblem-editor" data-panel="emblem" hidden><div id="emblem-host"></div></section>
   <section data-panel="playercard" hidden><h2>EDIT PLAYERCARD</h2><div class="playercard-fields"><label>Display name<input id="card-name" maxlength="24" value="${escape(value.playercard.name)}"></label><label>Clan tag<input id="card-clan" maxlength="4" value="${escape(value.playercard.clan)}"></label></div><div id="card-library" class="retail-image-grid"></div></section></div><footer class="custom-bottom"><div id="custom-playercard" class="custom-playercard"></div><div><p id="custom-feedback" role="status" aria-live="polite"></p><button id="custom-done" class="city-button">Done</button></div></footer>`;
@@ -93,6 +95,11 @@ export function mountCustomizationMenu(parent,storage,onClose){
     $('#player-cape').innerHTML='<option value="none">No cape</option>'+items.map(item=>`<option value="${escape(item.game_id)}">${escape(item.name)}</option>`).join('');
     $('#player-cape').value=value.cape.style;$('#player-cape').disabled=!locker;
   }
+  function wheelChoices(){
+    const wheel=readEmoteWheel(storage), options=OPERATOR_EMOTES.map(emote=>`<option value="${escape(emote.id)}">${escape(emote.name)}</option>`).join('');
+    parent.querySelectorAll('[data-emote-slot]').forEach(select=>{select.innerHTML=options;select.value=wheel[Number(select.dataset.emoteSlot)]||OPERATOR_EMOTES[0].id;select.onchange=()=>{const next=[...parent.querySelectorAll('[data-emote-slot]')].map(item=>item.value);saveEmoteWheel(storage,next);};});
+  }
+  wheelChoices();
   $('#player-cape').onchange=async event=>{
     const select=event.target,style=select.value,item=locker?.items.find(item=>item.slot==='cape'&&item.game_id===style);select.disabled=true;
     try{const data=await accountRequest('equip',{slot:'cape',instance_id:style==='none'?null:item?.instance_id});if(disposed)return;
