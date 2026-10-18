@@ -16,7 +16,11 @@
 // shellshock, prone pitch/yaw clamps, sprint stamina, entity collision;
 // footstep/landing events and view bob are omitted. Dive uses a
 // collision-swept preview trajectory, not the full retail Dtp animation solver.
-// Ladders are look-vector climbs on CONTENTS_LADDER (and ladder surfaces).
+// Ladders are CS-style look-vector climbs on CONTENTS_LADDER (and ladder
+// surfaces). Looking up climbs, looking down descends, strafe slides off the
+// side, and jump hops backward off the face. Speed is the look vector itself,
+// not a renormalized full-speed climb. Slides and dives do not grab a ladder
+// until they finish; a jump off a ladder does not mantle the same face.
 // Slides are a grounded crouch boost, separate from the dolphin dive.
 // Dvar defaults: stopspeed=100 is confirmed by original Wii BG registration;
 // the others are KisakBlack registration defaults, not yet Wii-recovered.
@@ -74,7 +78,9 @@ export const PMOVE_ARCADE = Object.freeze({
   slideFriction: 1.35,
   slideSteer: 2.6,
   slideMinSpeed: 100,
-  ladderSpeed: 210,           // units/s at a full look into the climb
+  ladderSpeed: 210,           // units/s along a full look into the climb
+  ladderJump: 270,            // hop backward off the face
+  ladderJumpUp: 180,
 });
 
 export const PMOVE_DEFAULTS = PMOVE_ARCADE;
@@ -112,7 +118,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   const ps = { origin: spawn.origin.slice(), velocity: [0, 0, 0], stance: 'stand', groundEntity: false, jumping: false, pmTime: 0, jumpOriginZ: 0, jumpTime: -1e9, sprint: false, time: 0, traces: 0 };
   let pml = null, maxsZ = STANCE_HULL.stand.maxsZ;
   let dive = 'none', diveAt = 0, landedAt = 0, lastDiveEnd = -Infinity, sprintMs = 0, lastJumpPress = -Infinity;
-  let slide = 'none', slideAt = 0, ladderGrace = 0, onLadder = false, squeeze = false;
+  let slide = 'none', slideAt = 0, ladderGrace = 0, onLadder = false, ladderNormal = null, mantleLock = 0, squeeze = false;
   let mantle = null;
   const maxs = () => [15, 15, maxsZ];
   // The dive hull stays on through the belly slide, and afterwards until the
@@ -395,49 +401,64 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     const hit = trace({ start: point, end: point, mins: [0, 0, 0], maxs: [0, 0, 0], mask: LADDER_CONTENTS });
     return !!(hit?.startSolid || hit?.allSolid || (hit?.contents & LADDER_CONTENTS));
   }
-  // Outward normal of a CONTENTS_LADDER volume, or a ladder-flagged face.
+  // Outward normal: nearest exit of a CONTENTS_LADDER volume, or a ladder face.
+  // The nearest side is what a strafe slides off, and what a jump leaves.
   function findLadder(origin) {
-    const center = [origin[0], origin[1], origin[2] + 32];
-    if (pointInLadder(center)) {
+    const center = [origin[0], origin[1], origin[2] + 36];
+    const ahead = [center[0] + pml.forward[0] * 12, center[1] + pml.forward[1] * 12, center[2]];
+    const inside = pointInLadder(center) ? center : pointInLadder(ahead) ? ahead : null;
+    if (inside) {
+      let best = null, bestD = Infinity;
       for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]]) {
-        for (let d = 4; d <= 72; d += 4) {
-          const p = [center[0] + x * d, center[1] + y * d, center[2]];
-          if (!pointInLadder(p)) { const n = Math.hypot(x, y); return [x / n, y / n, 0]; }
+        const n = Math.hypot(x, y);
+        for (let d = 4; d <= 96; d += 4) {
+          if (!pointInLadder([inside[0] + x * d, inside[1] + y * d, inside[2]])) {
+            if (d < bestD) { bestD = d; best = [x / n, y / n, 0]; }
+            break;
+          }
         }
       }
+      if (best) return best;
     }
     const eye = [origin[0], origin[1], origin[2] + 40];
-    const end = [eye[0] + pml.forward[0] * 28, eye[1] + pml.forward[1] * 28, eye[2]];
+    const end = [eye[0] + pml.forward[0] * 32, eye[1] + pml.forward[1] * 32, eye[2]];
     const face = playerTrace(eye, end, [4, 4, 4], [-4, -4, -4]);
-    if (face.fraction < 1 && (face.surfaceFlags & LADDER_CONTENTS) && Math.abs(face.normal?.[2] ?? 0) < .35) return [face.normal[0], face.normal[1], 0];
+    const flagged = (face.surfaceFlags & LADDER_CONTENTS) || (face.contents & LADDER_CONTENTS);
+    if (face.fraction < 1 && flagged && Math.abs(face.normal?.[2] ?? 0) < .35) {
+      const n = Math.hypot(face.normal[0], face.normal[1]) || 1;
+      return [face.normal[0] / n, face.normal[1] / n, 0];
+    }
     return null;
   }
   function ladderMove(cmd, normal) {
-    // CS-style: climb speed and direction follow the look vector. Forward
-    // while looking up goes up; forward while looking down goes down.
+    // Vector climb: velocity is the look itself times ladder speed. Forward
+    // while looking up goes up at sin(pitch); looking down goes down. Strafe
+    // is along the face, so walking off the side leaves the volume. The
+    // into-face part of the look is dropped, then a light stick holds the rungs.
     const pitch = pml.pitch ?? 0, cp = Math.cos(pitch), sp = Math.sin(pitch);
     const look = [pml.forward[0] * cp, pml.forward[1] * cp, -sp];
     const wishF = cmd.forwardmove / 127, wishR = cmd.rightmove / 127;
     const right = [-normal[1], normal[0], 0];
-    const wish = [look[0] * wishF + right[0] * wishR, look[1] * wishF + right[1] * wishR, look[2] * wishF];
-    const into = wish[0] * normal[0] + wish[1] * normal[1];
-    let vx = wish[0], vy = wish[1], vz = wish[2];
+    let vx = look[0] * wishF + right[0] * wishR, vy = look[1] * wishF + right[1] * wishR, vz = look[2] * wishF;
+    const into = vx * normal[0] + vy * normal[1];
     if (into < 0) { vx -= normal[0] * into; vy -= normal[1] * into; }
-    const scale = Math.min(1, Math.hypot(wishF, wishR));
+    const speed = c.ladderSpeed ?? 210;
+    const cap = speed * Math.min(1, Math.hypot(wishF, wishR));
+    vx *= speed; vy *= speed; vz *= speed;
     const mag = Math.hypot(vx, vy, vz);
-    const speed = (c.ladderSpeed ?? 210) * scale;
-    ps.velocity = mag > 1e-4 && scale > 0 ? [vx / mag * speed, vy / mag * speed, vz / mag * speed] : [0, 0, 0];
-    ps.velocity[0] -= normal[0] * 24; ps.velocity[1] -= normal[1] * 24;
+    if (cap < 1 || mag < 1e-4) vx = vy = vz = 0;
+    else if (mag > cap) { const s = cap / mag; vx *= s; vy *= s; vz *= s; }
+    ps.velocity = [vx - normal[0] * 14, vy - normal[1] * 14, vz];
     ps.groundEntity = false; pml.walking = pml.groundPlane = false;
     slideMove(false);
-    onLadder = true;
+    onLadder = true; ladderNormal = normal;
     if (ps.velocity[2] > 40 && !pointInLadder([ps.origin[0], ps.origin[1], ps.origin[2] + 68])) {
       const ahead = [ps.origin[0] - normal[0] * 20, ps.origin[1] - normal[1] * 20, ps.origin[2] + 16];
       const floor = playerTrace(ahead, [ahead[0], ahead[1], ahead[2] - 36], [12, 12, 42], [-12, -12, 0]);
       if (!floor.startSolid && floor.fraction < 1 && floor.normal[2] > .7) {
         const land = [ahead[0], ahead[1], ahead[2] - 36 * floor.fraction];
         const step = playerTrace(ps.origin, land, [12, 12, 42], [-12, -12, 0]);
-        if (!step.startSolid && step.fraction > .9) { ps.origin = land; ps.velocity = [0, 0, 0]; onLadder = false; }
+        if (!step.startSolid && step.fraction > .9) { ps.origin = land; ps.velocity = [0, 0, 0]; onLadder = false; ladderNormal = null; }
       }
     }
   }
@@ -456,7 +477,19 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       const jump = jumpPressed || ps.time - lastJumpPress <= c.jumpBufferMs || c.autoBunnyhop && !!packet.jump;
       const cmd = { forwardmove: Math.round(Math.max(-1, Math.min(1, packet.moveY ?? 0)) * 127), rightmove: Math.round(Math.max(-1, Math.min(1, packet.moveX ?? 0)) * 127), jump, ads: !!packet.ads };
       groundTrace();
-      if (!mantle && dive === 'none' && cmd.jump && cmd.forwardmove > 0 && ps.stance === 'stand' && !packet.diveRequested) {
+      // Jump on a ladder hops backward off the face and does not mantle it.
+      if (onLadder && packet.jumpRequested) {
+        const n = ladderNormal ?? [-pml.forward[0], -pml.forward[1], 0];
+        const nl = Math.hypot(n[0], n[1]) || 1;
+        ps.velocity = [n[0] / nl * (c.ladderJump ?? 270), n[1] / nl * (c.ladderJump ?? 270), c.ladderJumpUp ?? 180];
+        ps.groundEntity = false; pml.walking = pml.groundPlane = false;
+        ps.sprint = false; sprintMs = 0; onLadder = false; ladderNormal = null;
+        ladderGrace = ps.time + 320; mantleLock = ps.time + 280; jumpClear();
+        slideMove(true);
+        groundTrace();
+        return this.getState();
+      }
+      if (!mantle && ps.time >= mantleLock && dive === 'none' && slide === 'none' && !onLadder && cmd.jump && cmd.forwardmove > 0 && ps.stance === 'stand' && !packet.diveRequested && !packet.slideRequested) {
         mantle = findMantle({ origin: ps.origin, forward: pml.forward, trace, mask: c.mask });
         if (mantle) { ps.sprint = false; sprintMs = 0; ps.velocity = [0, 0, 0]; jumpClear(); ps.pmTime = 0; }
       }
@@ -465,7 +498,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         const next = mantlePosition(mantle, mantle.elapsed), t = playerTrace(ps.origin, next, mantle.hull, mantle.hullMins);
         if (t.startSolid || t.allSolid || t.fraction < .999) mantle = null;
         else { ps.origin = next; if (mantle.elapsed >= mantle.duration) mantle = null; }
-        ps.velocity = [0, 0, 0]; ps.sprint = false; onLadder = false;
+        ps.velocity = [0, 0, 0]; ps.sprint = false; onLadder = false; ladderNormal = null;
         groundTrace();
         return this.getState();
       }
@@ -474,10 +507,12 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       const ladder = ps.time < ladderGrace || dive !== 'none' || slide !== 'none' ? null : findLadder(ps.origin);
       if (ladder) {
         ps.sprint = false; sprintMs = 0;
+        if (ps.stance !== 'stand') checkStance('stand');
         ladderMove(cmd, ladder);
         groundTrace();
         return this.getState();
       }
+      ladderNormal = null;
       if (dive === 'none' && slide === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) launchDive();
       if (slide === 'none' && dive === 'none' && packet.slideRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= (c.diveStartupMs ?? 0) && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .75) launchSlide();
       checkStance(dive !== 'none' ? 'prone' : slide !== 'none' ? 'crouch' : packet.stance ?? ps.stance);
@@ -532,7 +567,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         const start = [origin[0], origin[1], origin[2] + lift], end = [origin[0], origin[1], origin[2] - 512], t = playerTrace(start, end);
         if (t.startSolid || t.allSolid || t.fraction === 1) continue;
         ps.origin = lerp(start, end, t.fraction); ps.velocity = [0, 0, 0]; ps.groundEntity = false;
-        dive = 'none'; slide = 'none'; onLadder = false; mantle = null; squeeze = false; sprintMs = 0;
+        dive = 'none'; slide = 'none'; onLadder = false; ladderNormal = null; mantle = null; squeeze = false; sprintMs = 0;
         return ps.origin.slice();
       }
       throw new Error('No collision floor within 512 units of the teleport spot.');

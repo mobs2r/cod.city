@@ -14,7 +14,8 @@ import { createNativeMovement } from '../runtime/native-movement.mjs';
 import { mpMap } from '../runtime/native-mp-maps.mjs';
 import { createKinoPmove } from './kino-pmove.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath, viewForward } from './kino-weapon.mjs';
-import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
+import { bindGunAudio, cueGunshot, cueReload, cueStep } from './gun-audio.mjs';
+import { LADDER_MAPS, ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
 import { grenadeChoice } from './class-grenades.mjs';
 import { attachCombatSlice } from './combat-slice.mjs';
 import { createDebugFire } from './debug-fire.mjs';
@@ -318,7 +319,9 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   const weaponMovement = createWeaponMovement();
   function stepWeaponPresentation(packet, dt, player, w) {
     if (drink) { drink.t += dt; drink.mesh.position.z = -4 + Math.sin(Math.min(1, drink.t / 2) * Math.PI) * 5; drink.mesh.rotation.y = -Math.sin(Math.min(1, drink.t / 2) * Math.PI) * .65; if (inventory.drinking) return; drink = null; shownWeapon = null; }
-    renderer?.setViewmodelMotion(weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt));
+    const motion = weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt);
+    renderer?.setViewmodelMotion(motion);
+    if (motion.ladderStep || motion.footstep) cueStep({ gunAudio: combat?.audio ?? guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint });
     const held = inventory.current?.name;
     if (!started) { started = true; if (shown) { const action = shown.viewmodel.supports('first_raise') ? 'first_raise' : 'idle'; shown.viewmodel.play(action, action === 'first_raise' ? { duration: Math.max(.01, (inventory.current?.stats.firstRaiseTime || 500) / 1000) } : {}); shown.raisedBefore = true; } }
     if (!held) { if (shown) { renderer.setViewmodel(null); shown = null; shownWeapon = null; } }
@@ -410,7 +413,9 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         return best;
       };
       inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); if (combat) combat.onShot(shot); else cueGunshot({ gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_mp ? 'knife_mp' : null });
-      pmove = createKinoPmove({ trace: sectorTrace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
+      const ladders = ladderVolumesFromSession({ map: entry.map, entities: entities.entities, staticModels: world.staticModels, brushModels: world.brushModels, database: session.database });
+      if (LADDER_MAPS.includes(entry.map)) console.info(`${entry.map} ladders: ${ladders.volumes.length} ${ladders.source} volume${ladders.volumes.length === 1 ? '' : 's'} (clip SURF_LADDER still climbs)`);
+      pmove = createKinoPmove({ trace: withLadderVolumes(sectorTrace, ladders.volumes), accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         weaponSpeedScale: ads => { const s = inventory.current?.stats, m = shock?.state().movement ?? 1; if (!s) return m; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * m; } });
       setLoading('Loading original weapons…', .92);
       rigs = createRigLibrary(THREE, config.player.appearance);

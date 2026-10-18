@@ -12,6 +12,8 @@ import { validateNativeMpManifest } from '../../web/runtime/native-mp-session.mj
 import { parseEntityString, originalZombiesSpawns, readNativeMapEntsHeader, readNativeStringTable, zombieStartingPoints } from '../../web/runtime/native-map-ents.mjs';
 import { originalMultiplayerSpawns } from '../../web/runtime/native-mp-ents.mjs';
 import { createKinoPmove } from '../../web/game/kino-pmove.mjs';
+import { ladderVolumesFromSession, withLadderVolumes } from '../../web/game/map-ladders.mjs';
+import { readNativeStaticModels } from '../../web/runtime/native-world.mjs';
 import { createEntityCollision } from '../../web/game/kino-entity-collision.mjs';
 import { createDedicatedZombiesSystems } from './zombies-systems.mjs';
 import { createMotionLibrary } from '../../web/game/ai/zombie-motion.mjs';
@@ -93,6 +95,9 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
     const vec = text => String(text ?? '0 0 0').split(/\s+/).map(Number);
     const brushEntities = map?.brushEntities ?? entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? '')).map(e => ({ model: Number(e.model.slice(1)), origin: vec(e.origin), angles: vec(e.angles) }));
     for (const e of brushEntities) clip.add('brush:' + e.model, { model: e.model, origin: e.origin, angles: e.angles });
+    let staticModels = [];
+    try { staticModels = readNativeStaticModels(database.memory, worldAsset.address); } catch { staticModels = []; }
+    const ladders = ladderVolumesFromSession({ map: mapId, entities, staticModels, brushModels, database });
     const alive = () => { if (disposed) throw new Error('Dedicated native arena is disposed.'); };
     let aiData;
     if (zombies) {
@@ -119,7 +124,7 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
         const choices = zombies ? spawns : !respawn && mode === 'tdm' ? spawns.start[player.team ?? index % 2] : spawns.respawn;
         if (!choices?.length) throw new Error('Dedicated spawn points are absent.');
         const spawn = choices[index % choices.length];
-        return createKinoPmove({ trace: r => arena.trace(r), accelerate: r => movement.accelerate(r), clipVelocity: (v, n) => movement.clipVelocity(v, n), spawn,
+        return createKinoPmove({ trace: withLadderVolumes(r => arena.trace(r), ladders.volumes), accelerate: r => movement.accelerate(r), clipVelocity: (v, n) => movement.clipVelocity(v, n), spawn,
           weaponSpeedScale: ads => { const s = player.inventory?.current?.stats; return ads && s?.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s?.moveSpeedScale > 0 ? s.moveSpeedScale : 1; } });
       },
       async createZombies(host) {
