@@ -449,7 +449,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         if (vehicleHit && vehicleHit.fraction < best.fraction) best = { ...w, fraction: vehicleHit.fraction, point: vehicleHit.point, normal: vehicleHit.normal ?? [0, 0, 1], contents: 0, surfaceFlags: 0, startSolid: false, allSolid: false, actor: { vehicle: true, actorId: vehicleHit.id, owner: vehicleHit.owner, replica: !!vehicleHit.replica } };
         return best;
       };
-      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); if (combat) combat.onShot(shot); else cueGunshot({ gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_mp ? 'knife_mp' : null });
+      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); if (combat) combat.onShot(shot); else cueGunshot({ gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_mp ? 'knife_mp' : null });
       const ladders = ladderVolumesFromSession({ map: entry.map, entities: entities.entities, staticModels: world.staticModels, brushModels: world.brushModels, database: session.database });
       if (LADDER_MAPS.includes(entry.map)) console.info(`${entry.map} ladders: ${ladders.volumes.length} ${ladders.source} volume${ladders.volumes.length === 1 ? '' : 's'} (clip SURF_LADDER still climbs)`);
       pmove = createKinoPmove({ trace: withLadderVolumes(sectorTrace, ladders.volumes), accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
@@ -477,7 +477,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const mannequinVisuals = new Map();
       const decorations = await placeNativeDecorations({ renderer, session, entities: entities.entities, loose: isLooseProp, onPlaced: (e, instance) => mannequinVisuals.set(e, instance) });
       if (entry.map === 'mp_nuked') mannequins = createNuketownMannequins({ entities: entities.entities, placed: mannequinVisuals, session, renderer, onBreak: event => { fire('mannequin_break', event); if (!event.remote) net?.relay('map_prop', { type: 'mannequin', id: event.id }); } });
-      if (['mp_array', 'mp_mountain'].includes(entry.map)) mapSnow = createMapSnow({ THREE, scene: renderer.scene, trace: sectorTrace });
+      if (['mp_array', 'mp_mountain'].includes(entry.map)) mapSnow = createMapSnow({ THREE, scene: renderer.scene, trace: sectorTrace, ceiling: renderer.stats.bounds?.maxs?.[2] });
       looseProps = createLooseProps({ trace: sectorTrace, placements: [...(statics.loose ?? []), ...(decorations.loose ?? [])] });
       shown = first; shownWeapon = loadout.primary;
       // Other players: original multiplayer bodies (resident in the map zone)

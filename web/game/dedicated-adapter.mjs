@@ -156,7 +156,7 @@ export function createDedicatedAdapter() {
           if (e.type === 'shot') {
             const sound = stats[e.weapon]?.sounds, local = e.player === client.you;
             const shooter = s.players.find(p => p.id === e.player);
-            if (local) renderer.muzzleFlash();
+            if (local) renderer.muzzleFlash(e.weapon);
             if (local || shooter) cueGunshot({ retailAudio: audio, alias: local ? sound?.fireSoundPlayer ?? sound?.fireSound : sound?.fireSound, gunAudio: guns.get(), weapon: e.weapon, position: local ? null : shooter?.position, local });
           }
           if (e.type === 'round_start') audio?.play(e.dogs ? SND.dogRoundStart : SND.roundStart);

@@ -2,11 +2,11 @@ import { normalizeCustomization } from '../customization.mjs';
 import { splitPlayerParts, configurePlayerColor } from '../player-parts.mjs';
 import { retargetGloveParts } from '../player-gloves.mjs';
 import { validatePlayerBundle } from '../player-preview.mjs';
-import { loadViewmodelMotion, createMotionSampler, WeaponViewmodel } from './viewmodel-motion.mjs';
+import { loadViewmodelMotion, createMotionSampler, WeaponViewmodel, viewmodelActions } from './viewmodel-motion.mjs';
 import { loadMpPlayerMotion, createPoseMapper } from './mp-player-anim.mjs';
 import { VIEWMODEL_OFFSET } from './kino-renderer.mjs';
 import { createPillPalm, appendPillPalm } from './pill-palm.mjs';
-import { applyQuat, sightLineFromPoints, weaponAdsProfile, applyAdsProfile, pitchQuat } from './sight-alignment.mjs';
+import { applyQuat, posedSightPoints, sightLineFromPoints, weaponAdsProfile, applyAdsProfile, pitchQuat } from './sight-alignment.mjs';
 
 export function handAimBlend({ action, ads, clipTime }, duration) {
   const fraction = duration > 0 ? Math.max(0, Math.min(1, clipTime / duration)) : Number(ads);
@@ -253,11 +253,12 @@ function retailHandParts(THREE, character, boneNames, modelBind, idle, resources
 }
 
 function weaponPoses(weaponMotion) {
-  if (!weaponMotion?.pack?.actions || !weaponMotion.data) return { idle: null, ads: null };
+  if (!weaponMotion?.pack || !weaponMotion.data) return { idle: null, ads: null };
   try {
     const sampler = createMotionSampler(weaponMotion.pack, weaponMotion.data);
-    const idleClip = weaponMotion.pack.clips.find(c => c.name === weaponMotion.pack.actions.idle);
-    const adsClip = weaponMotion.pack.clips.find(c => c.name === weaponMotion.pack.actions.ads_up);
+    const actions = viewmodelActions(weaponMotion.pack);
+    const idleClip = weaponMotion.pack.clips.find(c => c.name === actions.idle);
+    const adsClip = weaponMotion.pack.clips.find(c => c.name === actions.ads_up);
     const at = clip => clip.static || !clip.duration ? 0 : clip.duration;
     return {
       idle: idleClip ? sampler.sample(idleClip.name, 0).slice() : null,
@@ -273,8 +274,9 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   const source = handSource(catalog, appearance);
   if (!source.outfit) throw Error('Selected soldier arms unavailable');
   const sampler = createMotionSampler(pack, motion.data);
+  const actions = viewmodelActions(pack);
   const idle = sampler.sample(new WeaponViewmodel(pack, motion.data).name('idle'), 0).slice();
-  const adsClip=pack.clips.find(c=>c.name===pack.actions?.ads_up);
+  const adsClip=pack.clips.find(c=>c.name===actions.ads_up);
   const adsPose=adsClip?sampler.sample(adsClip.name,adsClip.duration).slice():null;
   const posedWeapon = weaponPoses(weaponMotion);
   // Rebind in the authored grip, not the very different retail T-pose. Using
@@ -377,14 +379,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
         if (posedWeapon.ads && rig.applyPose) rig.applyPose(posedWeapon.ads);
         root.quaternion.identity(); root.position.set(...handViewOrigin(entry.id, tagOrigin(), 1));
         root.updateMatrixWorld(true);
-        const points=[], scratch=new THREE.Vector3();
-        for (const mesh of rig.meshes ?? []) {
-          if (!mesh.isSkinnedMesh || mesh.visible === false) continue;
-          const position = mesh.geometry.attributes.position, count = position?.count ?? 0;
-          const step = count > 12000 ? Math.max(1, Math.ceil(count / 12000)) : 1;
-          if (typeof mesh.applyBoneTransform !== 'function') continue;
-          for (let i = 0; i < count; i += step) { scratch.set(position.getX(i), position.getY(i), position.getZ(i)); mesh.applyBoneTransform(i, scratch); points.push([scratch.x, scratch.y, scratch.z]); }
-        }
+        const points = posedSightPoints(THREE, root, rig.meshes);
         let fix = sightLineFromPoints(points, [-VIEWMODEL_OFFSET[1], -VIEWMODEL_OFFSET[2]], { optic: !!profile?.optic });
         fix = applyAdsProfile(fix, profile);
         if (!fix && aimPitch) fix = { q: pitchQuat(aimPitch), t: [0, 0, 0] };
@@ -405,7 +400,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       // Several originals reuse their hip-fire clip for ADS. Native playback
       // layers the aimed pose over that clip; playing it alone drops the gun
       // out of the sights on every shot. Keep the authored recoil on top.
-      if(adsPose&&aim>0&&frame.action==='fire'&&(!pack.actions?.ads_fire||pack.actions.ads_fire===pack.actions.fire)){
+      if(adsPose&&aim>0&&frame.action==='fire'&&(!actions.ads_fire||actions.ads_fire===actions.fire)){
         for(let i=0;i<pack.boneNames.length;i++){const at=i*8;adsFrom.fromArray(idle,at).normalize();adsTo.fromArray(adsPose,at).normalize();adsDelta.copy(adsTo).multiply(adsFrom.invert());if(adsDelta.w<0)adsDelta.set(-adsDelta.x,-adsDelta.y,-adsDelta.z,-adsDelta.w);adsTo.copy(adsDelta);adsDelta.copy(identity).slerp(adsTo,aim);adsRotation.fromArray(pose,at).normalize().premultiply(adsDelta).toArray(pose,at);for(let k=4;k<7;k++)pose[at+k]+=(adsPose[at+k]-idle[at+k])*aim;}
       }
       const origin = handViewOrigin(entry.id, [...tagOrigin()], aim);

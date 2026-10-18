@@ -8,9 +8,9 @@
     "web/runtime/native-xmodel.mjs": "f5d969e400aaadd329e37b7388cf174045676e11db8fe1646ac8e84b87e3597a",
     "web/runtime/native-world.mjs": "0740779a3f9941bf400864c0b2df8d1dfd57581774153299e1039c5dcc719efe",
     "web/runtime/native-t4-actors.mjs": "8552952fa81771b917a23599b2e465c9b8fd791270b433ce577f41a2c47ed189",
-    "web/runtime/native-collision-core.mjs": "f89a5e9d09c84352b808aac3096966b21a7db5db1ed0583cd70be7ae288ad010",
+    "web/runtime/native-collision-core.mjs": "7d138cba16f1902f08c8315c01e8af2fb9fc255f689cb2115e5b1d5145e5b20b",
     "web/runtime/native-map-ents.mjs": "fc851a503a889f1c02b5d8d16f6d0bdb3a8ea4e877429d8f501f4eb12967627e",
-    "web/runtime/native-world-t4.mjs": "615d8dd05657c5fba705a2cdf0542018da7bc3048b08b208ec44854d2e194834",
+    "web/runtime/native-world-t4.mjs": "f277360d442bbe4cbdb8c3d4ed1586754103fb03cb0a06b76cec7df19a6f5e4a",
     "web/runtime/gx-texture.mjs": "a223913f62853f02eeb8a14d117c6499a8d1c7929ea266d8a3bfad7a6e52c34e",
     ".runtime/database-t4-subset-wasm/database-t4-subset.wasm": "7ce7a44437948d59db18e3b2a3bb922a30fd204cf63498ba6c921e88bf5c8a3c",
     ".runtime/database-t4-subset-wasm/database-t4-subset.mjs": "0ff075d8b87e57c38ff2f16a9c9b21f89073877db6f767f9b7057b939b5f0758",
@@ -1774,7 +1774,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-10-14T22:07:51.698Z",
+      "verifiedAt": "2026-10-18T12:40:00.082Z",
       "gameplayReady": false
     }
   },

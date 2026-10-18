@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alignSightLine, applyQuat, sightLineFromPoints, weaponAdsProfile, applyAdsProfile } from '../web/game/sight-alignment.mjs';
+import { alignSightLine, applyQuat, posedSightPoints, sightLineFromPoints, weaponAdsProfile, applyAdsProfile } from '../web/game/sight-alignment.mjs';
+import * as THREE from '../web/vendor/three/three.module.js';
 import { viewmodelFov } from '../web/game/viewmodel-framing.mjs';
 
 test('a tilted sight line rotates onto +X and the camera ray', () => {
@@ -32,6 +33,33 @@ test('sight points come from the high rear and the high front of the mesh', () =
 test('a sight correction that would spin the weapon is rejected', () => {
   assert.equal(alignSightLine([0, 0, 0], [0, 8, 0], [0, 0]), null);
   assert.equal(sightLineFromPoints([[0, 0, 0], [1, 0, 0]], [0, 0]), null);
+});
+
+test('ADS measurement includes the weapon tag and hand origin, but excludes the outer camera mount', () => {
+  const scene = new THREE.Group(), mount = new THREE.Group(), root = new THREE.Group(), tag = new THREE.Group();
+  scene.position.set(200, 100, 50); scene.rotation.z = .4;
+  mount.position.set(10, -3.4, -3.9); mount.rotation.y = .1;
+  root.position.set(-10, 3.4, 3.9); tag.position.set(12, -2, -4);
+  scene.add(mount); mount.add(root); root.add(tag);
+  const geometry = new THREE.BufferGeometry(), source = [];
+  for (let x = 0; x <= 12; x++) source.push(x, 0, 0);
+  source.push(1, 0, 2, 11, 0, 2);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(source, 3));
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Array(source.length / 3 * 4).fill(0), 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: source.length / 3 * 4 }, (_, i) => i % 4 === 0 ? 1 : 0), 4));
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial()), bone = new THREE.Bone();
+  mesh.add(bone); mesh.bind(new THREE.Skeleton([bone])); tag.add(mesh);
+  const points = posedSightPoints(THREE, root, [mesh]);
+  assert.ok(Math.abs(points.at(-1)[1] - 1.4) < 1e-5);
+  assert.ok(Math.abs(points.at(-1)[2] - 1.9) < 1e-5);
+  const fix = sightLineFromPoints(points, [3.4, 3.9]);
+  assert.ok(fix);
+  for (const point of points.slice(-2)) {
+    const aligned = applyQuat(fix.q, point).map((n, i) => n + fix.t[i]);
+    assert.ok(Math.abs(aligned[1] - 3.4) < 1e-5);
+    assert.ok(Math.abs(aligned[2] - 3.9) < 1e-5);
+  }
+  mesh.skeleton.dispose(); geometry.dispose(); mesh.material.dispose();
 });
 
 test('optic and bulky-gun framing blend smoothly and reject invalid blend inputs', () => {

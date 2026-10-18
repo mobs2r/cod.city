@@ -65,10 +65,15 @@ export function createMotionSampler(pack, data) {
 // Visual/action playback only, not a replacement for authoritative firing,
 // ammo, damage or dive movement. The eventual combat adapter must accept or
 // reject these actions and explicitly supply empty/sprint/dive state.
+export function viewmodelActions(pack) {
+  const names = new Set(pack.clips.map(c => c.name));
+  return pack.actions ?? (pack.weapon === 'm1911_zm' ? Object.fromEntries([...ACTIONS].map(a => [a, PREFIX + ({ sprint:'sprint_loop', empty_sprint:'empty_sprint_loop' }[a] ?? a) + '_zm']).filter(([,n]) => names.has(n))) : {});
+}
+
 export class WeaponViewmodel {
   constructor(pack, data) {
     this.sampler = createMotionSampler(pack, data); this.clips = new Map(pack.clips.map(c => [c.name, c]));
-    this.actions = pack.actions ?? (pack.weapon === 'm1911_zm' ? Object.fromEntries([...ACTIONS].map(a => [a, PREFIX + ({ sprint:'sprint_loop', empty_sprint:'empty_sprint_loop' }[a] ?? a) + '_zm']).filter(([,n]) => this.clips.has(n))) : {});
+    this.actions = viewmodelActions(pack);
     this.empty = false; this.ads = false; this.adsBlend = 0; this.sprint = false; this.dive = 'none'; this.serial = 0;
     this.play(this.actions.first_raise ? 'first_raise' : this.actions.pullout ? 'pullout' : 'idle');
   }

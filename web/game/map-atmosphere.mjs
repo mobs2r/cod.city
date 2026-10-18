@@ -1,0 +1,59 @@
+// Lightweight aerial perspective, composed with native lightmaps/material layers.
+// No screen-sized render targets, bloom pyramid or per-frame shader recompiles.
+export function atmosphereProfile(map = '', outdoor = true) {
+  const name = String(map).toLowerCase();
+  const alpine = /mp_array|mp_mountain|snow|summit/.test(name);
+  const theatre = /zombie_theater|kino/.test(name);
+  return theatre || !outdoor
+    ? { kind: 'interior', exposure: 1.05, density: .000045, fog: [0.018, .026, .024], near: 1800, far: 6000, falloff: .0025 }
+    : alpine
+      ? { kind: 'alpine', exposure: 1.02, density: .00017, fog: [.24, .30, .34], near: 1800, far: 7200, falloff: .0014 }
+      : { kind: 'daylight', exposure: 1.07, density: .000085, fog: [.17, .23, .27], near: 2800, far: 10000, falloff: .0018 };
+}
+
+export function createMapAtmosphere(THREE, { map, outdoor, sunDirection = [.3, .4, .86], sunColor = [.82, .76, .67], baseHeight = 0 } = {}) {
+  const profile = atmosphereProfile(map, outdoor);
+  const uniforms = {
+    codHazeDensity: { value: profile.density }, codHazeBase: { value: baseHeight }, codHazeFalloff: { value: profile.falloff },
+    codHazeSun: { value: new THREE.Vector3(...sunDirection).normalize() },
+    codHazeSunColor: { value: new THREE.Color(...sunColor) },
+  };
+  const seen = new WeakSet();
+  function decorate(material) {
+    if (!material || material.fog === false || material.transparent || seen.has(material)) return material;
+    seen.add(material);
+    const compile = material.onBeforeCompile, cacheKey = material.customProgramCacheKey?.bind(material);
+    material.onBeforeCompile = function(shader, renderer) {
+      compile?.call(this, shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = 'varying vec3 vCodHazeWorld;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 codHazeWorld = vec4(transformed, 1.0);
+        #ifdef USE_BATCHING
+          codHazeWorld = batchingMatrix * codHazeWorld;
+        #endif
+        #ifdef USE_INSTANCING
+          codHazeWorld = instanceMatrix * codHazeWorld;
+        #endif
+        vCodHazeWorld = (modelMatrix * codHazeWorld).xyz;`);
+      shader.fragmentShader = `varying vec3 vCodHazeWorld;
+        uniform float codHazeDensity, codHazeBase, codHazeFalloff;
+        uniform vec3 codHazeSun, codHazeSunColor;
+        ` + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `#include <fog_fragment>
+        #ifdef USE_FOG
+          vec3 codHazeRay = vCodHazeWorld - cameraPosition;
+          float codHazeDistance = length(codHazeRay);
+          float codHazeHeight = max(0.0, (vCodHazeWorld.z + cameraPosition.z) * 0.5 - codHazeBase);
+          float codHazeAmount = min(0.32, (1.0 - exp(-codHazeDistance * codHazeDensity)) * exp(-codHazeHeight * codHazeFalloff));
+          float codHazePhase = pow(max(0.0, dot(codHazeRay / max(codHazeDistance, 0.001), codHazeSun)), 8.0);
+          vec3 codHazeColor = mix(fogColor, codHazeSunColor, codHazePhase * 0.24);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, codHazeColor, codHazeAmount);
+        #endif`);
+    };
+    const priorKey = cacheKey?.() ?? '';
+    material.customProgramCacheKey = () => priorKey + '|cod-height-haze-v1';
+    return material;
+  }
+  return { profile, decorate };
+}

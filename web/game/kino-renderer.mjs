@@ -4,6 +4,8 @@
 // Dynamic lighting and Wii TEV shader effects remain approximations.
 // Coordinates stay retail Z-up.
 import { configureOriginalSampler } from '../customization-preview.mjs';
+import { createFrameBudget } from './frame-budget.mjs';
+import { createMapAtmosphere } from './map-atmosphere.mjs';
 
 const COLOR_MAP = 2695565377; // nameHash of the color map sampler in Wii T5 materials
 // Wii T5 splits blended color maps in two: "~name_c-rgb" (CMPR, alpha 255) on
@@ -189,7 +191,9 @@ export function buildWorldBatches(world) {
 
 export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.autoClear = false;
+  const budget = createFrameBudget({ maxRatio: Math.min(globalThis.devicePixelRatio || 1, 1.5) });
+  renderer.setPixelRatio(budget.state.pixelRatio); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.autoClear = false;
+  renderer.info.autoReset = false;
   if (THREE.ACESFilmicToneMapping !== undefined) renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   const scene = new THREE.Scene(), resources = [];
@@ -200,8 +204,17 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   scene.add(new THREE.HemisphereLight(outdoor ? 0xbfd7df : 0xe9e2d6, outdoor ? 0x27301f : 0x2a2420, outdoor ? .5 : .38));
   const sunLight = new THREE.DirectionalLight(new THREE.Color(...sun), 1.15 * (Number.isFinite(worldspawn?.sunLight) ? worldspawn.sunLight : 1));
   const toSun = worldspawn?.sunDirection ? anglesForward(worldspawn.sunDirection) : [.3, .4, .86];
+  const worldBounds = { mins: [Infinity, Infinity, Infinity], maxs: [-Infinity, -Infinity, -Infinity] };
+  for (const surface of world.surfaces) if (surface.bounds?.length === 6) for (let i = 0; i < 3; i++) {
+    worldBounds.mins[i] = Math.min(worldBounds.mins[i], surface.bounds[i]);
+    worldBounds.maxs[i] = Math.max(worldBounds.maxs[i], surface.bounds[i + 3]);
+  }
+  const atmosphere = createMapAtmosphere(THREE, { map: world.name, outdoor, sunDirection: toSun, sunColor: sun, baseHeight: Number.isFinite(worldBounds.mins[2]) ? worldBounds.mins[2] : 0 });
+  const look = atmosphere.profile;
+  scene.fog.color.setRGB(...look.fog); scene.fog.near = look.near; scene.fog.far = look.far;
+  renderer.toneMappingExposure = look.exposure;
   sunLight.position.set(toSun[0] * 1000, toSun[1] * 1000, toSun[2] * 1000); scene.add(sunLight, sunLight.target);
-  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0 };
+  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0, bounds: worldBounds, atmosphere: look.kind, performance: budget.state };
   const sideOf = look => {
     const side = authoredSide(look?.state?.cull);
     return side === 'back-side' ? THREE.BackSide : side === 'front-side' ? THREE.FrontSide : THREE.DoubleSide;
@@ -273,6 +286,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     if (look.decal) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
     m = bake(m, batch);
     applyLayers(m, batch);
+    atmosphere.decorate(m);
     const mesh = new THREE.Mesh(g, m); mesh.name = batch.name; if (look.decal) mesh.renderOrder = 1;
     resources.push(g, m); return mesh;
   }
@@ -312,6 +326,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     if (look.polygonOffset) { m.polygonOffset = true; m.polygonOffsetFactor = -look.polygonOffset; m.polygonOffsetUnits = -4 * look.polygonOffset; }
     m = bake(m, batch);
     applyLayers(m, batch);
+    atmosphere.decorate(m);
     const mesh = new THREE.Mesh(g, m); mesh.name = batch.name; mesh.renderOrder = look.sortKey;
     resources.push(g, m); stats.originalState = (stats.originalState ?? 0) + 1; return mesh;
   }
@@ -371,6 +386,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       const m = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : 0x8a8a8a, side: sideOf(look), alphaTest: look.alphaTest ?? 0, transparent: !!look.transparent, opacity: look.opacity ?? 1, depthWrite: look.depthWrite ?? true, ...blend });
       if (look.polygonOffset) { m.polygonOffset = true; m.polygonOffsetFactor = -look.polygonOffset; m.polygonOffsetUnits = -4 * look.polygonOffset; }
       m.name = s.material?.name ?? ''; resources.push(g, m); parts.push({ g, m });
+      atmosphere.decorate(m);
     }
     propSets.set(prop.name, parts); return parts;
   }
@@ -459,7 +475,10 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     setWeaponHidden(hidden){viewmodelMount.visible=!hidden;},
     muzzleFlash(weapon='') { flashLife = .04;flashWeapon=weapon; },
     render(cameraFrame) {
-      const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
+      const now = performance.now(), elapsed = now - last, dt = Math.min(.1, elapsed / 1000); last = now;
+      const ratio = globalThis.document?.hidden || cameraFrame.overhead ? null : budget.sample(elapsed);
+      if (ratio !== null) renderer.setPixelRatio(ratio);
+      renderer.info.reset();
       const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
       if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); camera.aspect = viewCamera.aspect = w / h; }
       if (cameraFrame.overhead) {
@@ -494,6 +513,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       const energy=/^ray_gun/.test(flashWeapon),shotgun=/ithaca|rottweil|spas|hs10/.test(flashWeapon),color=energy?(/upgraded/.test(flashWeapon)?0xff6644:0x84ff66):0xffbf69;
       flash.color.setHex(color);muzzleGlow.material.color.setHex(color);muzzleGlow.scale.set(energy?2:shotgun?5:3,energy?1.5:2,energy?1.5:2);
       renderer.clear(); renderer.render(scene, camera); if(!cameraFrame.hideViewmodel){renderer.clearDepth(); renderer.render(viewScene, viewCamera);}
+      stats.performance = { ...budget.state, drawCalls: renderer.info.render.calls, submittedTriangles: renderer.info.render.triangles, renderCpuMs: performance.now() - now };
     },
     dispose() { for (const s of sparks) s.material.dispose(); resources.forEach(r => r.dispose()); renderer.dispose(); },
   };
