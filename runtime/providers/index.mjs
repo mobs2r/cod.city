@@ -17,6 +17,7 @@ export function createLicenseProviders(env = process.env, { fetchImpl = globalTh
     verifyKeys: env.CODCITY_PASTPORT_VERIFY_KEYS || '',
     keyId: env.CODCITY_PASTPORT_KEY_ID || '',
     privateKey: env.CODCITY_PASTPORT_KEY || '',
+    clientId: env.CODCITY_PASTPORT_CLIENT_ID || '',
     webhookSecret: env.CODCITY_PASTPORT_WEBHOOK_SECRET || '',
     fetchImpl,
     now,
@@ -51,6 +52,6 @@ export function createLicenseProviders(env = process.env, { fetchImpl = globalTh
       const licensed = REQUIRED_TITLES.every(id => titles.has(id));
       return { licensed, titles: list, reports, optedOut, unavailable: false };
     },
-    webhook(headers, raw) { return pastport.webhook(headers, raw); },
+    webhook(headers, raw, path) { return pastport.webhook(headers, raw, path); },
   };
 }
