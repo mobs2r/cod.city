@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, generateKeyPairSync, sign } from 'node:crypto';
-import { canonicalString } from '../runtime/providers/ed25519-request.mjs';
+import { readFileSync } from 'node:fs';
+import { canonicalQuery, canonicalString } from '../runtime/providers/ed25519-request.mjs';
 import { jcsCanonicalize } from '../runtime/providers/jcs.mjs';
 import { createLicenseProviders } from '../runtime/providers/index.mjs';
 import { createPastPortProvider, ed25519VerifyStrict, pastPortBaseUrl, pastPortRequestSha256, pastPortSubject, verifyLicenseResponse, parsePastPortVerifyKeys } from '../runtime/providers/pastport.mjs';
@@ -37,6 +38,7 @@ function titles(licensed, expiresAt, { drop, extra } = {}) {
 function payload({ nonce, path = '/v1/licenses', query, timestamp = '1', keyId = 'cod-1', issuedAt = new Date(NOW).toISOString(), illicitId = ILLICIT, subject = null, rows, reqSha256, clientId = CLIENT }) {
   const search = query ?? (illicitId ? `illicit_id=${encodeURIComponent(illicitId)}` : `subject=${encodeURIComponent(subject)}`);
   return {
+    type: 'pastport.license.v1',
     kid: 'past-1', client_id: clientId, subject: illicitId ? null : subject, illicit_id: illicitId,
     licenses: rows, issued_at: issuedAt, nonce,
     req_sha256: reqSha256 || pastPortRequestSha256({ method: 'GET', path: String(path).split('?')[0], query: search, timestamp, nonce, body: '', keyId }),
@@ -126,7 +128,16 @@ test('a good PastPort signature grants the five titles', async () => {
     assert.equal(Buffer.from(nonce, 'base64url').length, 16);
     assert.equal(options.method, 'GET');
     assert.equal(String(url), `https://pastport.example${pathFor()}`);
-    return responseFor(bodyFrom(options, pathFor(), titles(true, new Date(NOW + 600_000).toISOString())));
+    const response = responseFor(bodyFrom(options, pathFor(), titles(true, new Date(NOW + 600_000).toISOString())));
+    response.headers = {
+      get(name) {
+        const key = String(name || '').toLowerCase();
+        if (key === 'x-pastport-response-signature') return 'not-the-body-signature';
+        if (key === 'x-pastport-response-key-id') return 'wrong-kid';
+        return '';
+      },
+    };
+    return response;
   };
   const result = await provider(fetchImpl).verify({ illicitId: ILLICIT, discs: ['ignore-me'] });
   assert.equal(result.licensed, true);
@@ -143,7 +154,7 @@ test('bad signature, unknown kid, expired not_after, nonce, req_sha256, client, 
   const cases = [
     ['bad signature', { ...envelope(good), sig: badSig.toString('base64url') }, 'signature'],
     ['unknown kid', { ...envelope(good), kid: 'other', payload: { ...good, kid: 'other' } }, 'unknown-kid'],
-    ['kid mismatch', { ...envelope(good), payload: { ...good, kid: 'other' } }, 'kid'],
+    ['kid mismatch', { payload: { ...good, kid: 'other' }, sig: signatureFor({ ...good, kid: 'other' }), kid: good.kid }, 'kid'],
     ['expired not_after', envelope(good), 'not-after'],
     ['nonce mismatch', envelope({ ...good, nonce: 'b'.repeat(22) }), 'nonce'],
     ['req_sha256 mismatch', envelope({ ...good, req_sha256: 'ab'.repeat(32) }), 'req_sha256'],
@@ -170,6 +181,12 @@ test('bad signature, unknown kid, expired not_after, nonce, req_sha256, client, 
   }
   const pinned = parsePastPortVerifyKeys(VERIFY_KEYS).get('past-1');
   assert.equal(ed25519VerifyStrict(pinned.key, Buffer.concat([DOMAIN, jcsCanonicalize(good)]), lifted, pinned.raw), false);
+  const not200 = verifyLicenseResponse({
+    data: envelope(good), keys: parsePastPortVerifyKeys(VERIFY_KEYS), nonce, query: { illicitId: ILLICIT },
+    now: NOW, reqSha256: good.req_sha256, https: true, clientId: CLIENT, status: 201,
+  });
+  assert.equal(not200.ok, false);
+  assert.equal(not200.reason, 'status');
 });
 
 test('req_sha256 is the hex sha256 of the 7-line canonical string', () => {
@@ -199,6 +216,18 @@ test('a missing title, an extra title, a raw claim id, and a null license on a g
   }
   const falseRow = payload({ nonce, path, rows: titles(false, null) });
   assert.equal(check(envelope(falseRow), { nonce }).ok, true);
+  const revised = titles(false, null);
+  revised.RCDE52 = { ...revised.RCDE52, revision: 4 };
+  assert.equal(check(envelope(payload({ nonce, path, rows: revised })), { nonce }).ok, true);
+  const offsetExpiry = titles(true, expiresAt);
+  offsetExpiry.SM8E52 = { ...offsetExpiry.SM8E52, expires_at: '2026-10-18T12:10:00+00:00' };
+  assert.equal(check(envelope(payload({ nonce, path, rows: offsetExpiry })), { nonce }).reason, 'payload');
+  const offsetIssued = payload({ nonce, path, rows: titles(true, expiresAt), issuedAt: '2026-10-18T12:00:00+00:00' });
+  assert.equal(check(envelope(offsetIssued), { nonce }).reason, 'issued_at');
+  const looseNotAfter = parsePastPortVerifyKeys(JSON.stringify({
+    'past-1': { key: jwk.x, not_after: '2027-01-01T00:00:00+00:00' },
+  }));
+  assert.equal(looseNotAfter.has('past-1'), false);
   let calls = 0;
   const fetchImpl = async (_url, options) => {
     calls += 1;
@@ -238,7 +267,8 @@ test('a replayed nonce is rejected and a revoked row replaces a cached grant', a
   const live = async (_url, options) => {
     calls += 1;
     const licensed = mode !== 'revoked';
-    return responseFor(bodyFrom(options, path, titles(licensed, new Date(NOW + 3_600_000).toISOString())));
+    const issuedAt = mode === 'old' ? new Date(NOW).toISOString() : undefined;
+    return responseFor(bodyFrom(options, path, titles(licensed, new Date(NOW + 3_600_000).toISOString()), issuedAt ? { issuedAt } : {}));
   };
   mode = 'good';
   clock = NOW;
@@ -255,6 +285,13 @@ test('a replayed nonce is rejected and a revoked row replaces a cached grant', a
   assert.equal(calls, 2);
   assert.equal(cached.status, 'not-licensed');
   assert.equal(cached.cached, true);
+  clock = NOW + 61_000 + 61_000;
+  mode = 'old';
+  const older = await grant.verify({ illicitId: ILLICIT });
+  assert.equal(calls, 3);
+  assert.equal(older.licensed, false);
+  assert.equal(older.status, 'not-licensed');
+  assert.equal(older.cached, true);
 });
 
 test('the outage hold ends at 15 minutes or expires_at, whichever comes first', async () => {
@@ -334,6 +371,9 @@ test('a pass-6 webhook clears the cache and does not grant', async () => {
   assert.equal(disc.webhook(old.headers, old.raw).status, 401);
   const unknown = webhookRequest({ eventId: 'evt-4', nonce: 'q'.repeat(22), keyId: 'other', timestamp: Math.floor(clock / 1000) });
   assert.equal(disc.webhook(unknown.headers, unknown.raw).status, 401);
+  clock = NOW + 30_000 + 180_000;
+  const reused = webhookRequest({ eventId: 'evt-9', nonce: 'm'.repeat(22), timestamp: Math.floor(clock / 1000) });
+  assert.equal(disc.webhook(reused.headers, reused.raw).status, 401);
 });
 
 test('small-order and non-canonical verify keys are dropped at load', () => {
@@ -368,4 +408,94 @@ test('an invalid or unset PastPort URL does not crash and stays not-licensed', a
   }, { log: quiet, fetchImpl: async () => { throw Error('called'); } });
   assert.equal(noClient.pastport.enabled, false);
   assert.equal((await noClient.pastport.verify({ illicitId: ILLICIT })).status, 'not-licensed');
+});
+
+test('unknown top-level and row keys are ignored when the signature covers them', () => {
+  const path = pathFor();
+  const nonce = 'u'.repeat(22);
+  const expiresAt = new Date(NOW + 600_000).toISOString();
+  const rows = titles(true, expiresAt);
+  rows.SC7E52 = { ...rows.SC7E52, channel: 'wii' };
+  const body = { ...payload({ nonce, path, rows }), note: 'ignored' };
+  const checked = check(envelope(body), { nonce });
+  assert.equal(checked.ok, true);
+  assert.equal(checked.payload.note, 'ignored');
+  assert.equal(checked.payload.licenses.SC7E52.channel, 'wii');
+});
+
+test('the published test kid and public key are refused outside tests', () => {
+  const testKid = 'pastport-test-ed25519-2026';
+  const testKey = 'PM0kHP_Js2GARLl9A22GFFk9iwF8NA8d7odzOFUXZUs';
+  const map = JSON.stringify({
+    [testKid]: { key: testKey, not_after: NOT_AFTER },
+    alias: { key: testKey, not_after: NOT_AFTER },
+    'past-1': { key: jwk.x, not_after: NOT_AFTER },
+  });
+  const blocked = parsePastPortVerifyKeys(map);
+  assert.equal(blocked.has(testKid), false);
+  assert.equal(blocked.has('alias'), false);
+  assert.equal(blocked.has('past-1'), true);
+  const allowed = parsePastPortVerifyKeys(map, { allowTestKeys: true });
+  assert.equal(allowed.has(testKid), true);
+  assert.equal(allowed.has('alias'), true);
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'test';
+  try {
+    assert.equal(parsePastPortVerifyKeys(map).has(testKid), true);
+  } finally {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+});
+
+test('published PastPort vectors verify under the test-only key', () => {
+  const expectedSha = {
+    v1_get_illicit_mixed: '1faaa7631897e83bb88247d0d51f53e11c81f2f266b88ab736c2538a47582840',
+    v2_get_subject_all_false: '9f72d593bc726796c17ed237e32859250944cf4163cdcad58e8268eeb43ba0f5',
+    v3_post_check_single: '52e959e8a6799113e6fc9cdeb2bcba01fb6382f0c764c4c1b880099d23c03ab6',
+  };
+  const file = JSON.parse(readFileSync(new URL('./fixtures/pastport-test-vectors.json', import.meta.url), 'utf8'));
+  const keys = parsePastPortVerifyKeys(JSON.stringify({
+    [file.test_key.kid]: { key: file.test_key.public_key_base64url, not_after: '2028-01-01T00:00:00Z' },
+  }), { allowTestKeys: true });
+  assert.equal(keys.has(file.test_key.kid), true);
+  assert.deepEqual(file.vectors.map(vector => vector.label), Object.keys(expectedSha));
+  for (const vector of file.vectors) {
+    const params = Object.fromEntries(vector.request.query_params);
+    const query = canonicalQuery(params);
+    const line = canonicalString({
+      method: vector.request.method,
+      path: vector.request.path,
+      query,
+      timestamp: String(vector.request.timestamp),
+      nonce: vector.request.nonce,
+      body: vector.request.body,
+      keyId: vector.request.key_id,
+    });
+    assert.equal(line, vector.request.canonical_request_string, vector.label);
+    assert.equal(line.endsWith('\n'), false, vector.label);
+    assert.equal(vector.request.req_sha256, expectedSha[vector.label], vector.label);
+    assert.equal(pastPortRequestSha256({
+      method: vector.request.method, path: vector.request.path, query, timestamp: String(vector.request.timestamp),
+      nonce: vector.request.nonce, body: vector.request.body, keyId: vector.request.key_id,
+    }), expectedSha[vector.label], vector.label);
+    assert.equal(jcsCanonicalize(vector.payload).toString('hex'), vector.jcs_payload_utf8_hex, vector.label);
+    assert.equal(Buffer.concat([DOMAIN, jcsCanonicalize(vector.payload)]).toString('hex'), vector.signed_message_hex, vector.label);
+    const illicit = vector.payload.illicit_id;
+    const checked = verifyLicenseResponse({
+      data: vector.envelope,
+      keys,
+      nonce: vector.request.nonce,
+      query: illicit ? { illicitId: illicit } : { subject: vector.payload.subject },
+      now: Date.parse(vector.payload.issued_at), // clock is issued_at; the request timestamp is not compared yet
+      reqSha256: vector.request.req_sha256,
+      https: true,
+      clientId: vector.payload.client_id,
+      status: 200,
+      kind: vector.payload.type === 'pastport.license_check.v1' ? 'check' : 'licenses',
+      titleIds: Object.keys(vector.payload.licenses),
+    });
+    assert.equal(checked.ok, true, vector.label);
+    assert.equal(checked.reason, undefined, vector.label);
+  }
 });
