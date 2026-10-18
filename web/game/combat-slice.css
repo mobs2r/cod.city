@@ -1,0 +1,20 @@
+.combat-panel{position:absolute;top:18px;left:18px;z-index:4;display:flex;flex-direction:column;gap:8px;pointer-events:none;font-family:"Arial Narrow","Roboto Condensed",Arial,sans-serif;color:#f4efe4;text-shadow:0 1px 2px #000}
+.combat-radar{width:124px;height:124px;border-radius:50%;background:#07140ee6;box-shadow:0 0 0 1px #9bb48977}
+.combat-streaks{display:flex;gap:6px;pointer-events:auto}
+.combat-streaks button{padding:4px 8px;border:1px solid #8eae7866;background:#102016cc;color:#d5e6c4;font:600 10px/1.2 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.combat-streaks button[disabled]{opacity:.35}
+.combat-streaks button[data-ready="true"]{border-color:#e6d27a;color:#fff4c2}
+.combat-streaks button[data-active="true"]{background:#3d5a28}
+.combat-nades{font:600 11px/1.3 system-ui,sans-serif;letter-spacing:.08em;color:#d7e2c8}
+.killcam-overlay{position:absolute;inset:0;z-index:6;display:grid;align-items:end;justify-content:center;padding:0 0 92px;pointer-events:none;background:linear-gradient(transparent 40%,rgba(0,0,0,.62))}
+.killcam-overlay[hidden]{display:none}
+.killcam-stack{display:grid;justify-items:center;gap:8px}
+.killcam-stack [data-killcam-kicker]{margin:0;letter-spacing:.28em;font:700 13px/1 system-ui,sans-serif;color:#f3e2b0}
+.killcam-stack [data-killcam-weapon]{margin:0;letter-spacing:.16em;font:600 12px/1 system-ui,sans-serif;color:#e7e1d4}
+.killcam-overlay .custom-playercard{width:min(420px,86vw)}
+.combat-banner{position:absolute;top:18%;left:50%;transform:translateX(-50%);z-index:5;padding:8px 16px;background:#140806cc;border:1px solid #e0b15a88;letter-spacing:.18em;font:700 14px/1.2 system-ui,sans-serif;color:#ffe7b0;pointer-events:none}
+.combat-banner[hidden]{display:none}
+.combat-fx{position:absolute;inset:0;z-index:7;pointer-events:none}
+.combat-fx[hidden]{display:none}
+.combat-fx[data-effect="flash"]{background:rgba(255,255,245,.82)}
+.combat-fx[data-effect="concussion"]{background:rgba(210,180,70,.45)}

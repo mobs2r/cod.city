@@ -38,7 +38,7 @@ test('two clients: hits use the original location multipliers, kills reach both 
   a.reportHit({ weapon: 'm16_mp', damage: 40, actor: { playerId: 'p2', hitLocation: 'torso_upper' } });
   assert.equal(b.health, 4); assert.equal(b.alive, true);
   a.reportHit({ weapon: 'm16_mp', damage: 40, actor: { playerId: 'p2', hitLocation: 'left_leg_lower' } });
-  assert.equal(b.alive, false); assert.equal(deaths[0].killer, 'p1');
+  assert.equal(b.alive, false); assert.equal(deaths[0].killer, 'p1'); assert.equal(deaths[0].weapon, 'm16_mp');
   assert.deepEqual(rules1.scores, [1, 0]); assert.deepEqual(rules2.scores, [1, 0]); assert.equal(feeds[0].victim, 'p2');
   b.step(RESPAWN_SECONDS - .1, { pos: [0, 0, 0] }); assert.equal(b.alive, false);
   b.step(.2, { pos: [0, 0, 0] }); assert.equal(b.alive, true); assert.equal(b.health, MP_MAX_HEALTH);

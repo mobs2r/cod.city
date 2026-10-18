@@ -86,7 +86,7 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
     rules()?.kill(killer && rules().players.has(killer) ? killer : null, localId);
     net?.relay('kill', { victim: localId, killer, weapon: String(weapon ?? '').slice(0, 32) });
     onFeed({ killer, victim: localId, weapon: weapon ?? '' });
-    onLocalDeath({ killer });
+    onLocalDeath({ killer, weapon: weapon ?? '' });
   }
   if (net) unsubscribe = net.onRelay(onRelay) ?? (() => {});
   return {

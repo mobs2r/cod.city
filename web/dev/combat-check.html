@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>cod.city combat check</title>
+<link rel="stylesheet" href="../city.css">
+<link rel="stylesheet" href="../game/combat-slice.css">
+<style>
+  html,body{margin:0;height:100%;background:#07110c;color:#e7efe0;font:13px/1.4 system-ui,sans-serif}
+  #layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;height:100%}
+  #view{position:relative;min-height:0;background:#0a1610}
+  #world{width:100%;height:100%;display:block}
+  aside{padding:14px 14px 28px;overflow:auto;background:#101910;border-left:1px solid #2a4030}
+  h1{font-size:16px;letter-spacing:.08em;margin:0 0 6px}
+  p{margin:0 0 10px;color:#c5d4bc}
+  button{margin:0 6px 6px 0;padding:6px 8px;background:#1b2c20;color:#e7efe0;border:1px solid #6e8b68;cursor:pointer}
+  #waves{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+  #waves canvas{width:100%;height:48px;background:#07140e;border:1px solid #314838}
+  #waves span{display:block;font-size:10px;letter-spacing:.08em;color:#b7c9ae;margin-bottom:2px}
+  #log{white-space:pre-wrap;font:12px/1.45 ui-monospace,monospace;color:#d5e7c8}
+  .pass{color:#b6e38a}.fail{color:#ff8d7a}
+</style>
+<body>
+<div id="layout">
+  <div id="view"><canvas id="world"></canvas></div>
+  <aside>
+    <h1>COMBAT CHECK</h1>
+    <p>Real modules on a range. Gun audio is synthesized in the page (project-original, not retail samples).</p>
+    <div id="waves"></div>
+    <button id="audio" type="button">Play shots</button>
+    <button id="wallbang" type="button">Wallbangs</button>
+    <button id="radar" type="button">Gunfire blips</button>
+    <button id="uav" type="button">UAV</button>
+    <button id="rcxd" type="button">RC-XD</button>
+    <button id="predator" type="button">Predator</button>
+    <button id="frag" type="button">Frag</button>
+    <button id="flash" type="button">Flash</button>
+    <button id="killcam" type="button">Killcam</button>
+    <pre id="log">Loading…</pre>
+  </aside>
+</div>
+<script type="module" src="./combat-check.mjs"></script>
+</body>
+</html>

@@ -2,8 +2,10 @@
 // read through the retail field table). This is a browser state machine, not
 // a port of bg_weapons.cpp: fire cadence, burst counts, pellets, damage
 // falloff, clip/stock, shell-by-shell reloads and raise/drop timings use the
-// original numbers; spread uses the original hip/ADS spread in degrees.
+// original numbers. The cone does not: hip fire is a tight constant, and
+// aiming down sights only tightens it a little.
 // Hit traces run original CM_BoxTrace on Kino's clipMap.
+import { tracePenetratingShot } from './bullet-penetration.mjs';
 
 // IW-engine MASK_SHOT: solid | glass | water | sky | clipshot | 0x800000 |
 // body (CoD2rev surfaceflags.h). The Wii constant is not separately recovered.
@@ -14,6 +16,23 @@ export const LASTSTAND_PISTOL_VALUES = Object.freeze(['m1911_zm', 'knife_ballist
 export const INVENTORY_SLOTS = 2; // Kino starts without Mule Kick (not on this map)
 export const AUG_PRIMARY = 'aug_acog_mk_upgraded_zm', AUG_MASTERKEY = 'mk_aug_upgraded_zm';
 export const cookingFrag = grenade => grenade?.name === 'frag_grenade_zm' && ['prepare', 'hold'].includes(grenade.phase) && !grenade.released;
+
+// Hip fire stays on the crosshair while moving, crouched, prone, or holding
+// full-auto. Retail hipSpreadStandMin / adsSpread are not used — that standing
+// cone was the spray, and nothing here opens it for speed, stance, or follow-up
+// shots. ADS is a small tightening of the same cone. Shotguns keep a
+// pellet pattern; it does not grow. Viewmodel fire clips are the recoil.
+export const HIP_SPREAD_DEGREES = 0.22;
+export const ADS_SPREAD_DEGREES = 0.16;
+export const SHOTGUN_HIP_SPREAD_DEGREES = 2;
+export const SHOTGUN_ADS_SPREAD_DEGREES = 1.6;
+const SHOTGUN_NAME = /ithaca|spas|hs10|rottweil|olympia|stakeout|shotgun|masterkey/;
+export function accuracySpread(weapon, stats = {}, ads = false) {
+  const pellets = Math.max(1, Number(stats?.shotCount) || 1);
+  const shotgun = pellets >= 4 || SHOTGUN_NAME.test(String(weapon || ''));
+  if (shotgun) return ads ? SHOTGUN_ADS_SPREAD_DEGREES : SHOTGUN_HIP_SPREAD_DEGREES;
+  return ads ? ADS_SPREAD_DEGREES : HIP_SPREAD_DEGREES;
+}
 
 export function viewForward(yaw, pitch) {
   const cp = Math.cos(pitch);
@@ -77,7 +96,7 @@ export function createWeapon(name, stats, { random = Math.random } = {}) {
     get raisedOnce() { return w.raisedOnce; }, markRaised() { w.raisedOnce = true; },
     refill() { w.stock = maxStock; },
     ammoFull() { return w.stock >= maxStock && w.clip >= clipSize; },
-    spreadDegrees(ads) { return ads ? stats.adsSpread ?? 0 : stats.hipSpreadStandMin ?? 0; },
+    spreadDegrees(ads) { return accuracySpread(name, stats, !!ads); },
     state: w, random,
   };
 }
@@ -119,15 +138,14 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
     shots++;
     const eye = [player.position[0], player.position[1], player.position[2] + player.eyeHeight], results = [];
     for (let p = 0; p < pellets; p++) {
-      // Uniform cone sample within the original spread angle, around the Wii
-      // pointer's aim when pointer aiming is active (right/down offsets).
+      // Constant cone around the crosshair or Wii pointer. Movement, stance and
+      // how long the trigger has been held do not open it.
       const yaw = packet.yaw - (packet.aimYaw ?? 0) + (random() * 2 - 1) * spread, pitch = packet.pitch + (packet.aimPitch ?? 0) + (random() * 2 - 1) * spread;
-      const dir = viewForward(yaw, pitch), end = eye.map((n, i) => n + dir[i] * SHOT_RANGE);
+      const dir = viewForward(yaw, pitch);
       if(onProjectile && s.weaponType===2 && s.projectileSpeed>0){onProjectile({weapon:wpn.name,origin:eye,dir,stats:s});continue;}
-      const r = trace({ start: eye, end, mask: MASK_SHOT });
-      const distance = SHOT_RANGE * r.fraction;
-      if (r.fraction < 1 && !r.startSolid) {
-        const hit = { weapon: wpn.name, point: eye.map((n, i) => n + (end[i] - n) * r.fraction), normal: r.normal.slice(), contents: r.contents, surfaceFlags: r.surfaceFlags, distance, damage: damageAtDistance(s, distance), shot: shots, actor: r.actor ?? null, mod: methodOfDeath(s) };
+      const impacts = tracePenetratingShot({ trace, start: eye, dir, range: SHOT_RANGE, mask: MASK_SHOT, weapon: wpn.name, stats: s });
+      for (const r of impacts) {
+        const hit = { weapon: wpn.name, point: r.point, normal: (r.normal ?? [0, 0, 1]).slice(), contents: r.contents ?? 0, surfaceFlags: r.surfaceFlags ?? 0, distance: r.distance, damage: r.cosmetic ? 0 : damageAtDistance(s, r.distance) * r.damageScale, shot: shots, actor: r.cosmetic ? null : (r.actor ?? null), mod: methodOfDeath(s), penetrated: !!r.penetrated, surface: r.surface?.kind ?? null, material: r.material ?? r.surface?.name ?? '', cosmetic: !!r.cosmetic };
         hits.push(hit); results.push(hit);
       }
     }
