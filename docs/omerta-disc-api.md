@@ -2,9 +2,9 @@
 
 cod.city does not write Supabase itself. Handlers belong in crabcoin-api, branch `omerta`. Apply `supabase/migrations/20261018030000_codcity_disc_bindings.sql` by hand after review, after PR #22's `20261018023000_codcity_match_progression.sql`. Do not apply it from cod.city. cod.city never runs that file.
 
-The session cookie carries `link_id` (uuid). The ownership key is `codcity_links.account_id` (text). That value is `players.steam_id`, an Omerta account. Do not trust an `account_id` sent by cod.city, and do not look `account_id` up from the handler. `omerta_app` cannot read `codcity_links` under RLS. `codcity_bind_disc` and `codcity_unlink_disc` take `link_id` and resolve the account themselves.
+The session cookie carries `link_id` (uuid). The ownership key is `codcity_links.account_id` (text). That value is `players.steam_id`, an Omerta account. Do not trust an `account_id` sent by cod.city, and do not look `account_id` up from the handler. `omerta_app` cannot read `codcity_links` under RLS. `codcity_bind_disc`, `codcity_unlink_disc`, and `codcity_disc_status` take `link_id` and resolve the account themselves.
 
-Writes call those two functions. Do not insert, update, or delete these tables from the handler. `omerta_app` has `SELECT` on the disc tables and `EXECUTE` on the two functions, on `codcity_purge_disc_events()`, and on `codcity_links_release_discs()` (the account-unlink trigger). It has no direct DML. `codcity_app` has `SELECT` only. No new grants on `core` are required. The functions are owned by `postgres` so they can write under `FORCE ROW LEVEL SECURITY`.
+Writes call the bind and unlink functions. Status calls `codcity_disc_status`. Do not insert, update, or delete these tables from the handler, and do not select `codcity_links` or the disc tables to answer status. `omerta_app` has `SELECT` on the disc tables and `EXECUTE` on `codcity_bind_disc`, `codcity_unlink_disc`, `codcity_disc_status`, and `codcity_purge_disc_events()`. It has no direct DML. `codcity_app` has `SELECT` only. No new grants on `core` are required. The functions are owned by `postgres` so they can write under `FORCE ROW LEVEL SECURITY`.
 
 ## Core calls
 
@@ -24,7 +24,7 @@ Do not read `core` tables. Use the live signatures:
 If `resolve_account` or `is_globally_banned` errors, or resolve returns NULL:
 
 - New bind: the function returns `standing-unavailable` (HTTP 503). Fail closed. Do not insert a binding.
-- Status used for downloads: cod.city fails open when a live binding already exists, until a ban is actually returned. A returned ban clears that fail-open cache.
+- Status: `codcity_disc_status` returns `standing: "unavailable"` and `banned: false`, and still includes the live disc rows. cod.city fails open for downloads when a live binding already exists, until a ban is actually returned. A returned ban clears that fail-open cache.
 - Unlink: still allowed. Resolve is only used to fill `core.audit`'s actor. A resolve error leaves the actor NULL and the unlink still commits.
 
 If the player is globally banned:
@@ -39,7 +39,7 @@ If the player is globally banned:
 
 `codcity_disc_events` has no foreign key. Deleting the account leaves the event rows in place (the history survives). `account_id` is nullable so a malformed attempt can be recorded when there is no account. It is not cleared on delete.
 
-Unlinking the Cod City account is different from deleting it. When `codcity_links.unlinked_at` changes from null to a timestamp, `codcity_links_release_discs` sets `unlinked_at = now()` and `cooldown_until = now() + interval '24 hours'` on that account's live bindings and writes an `unlinked` event for each. Discs do not stay bound to a link that has been disconnected.
+Unlinking the Cod City account is different from deleting it. When `codcity_links.unlinked_at` changes from null to a timestamp, `codcity_links_release_discs` sets `unlinked_at = now()` and `cooldown_until = now() + interval '24 hours'` on that account's live bindings and writes an `unlinked` event for each. Discs do not stay bound to a link that has been disconnected. Relinking the account, setting `unlinked_at` back to null, does not restore those discs. The 24 hour cooldown applies to that account's own discs too: it cannot bind the same `internal_id` until `cooldown_until`. A different account is not cooled down.
 
 Retention is 12 months from `created_at`. Schedule this as `omerta_app`, monthly is enough. It also deletes idempotency replies older than 24 hours:
 
@@ -105,10 +105,18 @@ Authoritative limits are inside the functions, under `pg_advisory_xact_lock(hash
 
 - 8 bind attempts per account per hour. 4 when `effective_trust.band` is `review`.
 - 6 unlinks per account per 24 hours.
-- After unlink, `cooldown_until` is 24 hours later. That account cannot bind the same `internal_id` until then. A different account is not cooled down.
+- After unlink, `cooldown_until` is 24 hours later. That cooldown applies to this account's own discs too, not only a disc that was sold. That account cannot bind the same `internal_id` until then. A different account is not cooled down. Relinking the Cod City account does not restore the released rows.
 - cod.city also throttles per process so a loop cannot hammer Omerta. A replay of the same Idempotency-Key does not take a second local slot.
 
 ## `POST /api/integrations/codcity/discs/status`
+
+Do not select `codcity_links` or `codcity_disc_bindings` in the handler. `omerta_app` cannot see the link row under RLS, so a direct select returns no account. Pass the session `link_id` straight through and return the jsonb:
+
+```sql
+select codcity_disc_status(link_id);
+```
+
+A missing or unlinked `link_id` is `{ "schema": 1, "standing": "unavailable", "banned": false, "discs": [] }`. When the link is live and `core.resolve_account` or `core.is_globally_banned` errors, or resolve returns null, `standing` is `unavailable` and `discs` still lists the live rows. The function does not call `core.effective_trust` and does not add trust fields.
 
 ```json
 { "link_id": "<uuid>" }
@@ -191,7 +199,7 @@ cod.city hashes the header and the small heads itself, checks structure, and set
 
 - This is a revision fingerprint. Two retail extracts of the same build share an id. With `codcity_disc_bindings_live_fingerprint` in place, only one account can hold that build until unlink. It is not a per-plastic serial. The drive's BCA is not in an extracted folder. Dropping that one index is how shared builds would be allowed later.
 - A modified client can invent window hashes. That creates a new id; it does not collide with a real disc unless the attacker also has that disc's header, DOL head, FST root, probe prefix, and window hashes.
-- Copying the witness, or the extracted folder, copies the id. Unlink plus the 24 hour seller cooldown is what makes lending and resale explicit. The buyer is not cooled down.
+- Copying the witness, or the extracted folder, copies the id. Unlink plus the 24 hour cooldown is what makes lending and resale explicit, and that same cooldown applies to the owner's own discs. The buyer is not cooled down. Relinking the Cod City account does not restore the released discs.
 - Filename tricks and header-only ISO/RVZ claims do not bind.
 
 ## Bunny master files

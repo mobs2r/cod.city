@@ -3,8 +3,9 @@
 -- after 20261018023000_codcity_match_progression.sql (PR #22). cod.city never runs it.
 --
 -- codcity_links.account_id is players.steam_id, an Omerta account. The handler
--- passes link_id only. codcity_bind_disc and codcity_unlink_disc resolve
--- account_id themselves, because omerta_app cannot read codcity_links under RLS.
+-- passes link_id only. codcity_bind_disc, codcity_unlink_disc, and
+-- codcity_disc_status resolve account_id themselves, because omerta_app cannot
+-- read codcity_links under RLS.
 -- They then call core.resolve_account('omerta', account_id). Product 'codcity'
 -- would mint a fresh unbanned id. Do not copy illicit_id onto these rows.
 -- link_id is the session uuid. It is not the ownership key.
@@ -17,9 +18,11 @@
 --   select codcity_purge_disc_events();
 --
 -- Writes go through codcity_bind_disc and codcity_unlink_disc (security definer,
--- search_path public, pg_temp). omerta_app has EXECUTE on those and on the purge,
--- plus SELECT. It has no direct insert, update, or delete. codcity_app has SELECT
--- only. anon, authenticated, and service_role have nothing.
+-- search_path public, pg_temp). Status is codcity_disc_status(link_id), same
+-- definer. omerta_app has EXECUTE on bind, unlink, status, and the purge, plus
+-- SELECT. It has no direct DML, and no EXECUTE on codcity_links_release_discs:
+-- that trigger runs as postgres. codcity_app has SELECT only. anon, authenticated,
+-- and service_role have nothing.
 --
 -- HOLD for Alyx: codcity_disc_bindings_live_fingerprint is the only global
 -- uniqueness rule. Drop that index alone to let many accounts bind one build
@@ -759,14 +762,14 @@ set search_path = public, pg_temp
 as $fn$
 begin
   if old.unlinked_at is null and new.unlinked_at is not null then
-    insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    select account_id, link_id, internal_id, disc_code, 'unlink', 'unlinked'
-    from (
+    with released as (
       update codcity_disc_bindings
       set unlinked_at = now(), cooldown_until = now() + interval '24 hours'
       where account_id = new.account_id and unlinked_at is null
       returning account_id, link_id, internal_id, disc_code
-    ) as released;
+    )
+    insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
+    select account_id, link_id, internal_id, disc_code, 'unlink', 'unlinked' from released;
   end if;
   return new;
 end;
@@ -797,6 +800,63 @@ begin
 end;
 $fn$;
 
+-- Status cannot select codcity_links as omerta_app (RLS). This definer resolves
+-- the live link, then reads live bindings. Core errors leave the rows in place
+-- and set standing to unavailable. No trust fields.
+create or replace function codcity_disc_status(p_link_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_account text;
+  v_actor uuid;
+  v_banned boolean;
+  v_discs jsonb := '[]'::jsonb;
+  v_standing text := 'unavailable';
+begin
+  if p_link_id is not null then
+    select account_id into v_account
+    from codcity_links
+    where link_id = p_link_id and unlinked_at is null;
+  end if;
+
+  if v_account is not null and char_length(v_account) between 1 and 128 then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'disc_code', disc_code,
+      'title_id', title_id,
+      'internal_id', internal_id,
+      'bound_at', bound_at
+    ) order by disc_code), '[]'::jsonb)
+    into v_discs
+    from codcity_disc_bindings
+    where account_id = v_account and unlinked_at is null;
+
+    begin
+      v_actor := core.resolve_account('omerta', v_account);
+      if v_actor is not null then
+        v_banned := core.is_globally_banned(v_actor);
+        if v_banned is true then
+          v_standing := 'banned';
+        elsif v_banned is false then
+          v_standing := 'clear';
+        end if;
+      end if;
+    exception when others then
+      v_standing := 'unavailable';
+    end;
+  end if;
+
+  return jsonb_build_object(
+    'schema', 1,
+    'standing', v_standing,
+    'banned', v_standing = 'banned',
+    'discs', v_discs
+  );
+end;
+$fn$;
+
 comment on function codcity_bind_disc(uuid, text, text, text, text, text, text) is
   'Bind one disc. Resolves account_id from link_id. Rate limit runs before core.resolve_account. core.audit runs after the insert and cannot roll the bind back. Idempotency is per action and request hash.';
 comment on function codcity_unlink_disc(uuid, text, text) is
@@ -806,7 +866,9 @@ comment on function codcity_purge_disc_events() is
 comment on function codcity_disc_bindings_guard() is
   'BEFORE UPDATE. Rejects any change once unlinked_at is set, and any change to account_id or internal_id.';
 comment on function codcity_links_release_discs() is
-  'AFTER UPDATE on codcity_links. When unlinked_at becomes non-null, unlinks that account''s live discs, sets a 24 hour cooldown, and logs events.';
+  'AFTER UPDATE OF unlinked_at on codcity_links. When it becomes non-null, releases that account''s live discs and sets a 24 hour cooldown, including on its own discs. Relinking does not restore them.';
+comment on function codcity_disc_status(uuid) is
+  'Live bindings for one link_id, plus standing from core.resolve_account(''omerta'', account_id) and core.is_globally_banned. A core error returns standing unavailable and still includes the rows. No trust fields.';
 
 revoke all on function codcity_disc_remember(text, text, text, jsonb, text) from public, anon, authenticated, service_role;
 revoke all on function codcity_disc_bindings_guard() from public, anon, authenticated, service_role;
@@ -814,12 +876,12 @@ revoke all on function codcity_bind_disc(uuid, text, text, text, text, text, tex
 revoke all on function codcity_unlink_disc(uuid, text, text) from public, anon, authenticated, service_role;
 revoke all on function codcity_purge_disc_events() from public, anon, authenticated, service_role;
 revoke all on function codcity_links_release_discs() from public, anon, authenticated, service_role;
+revoke all on function codcity_disc_status(uuid) from public, anon, authenticated, service_role;
 
 grant execute on function codcity_bind_disc(uuid, text, text, text, text, text, text) to omerta_app;
 grant execute on function codcity_unlink_disc(uuid, text, text) to omerta_app;
 grant execute on function codcity_purge_disc_events() to omerta_app;
--- Fired when omerta_app sets codcity_links.unlinked_at. The body runs as postgres.
-grant execute on function codcity_links_release_discs() to omerta_app;
+grant execute on function codcity_disc_status(uuid) to omerta_app;
 
 -- FORCE RLS applies to the table owner. These functions write only because postgres bypasses RLS.
 alter function codcity_disc_remember(text, text, text, jsonb, text) owner to postgres;
@@ -828,5 +890,6 @@ alter function codcity_bind_disc(uuid, text, text, text, text, text, text) owner
 alter function codcity_unlink_disc(uuid, text, text) owner to postgres;
 alter function codcity_purge_disc_events() owner to postgres;
 alter function codcity_links_release_discs() owner to postgres;
+alter function codcity_disc_status(uuid) owner to postgres;
 
 commit;

@@ -278,6 +278,8 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   async function discStatus(account) {
     if (!account?.verified || !UUID.test(account.linkId || '')) throw Object.assign(Error('Sign in first.'), { statusCode: 401 });
     // link_id stays in the signed body. It is not a path segment.
+    // The Omerta handler returns select codcity_disc_status(link_id). It does not
+    // read codcity_links: omerta_app cannot see that table under RLS.
     return request('/api/integrations/codcity/discs/status', { method: 'POST', body: { link_id: account.linkId } });
   }
   async function bindDisc(account, identity, idempotencyKey = null) {
