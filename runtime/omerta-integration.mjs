@@ -121,9 +121,11 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
     if (!configured) throw Object.assign(new Error('Cod.City account integration is not configured.'), { statusCode: 503 });
     const raw = body === undefined ? '' : JSON.stringify(body);
     const timestamp = String(Math.floor(now() / 1000));
-    // method, path, timestamp, sha256(body). Omerta compares the key and this
-    // signature in constant time and rejects a timestamp outside 60 seconds.
-    const canonical = `${method}\n${path}\n${timestamp}\n${createHash('sha256').update(raw).digest('hex')}`;
+    // Query strings are not signed. Omerta strips them the same way, then
+    // rejects a timestamp outside 60 seconds and a signature it has already
+    // accepted inside that window.
+    const signedPath = String(path).split('?')[0];
+    const canonical = `${method}\n${signedPath}\n${timestamp}\n${createHash('sha256').update(raw).digest('hex')}`;
     const signature = createHmac('sha256', apiKey).update(canonical).digest('base64url');
     const response = await fetchImpl(origin + path, {
       method, redirect: 'manual', signal: AbortSignal.timeout(timeout),

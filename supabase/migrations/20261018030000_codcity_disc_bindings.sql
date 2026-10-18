@@ -2,8 +2,10 @@
 -- Do not apply from this repository. Review it, then run it on Omerta's Supabase
 -- after 20261018023000_codcity_match_progression.sql (PR #22). cod.city never runs it.
 --
--- codcity_links.account_id is players.steam_id, an Omerta account. Resolve it with
--- core.resolve_account('omerta', account_id). core.resolve_account('codcity', ...)
+-- codcity_links.account_id is players.steam_id, an Omerta account. The handler
+-- passes link_id only. codcity_bind_disc and codcity_unlink_disc resolve
+-- account_id themselves, because omerta_app cannot read codcity_links under RLS.
+-- They then call core.resolve_account('omerta', account_id). Product 'codcity'
 -- would mint a fresh unbanned id. Do not copy illicit_id onto these rows.
 -- link_id is the session uuid. It is not the ownership key.
 --
@@ -128,25 +130,46 @@ create table if not exists codcity_disc_requests (
   account_id text not null,
   idempotency_key text not null,
   action text not null,
+  request_hash text not null,
   response jsonb not null,
   created_at timestamptz not null default now(),
-  primary key (account_id, idempotency_key)
+  primary key (account_id, idempotency_key, action)
 );
 
 alter table codcity_disc_events alter column account_id drop not null;
 alter table codcity_disc_events alter column link_id drop not null;
+alter table codcity_disc_requests add column if not exists request_hash text;
 
--- A draft of this migration anonymized events on account delete. History now
--- survives, so that trigger must not remain.
-drop trigger if exists codcity_links_anonymize_disc_events on codcity_links;
-drop function if exists codcity_anonymize_disc_account();
+-- A previous draft of this file keyed idempotency on (account_id, idempotency_key)
+-- only. Action has to be part of the key so a bind key can be reused on unlink.
+do $requests_pk$
+begin
+  if exists (
+    select 1 from pg_constraint
+    where conname = 'codcity_disc_requests_pkey'
+      and conrelid = 'codcity_disc_requests'::regclass
+      and cardinality(conkey) is distinct from 3
+  ) then
+    alter table codcity_disc_requests drop constraint codcity_disc_requests_pkey;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'codcity_disc_requests_pkey' and conrelid = 'codcity_disc_requests'::regclass
+  ) then
+    delete from codcity_disc_requests where request_hash is null;
+    alter table codcity_disc_requests alter column request_hash set not null;
+    alter table codcity_disc_requests add constraint codcity_disc_requests_pkey
+      primary key (account_id, idempotency_key, action);
+  end if;
+end
+$requests_pk$;
 
 comment on table codcity_disc_bindings is
   'Wii disc fingerprints owned by codcity_links.account_id (players.steam_id). Resolve with core.resolve_account(''omerta'', account_id). Global one-owner-per-fingerprint is only the index codcity_disc_bindings_live_fingerprint. Account delete cascades these rows. Unlink sets unlinked_at and does not modify progression.';
 comment on table codcity_disc_events is
   'Link, unlink, and rejection codes. Not an analytics stream. No foreign key, so history survives account deletion. account_id is null for a malformed attempt with no account. Rows older than 12 months are removed by codcity_purge_disc_events().';
 comment on table codcity_disc_requests is
-  'Optional Idempotency-Key replies for bind and unlink. Not granted to app roles. Purged after 24 hours.';
+  'Idempotency-Key replies, one row per account, key, and action. request_hash is md5 of the disc fields. 5xx, rate-limit, and cooldown are not stored. Purged after 24 hours. No grants to app roles.';
 comment on column codcity_disc_events.account_id is
   'codcity_links.account_id when the attempt had one. Null for a malformed attempt that did not. Left in place when the account is deleted; the 12 month purge removes it.';
 comment on column codcity_disc_bindings.account_id is
@@ -259,13 +282,18 @@ begin
         and (disc_code is null or disc_code in ('RCDE52', 'RJAE52', 'RVYE52', 'SC7E52', 'SM8E52'))
       ) not valid;
   end if;
-  if not exists (
+  if exists (
     select 1 from pg_constraint
     where conname = 'codcity_disc_requests_key_chk' and conrelid = 'codcity_disc_requests'::regclass
   ) then
-    alter table codcity_disc_requests add constraint codcity_disc_requests_key_chk
-      check (idempotency_key ~ '^[A-Za-z0-9_-]{8,128}$' and action in ('bind', 'unlink')) not valid;
+    alter table codcity_disc_requests drop constraint codcity_disc_requests_key_chk;
   end if;
+  alter table codcity_disc_requests add constraint codcity_disc_requests_key_chk
+    check (
+      idempotency_key ~ '^[A-Za-z0-9_-]{8,128}$'
+      and action in ('bind', 'unlink')
+      and request_hash ~ '^[0-9a-f]{32}$'
+    ) not valid;
 end
 $constraints$;
 
@@ -331,12 +359,20 @@ revoke all on table codcity_disc_requests from public, anon, authenticated, serv
 grant select on table codcity_disc_bindings to omerta_app, codcity_app;
 grant select on table codcity_disc_events to omerta_app, codcity_app;
 
--- Stores an Idempotency-Key reply. No grant to app roles; bind and unlink call it as the definer.
+-- Earlier signatures took account_id from the handler. Drop them so only the
+-- link_id forms remain. Those drops do not lock codcity_links.
+drop function if exists codcity_disc_remember(text, text, text, jsonb);
+drop function if exists codcity_bind_disc(text, uuid, text, text, text, text, text, text);
+drop function if exists codcity_unlink_disc(text, uuid, text, text);
+
+-- Stores an Idempotency-Key reply. Skips 5xx, rate-limit, and cooldown so a
+-- later retry is not stuck with the temporary failure for 24 hours.
 create or replace function codcity_disc_remember(
   p_account_id text,
   p_key text,
   p_action text,
-  p_response jsonb
+  p_response jsonb,
+  p_request_hash text
 ) returns jsonb
 language plpgsql
 security definer
@@ -345,10 +381,13 @@ as $fn$
 begin
   if p_account_id is not null and char_length(p_account_id) between 1 and 128
      and p_key is not null and p_key ~ '^[A-Za-z0-9_-]{8,128}$'
-     and p_action in ('bind', 'unlink') then
-    insert into codcity_disc_requests (account_id, idempotency_key, action, response)
-    values (p_account_id, p_key, p_action, p_response)
-    on conflict (account_id, idempotency_key) do nothing;
+     and p_action in ('bind', 'unlink')
+     and p_request_hash ~ '^[0-9a-f]{32}$'
+     and coalesce((p_response->>'status')::int, 500) < 500
+     and coalesce(p_response->>'reason', '') not in ('rate-limit', 'cooldown') then
+    insert into codcity_disc_requests (account_id, idempotency_key, action, request_hash, response)
+    values (p_account_id, p_key, p_action, p_request_hash, p_response)
+    on conflict (account_id, idempotency_key, action) do nothing;
   end if;
   return p_response;
 end;
@@ -379,7 +418,6 @@ create trigger codcity_disc_bindings_guard
   execute function codcity_disc_bindings_guard();
 
 create or replace function codcity_bind_disc(
-  p_account_id text,
   p_link_id uuid,
   p_disc_code text,
   p_title_id text,
@@ -393,43 +431,53 @@ security definer
 set search_path = public, pg_temp
 as $fn$
 declare
+  v_account text;
   v_actor uuid;
   v_band text;
-  v_limit integer := 8;
   v_attempts integer;
   v_binding_id uuid;
   v_existing_code text;
   v_response jsonb;
+  v_stored_hash text;
   v_key text := nullif(p_idempotency_key, '');
+  v_hash text;
 begin
   if v_key is not null and v_key !~ '^[A-Za-z0-9_-]{8,128}$' then
     return jsonb_build_object('ok', false, 'status', 400, 'reason', 'malformed');
   end if;
-  if p_account_id is null or char_length(p_account_id) < 1 or char_length(p_account_id) > 128 or p_link_id is null then
+  if p_link_id is null then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
     values (null, null, null, null, 'rejected', 'malformed');
     return jsonb_build_object('ok', false, 'status', 400, 'reason', 'malformed');
   end if;
 
-  perform pg_advisory_xact_lock(hashtext('disc:' || p_account_id)::bigint);
-
-  if v_key is not null then
-    select response into v_response
-    from codcity_disc_requests
-    where account_id = p_account_id and idempotency_key = v_key;
-    if found then
-      return v_response;
-    end if;
+  -- omerta_app cannot select codcity_links under RLS. Resolve here.
+  select account_id into v_account
+  from codcity_links
+  where link_id = p_link_id and unlinked_at is null;
+  if not found or v_account is null or char_length(v_account) < 1 or char_length(v_account) > 128 then
+    insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
+    values (null, p_link_id, null, null, 'rejected', 'not-owner');
+    return jsonb_build_object('ok', false, 'status', 403, 'reason', 'not-owner');
   end if;
 
-  if not exists (
-    select 1 from codcity_links
-    where account_id = p_account_id and link_id = p_link_id and unlinked_at is null
-  ) then
-    insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, null, null, 'rejected', 'not-owner');
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 403, 'reason', 'not-owner'));
+  perform pg_advisory_xact_lock(hashtext('disc:' || v_account)::bigint);
+  v_hash := md5(
+    coalesce(p_disc_code, '') || chr(10) || coalesce(p_title_id, '') || chr(10)
+    || coalesce(p_internal_id, '') || chr(10) || coalesce(p_recipe, '') || chr(10)
+    || coalesce(p_container, '')
+  );
+
+  if v_key is not null then
+    select response, request_hash into v_response, v_stored_hash
+    from codcity_disc_requests
+    where account_id = v_account and idempotency_key = v_key and action = 'bind';
+    if found then
+      if v_stored_hash is distinct from v_hash then
+        return jsonb_build_object('ok', false, 'status', 422, 'reason', 'malformed');
+      end if;
+      return v_response;
+    end if;
   end if;
 
   if p_recipe is distinct from 'codcity-disc-id/v1' or p_container is distinct from 'folder'
@@ -440,60 +488,73 @@ begin
      ) then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
     values (
-      p_account_id, p_link_id,
+      v_account, p_link_id,
       case when p_internal_id ~ '^[0-9a-f]{64}$' then p_internal_id else null end,
       case when p_disc_code in ('RCDE52', 'RJAE52', 'RVYE52', 'SC7E52', 'SM8E52') then p_disc_code else null end,
       'rejected', 'malformed'
     );
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 400, 'reason', 'malformed'));
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 400, 'reason', 'malformed'), v_hash);
   end if;
 
   select disc_code into v_existing_code
   from codcity_disc_bindings
-  where account_id = p_account_id and internal_id = p_internal_id and unlinked_at is null;
+  where account_id = v_account and internal_id = p_internal_id and unlinked_at is null;
   if found then
     if v_existing_code = p_disc_code then
-      return codcity_disc_remember(p_account_id, v_key, 'bind',
-        jsonb_build_object('ok', true, 'status', 200, 'bound', true, 'internal_id', p_internal_id, 'idempotent', true));
+      return codcity_disc_remember(v_account, v_key, 'bind',
+        jsonb_build_object('ok', true, 'status', 200, 'bound', true, 'internal_id', p_internal_id, 'idempotent', true), v_hash);
     end if;
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'conflict');
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 409, 'reason', 'conflict'));
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'conflict');
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 409, 'reason', 'conflict'), v_hash);
   end if;
 
   if exists (
     select 1 from codcity_disc_bindings
-    where account_id = p_account_id and internal_id = p_internal_id and cooldown_until > now()
+    where account_id = v_account and internal_id = p_internal_id and cooldown_until > now()
   ) then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'cooldown');
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 429, 'reason', 'cooldown'));
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'cooldown');
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 429, 'reason', 'cooldown'), v_hash);
+  end if;
+
+  -- Before any core call, so a retry storm cannot mint illicit ids.
+  select count(*)::integer into v_attempts
+  from codcity_disc_events
+  where account_id = v_account
+    and created_at > now() - interval '1 hour'
+    and reason in ('bound', 'banned', 'standing-unavailable', 'cooldown', 'conflict', 'rate-limit', 'not-owner', 'malformed');
+  if v_attempts >= 8 then
+    insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'rate-limit');
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 429, 'reason', 'rate-limit'), v_hash);
   end if;
 
   begin
-    v_actor := core.resolve_account('omerta', p_account_id);
+    v_actor := core.resolve_account('omerta', v_account);
   exception when others then
     v_actor := null;
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'standing-unavailable');
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'standing-unavailable');
     begin
       perform core.audit('codcity', null, 'disc_rejected', null,
-        jsonb_build_object('reason', 'standing-unavailable', 'internal_id', p_internal_id, 'account_id', p_account_id));
+        jsonb_build_object('reason', 'standing-unavailable', 'internal_id', p_internal_id, 'account_id', v_account));
     exception when others then
       null;
     end;
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 503, 'reason', 'standing-unavailable'));
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 503, 'reason', 'standing-unavailable'), v_hash);
   end;
 
   if v_actor is null then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'standing-unavailable');
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 503, 'reason', 'standing-unavailable'));
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'standing-unavailable');
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 503, 'reason', 'standing-unavailable'), v_hash);
   end if;
 
   declare
@@ -502,27 +563,27 @@ begin
     v_banned := core.is_globally_banned(v_actor);
     if v_banned is null then
       insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-      values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'standing-unavailable');
-      return codcity_disc_remember(p_account_id, v_key, 'bind',
-        jsonb_build_object('ok', false, 'status', 503, 'reason', 'standing-unavailable'));
+      values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'standing-unavailable');
+      return codcity_disc_remember(v_account, v_key, 'bind',
+        jsonb_build_object('ok', false, 'status', 503, 'reason', 'standing-unavailable'), v_hash);
     end if;
     if v_banned then
       insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-      values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'banned');
+      values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'banned');
       begin
         perform core.audit('codcity', v_actor, 'disc_rejected', null,
-          jsonb_build_object('reason', 'banned', 'internal_id', p_internal_id, 'account_id', p_account_id));
+          jsonb_build_object('reason', 'banned', 'internal_id', p_internal_id, 'account_id', v_account));
       exception when others then
         null;
       end;
-      return codcity_disc_remember(p_account_id, v_key, 'bind',
-        jsonb_build_object('ok', false, 'status', 403, 'reason', 'banned'));
+      return codcity_disc_remember(v_account, v_key, 'bind',
+        jsonb_build_object('ok', false, 'status', 403, 'reason', 'banned'), v_hash);
     end if;
   exception when others then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'standing-unavailable');
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 503, 'reason', 'standing-unavailable'));
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'standing-unavailable');
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 503, 'reason', 'standing-unavailable'), v_hash);
   end;
 
   begin
@@ -530,27 +591,20 @@ begin
   exception when others then
     v_band := null;
   end;
-  if v_band = 'review' then
-    v_limit := 4;
+  if v_band = 'review' and v_attempts >= 4 then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'link', 'trust-review');
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'rate-limit');
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 429, 'reason', 'rate-limit'), v_hash);
   end if;
-
-  select count(*)::integer into v_attempts
-  from codcity_disc_events
-  where account_id = p_account_id
-    and created_at > now() - interval '1 hour'
-    and reason in ('bound', 'banned', 'standing-unavailable', 'cooldown', 'conflict', 'rate-limit', 'not-owner', 'malformed');
-  if v_attempts >= v_limit then
+  if v_band = 'review' then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'rate-limit');
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 429, 'reason', 'rate-limit'));
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'link', 'trust-review');
   end if;
 
   begin
     insert into codcity_disc_bindings (account_id, link_id, disc_code, title_id, internal_id, recipe, container)
-    values (p_account_id, p_link_id, p_disc_code, p_title_id, p_internal_id, p_recipe, p_container)
+    values (v_account, p_link_id, p_disc_code, p_title_id, p_internal_id, p_recipe, p_container)
     returning id into v_binding_id;
   exception when unique_violation then
     -- live_fingerprint (global, the Alyx switch) or live_title (per account).
@@ -560,37 +614,36 @@ begin
   end;
   if v_binding_id is null then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'rejected', 'conflict');
+    values (v_account, p_link_id, p_internal_id, p_disc_code, 'rejected', 'conflict');
     begin
       perform core.audit('codcity', v_actor, 'disc_rejected', null,
-        jsonb_build_object('reason', 'conflict', 'internal_id', p_internal_id, 'account_id', p_account_id));
+        jsonb_build_object('reason', 'conflict', 'internal_id', p_internal_id, 'account_id', v_account));
     exception when others then
       null;
     end;
-    return codcity_disc_remember(p_account_id, v_key, 'bind',
-      jsonb_build_object('ok', false, 'status', 409, 'reason', 'conflict'));
+    return codcity_disc_remember(v_account, v_key, 'bind',
+      jsonb_build_object('ok', false, 'status', 409, 'reason', 'conflict'), v_hash);
   end if;
 
   insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-  values (p_account_id, p_link_id, p_internal_id, p_disc_code, 'link', 'bound');
+  values (v_account, p_link_id, p_internal_id, p_disc_code, 'link', 'bound');
   begin
     perform core.audit(
       'codcity',
       v_actor,
       'disc_bind',
       v_binding_id,
-      jsonb_build_object('reason', 'bound', 'internal_id', p_internal_id, 'account_id', p_account_id)
+      jsonb_build_object('reason', 'bound', 'internal_id', p_internal_id, 'account_id', v_account)
     );
   exception when others then
     null;
   end;
-  return codcity_disc_remember(p_account_id, v_key, 'bind',
-    jsonb_build_object('ok', true, 'status', 200, 'bound', true, 'binding_id', v_binding_id, 'internal_id', p_internal_id));
+  return codcity_disc_remember(v_account, v_key, 'bind',
+    jsonb_build_object('ok', true, 'status', 200, 'bound', true, 'binding_id', v_binding_id, 'internal_id', p_internal_id), v_hash);
 end;
 $fn$;
 
 create or replace function codcity_unlink_disc(
-  p_account_id text,
   p_link_id uuid,
   p_internal_id text,
   p_idempotency_key text default null
@@ -600,83 +653,83 @@ security definer
 set search_path = public, pg_temp
 as $fn$
 declare
+  v_account text;
   v_actor uuid;
   v_binding_id uuid;
   v_unlinks integer;
   v_response jsonb;
+  v_stored_hash text;
   v_key text := nullif(p_idempotency_key, '');
+  v_hash text;
 begin
   if v_key is not null and v_key !~ '^[A-Za-z0-9_-]{8,128}$' then
     return jsonb_build_object('ok', false, 'status', 400, 'reason', 'malformed');
   end if;
-  if p_account_id is null or char_length(p_account_id) < 1 or char_length(p_account_id) > 128
-     or p_link_id is null or p_internal_id is null or p_internal_id !~ '^[0-9a-f]{64}$' then
+  if p_link_id is null or p_internal_id is null or p_internal_id !~ '^[0-9a-f]{64}$' then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (
-      case when p_account_id is not null and char_length(p_account_id) between 1 and 128 then p_account_id else null end,
-      null,
-      case when p_internal_id ~ '^[0-9a-f]{64}$' then p_internal_id else null end,
-      null, 'rejected', 'malformed'
-    );
+    values (null, null, case when p_internal_id ~ '^[0-9a-f]{64}$' then p_internal_id else null end, null, 'rejected', 'malformed');
     return jsonb_build_object('ok', false, 'status', 400, 'reason', 'malformed');
   end if;
 
-  perform pg_advisory_xact_lock(hashtext('disc:' || p_account_id)::bigint);
+  select account_id into v_account
+  from codcity_links
+  where link_id = p_link_id and unlinked_at is null;
+  if not found or v_account is null or char_length(v_account) < 1 or char_length(v_account) > 128 then
+    insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
+    values (null, p_link_id, p_internal_id, null, 'rejected', 'not-owner');
+    return jsonb_build_object('ok', false, 'status', 403, 'reason', 'not-owner');
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('disc:' || v_account)::bigint);
+  v_hash := md5(p_internal_id);
 
   if v_key is not null then
-    select response into v_response
+    select response, request_hash into v_response, v_stored_hash
     from codcity_disc_requests
-    where account_id = p_account_id and idempotency_key = v_key;
+    where account_id = v_account and idempotency_key = v_key and action = 'unlink';
     if found then
+      if v_stored_hash is distinct from v_hash then
+        return jsonb_build_object('ok', false, 'status', 422, 'reason', 'malformed');
+      end if;
       return v_response;
     end if;
   end if;
 
-  if not exists (
-    select 1 from codcity_links
-    where account_id = p_account_id and link_id = p_link_id and unlinked_at is null
-  ) then
-    insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, null, 'rejected', 'not-owner');
-    return codcity_disc_remember(p_account_id, v_key, 'unlink',
-      jsonb_build_object('ok', false, 'status', 403, 'reason', 'not-owner'));
-  end if;
-
   select id into v_binding_id
   from codcity_disc_bindings
-  where account_id = p_account_id and internal_id = p_internal_id and unlinked_at is null;
+  where account_id = v_account and internal_id = p_internal_id and unlinked_at is null;
   if not found then
     if exists (
       select 1 from codcity_disc_bindings
-      where account_id = p_account_id and internal_id = p_internal_id and unlinked_at is not null
+      where account_id = v_account and internal_id = p_internal_id and unlinked_at is not null
     ) then
-      return codcity_disc_remember(p_account_id, v_key, 'unlink',
-        jsonb_build_object('ok', true, 'status', 200, 'unlinked', true, 'internal_id', p_internal_id, 'idempotent', true));
+      return codcity_disc_remember(v_account, v_key, 'unlink',
+        jsonb_build_object('ok', true, 'status', 200, 'unlinked', true, 'internal_id', p_internal_id, 'idempotent', true), v_hash);
     end if;
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, null, 'rejected', 'not-owner');
-    return codcity_disc_remember(p_account_id, v_key, 'unlink',
-      jsonb_build_object('ok', false, 'status', 404, 'reason', 'not-owner'));
+    values (v_account, p_link_id, p_internal_id, null, 'rejected', 'not-owner');
+    return codcity_disc_remember(v_account, v_key, 'unlink',
+      jsonb_build_object('ok', false, 'status', 404, 'reason', 'not-owner'), v_hash);
   end if;
 
   select count(*)::integer into v_unlinks
   from codcity_disc_events
-  where account_id = p_account_id and reason = 'unlinked' and created_at > now() - interval '24 hours';
+  where account_id = v_account and reason = 'unlinked' and created_at > now() - interval '24 hours';
   if v_unlinks >= 6 then
     insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-    values (p_account_id, p_link_id, p_internal_id, null, 'rejected', 'rate-limit');
-    return codcity_disc_remember(p_account_id, v_key, 'unlink',
-      jsonb_build_object('ok', false, 'status', 429, 'reason', 'rate-limit'));
+    values (v_account, p_link_id, p_internal_id, null, 'rejected', 'rate-limit');
+    return codcity_disc_remember(v_account, v_key, 'unlink',
+      jsonb_build_object('ok', false, 'status', 429, 'reason', 'rate-limit'), v_hash);
   end if;
 
   update codcity_disc_bindings
   set unlinked_at = now(), cooldown_until = now() + interval '24 hours'
   where id = v_binding_id and unlinked_at is null;
   insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
-  values (p_account_id, p_link_id, p_internal_id, null, 'unlink', 'unlinked');
+  values (v_account, p_link_id, p_internal_id, null, 'unlink', 'unlinked');
 
   begin
-    v_actor := core.resolve_account('omerta', p_account_id);
+    v_actor := core.resolve_account('omerta', v_account);
   exception when others then
     v_actor := null;
   end;
@@ -686,15 +739,44 @@ begin
       v_actor,
       'disc_unbind',
       v_binding_id,
-      jsonb_build_object('reason', 'unlinked', 'internal_id', p_internal_id, 'account_id', p_account_id)
+      jsonb_build_object('reason', 'unlinked', 'internal_id', p_internal_id, 'account_id', v_account)
     );
   exception when others then
     null;
   end;
-  return codcity_disc_remember(p_account_id, v_key, 'unlink',
-    jsonb_build_object('ok', true, 'status', 200, 'unlinked', true, 'binding_id', v_binding_id, 'internal_id', p_internal_id));
+  return codcity_disc_remember(v_account, v_key, 'unlink',
+    jsonb_build_object('ok', true, 'status', 200, 'unlinked', true, 'binding_id', v_binding_id, 'internal_id', p_internal_id), v_hash);
 end;
 $fn$;
+
+-- Cod City account unlink (codcity_links.unlinked_at) must release live discs.
+-- SECURITY DEFINER so the update is not blocked by the caller's lack of DML.
+create or replace function codcity_links_release_discs()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+begin
+  if old.unlinked_at is null and new.unlinked_at is not null then
+    insert into codcity_disc_events (account_id, link_id, internal_id, disc_code, action, reason)
+    select account_id, link_id, internal_id, disc_code, 'unlink', 'unlinked'
+    from (
+      update codcity_disc_bindings
+      set unlinked_at = now(), cooldown_until = now() + interval '24 hours'
+      where account_id = new.account_id and unlinked_at is null
+      returning account_id, link_id, internal_id, disc_code
+    ) as released;
+  end if;
+  return new;
+end;
+$fn$;
+
+drop trigger if exists codcity_links_release_discs on codcity_links;
+create trigger codcity_links_release_discs
+  after update of unlinked_at on codcity_links
+  for each row
+  execute function codcity_links_release_discs();
 
 -- Retention is 12 months from created_at, including rows whose account was deleted.
 -- Also drops Idempotency-Key replies older than 24 hours.
@@ -715,23 +797,36 @@ begin
 end;
 $fn$;
 
-comment on function codcity_bind_disc(text, uuid, text, text, text, text, text, text) is
-  'Bind one disc fingerprint. Advisory lock, live-link check, cooldown, ban, rate limit, insert, event. core.audit runs after the insert and cannot roll the bind back. Repeated live account+internal_id returns bound true. Optional idempotency key replays the first reply.';
-comment on function codcity_unlink_disc(text, uuid, text, text) is
-  'Unlink one live fingerprint and start the 24 hour seller cooldown. A global ban does not block this. Already-unlinked returns unlinked true. core.audit cannot roll the unlink back.';
+comment on function codcity_bind_disc(uuid, text, text, text, text, text, text) is
+  'Bind one disc. Resolves account_id from link_id. Rate limit runs before core.resolve_account. core.audit runs after the insert and cannot roll the bind back. Idempotency is per action and request hash.';
+comment on function codcity_unlink_disc(uuid, text, text) is
+  'Unlink one live fingerprint. Resolves account_id from link_id. A global ban does not block this. Already-unlinked returns unlinked true.';
 comment on function codcity_purge_disc_events() is
   'Deletes codcity_disc_events older than 12 months and idempotency replies older than 24 hours. Schedule as omerta_app. Returns the number of events removed.';
 comment on function codcity_disc_bindings_guard() is
   'BEFORE UPDATE. Rejects any change once unlinked_at is set, and any change to account_id or internal_id.';
+comment on function codcity_links_release_discs() is
+  'AFTER UPDATE on codcity_links. When unlinked_at becomes non-null, unlinks that account''s live discs, sets a 24 hour cooldown, and logs events.';
 
-revoke all on function codcity_disc_remember(text, text, text, jsonb) from public, anon, authenticated, service_role;
+revoke all on function codcity_disc_remember(text, text, text, jsonb, text) from public, anon, authenticated, service_role;
 revoke all on function codcity_disc_bindings_guard() from public, anon, authenticated, service_role;
-revoke all on function codcity_bind_disc(text, uuid, text, text, text, text, text, text) from public, anon, authenticated, service_role;
-revoke all on function codcity_unlink_disc(text, uuid, text, text) from public, anon, authenticated, service_role;
+revoke all on function codcity_bind_disc(uuid, text, text, text, text, text, text) from public, anon, authenticated, service_role;
+revoke all on function codcity_unlink_disc(uuid, text, text) from public, anon, authenticated, service_role;
 revoke all on function codcity_purge_disc_events() from public, anon, authenticated, service_role;
+revoke all on function codcity_links_release_discs() from public, anon, authenticated, service_role;
 
-grant execute on function codcity_bind_disc(text, uuid, text, text, text, text, text, text) to omerta_app;
-grant execute on function codcity_unlink_disc(text, uuid, text, text) to omerta_app;
+grant execute on function codcity_bind_disc(uuid, text, text, text, text, text, text) to omerta_app;
+grant execute on function codcity_unlink_disc(uuid, text, text) to omerta_app;
 grant execute on function codcity_purge_disc_events() to omerta_app;
+-- Fired when omerta_app sets codcity_links.unlinked_at. The body runs as postgres.
+grant execute on function codcity_links_release_discs() to omerta_app;
+
+-- FORCE RLS applies to the table owner. These functions write only because postgres bypasses RLS.
+alter function codcity_disc_remember(text, text, text, jsonb, text) owner to postgres;
+alter function codcity_disc_bindings_guard() owner to postgres;
+alter function codcity_bind_disc(uuid, text, text, text, text, text, text) owner to postgres;
+alter function codcity_unlink_disc(uuid, text, text) owner to postgres;
+alter function codcity_purge_disc_events() owner to postgres;
+alter function codcity_links_release_discs() owner to postgres;
 
 commit;

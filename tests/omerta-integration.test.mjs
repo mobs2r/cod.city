@@ -57,6 +57,19 @@ test('disc calls sign method path body and timestamp and keep the link id out of
   assert.doesNotMatch(call.url, /link|123e4567/);
 });
 
+test('service signatures drop the query string before signing', async () => {
+  let call;
+  const api = createOmertaIntegration({ origin: 'https://illicit.example', apiKey: secret, now: () => 1_800_000_000_000, fetchImpl: async (url, options) => {
+    call = { url, options };
+    return response({ schema: 1, configured: false, status: 'unavailable', titles: {} });
+  } });
+  await api.licenses({ verified: true, linkId }, { includeCatalog: true }).catch(() => {});
+  const path = `/api/integrations/codcity/licenses/${linkId}`;
+  assert.equal(call.url, `https://illicit.example${path}?catalog=1`);
+  const canonical = `GET\n${path}\n1800000000\n${createHash('sha256').update('').digest('hex')}`;
+  assert.equal(call.options.headers['X-CodCity-Signature'], createHmac('sha256', secret).update(canonical).digest('base64url'));
+});
+
 test('locker payload keeps only renderable identifiers and bounded progress', () => {
   assert.deepEqual(normalizeLocker({ progress: { level: -1, xp: Infinity }, customization: { model: 'bad/path', gloves: 'outfit', cape: { style: 'crimson', emblem: true }, weaponSkins: { m1911: 'city-night-ops' } } }).customization, {
     model: 'c_usa_cia_mp_body_camo', gloves: 'outfit', cape: { style: 'crimson', emblem: true }, weaponSkins: { m1911: 'city-night-ops' }

@@ -2,9 +2,9 @@
 
 cod.city does not write Supabase itself. Handlers belong in crabcoin-api, branch `omerta`. Apply `supabase/migrations/20261018030000_codcity_disc_bindings.sql` by hand after review, after PR #22's `20261018023000_codcity_match_progression.sql`. Do not apply it from cod.city. cod.city never runs that file.
 
-The session cookie carries `link_id` (uuid). The ownership key is `codcity_links.account_id` (text). That value is `players.steam_id`, an Omerta account. Look it up from `link_id` in Omerta's own `codcity_links` row. Do not trust an `account_id` sent by cod.city.
+The session cookie carries `link_id` (uuid). The ownership key is `codcity_links.account_id` (text). That value is `players.steam_id`, an Omerta account. Do not trust an `account_id` sent by cod.city, and do not look `account_id` up from the handler. `omerta_app` cannot read `codcity_links` under RLS. `codcity_bind_disc` and `codcity_unlink_disc` take `link_id` and resolve the account themselves.
 
-Writes call `codcity_bind_disc` and `codcity_unlink_disc`. Do not insert, update, or delete these tables from the handler. `omerta_app` has `SELECT` and `EXECUTE` on those two functions plus `codcity_purge_disc_events()`. It has no direct DML. `codcity_app` has `SELECT` only. No new grants on `core` are required.
+Writes call those two functions. Do not insert, update, or delete these tables from the handler. `omerta_app` has `SELECT` on the disc tables and `EXECUTE` on the two functions, on `codcity_purge_disc_events()`, and on `codcity_links_release_discs()` (the account-unlink trigger). It has no direct DML. `codcity_app` has `SELECT` only. No new grants on `core` are required. The functions are owned by `postgres` so they can write under `FORCE ROW LEVEL SECURITY`.
 
 ## Core calls
 
@@ -39,6 +39,8 @@ If the player is globally banned:
 
 `codcity_disc_events` has no foreign key. Deleting the account leaves the event rows in place (the history survives). `account_id` is nullable so a malformed attempt can be recorded when there is no account. It is not cleared on delete.
 
+Unlinking the Cod City account is different from deleting it. When `codcity_links.unlinked_at` changes from null to a timestamp, `codcity_links_release_discs` sets `unlinked_at = now()` and `cooldown_until = now() + interval '24 hours'` on that account's live bindings and writes an `unlinked` event for each. Discs do not stay bound to a link that has been disconnected.
+
 Retention is 12 months from `created_at`. Schedule this as `omerta_app`, monthly is enough. It also deletes idempotency replies older than 24 hours:
 
 ```sql
@@ -72,13 +74,22 @@ Disc handlers must require both of these. Compare in constant time (`crypto.timi
 METHOD || "\n" || PATH || "\n" || TIMESTAMP || "\n" || hex(sha256(raw body))
 ```
 
-`PATH` is the path only, such as `/api/integrations/codcity/discs/status`. No origin and no query. `TIMESTAMP` is `X-CodCity-Timestamp`, unix seconds. Reject the request when that value is missing or more than 60 seconds from the server clock. The raw body is the exact bytes hashed; an empty GET body hashes as the empty string. cod.city sends the same bytes it signs.
+`PATH` is the path only, with the query string removed before signing (`path.split('?')[0]`). No origin. `TIMESTAMP` is `X-CodCity-Timestamp`, unix seconds. Reject the request when that value is missing or more than 60 seconds from the server clock. The raw body is the exact bytes hashed; an empty GET body hashes as the empty string. cod.city sends the same bytes it signs. The verifier strips the query the same way before recomputing the HMAC.
+
+After the signature matches, treat that signature as a nonce. Remember it for 60 seconds. A second request that presents the same signature inside that window is a replay and is rejected, even though the timestamp is still fresh. Drop cache entries older than 60 seconds.
 
 `link_id` is not a path segment on any disc route. Status is a POST so the id sits in the signed body.
 
 ## Idempotency
 
-Accept an optional `Idempotency-Key` (cod.city copies it into `idempotency_key` on the JSON body, 8–128 characters from `[A-Za-z0-9_-]`). Pass it as the last argument of `codcity_bind_disc` / `codcity_unlink_disc`. The same account and key replays the first JSON reply. A missing key still uses the natural replay above (same account + fingerprint).
+Accept an optional `Idempotency-Key` (cod.city copies it into `idempotency_key` on the JSON body, 8–128 characters from `[A-Za-z0-9_-]`). Pass it as the last argument:
+
+```sql
+select codcity_bind_disc(link_id, disc_code, title_id, internal_id, recipe, container, idempotency_key);
+select codcity_unlink_disc(link_id, internal_id, idempotency_key);
+```
+
+The stored key is `(account_id, idempotency_key, action)`. A bind key reused on unlink does not replay the bind reply. The function stores `md5` of the disc fields (bind) or of `internal_id` (unlink). The same key and action with a different hash returns HTTP 422. Replies are stored only when `status < 500` and `reason` is not `rate-limit` or `cooldown`, so those failures can be retried inside the 24 hour purge window. A missing key still uses the natural replay above (same account + fingerprint).
 
 ## Reason codes
 
@@ -120,10 +131,10 @@ There is no `GET /api/integrations/codcity/discs/:linkId`.
 
 ## `POST /api/integrations/codcity/discs/bind`
 
-Resolve `account_id` from `codcity_links` where `link_id` matches and `unlinked_at` is null. Then:
+Do not select `codcity_links` in the handler. Pass the session `link_id` straight through:
 
 ```sql
-select codcity_bind_disc(account_id, link_id, disc_code, title_id, internal_id, recipe, container, idempotency_key);
+select codcity_bind_disc(link_id, disc_code, title_id, internal_id, recipe, container, idempotency_key);
 ```
 
 The body cod.city sends:
@@ -149,7 +160,7 @@ Map the function's `status` and `reason` to HTTP. Success is 200 `{ "bound": tru
 ```
 
 ```sql
-select codcity_unlink_disc(account_id, link_id, internal_id, idempotency_key);
+select codcity_unlink_disc(link_id, internal_id, idempotency_key);
 ```
 
 The function sets `unlinked_at` and `cooldown_until`. It does not delete the row and does not update any progress table. Success is 200 `{ "unlinked": true }`, including when this account already unlinked that fingerprint. Another account's disc is 404 `not-owner`. A ban does not block unlink.
