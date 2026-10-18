@@ -1,5 +1,5 @@
 // JSON Canonicalization Scheme (RFC 8785), small enough for PastPort payloads.
-// Objects sort by UTF-16 code unit. Strings escape controls and U+2028/U+2029.
+// Objects sort by UTF-16 code unit. Strings escape controls only.
 // The result is UTF-8 with no insignificant whitespace.
 
 function jcsString(value) {
@@ -13,14 +13,20 @@ function jcsString(value) {
     else if (code === 0x0a) out += '\\n';
     else if (code === 0x0d) out += '\\r';
     else if (code === 0x09) out += '\\t';
-    else if (code < 0x20 || code === 0x2028 || code === 0x2029) out += `\\u${code.toString(16).padStart(4, '0')}`;
+    else if (code < 0x20) out += `\\u${code.toString(16).padStart(4, '0')}`;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!Number.isInteger(next) || next < 0xdc00 || next > 0xdfff) throw Error('JCS cannot encode a lone surrogate.');
+      out += value[index] + value[index + 1];
+      index += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) throw Error('JCS cannot encode a lone surrogate.');
     else out += value[index];
   }
   return `${out}"`;
 }
 
 function jcsNumber(value) {
-  if (!Number.isFinite(value)) throw Error('JCS cannot encode a non-finite number.');
+  if (!Number.isSafeInteger(value)) throw Error('JCS cannot encode a number that is not a safe integer.');
   if (Object.is(value, -0)) return '0';
   return JSON.stringify(value);
 }

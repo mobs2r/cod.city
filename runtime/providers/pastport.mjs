@@ -1,6 +1,6 @@
 import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 import { REQUIRED_TITLES } from '../../web/access-policy.mjs';
-import { canonicalQuery, parseOperatorPrivateKey, signOperatorRequest } from './ed25519-request.mjs';
+import { canonicalQuery, canonicalString, parseOperatorPrivateKey, signOperatorRequest } from './ed25519-request.mjs';
 import { jcsCanonicalize } from './jcs.mjs';
 
 // PastPort is a separate Wii homebrew channel (the name is a pun). Disc access
@@ -17,14 +17,22 @@ export const WII_TITLE_IDS = Object.freeze({
 });
 
 const SKEW_MS = 60_000;
+const WEBHOOK_SKEW_MS = 120_000;
 const NONCE_MS = 120_000;
 const EVENT_MS = 10 * 60_000;
 const POSITIVE_MS = 60_000;
-const GRACE_MS = 10 * 60_000;
+const OUTAGE_MS = 15 * 60_000;
+const MAX_REVISION = 2 ** 31 - 1;
+const WEBHOOK_PATH = '/api/pastport/webhook';
+const LICENSE_REF = /^[0-9a-f]{64}$/;
+const RFC3339_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
+const WEBHOOK_TYPES = new Set(['license.released', 'license.revoked', 'license.transferred', 'license.disputed', 'license.verified']);
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 const RESPONSE_DOMAIN = Buffer.from('pastport/license-response/v1\0', 'utf8');
 // Ed25519 group order L, little-endian. A signature scalar S must be < L.
 const ED25519_L = Buffer.from('edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010', 'hex');
+// Field prime p = 2^255 - 19, little-endian. The y coordinate is the low 255 bits and must be < p.
+const FIELD_P = Buffer.from(`ed${'ff'.repeat(30)}7f`, 'hex');
 // The eight points of the ed25519 8-torsion subgroup. Strict RFC 8032 rejects them.
 const SMALL_ORDER = new Set([
   '0100000000000000000000000000000000000000000000000000000000000000',
@@ -56,7 +64,8 @@ export function pastPortBaseUrl(value) {
 }
 
 // Server identity only. account.discs, fingerprints, and client title lists are ignored.
-// A fork passes the PastPort subject string (pps_…). Illicit mode passes illicit_id.
+// A fork passes the PastPort subject string (pps_…). A first-party server passes the
+// core.accounts uuid as illicitId. Callers must not copy an Omerta link id into that field.
 export function pastPortSubject(account) {
   const illicitId = String(account?.illicitId || account?.illicit_id || '').trim();
   if (illicitId) return { illicitId };
@@ -86,10 +95,22 @@ function scalarBelowL(scalar) {
   return false;
 }
 
-// RFC 8032 strict verify: canonical S, no small-order public key, then the equation.
+// Low 255 bits are the field element. Reject small-order points and y >= p.
+function canonicalPublicPoint(raw) {
+  if (!raw || raw.length !== 32 || SMALL_ORDER.has(raw.toString('hex'))) return false;
+  const y = Buffer.from(raw);
+  y[31] &= 0x7f;
+  for (let index = 31; index >= 0; index -= 1) {
+    if (y[index] < FIELD_P[index]) return true;
+    if (y[index] > FIELD_P[index]) return false;
+  }
+  return false;
+}
+
+// RFC 8032 strict verify: canonical S, canonical point, then the equation.
 export function ed25519VerifyStrict(publicKey, message, signature, rawPublic) {
   if (!signature || signature.length !== 64 || !scalarBelowL(signature.subarray(32))) return false;
-  if (!rawPublic || rawPublic.length !== 32 || SMALL_ORDER.has(rawPublic.toString('hex'))) return false;
+  if (!canonicalPublicPoint(rawPublic)) return false;
   try { return verify(null, message, publicKey, signature) === true; } catch { return false; }
 }
 
@@ -112,58 +133,73 @@ export function parsePastPortVerifyKeys(value) {
     if (!kid || !row || typeof row !== 'object' || Array.isArray(row)) continue;
     const raw = decodeEd25519Public(row.key);
     const notAfter = Date.parse(row.not_after || '');
-    if (!raw || !Number.isFinite(notAfter) || SMALL_ORDER.has(raw.toString('hex'))) continue;
-    const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
-    keys.set(kid, { key, raw, notAfter });
+    if (!raw || !Number.isFinite(notAfter) || !canonicalPublicPoint(raw)) continue;
+    try {
+      const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
+      keys.set(kid, { key, raw, notAfter });
+    } catch { /* a public key Node will not load is not pinned */ }
   }
   return keys;
 }
 
-// sha256("METHOD\nPATH\nbody") of the exact request. PATH is the request-target,
-// pathname plus query, so two lookups do not share a hash.
-export function pastPortRequestSha256({ method = 'GET', path = '', body = '' } = {}) {
-  return createHash('sha256').update(`${String(method).toUpperCase()}\n${path}\n${body == null ? '' : body}`).digest('hex');
+// sha256 of the 7-line operator canonical string, hex. This is payload.req_sha256.
+export function pastPortRequestSha256({ method = 'GET', path = '', query = '', timestamp = '', nonce = '', body = '', keyId = '' } = {}) {
+  return createHash('sha256').update(canonicalString({ method, path, query, timestamp, nonce, body, keyId })).digest('hex');
 }
 
-// Pass 5. Body is {payload, sig, kid}. sig covers
-// "pastport/license-response/v1\0" || JCS(payload). Order: pinned kid and
-// not_after, strict signature, nonce, req_sha256, issued_at. A title missing
-// from payload.titles is licensed:false. Only a passing check is a verdict.
-export function verifyLicenseResponse({ data, keys, nonce, query, now, reqSha256, seen }) {
+function validLicenseRow(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+  if (!Number.isInteger(row.revision) || row.revision < 0 || row.revision > MAX_REVISION) return false;
+  if (row.licensed === true) {
+    if (typeof row.license_ref !== 'string' || !LICENSE_REF.test(row.license_ref)) return false;
+    if (typeof row.expires_at !== 'string' || !RFC3339_UTC.test(row.expires_at)) return false;
+    return Number.isFinite(Date.parse(row.expires_at));
+  }
+  return row.licensed === false && row.expires_at === null && row.license_ref === null;
+}
+
+// Pass 6. Body is {payload, sig, kid}. sig covers
+// "pastport/license-response/v1\0" || JCS(payload as received).
+// Order: https, envelope, kid equality, pinned key, strict signature, not_after,
+// req_sha256, nonce, issued_at, client_id, subject, then exactly the five titles.
+export function verifyLicenseResponse({ data, keys, nonce, query, now, reqSha256, seen, https = false, clientId = '' }) {
   const current = typeof now === 'function' ? now() : now;
+  if (https !== true) return { ok: false, reason: 'https' };
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'envelope' };
   const payload = data.payload;
   const kid = typeof data.kid === 'string' ? data.kid : '';
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !kid || typeof data.sig !== 'string') return { ok: false, reason: 'envelope' };
+  if (payload.kid !== kid) return { ok: false, reason: 'kid' };
   const pinned = keys?.get?.(kid);
   if (!pinned) return { ok: false, reason: 'unknown-kid' };
-  if (!(current < pinned.notAfter)) return { ok: false, reason: 'not-after' };
-  if (payload.kid !== kid) return { ok: false, reason: 'payload' };
   let signature;
   try { signature = Buffer.from(data.sig, 'base64url'); } catch { return { ok: false, reason: 'signature' }; }
   if (!ed25519VerifyStrict(pinned.key, Buffer.concat([RESPONSE_DOMAIN, jcsCanonicalize(payload)]), signature, pinned.raw)) return { ok: false, reason: 'signature' };
+  if (!(current < pinned.notAfter)) return { ok: false, reason: 'not-after' };
+  if (typeof payload.req_sha256 !== 'string' || payload.req_sha256 !== reqSha256) return { ok: false, reason: 'req_sha256' };
   if (typeof payload.nonce !== 'string' || payload.nonce !== nonce) return { ok: false, reason: 'nonce' };
   if (seen?.has(payload.nonce)) return { ok: false, reason: 'replay' };
-  if (typeof payload.req_sha256 !== 'string' || payload.req_sha256 !== reqSha256) return { ok: false, reason: 'req_sha256' };
   const issued = Date.parse(payload.issued_at || '');
   if (!Number.isFinite(issued) || Math.abs(current - issued) > SKEW_MS) return { ok: false, reason: 'issued_at' };
-  if (typeof payload.client_id !== 'string' || !payload.client_id) return { ok: false, reason: 'payload' };
-  const rows = payload.titles;
+  if (typeof payload.client_id !== 'string' || !clientId || payload.client_id !== clientId) return { ok: false, reason: 'client_id' };
+  const rows = payload.licenses;
   if (!rows || typeof rows !== 'object' || Array.isArray(rows)) return { ok: false, reason: 'payload' };
+  const titleIds = Object.keys(WII_TITLE_IDS);
+  const rowIds = Object.keys(rows);
+  if (rowIds.length !== titleIds.length || titleIds.some(id => !Object.hasOwn(rows, id))) return { ok: false, reason: 'payload' };
   for (const row of Object.values(rows)) {
-    if (!row || typeof row.licensed !== 'boolean' || !Number.isInteger(row.revision) || typeof row.license_ref !== 'string' || !row.license_ref) return { ok: false, reason: 'payload' };
-    if (row.expires_at != null && typeof row.expires_at !== 'string') return { ok: false, reason: 'payload' };
+    if (!validLicenseRow(row)) return { ok: false, reason: 'payload' };
   }
   if (query?.illicitId) {
     if (payload.illicit_id !== query.illicitId || payload.subject != null) return { ok: false, reason: 'subject' };
   } else if (!query?.subject || payload.subject !== query.subject || payload.illicit_id != null) return { ok: false, reason: 'subject' };
   seen?.add(payload.nonce);
-  return { ok: true, payload };
+  return { ok: true, payload, issuedAt: issued };
 }
 
-export function pastPortCanonical({ timestamp, nonce, eventId, raw }) {
+export function pastPortCanonical({ method = 'POST', path = WEBHOOK_PATH, timestamp, nonce, eventId, keyId, raw }) {
   const hash = createHash('sha256').update(raw).digest('hex');
-  return [String(timestamp), String(nonce), String(eventId), hash].join('\n');
+  return ['pastport-webhook-v1', String(method), String(path), String(timestamp), String(nonce), String(eventId), String(keyId), hash].join('\n');
 }
 
 function sameText(left, right) {
@@ -177,34 +213,58 @@ function header(headers, name) {
   return Array.isArray(value) ? String(value[0] || '') : String(value || '');
 }
 
-export function verifyPastPortWebhook({ secret, headers, raw, now = Date.now }) {
-  if (!secret || secret.length < 24) return { ok: false, status: 503, error: 'PastPort webhook secret is not configured.' };
+// A plain secret is bound to fallbackKeyId. A JSON object is keyed by X-PastPort-Key-Id.
+export function parsePastPortWebhookSecrets(value, fallbackKeyId = '') {
+  const text = String(value || '').trim();
+  const secrets = new Map();
+  if (!text) return secrets;
+  if (text.startsWith('{')) {
+    const data = JSON.parse(text);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return secrets;
+    for (const [id, secret] of Object.entries(data)) {
+      if (id && typeof secret === 'string' && secret.length >= 24) secrets.set(id, secret);
+    }
+    return secrets;
+  }
+  if (text.length >= 24 && fallbackKeyId) secrets.set(String(fallbackKeyId), text);
+  return secrets;
+}
+
+export function verifyPastPortWebhook({ secrets, headers, raw, path = WEBHOOK_PATH, now = Date.now }) {
+  if (!secrets || secrets.size === 0) return { ok: false, status: 503, error: 'PastPort webhook secret is not configured.' };
+  const keyId = header(headers, 'x-pastport-key-id');
+  const secret = secrets.get(keyId) || '';
+  if (!keyId || !secret) return { ok: false, status: 401, error: 'PastPort webhook key is not configured.' };
   const timestamp = header(headers, 'x-pastport-timestamp');
   const nonce = header(headers, 'x-pastport-nonce');
   const eventId = header(headers, 'x-pastport-event-id');
-  const signature = header(headers, 'x-pastport-signature');
+  const signature = header(headers, 'x-pastport-signature').toLowerCase();
   const seconds = Number(timestamp);
   if (!Number.isInteger(seconds) || !nonce || nonce.length > 128 || !eventId || eventId.length > 128 || !signature) {
     return { ok: false, status: 401, error: 'PastPort webhook is missing its signature.' };
   }
   const skew = Math.abs(now() - seconds * 1000);
-  if (skew > SKEW_MS) return { ok: false, status: 401, error: 'PastPort webhook timestamp is outside the window.' };
-  const expected = createHmac('sha256', secret).update(pastPortCanonical({ timestamp, nonce, eventId, raw })).digest('base64url');
+  if (skew > WEBHOOK_SKEW_MS) return { ok: false, status: 401, error: 'PastPort webhook timestamp is outside the window.' };
+  const expected = createHmac('sha256', secret).update(pastPortCanonical({ path, timestamp, nonce, eventId, keyId, raw })).digest('hex');
   if (!sameText(expected, signature)) return { ok: false, status: 401, error: 'PastPort webhook signature does not match.' };
   let body;
   try { body = JSON.parse(raw || '{}'); } catch { return { ok: false, status: 400, error: 'PastPort webhook body is not JSON.' }; }
-  if (body?.event_id !== eventId) return { ok: false, status: 400, error: 'PastPort event id does not match the body.' };
-  if (body?.type !== 'released' && body?.type !== 'revoked') return { ok: false, status: 400, error: 'PastPort webhook type must be released or revoked.' };
-  return { ok: true, eventId, nonce, body };
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, status: 400, error: 'PastPort webhook body is not JSON.' };
+  if (body.event_id !== eventId) return { ok: false, status: 400, error: 'PastPort event id does not match the body.' };
+  if (!WEBHOOK_TYPES.has(body.type)) return { ok: false, status: 400, error: 'PastPort webhook type is not accepted.' };
+  if (Object.hasOwn(body, 'claim_id') || Object.hasOwn(body, 'claim_ref')) return { ok: false, status: 400, error: 'PastPort webhook must not carry a raw claim id.' };
+  const illicit = typeof body.illicit_id === 'string' ? body.illicit_id.trim() : '';
+  const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
+  if (!illicit && !subject) return { ok: false, status: 400, error: 'PastPort webhook is missing its subject.' };
+  return { ok: true, eventId, nonce, keyId, body };
 }
 
-function resultFromSigned(payload, current) {
+function resultFromSigned(payload, current, issuedAt) {
   const titles = [];
   for (const [titleId, codId] of Object.entries(WII_TITLE_IDS)) {
-    const row = payload.titles?.[titleId];
-    // A requested title that is absent is licensed:false, not a grant.
+    const row = payload.licenses?.[titleId];
     if (!row || row.licensed !== true) continue;
-    const expiresAt = Date.parse(row.expires_at || '');
+    const expiresAt = RFC3339_UTC.test(row.expires_at || '') ? Date.parse(row.expires_at) : NaN;
     if (!Number.isFinite(expiresAt) || expiresAt <= current) continue;
     titles.push({ id: codId, status: 'verified', expiresAt, revision: row.revision });
   }
@@ -216,26 +276,39 @@ function resultFromSigned(payload, current) {
     licensed,
     optedOut: false,
     expiresAt: licensed ? Math.min(...titles.map(title => title.expiresAt)) : null,
+    issuedAt,
   };
 }
 
-export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = '', privateKey = '', verifyKeys = '', webhookSecret = '', fetchImpl = globalThis.fetch, now = Date.now, log = console, random = randomBytes } = {}) {
+export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = '', privateKey = '', verifyKeys = '', clientId = '', webhookSecret = '', webhookSecrets = null, fetchImpl = globalThis.fetch, now = Date.now, log = console, random = randomBytes } = {}) {
   const parsed = pastPortBaseUrl(baseUrl);
   if (baseUrl && !parsed.ok) log.error?.(`[cod.city] CODCITY_PASTPORT_URL is set but invalid (${parsed.reason}). PastPort stays off and disc stays not-licensed.`);
   const key = privateKey ? parseOperatorPrivateKey(privateKey) : null;
   if (privateKey && !key) log.error?.('[cod.city] CODCITY_PASTPORT_KEY is not an Ed25519 private key. PastPort stays off.');
+  const client = String(clientId || '').trim();
+  if (enabled && !client) log.error?.('[cod.city] CODCITY_PASTPORT_CLIENT_ID is unset. PastPort stays off.');
   let keys = new Map();
   if (verifyKeys) {
     try { keys = parsePastPortVerifyKeys(verifyKeys); }
     catch (error) { log.error?.(`[cod.city] CODCITY_PASTPORT_VERIFY_KEYS is set but invalid. PastPort stays off. ${error?.message || ''}`); }
   }
   if (verifyKeys && keys.size === 0) log.error?.('[cod.city] CODCITY_PASTPORT_VERIFY_KEYS has no pinned Ed25519 keys. PastPort stays off.');
-  const ready = enabled === true && parsed.ok && Boolean(keyId) && Boolean(key) && keys.size > 0;
+  let secrets = new Map();
+  if (webhookSecrets && typeof webhookSecrets === 'object' && !Array.isArray(webhookSecrets)) {
+    for (const [id, secret] of Object.entries(webhookSecrets)) {
+      if (id && typeof secret === 'string' && secret.length >= 24) secrets.set(id, secret);
+    }
+  } else if (webhookSecret) {
+    try { secrets = parsePastPortWebhookSecrets(webhookSecret, keyId); }
+    catch (error) { log.error?.(`[cod.city] CODCITY_PASTPORT_WEBHOOK_SECRET is set but invalid. Webhooks stay off. ${error?.message || ''}`); }
+  }
+  const ready = enabled === true && parsed.ok && Boolean(keyId) && Boolean(key) && keys.size > 0 && Boolean(client);
   const cache = new Map();
   const hits = new Map();
   const nonces = new Map();
   const events = new Map();
-  const responseNonces = new Set();
+  const responseNonces = new Map();
+  const clearedAt = new Map();
 
   function prune(map, maxAge) {
     for (const [item, at] of map) if (now() - at > maxAge) map.delete(item);
@@ -243,10 +316,10 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
 
   function limited(cacheKey) {
     const current = now();
-    for (const [key, times] of hits) {
+    for (const [item, times] of hits) {
       const recent = times.filter(at => current - at < 60_000);
-      if (recent.length) hits.set(key, recent);
-      else hits.delete(key);
+      if (recent.length) hits.set(item, recent);
+      else hits.delete(item);
     }
     const recent = hits.get(cacheKey) || [];
     if (recent.length >= 30) return true;
@@ -255,40 +328,64 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
     return false;
   }
 
-  function readFresh(cacheKey) {
-    const hit = cache.get(cacheKey);
-    if (!hit?.result || hit.freshUntil <= now()) return null;
-    return { ...hit.result, cached: true };
+  function materialize(hit, current) {
+    const titles = (hit.result.titles || []).filter(title => Number.isFinite(title.expiresAt) && title.expiresAt > current);
+    const licensed = REQUIRED_TITLES.every(id => titles.some(title => title.id === id));
+    if (hit.result.licensed && !licensed) return null;
+    return {
+      ...hit.result,
+      titles,
+      licensed,
+      status: licensed ? 'licensed' : 'not-licensed',
+      expiresAt: licensed ? Math.min(...titles.map(title => title.expiresAt)) : null,
+      cached: true,
+    };
   }
 
-  function readGrace(cacheKey) {
+  function readFresh(cacheKey) {
     const hit = cache.get(cacheKey);
-    if (!hit?.result || hit.graceUntil <= now()) return null;
-    return { ...hit.result, cached: true };
+    if (!hit?.result || now() >= hit.freshUntil) return null;
+    return materialize(hit, now());
+  }
+
+  // Last verified 200 only. Never past expires_at, and never via the old +10 minute grace.
+  function readHold(cacheKey) {
+    const hit = cache.get(cacheKey);
+    if (!hit?.result) return null;
+    const current = now();
+    const cap = hit.expiresAt == null ? hit.verifiedAt + OUTAGE_MS : Math.min(hit.verifiedAt + OUTAGE_MS, hit.expiresAt);
+    if (!(current < cap)) return null;
+    return materialize(hit, current);
+  }
+
+  function unavailable(cacheKey, reason) {
+    return readHold(cacheKey) || { ...notLicensed(), status: 'unavailable', reason };
   }
 
   function writeCache(cacheKey, result) {
     if (!cacheKey || result.status === 'unavailable') return;
+    const cleared = clearedAt.get(cacheKey) || 0;
+    if (Number.isFinite(result.issuedAt) && result.issuedAt < cleared) return;
     const current = now();
-    let freshUntil = current + POSITIVE_MS;
-    let graceUntil = freshUntil;
     const expiries = (result.titles || []).map(title => title.expiresAt).filter(Number.isFinite);
-    if (expiries.length) {
-      const earliest = Math.min(...expiries);
-      freshUntil = Math.min(freshUntil, earliest);
-      graceUntil = earliest + GRACE_MS;
-    }
-    if (graceUntil <= current) return;
-    cache.set(cacheKey, { result, freshUntil, graceUntil });
+    const earliest = expiries.length ? Math.min(...expiries) : null;
+    let freshUntil = current + POSITIVE_MS;
+    if (earliest != null) freshUntil = Math.min(freshUntil, earliest);
+    cache.set(cacheKey, { result, verifiedAt: current, freshUntil, expiresAt: earliest });
   }
 
   function bust(body) {
-    const cacheKey = pastPortCacheKey({
-      illicitId: body?.illicit_id || body?.illicitId || '',
-      pastportSubject: typeof body?.subject === 'string' ? body.subject : '',
-    });
-    if (!cacheKey) { cache.clear(); return; }
-    cache.delete(cacheKey);
+    const keys = [];
+    const illicit = typeof body?.illicit_id === 'string' ? body.illicit_id.trim() : '';
+    const subject = typeof body?.subject === 'string' ? body.subject.trim() : '';
+    if (illicit) keys.push(`illicit:${illicit}`);
+    if (subject) keys.push(`subject:${subject}`);
+    if (!keys.length) return;
+    const at = now();
+    for (const cacheKey of keys) {
+      cache.delete(cacheKey);
+      clearedAt.set(cacheKey, at);
+    }
   }
 
   async function lookup(account) {
@@ -301,6 +398,7 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
     const nonceBytes = random(16);
     if (!nonceBytes || nonceBytes.length < 16) return { ...notLicensed(), status: 'unavailable', reason: 'nonce' };
     const nonce = Buffer.from(nonceBytes).toString('base64url');
+    prune(responseNonces, NONCE_MS);
     if (responseNonces.has(nonce)) return { ...notLicensed(), status: 'unavailable', reason: 'replay' };
     const timestamp = String(Math.floor(now() / 1000));
     const signature = signOperatorRequest({
@@ -313,8 +411,7 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
         'X-PastPort-Key-Id': keyId, 'X-PastPort-Timestamp': timestamp, 'X-PastPort-Nonce': nonce, 'X-PastPort-Signature': signature,
       },
     });
-    // One response per nonce, whether or not it verifies.
-    responseNonces.add(nonce);
+    responseNonces.set(nonce, now());
     if (response.status === 401 || response.status === 403 || response.status === 503 || response.status >= 500 || response.status === 429 || response.redirected || !response.ok) {
       return { ...notLicensed(), status: 'unavailable' };
     }
@@ -322,10 +419,10 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
     try { text = await response.text(); } catch { text = ''; }
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
-    const reqSha256 = pastPortRequestSha256({ method: 'GET', path: target, body: '' });
-    const checked = verifyLicenseResponse({ data, keys, nonce, query, now, reqSha256 });
+    const reqSha256 = pastPortRequestSha256({ method: 'GET', path: url.pathname, query: search, timestamp, nonce, body: '', keyId });
+    const checked = verifyLicenseResponse({ data, keys, nonce, query, now, reqSha256, https: url.protocol === 'https:', clientId: client });
     if (!checked.ok) return { ...notLicensed(), status: 'unavailable', reason: checked.reason };
-    return resultFromSigned(checked.payload, now());
+    return resultFromSigned(checked.payload, now(), checked.issuedAt);
   }
 
   function deny() { return notLicensed(); }
@@ -339,19 +436,19 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
       const cacheKey = pastPortCacheKey(account);
       const fresh = cacheKey && readFresh(cacheKey);
       if (fresh) return fresh;
-      if (cacheKey && limited(cacheKey)) return readGrace(cacheKey) || { ...notLicensed(), status: 'unavailable' };
+      if (cacheKey && limited(cacheKey)) return unavailable(cacheKey);
       try {
         const result = await lookup(account);
-        if (result.status === 'unavailable') return (cacheKey && readGrace(cacheKey)) || { ...notLicensed(), status: 'unavailable', reason: result.reason };
+        if (result.status === 'unavailable') return unavailable(cacheKey, result.reason);
         if (cacheKey) writeCache(cacheKey, result);
         return result;
       } catch {
-        return (cacheKey && readGrace(cacheKey)) || { ...notLicensed(), status: 'unavailable' };
+        return unavailable(cacheKey);
       }
     },
-    webhook(headers, raw) {
+    webhook(headers, raw, path = WEBHOOK_PATH) {
       if (!enabled) return { status: 404, body: { ok: false, error: 'PastPort is off.' } };
-      const checked = verifyPastPortWebhook({ secret: webhookSecret, headers, raw, now });
+      const checked = verifyPastPortWebhook({ secrets, headers, raw, path, now });
       if (!checked.ok) return { status: checked.status, body: { ok: false, error: checked.error } };
       prune(nonces, NONCE_MS);
       prune(events, EVENT_MS);
