@@ -31,6 +31,8 @@ import { loadKinoMap, createOffhand, zombieWeaponEquippable } from './kino-buyab
 import { chestPieceOffsets, placeChest, loadPropBundles } from './mp-box.mjs';
 import { loadDirectorActors } from './director-actors.mjs';
 import { createAsylumDoors } from './asylum-doors.mjs';
+import { createKinoPower, createPackAPunch } from './kino-pap.mjs';
+import { createWallBuys } from './kino-buyables.mjs';
 import { createHudEventState } from './kino-hud-events.mjs';
 import { createEndScreen } from './kino-end-screen.mjs';
 import { createMatchRecorder } from './match-results.mjs';
@@ -99,14 +101,14 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   let props = null, looseProps = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
   const guns = bindGunAudio();
   let operatorBody=null;
-  let perks=null,bottleView=null;
+  let perks=null,bottleView=null,powerSwitch=null,pap=null,barrierStates=null;
   const player = { health: 100, maxHealth: 100, downed: false, lastDamage: -Infinity, t: 0 };
   const flags = new Set(), interactables = [], pendingActorHits = [], hudEvents = createHudEventState(), weaponMovement = createWeaponMovement(), debugFire = createDebugFire();
   const listeners = new Map(), on = (event, fn) => { if (!listeners.has(event)) listeners.set(event, []); listeners.get(event).push(fn); };
   const fire = (event, payload) => { for (const fn of listeners.get(event) ?? []) try { fn(payload); } catch (error) { console.error(error); } };
   const setLoading = (text, fraction = null) => { if (fraction !== null) loadingFraction = fraction; loading?.progress(loadingFraction, text); };
   const ctx = () => ({ inventory, economy, offhand });
-  const NOTICES = { no_money: 'Not enough points', ammo_full: 'Ammo is full', unavailable: 'Not available in this build yet' };
+  const NOTICES = { no_money: 'Not enough points', ammo_full: 'Ammo is full', unavailable: 'Not available in this build yet', need_power: 'You must turn on the power first!', cannot_upgrade: 'This weapon cannot be upgraded', bottle_loading: 'Perk bottle is loading. Try again in a moment.' };
   // World, gate slabs and the actor hit boxes.
   const worldTrace = request => doors ? doors.trace(request, clip.trace(request)) : clip.trace(request);
   function shotTrace(request) {
@@ -187,7 +189,13 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       if (!player.downed && player.health < player.maxHealth && player.t - player.lastDamage > 2.5) player.health = player.maxHealth; // Kino regen (kino-adapter stepHealth)
       useHeld = packet.use ? useHeld + dt : 0;
       box?.step(dt, ctx());
-      barriers?.step(dt, { player: p, holdingUse: useHeld > .25, economy, speedCola: false });
+      powerSwitch?.step(dt); pap?.step(dt);
+      barriers?.step(dt, { player: p, holdingUse: useHeld > .25, economy, speedCola: !!perks?.has('specialty_fastreload') });
+      if (nuketown && barriers) {
+        const now = barriers.windows.map(w => w.chunks.map(c => c.state));
+        if (barrierStates) now.forEach((states, wi) => states.forEach((s, ci) => { if (s !== barrierStates[wi][ci] && (s === 'mid_repair' || s === 'mid_tear')) audio?.play(s === 'mid_repair' ? SND.boardRepair : SND.boardBreak, { position: barriers.windows[wi].chunks[ci].origin, minInterval: .08 }); }));
+        barrierStates = now;
+      }
       for (const hit of pendingActorHits.splice(0)) {
         if (!ai) continue;
         try { const r = ai.damageActor(hit.actor.actorId, { amount: hit.damage, weapon: hit.weapon, hitLocation: hit.actor.hitLocation, bone: hit.actor.bone, point: hit.point, distance: hit.distance, mod: hit.mod ?? methodOfDeath(stats[hit.weapon]) }); feedback?.hit(r?.killed, hit.actor.hitLocation); if (r?.killed) recorder?.kill(hit.actor); } catch (error) { console.error(error); }
@@ -250,7 +258,12 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       effects = createKinoEffects({ THREE, scene: renderer.scene });
       const cues=await fetch('/build/kino-audio-cues.json').then(r=>r.ok?r.json():null).catch(()=>null);
       audio=createKinoAudio({session:cueSoundSession(cues)});audio?.warm(Object.values(SND));
-      if(nuketown){bottleView=createPerkBottleView({library:rigs,sound:alias=>audio?.play(alias)});await Promise.all(PERK_BOTTLES.map(id=>bottleView.warm(id)));perks=createPerks({map:data.map,stats,power:{on:true,perkOn:()=>true},player,bottleReady:id=>bottleView.ready(id)});interactables.push(...perks.interactables);}
+      if(nuketown){
+        powerSwitch=data.map.power?.origin?createKinoPower(data.map):{on:true,packAPunchOn:true,perkOn:()=>true,step(){},onPower(){},handleRoll:()=>0,interactable:null};
+        if(powerSwitch.interactable){interactables.push(powerSwitch.interactable);powerSwitch.onPower(()=>fire('power_on',{}));}
+        bottleView=createPerkBottleView({library:rigs,sound:alias=>audio?.play(alias)});await Promise.all(PERK_BOTTLES.map(id=>bottleView.warm(id)));
+        perks=createPerks({map:data.map,stats,power:powerSwitch,player,bottleReady:id=>bottleView.ready(id)});interactables.push(...perks.interactables);
+      }
       pillRun=createPillRun({api:pillApi,ammo:()=>inventory.maxAmmo(),boards:()=>barriers?.repairAll({origin:pmove.getState().position}),heal:()=>{player.health=player.maxHealth;},points:n=>economy.setPillScalar(n),consume:p=>{recorder?.activity('pillsPopped');audio?.pillSwallow();onAIEvent('notice',{text:p.name});},notice:text=>onAIEvent('notice',{text}),canSwallow:()=>!gameOver&&!player.downed,onEffect:(kind,payload={})=>{const origin=pmove?.getState?.().position?.slice?.()??spawn?.origin??[0,0,0];if(kind==='powerup')ai?.spawnPowerup?.(payload.name,origin);else if(kind==='activate'&&payload.pill?.effect?.slowEnemies)ai?.setPillControl?.({slowSeconds:payload.pill.effect.seconds??0});else if(kind==='reserveAmmo')inventory.addReserve(payload.amount);else if(kind==='crawl')ai?.makeCrawlers?.(origin);else if(kind==='freeze')ai?.setPillControl?.({freezeSeconds:payload.pill?.effect?.seconds??0});else if(kind==='allPerks')perks?.grantAll?.();else if(kind==='randomPerk')perks?.grantRandom?.();else if(kind==='teleport')try{pmove.teleport(spawn?.origin??origin);}catch{}}});
       pmove = createKinoPmove({ trace: worldTrace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         weaponSpeedScale: ads => { const s = inventory.current?.stats; if (!s) return 1; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * (ads ? pillRun?.adsScale ?? 1 : 1); } });
@@ -262,9 +275,15 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       interactables.push(...doors.interactables);
       const kinoMap = sharedBoxMap(await loadKinoMap(),stats), template = kinoMap.chests.find(c => c.name.includes('start_chest')) ?? kinoMap.chests[0], offsets = chestPieceOffsets(template);
       const chests = data.sources.box.map((b, i) => ({ ...placeChest(b.start ? 'start_chest' : `asylum_chest${i}`, b.origin, b.angles?.[1] ?? 0, offsets, template.cost ?? 950), startExclude: !b.start }));
-      const equippable = n => zombieWeaponEquippable(stats, n);
-      box = createMysteryBox({ map: { weapons: kinoMap.weapons, chests, box: { ...kinoMap.box, randomStart: false } }, equippable, displayName: n => weaponDisplayName({ id: n }) ?? n });
+      const displayName = n => weaponDisplayName({ id: n }) ?? n;
+      const equippable = n => n === 'bowie_knife_zm' && !!stats[n] || zombieWeaponEquippable(stats, n);
+      box = createMysteryBox({ map: { weapons: kinoMap.weapons, chests, box: { ...kinoMap.box, randomStart: false } }, equippable, displayName });
       interactables.push(...box.interactables);
+      if (nuketown && data.map.wallBuys?.length) {
+        const buys = data.map.wallBuys.map(b => { const info = kinoMap.weapons[b.weapon]; return { ...b, cost: info?.cost ?? b.cost, ammoCost: info?.ammoCost ?? b.ammoCost }; });
+        interactables.push(...createWallBuys({ weapons: kinoMap.weapons, wallBuys: buys }, { displayName, equippable }));
+      }
+      if (nuketown && data.map.packAPunch) { pap = createPackAPunch({ map: { weapons: kinoMap.weapons, packAPunch: data.map.packAPunch }, stats, power: powerSwitch, equippable, displayName }); interactables.push(pap.interactable); }
       props = await placeProps();
       pillDispenser=createPillDispenser({THREE,scene:renderer.scene,spawn,trace:worldTrace,run:pillRun,collision:clip});if(pillDispenser)interactables.push(pillDispenser.interactable);
       // Zombies AI on the zm_asylum data (Kino rules); zombies wear the cross-map Kino bundle.
@@ -282,7 +301,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
             barriers: { windows: barriers.windows, tear: (index, count) => barriers.tear(index, count), repairAll: (options = {}) => barriers.repairAll({ origin: options.origin ?? pmove.getState().position, onDone: options.onDone }) },
             inventory: { maxAmmo: () => [...inventory.maxAmmo(), ...offhand.maxAmmo()] },
             box: { get moves() { return box.moves; }, fireSale: seconds => box.fireSale(seconds), get fireSaleActive() { return box.fireSaleActive; } },
-            zoneFlags: () => flags, power: { on: nuketown },...(nuketown?{powerupVisual:p=>remixPowerupVisual(THREE,p)}:{}),
+            zoneFlags: () => flags, power: { get on() { return nuketown ? !!powerSwitch?.on : false; } },...(nuketown?{powerupVisual:p=>remixPowerupVisual(THREE,p)}:{}),
             player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: player.health, maxHealth: player.maxHealth, downed: player.downed }; }, damage: damagePlayer },
             perks: perks??{ has: () => false, playerDowned: () => ({ selfRevive: false }) },
             economy: { add: (points, reason) => economy.add(points, reason), get points() { return economy.points; } },
@@ -294,9 +313,9 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       loading?.progress(1, 'Ready'); loading?.done(); loading = null;
       feedback = createCombatFeedback(hud);
       hud?.querySelector('[data-capture]')?.removeAttribute('hidden');
-      this.report = { stage: stage.id, level:nuketown?'mp_nuked':ASYLUM_LEVEL, surfaces: world.surfaces.length, entities: entities.entityCount, windows: barriers.windows.length, doors: doors.doors.length, chests: chests.length, props: props?.count ?? 0, ai: !!ai, gameplayReady: false };
+      this.report = { stage: stage.id, level:nuketown?'mp_nuked':ASYLUM_LEVEL, surfaces: world.surfaces.length, entities: entities.entityCount, windows: barriers.windows.length, doors: doors.doors.length, chests: chests.length, wallBuys: data.map.wallBuys?.length ?? 0, power: !!data.map.power, packAPunch: !!data.map.packAPunch, layout: data.sources.layout?.id ?? null, props: props?.count ?? 0, ai: !!ai, gameplayReady: false };
       if (typeof window !== 'undefined' && preview === true && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) window.__codCityAsylum = { report: this.report, fire: () => debugFire.fire(),
-        state: () => ({ player: pmove.getState(), health: player.health,maxHealth:player.maxHealth,perks:perks?.owned??[],weapon:inventory.state,presented:shownWeapon,presenting,modelVisible:shown?.rig.root.visible, points: economy.points, round, flags: [...flags], doors: doors.state, barriers: barriers.state, box: box.state, ai: ai?.state ?? null, focus: focus?.label ?? null }),
+        state: () => ({ player: pmove.getState(), health: player.health,maxHealth:player.maxHealth,perks:perks?.owned??[],weapon:inventory.state,presented:shownWeapon,presenting,modelVisible:shown?.rig.root.visible, points: economy.points, round, flags: [...flags], doors: doors.state, barriers: barriers.state, box: box.state, power: powerSwitch ? { on: !!powerSwitch.on, packAPunchOn: !!powerSwitch.packAPunchOn } : null, ai: ai?.state ?? null, focus: focus?.label ?? null }),
         buyPerk:id=>perks?.interactables.find(p=>p.perk===id)?.use(ctx()),equip:id=>{if(!zombieWeaponEquippable(stats,id))return false;inventory.give(id);return true;},
         teleport: o => pmove.teleport(o), trace: r => worldTrace(r), tearBoards: (i, n = 6) => barriers.tear(i, n), openDoor: flag => doors.open(flag), ai: () => ai, session };
       const v = first.motion.pack.variant, s = stats[START_WEAPON];
@@ -318,6 +337,9 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       updateFocus(p.position, p.eyeHeight, frame.camera);
       if (command?.pressed?.use && focus && !player.downed&&!pillRun?.busy) {
         const r = focus.use(ctx());
+        if (r?.bought && r.kind === 'power') { audio?.play(SND.powerSwitch); audio?.play(SND.perksPowerOn); }
+        else if (r?.bought && (r.kind === 'door' || r.kind === 'weapon' || r.kind === 'ammo' || r.kind === 'melee' || r.kind === 'perk')) audio?.play(SND.purchase);
+        else if (r?.bought && r.kind === 'pap') audio?.play(SND.jinglePackAPunch);
         if (r && !r.bought && NOTICES[r.reason]) { notice = NOTICES[r.reason]; noticeUntil = player.t + 1.5; }
       }
       lastCamera = frame.camera;
@@ -376,21 +398,39 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   // Boards (one map-zone plank per chunk), gates across closed doorways, the Kino box models.
   async function placeProps() {
     const load = name => { try { return session.loadModel(name); } catch (error) { console.warn(`Asylum prop ${name} unavailable:`, error.message); return null; } };
-    const board = barriers.windows.length?load(ASYLUM_PROPS.board):null, gate = doors.doors.length?load(ASYLUM_PROPS.door):null;
+    // Nuketown's BO1 session has no WaW plank or asylum gate. Those openings use code meshes.
+    const board = !nuketown && barriers.windows.length ? load(ASYLUM_PROPS.board) : null, gate = !nuketown && doors.doors.length ? load(ASYLUM_PROPS.door) : null;
     const bundles = await loadPropBundles(THREE).catch(error => { console.error('Original box models are unavailable:', error); return null; });
-    const boards = board ? barriers.windows.map(w => w.chunks.map(() => renderer.addProp(board))) : [];
-    const gates = gate ? doors.doors.map(d => d.slabs.map(s => { const g = renderer.addProp(gate); g.setPose(s.origin, [0, s.yaw * 180 / Math.PI + 90, 0]); return g; })) : [];
+    const codeSolid = (size, color, { feet = false, map = null } = {}) => {
+      const geo = new THREE.BoxGeometry(size[0], size[1], size[2]); if (feet) geo.translate(0, 0, size[2] / 2);
+      const mat = new THREE.MeshLambertMaterial({ color, map }); const mesh = new THREE.Mesh(geo, mat); mesh.matrixAutoUpdate = false; renderer.scene.add(mesh);
+      return { group: mesh, setPose(origin, angles, visible = true) { mesh.visible = !!visible; if (!visible) return; const { forward: f, right: r, up: u } = anglesToAxis(angles); mesh.matrix.set(f[0], -r[0], u[0], origin[0], f[1], -r[1], u[1], origin[1], f[2], -r[2], u[2], origin[2], 0, 0, 0, 1); mesh.matrixWorldNeedsUpdate = true; }, remove() { renderer.scene.remove(mesh); geo.dispose(); mat.dispose(); map?.dispose(); } };
+    };
+    const chalkTexture = text => { const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 128; const ctx = canvas.getContext('2d'); ctx.fillStyle = '#161614'; ctx.fillRect(0, 0, 256, 128); ctx.strokeStyle = '#e7e0cc'; ctx.lineWidth = 6; ctx.strokeRect(10, 10, 236, 108); ctx.fillStyle = '#f3ecd4'; ctx.font = 'bold 42px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 128, 68); const map = new THREE.CanvasTexture(canvas); map.needsUpdate = true; return map; };
+    const boards = board ? barriers.windows.map(w => w.chunks.map(() => renderer.addProp(board))) : nuketown ? barriers.windows.map(w => w.chunks.map(() => codeSolid([56, 4, 6], 0x8a5a32))) : [];
+    const gates = gate ? doors.doors.map(d => d.slabs.map(s => { const g = renderer.addProp(gate); g.setPose(s.origin, [0, s.yaw * 180 / Math.PI + 90, 0]); return g; })) : nuketown ? doors.doors.map(d => d.slabs.map(s => { const g = codeSolid([16, 112, 104], d.kind === 'debris' ? 0x6e655c : 0x31443c, { feet: true }); g.setPose(s.origin, [0, s.yaw * 180 / Math.PI, 0]); return g; })) : [];
     const chestViews = new Map();
     const place = (obj, origin, angles) => { if (!obj) return; const { forward: f, right: r, up: u } = anglesToAxis(angles); obj.matrixAutoUpdate = false; obj.matrix.set(f[0], -r[0], u[0], origin[0], f[1], -r[1], u[1], origin[1], f[2], -r[2], u[2], origin[2], 0, 0, 0, 1); obj.matrixWorldNeedsUpdate = true; };
     const machines=[];
-    if(nuketown&&bundles)for(const p of data.map.perks){const model=bundles.instance('zombie_vending_'+PERKS[p.perk].machine);if(model){place(model,p.machine.origin,p.machine.angles);renderer.scene.add(model);machines.push(model);clip.addBox('perk:'+p.perk,{mins:p.machine.origin.map((n,i)=>n+(i===2?0:-20)),maxs:p.machine.origin.map((n,i)=>n+(i===2?70:20))});}}
+    if(nuketown&&bundles)for(const p of data.map.perks){const off=bundles.instance('zombie_vending_'+PERKS[p.perk].machine),on=bundles.instance('zombie_vending_'+PERKS[p.perk].machine+'_on');for(const model of [off,on])if(model){place(model,p.machine.origin,p.machine.angles);renderer.scene.add(model);}machines.push({off,on});clip.addBox('perk:'+p.perk,{mins:p.machine.origin.map((n,i)=>n+(i===2?0:-20)),maxs:p.machine.origin.map((n,i)=>n+(i===2?70:20))});}
+    const lever=nuketown&&data.map.power?.origin?codeSolid([14,14,48],0xd6a423,{feet:true}):null;
+    if(data.map.power?.seated)clip.addBox('power',{mins:data.map.power.origin.map((n,i)=>n+(i===2?0:-22)),maxs:data.map.power.origin.map((n,i)=>n+(i===2?72:22))});
+    const papOff=nuketown&&bundles&&data.map.packAPunch?bundles.instance('zombie_vending_packapunch'):null,papOn=nuketown&&bundles&&data.map.packAPunch?bundles.instance('zombie_vending_packapunch_on'):null;
+    for(const model of [papOff,papOn])if(model)renderer.scene.add(model);
+    const papBox=nuketown&&data.map.packAPunch&&!papOff?codeSolid([40,40,72],0x6b3fa0,{feet:true}):null;
+    if(data.map.packAPunch?.seated)clip.addBox('pap',{mins:data.map.packAPunch.machine.origin.map((n,i)=>n+(i===2?0:-24)),maxs:data.map.packAPunch.machine.origin.map((n,i)=>n+(i===2?80:24))});
+    const chalks=nuketown?(data.map.wallBuys??[]).map(b=>{const g=codeSolid([36,2,20],0xffffff,{feet:true,map:chalkTexture(b.chalk??b.weapon)});g.setPose([b.origin[0],b.origin[1],b.origin[2]+36],b.angles??[0,0,0]);return g;}):[];
     if (bundles) for (const c of box.view().chests) { const view = { box: bundles.instance('zombie_treasure_box'), lid: bundles.instance('zombie_treasure_box_lid') }; for (const o of Object.values(view)) if (o) renderer.scene.add(o); chestViews.set(c.name, view); }
     let float = null, floatName = null;
     return {
-      count: boards.flat().length + gates.flat().length + chestViews.size * 2+machines.length,
+      count: boards.flat().length + gates.flat().length + chestViews.size * 2+machines.length+chalks.length+(lever?1:0)+(papBox?1:0),
       update() {
         barriers.windows.forEach((w, wi) => w.chunks.forEach((c, ci) => boards[wi]?.[ci]?.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed')));
         doors.doors.forEach((d, di) => gates[di]?.forEach(g => { g.group.visible = !d.open; }));
+        const perkView=perks?.view?.()??[];
+        machines.forEach((m,i)=>{const v=perkView[i];if(!v)return;const powered=String(v.model).endsWith('_on');if(m.off){m.off.visible=!powered&&v.visible!==false;place(m.off,v.origin,v.angles);}if(m.on){m.on.visible=!!powered&&v.visible!==false;place(m.on,v.origin,v.angles);}if(!m.on&&m.off)m.off.visible=v.visible!==false;});
+        if(lever&&data.map.power)lever.setPose(data.map.power.handle?.origin??data.map.power.origin,[data.map.power.angles[0],data.map.power.angles[1],(data.map.power.angles[2]??0)+(powerSwitch?.handleRoll?.()??0)]);
+        if(pap&&data.map.packAPunch){const view=pap.view(),on=String(view.machine.model).endsWith('_on');if(papOff){papOff.visible=!on;place(papOff,view.machine.origin,view.machine.angles);}if(papOn){papOn.visible=on;place(papOn,view.machine.origin,view.machine.angles);}papBox?.setPose(view.machine.origin,view.machine.angles,true);}
         const v = box.view();
         for (const c of v.chests) {
           const view = chestViews.get(c.name); if (!view) continue;
@@ -403,7 +443,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
         if (floatName !== name) { if (float) renderer.scene.remove(float); float = name && bundles ? bundles.instance(name) : null; floatName = name; if (float) renderer.scene.add(float); }
         if (float && f) place(float, f.origin, f.angles);
       },
-      dispose() { machines.forEach(m=>renderer.scene.remove(m));for (const g of [...boards.flat(), ...gates.flat()]) g.remove(); for (const v of chestViews.values()) for (const o of Object.values(v)) if (o) renderer.scene.remove(o); if (float) renderer.scene.remove(float); },
+      dispose() { for (const m of machines) { if (m.off) renderer.scene.remove(m.off); if (m.on) renderer.scene.remove(m.on); } for (const model of [papOff, papOn]) if (model) renderer.scene.remove(model); lever?.remove(); papBox?.remove(); for (const g of [...boards.flat(), ...gates.flat(), ...chalks]) g.remove(); for (const v of chestViews.values()) for (const o of Object.values(v)) if (o) renderer.scene.remove(o); if (float) renderer.scene.remove(float); },
     };
   }
 }
