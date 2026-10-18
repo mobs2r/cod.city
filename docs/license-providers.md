@@ -2,7 +2,7 @@
 
 Owning the required Call of Duty titles is the only hard requirement for play. The titles are `cod3`, `cod4`, `waw`, `black-ops`, and `mw3`. Each provider is off until its environment flag is set. A provider that is off, unconfigured, or unsure returns no titles. It never grants from a local file path or from the in-repo disc reader.
 
-Verified titles are unioned. One provider may cover Steam copies and another may cover discs. `GET /api/licenses/verify` returns `200` with `{ "licensed": true }` only when every required title is verified. A ban or a failed age check returns `200` `{ "licensed": false, "reason": "banned" }` or `"age"`. `401` is only for a missing sign-in.
+Verified titles are unioned. One provider may cover Steam copies and another may cover discs. A provider that is unsure returns no titles.
 
 ## Interface
 
@@ -37,7 +37,7 @@ Call of Duty 3 has no Steam app id. PastPort covers that disc.
 
 PastPort is a separate Wii homebrew channel. The name is a pun. The `disc` provider gets access **only** from server-to-server PastPort calls. It never reads a disc-build fingerprint, a client-supplied disc list, or the in-repo disc checker. `provider` on the cod.city result is `disc`.
 
-Enable it with `CODCITY_PROVIDER_PASTPORT=1`, `CODCITY_PASTPORT_URL`, `CODCITY_PASTPORT_KEY_ID`, `CODCITY_PASTPORT_KEY`, and `CODCITY_PASTPORT_VERIFY_KEYS`. The request key is an Ed25519 private key (PKCS8 PEM or a 32-byte seed). PastPort stores that public key under the key id. The verify keys are a pinned JWKS (`{"keys":[{"kid","kty":"OKP","crv":"Ed25519","x"}]}`). Until the URL, the request key, and at least one pinned verify key are set, `disc` returns not-licensed and makes no network call.
+Enable it with `CODCITY_PROVIDER_PASTPORT=1`, `CODCITY_PASTPORT_URL`, `CODCITY_PASTPORT_KEY_ID`, `CODCITY_PASTPORT_KEY`, and `CODCITY_PASTPORT_VERIFY_KEYS`. The request key is an Ed25519 private key (PKCS8 PEM or a 32-byte seed). PastPort stores that public key under the key id. The verify keys are a pinned map of kid to `{ "key": "<base64url 32-byte public key>", "not_after": "<rfc3339>" }`. Until the URL, the request key, and at least one unexpired pinned key are set, `disc` returns not-licensed and makes no network call.
 
 `CODCITY_PASTPORT_URL` must be `https` with no username or password. If it is set but invalid, cod.city logs that and leaves PastPort off. It does not refuse to boot. If the URL is unset, `disc` is not-licensed.
 
@@ -55,7 +55,11 @@ Wii title ids map to the required set:
 | SC7E52 | black-ops |
 | SM8E52 | mw3 |
 
-The response verifier is a draft behind `verifyLicenseResponse` in `runtime/providers/pastport.mjs`. It awaits PastPort spec pass 5. The expected replacement is a JCS envelope `{payload, sig, kid}` signed over `pastport/license-response/v1\0` plus JCS(payload). That payload adds `license_ref` and `req_sha256` and lists every requested title. Nonces are at least 128 bits. The cache will cap at the signed `expires_at` plus 10 minutes, then fail closed. Unsigned 401 and 403 mean unavailable. Pinned keys get a per-kid `not_after`, and verification follows strict RFC 8032. Until that spec lands, a failed or unsigned license response is unavailable, never a grant, and an unsigned 503 keeps a cache entry only until the draft expiry.
+`verifyLicenseResponse` checks the response body, which is a JCS envelope `{payload, sig, kid}`. `sig` is base64url Ed25519 over the bytes `pastport/license-response/v1\0` followed by JCS(payload) (RFC 8785). `payload` is `{kid, client_id, subject|illicit_id as queried, titles:{<every requested title>:{licensed, revision, expires_at, license_ref}}, issued_at, nonce, req_sha256}`. `req_sha256` is the hex SHA-256 of `METHOD\nPATH\nbody` for the exact request. A title missing from `titles` is `licensed: false`.
+
+Each request sends a nonce of at least 128 bits (16 random bytes, base64url). cod.city keeps one response per nonce and rejects a second one. Verification order: the kid is pinned and `now` is before that kid's `not_after`; the signature passes strict RFC 8032 (non-canonical S and small-order keys are rejected); the nonce matches; `req_sha256` matches; `issued_at` is within ±60 seconds. Only then is the body a verdict.
+
+An unsigned body, a failed check, and HTTP 401, 403, and 503 are unavailable. They are never a denial and never a grant. A verified result is cached until the earlier of 60 seconds or the title's `expires_at`. While PastPort is unavailable, that cache is served until the signed `expires_at` plus 10 minutes, then the check fails closed.
 
 PastPort adds disc titles. It does not replace Steam, Xbox, PlayStation, or developer access, and it does not gate thumbnails, backpack previews, or pack routes.
 

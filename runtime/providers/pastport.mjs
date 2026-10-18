@@ -20,7 +20,22 @@ const SKEW_MS = 60_000;
 const NONCE_MS = 120_000;
 const EVENT_MS = 10 * 60_000;
 const POSITIVE_MS = 60_000;
+const GRACE_MS = 10 * 60_000;
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
+const RESPONSE_DOMAIN = Buffer.from('pastport/license-response/v1\0', 'utf8');
+// Ed25519 group order L, little-endian. A signature scalar S must be < L.
+const ED25519_L = Buffer.from('edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010', 'hex');
+// The eight points of the ed25519 8-torsion subgroup. Strict RFC 8032 rejects them.
+const SMALL_ORDER = new Set([
+  '0100000000000000000000000000000000000000000000000000000000000000',
+  'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+  '0000000000000000000000000000000000000000000000000000000000000080',
+  '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05',
+  'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85',
+  '0000000000000000000000000000000000000000000000000000000000000000',
+  'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa',
+]);
 
 export function pastPortTitleId(value) {
   const text = String(value || '').trim();
@@ -62,131 +77,88 @@ function notLicensed(extra = {}) {
   return { titles: [], provider: 'disc', status: 'not-licensed', licensed: false, optedOut: false, expiresAt: null, ...extra };
 }
 
-function expiryOf(value) {
-  const at = Date.parse(value || '');
-  return Number.isFinite(at) ? at : null;
+function scalarBelowL(scalar) {
+  if (!scalar || scalar.length !== 32) return false;
+  for (let index = 31; index >= 0; index -= 1) {
+    if (scalar[index] < ED25519_L[index]) return true;
+    if (scalar[index] > ED25519_L[index]) return false;
+  }
+  return false;
 }
 
-export function interpretPastPortBody(data, now) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return { ...notLicensed(), status: 'unavailable' };
-  if (data.result === 'unavailable' || data.status === 'unavailable') return { ...notLicensed(), status: 'unavailable' };
-  const rows = Array.isArray(data.titles) ? data.titles : Array.isArray(data.claims) ? data.claims : null;
-  if (!rows || rows.length === 0) {
-    if (data.result === 'unlicensed' || data.result === 'not-licensed' || data.licensed === false) return notLicensed();
-    return notLicensed({ reason: 'titles-required' });
-  }
-  const titles = [];
-  let sawSettled = false;
-  for (const row of rows) {
-    const id = pastPortTitleId(row?.title_id || row?.titleId || row?.id);
-    if (!id) continue;
-    const state = String(row?.status || row?.result || '').toLowerCase();
-    if (state === 'unavailable') return { ...notLicensed(), status: 'unavailable' };
-    const expiresAt = expiryOf(row?.expires_at || row?.expiresAt);
-    const fresh = expiresAt != null && expiresAt > now;
-    if (state === 'licensed' || state === 'verified' || state === 'released') {
-      sawSettled = true;
-      if (!fresh || titles.some(title => title.id === id)) continue;
-      titles.push({ id, status: 'verified', expiresAt });
-    } else if (state === 'unlicensed' || state === 'revoked' || state === 'expired' || state === 'not-licensed') {
-      sawSettled = true;
-    }
-  }
-  if (!sawSettled) return { ...notLicensed(), status: 'unavailable' };
-  const licensed = REQUIRED_TITLES.every(id => titles.some(title => title.id === id));
-  return {
-    titles,
-    provider: 'disc',
-    status: licensed ? 'licensed' : 'not-licensed',
-    licensed,
-    optedOut: false,
-    expiresAt: licensed ? Math.min(...titles.map(title => title.expiresAt)) : null,
-  };
+// RFC 8032 strict verify: canonical S, no small-order public key, then the equation.
+export function ed25519VerifyStrict(publicKey, message, signature, rawPublic) {
+  if (!signature || signature.length !== 64 || !scalarBelowL(signature.subarray(32))) return false;
+  if (!rawPublic || rawPublic.length !== 32 || SMALL_ORDER.has(rawPublic.toString('hex'))) return false;
+  try { return verify(null, message, publicKey, signature) === true; } catch { return false; }
 }
 
+function decodeEd25519Public(value) {
+  if (typeof value !== 'string' || !value) return null;
+  try {
+    const raw = Buffer.from(value, 'base64url');
+    return raw.length === 32 ? raw : null;
+  } catch { return null; }
+}
+
+// Pinned map: { "<kid>": { "key": "<base64url 32-byte public key>", "not_after": "<rfc3339>" } }.
 export function parsePastPortVerifyKeys(value) {
   const text = String(value || '').trim();
   if (!text) return new Map();
   const data = JSON.parse(text);
-  const list = Array.isArray(data?.keys) ? data.keys : [];
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return new Map();
   const keys = new Map();
-  for (const jwk of list) {
-    if (!jwk || jwk.kty !== 'OKP' || jwk.crv !== 'Ed25519' || typeof jwk.kid !== 'string' || !jwk.kid || typeof jwk.x !== 'string') continue;
-    const raw = Buffer.from(jwk.x, 'base64url');
-    if (raw.length !== 32) continue;
+  for (const [kid, row] of Object.entries(data)) {
+    if (!kid || !row || typeof row !== 'object' || Array.isArray(row)) continue;
+    const raw = decodeEd25519Public(row.key);
+    const notAfter = Date.parse(row.not_after || '');
+    if (!raw || !Number.isFinite(notAfter) || SMALL_ORDER.has(raw.toString('hex'))) continue;
     const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
-    keys.set(jwk.kid, key);
+    keys.set(kid, { key, raw, notAfter });
   }
   return keys;
 }
 
-// The signed object is exactly §5.5. Extra title fields are dropped so the
-// bytes match the map PastPort signs: licensed, revision, expires_at.
-export function pastPortSignedPayload(data) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-  const source = data.licenses;
-  if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
-  const licenses = {};
-  for (const titleId of Object.keys(source)) {
-    if (!WII_TITLE_IDS[titleId]) return null;
-    const row = source[titleId];
-    if (!row || typeof row.licensed !== 'boolean' || !Number.isInteger(row.revision)) return null;
-    if (row.expires_at != null && typeof row.expires_at !== 'string') return null;
-    licenses[titleId] = { licensed: row.licensed, revision: row.revision, expires_at: row.expires_at ?? null };
-  }
-  if (!Object.keys(licenses).length) return null;
-  if (typeof data.kid !== 'string' || typeof data.client_id !== 'string' || typeof data.issued_at !== 'string' || typeof data.nonce !== 'string') return null;
-  if (data.subject != null && typeof data.subject !== 'string') return null;
-  if (data.illicit_id != null && typeof data.illicit_id !== 'string') return null;
-  return {
-    kid: data.kid,
-    client_id: data.client_id,
-    subject: data.subject ?? null,
-    illicit_id: data.illicit_id ?? null,
-    licenses,
-    issued_at: data.issued_at,
-    nonce: data.nonce,
-  };
+// sha256("METHOD\nPATH\nbody") of the exact request. PATH is the request-target,
+// pathname plus query, so two lookups do not share a hash.
+export function pastPortRequestSha256({ method = 'GET', path = '', body = '' } = {}) {
+  return createHash('sha256').update(`${String(method).toUpperCase()}\n${path}\n${body == null ? '' : body}`).digest('hex');
 }
 
-// Draft response check used only by verifyLicenseResponse. PastPort spec pass 5
-// replaces that function. Do not add header fields here.
-function draftVerifyLicenseResponse({ keys, kid, signature, payload, nonce, query, now }) {
-  if (!keys?.has?.(kid)) return { ok: false, reason: 'unknown-kid' };
-  const signed = pastPortSignedPayload(payload);
-  if (!signed || signed.kid !== kid) return { ok: false, reason: 'payload' };
-  let sig;
-  try { sig = Buffer.from(String(signature || ''), 'base64url'); } catch { return { ok: false, reason: 'signature' }; }
-  let valid = false;
-  try { valid = verify(null, jcsCanonicalize(signed), keys.get(kid), sig); } catch { valid = false; }
-  if (!valid) return { ok: false, reason: 'signature' };
-  if (signed.nonce !== nonce) return { ok: false, reason: 'nonce' };
-  if (query?.illicitId) {
-    if (signed.illicit_id !== query.illicitId || signed.subject != null) return { ok: false, reason: 'subject' };
-  } else if (!query?.subject || signed.subject !== query.subject || signed.illicit_id != null) return { ok: false, reason: 'subject' };
-  const issued = Date.parse(signed.issued_at);
+// Pass 5. Body is {payload, sig, kid}. sig covers
+// "pastport/license-response/v1\0" || JCS(payload). Order: pinned kid and
+// not_after, strict signature, nonce, req_sha256, issued_at. A title missing
+// from payload.titles is licensed:false. Only a passing check is a verdict.
+export function verifyLicenseResponse({ data, keys, nonce, query, now, reqSha256, seen }) {
   const current = typeof now === 'function' ? now() : now;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'envelope' };
+  const payload = data.payload;
+  const kid = typeof data.kid === 'string' ? data.kid : '';
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !kid || typeof data.sig !== 'string') return { ok: false, reason: 'envelope' };
+  const pinned = keys?.get?.(kid);
+  if (!pinned) return { ok: false, reason: 'unknown-kid' };
+  if (!(current < pinned.notAfter)) return { ok: false, reason: 'not-after' };
+  if (payload.kid !== kid) return { ok: false, reason: 'payload' };
+  let signature;
+  try { signature = Buffer.from(data.sig, 'base64url'); } catch { return { ok: false, reason: 'signature' }; }
+  if (!ed25519VerifyStrict(pinned.key, Buffer.concat([RESPONSE_DOMAIN, jcsCanonicalize(payload)]), signature, pinned.raw)) return { ok: false, reason: 'signature' };
+  if (typeof payload.nonce !== 'string' || payload.nonce !== nonce) return { ok: false, reason: 'nonce' };
+  if (seen?.has(payload.nonce)) return { ok: false, reason: 'replay' };
+  if (typeof payload.req_sha256 !== 'string' || payload.req_sha256 !== reqSha256) return { ok: false, reason: 'req_sha256' };
+  const issued = Date.parse(payload.issued_at || '');
   if (!Number.isFinite(issued) || Math.abs(current - issued) > SKEW_MS) return { ok: false, reason: 'issued_at' };
-  return { ok: true, payload: signed };
-}
-
-// Swap point for license responses. The body below is a draft.
-// Spec pass 5 is expected to replace it with a JCS envelope `{payload, sig, kid}`
-// signed over "pastport/license-response/v1\0" + JCS(payload). That payload adds
-// license_ref and req_sha256 and lists every requested title. Nonces are at
-// least 128 bits. The cache caps at the signed expires_at plus 10 minutes,
-// then fails closed. Unsigned 401 and 403 are unavailable. Pinned keys carry
-// a per-kid not_after. Verification follows strict RFC 8032.
-export function verifyLicenseResponse({ response, data, keys, nonce, query, now }) {
-  return draftVerifyLicenseResponse({
-    keys,
-    kid: responseHeader(response, 'x-pastport-response-key-id'),
-    signature: responseHeader(response, 'x-pastport-response-signature'),
-    payload: data,
-    nonce,
-    query,
-    now,
-  });
+  if (typeof payload.client_id !== 'string' || !payload.client_id) return { ok: false, reason: 'payload' };
+  const rows = payload.titles;
+  if (!rows || typeof rows !== 'object' || Array.isArray(rows)) return { ok: false, reason: 'payload' };
+  for (const row of Object.values(rows)) {
+    if (!row || typeof row.licensed !== 'boolean' || !Number.isInteger(row.revision) || typeof row.license_ref !== 'string' || !row.license_ref) return { ok: false, reason: 'payload' };
+    if (row.expires_at != null && typeof row.expires_at !== 'string') return { ok: false, reason: 'payload' };
+  }
+  if (query?.illicitId) {
+    if (payload.illicit_id !== query.illicitId || payload.subject != null) return { ok: false, reason: 'subject' };
+  } else if (!query?.subject || payload.subject !== query.subject || payload.illicit_id != null) return { ok: false, reason: 'subject' };
+  seen?.add(payload.nonce);
+  return { ok: true, payload };
 }
 
 export function pastPortCanonical({ timestamp, nonce, eventId, raw }) {
@@ -226,26 +198,16 @@ export function verifyPastPortWebhook({ secret, headers, raw, now = Date.now }) 
   return { ok: true, eventId, nonce, body };
 }
 
-function responseHeader(response, name) {
-  const headers = response?.headers;
-  if (!headers) return '';
-  if (typeof headers.get === 'function') return headers.get(name) || headers.get(name.toLowerCase()) || '';
-  return headers[name] || headers[name.toLowerCase()] || '';
-}
-
 function resultFromSigned(payload, current) {
   const titles = [];
-  let settled = false;
-  for (const [titleId, row] of Object.entries(payload.licenses)) {
-    const id = WII_TITLE_IDS[titleId];
-    if (!id) continue;
-    settled = true;
-    if (row.licensed !== true) continue;
+  for (const [titleId, codId] of Object.entries(WII_TITLE_IDS)) {
+    const row = payload.titles?.[titleId];
+    // A requested title that is absent is licensed:false, not a grant.
+    if (!row || row.licensed !== true) continue;
     const expiresAt = Date.parse(row.expires_at || '');
     if (!Number.isFinite(expiresAt) || expiresAt <= current) continue;
-    titles.push({ id, status: 'verified', expiresAt, revision: row.revision });
+    titles.push({ id: codId, status: 'verified', expiresAt, revision: row.revision });
   }
-  if (!settled) return { ...notLicensed(), status: 'unavailable' };
   const licensed = REQUIRED_TITLES.every(id => titles.some(title => title.id === id));
   return {
     titles,
@@ -257,7 +219,7 @@ function resultFromSigned(payload, current) {
   };
 }
 
-export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = '', privateKey = '', verifyKeys = '', webhookSecret = '', fetchImpl = globalThis.fetch, now = Date.now, log = console } = {}) {
+export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = '', privateKey = '', verifyKeys = '', webhookSecret = '', fetchImpl = globalThis.fetch, now = Date.now, log = console, random = randomBytes } = {}) {
   const parsed = pastPortBaseUrl(baseUrl);
   if (baseUrl && !parsed.ok) log.error?.(`[cod.city] CODCITY_PASTPORT_URL is set but invalid (${parsed.reason}). PastPort stays off and disc stays not-licensed.`);
   const key = privateKey ? parseOperatorPrivateKey(privateKey) : null;
@@ -273,6 +235,7 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
   const hits = new Map();
   const nonces = new Map();
   const events = new Map();
+  const responseNonces = new Set();
 
   function prune(map, maxAge) {
     for (const [item, at] of map) if (now() - at > maxAge) map.delete(item);
@@ -280,16 +243,27 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
 
   function limited(cacheKey) {
     const current = now();
-    const recent = (hits.get(cacheKey) || []).filter(at => current - at < 60_000);
-    if (recent.length >= 30) { hits.set(cacheKey, recent); return true; }
+    for (const [key, times] of hits) {
+      const recent = times.filter(at => current - at < 60_000);
+      if (recent.length) hits.set(key, recent);
+      else hits.delete(key);
+    }
+    const recent = hits.get(cacheKey) || [];
+    if (recent.length >= 30) return true;
     recent.push(current);
     hits.set(cacheKey, recent);
     return false;
   }
 
-  function readCached(cacheKey) {
+  function readFresh(cacheKey) {
     const hit = cache.get(cacheKey);
     if (!hit?.result || hit.freshUntil <= now()) return null;
+    return { ...hit.result, cached: true };
+  }
+
+  function readGrace(cacheKey) {
+    const hit = cache.get(cacheKey);
+    if (!hit?.result || hit.graceUntil <= now()) return null;
     return { ...hit.result, cached: true };
   }
 
@@ -297,11 +271,15 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
     if (!cacheKey || result.status === 'unavailable') return;
     const current = now();
     let freshUntil = current + POSITIVE_MS;
-    for (const title of result.titles || []) {
-      if (Number.isFinite(title.expiresAt)) freshUntil = Math.min(freshUntil, title.expiresAt);
+    let graceUntil = freshUntil;
+    const expiries = (result.titles || []).map(title => title.expiresAt).filter(Number.isFinite);
+    if (expiries.length) {
+      const earliest = Math.min(...expiries);
+      freshUntil = Math.min(freshUntil, earliest);
+      graceUntil = earliest + GRACE_MS;
     }
-    if (freshUntil <= current) return;
-    cache.set(cacheKey, { result, freshUntil });
+    if (graceUntil <= current) return;
+    cache.set(cacheKey, { result, freshUntil, graceUntil });
   }
 
   function bust(body) {
@@ -318,8 +296,12 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
     if (!query) return notLicensed({ status: 'not-licensed' });
     const params = query.illicitId ? { illicit_id: query.illicitId } : { subject: query.subject };
     const search = canonicalQuery(params);
-    const url = new URL(`/v1/licenses${search ? `?${search}` : ''}`, parsed.url);
-    const nonce = randomBytes(16).toString('base64url');
+    const target = `/v1/licenses${search ? `?${search}` : ''}`;
+    const url = new URL(target, parsed.url);
+    const nonceBytes = random(16);
+    if (!nonceBytes || nonceBytes.length < 16) return { ...notLicensed(), status: 'unavailable', reason: 'nonce' };
+    const nonce = Buffer.from(nonceBytes).toString('base64url');
+    if (responseNonces.has(nonce)) return { ...notLicensed(), status: 'unavailable', reason: 'replay' };
     const timestamp = String(Math.floor(now() / 1000));
     const signature = signOperatorRequest({
       privateKey: key, method: 'GET', path: url.pathname, query: search, timestamp, nonce, body: '', keyId,
@@ -331,14 +313,18 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
         'X-PastPort-Key-Id': keyId, 'X-PastPort-Timestamp': timestamp, 'X-PastPort-Nonce': nonce, 'X-PastPort-Signature': signature,
       },
     });
-    if (response.status === 503 || response.status >= 500 || response.status === 429 || response.redirected) return { ...notLicensed(), status: 'unavailable' };
+    // One response per nonce, whether or not it verifies.
+    responseNonces.add(nonce);
+    if (response.status === 401 || response.status === 403 || response.status === 503 || response.status >= 500 || response.status === 429 || response.redirected || !response.ok) {
+      return { ...notLicensed(), status: 'unavailable' };
+    }
     let text = '';
     try { text = await response.text(); } catch { text = ''; }
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
-    const checked = verifyLicenseResponse({ response, data, keys, nonce, query, now });
+    const reqSha256 = pastPortRequestSha256({ method: 'GET', path: target, body: '' });
+    const checked = verifyLicenseResponse({ data, keys, nonce, query, now, reqSha256 });
     if (!checked.ok) return { ...notLicensed(), status: 'unavailable', reason: checked.reason };
-    if (!response.ok) return { ...notLicensed(), status: 'unavailable' };
     return resultFromSigned(checked.payload, now());
   }
 
@@ -351,14 +337,16 @@ export function createPastPortProvider({ enabled = false, baseUrl = '', keyId = 
     async verify(account) {
       if (!ready) return deny();
       const cacheKey = pastPortCacheKey(account);
-      if (cacheKey && limited(cacheKey)) return readCached(cacheKey) || { ...notLicensed(), status: 'unavailable' };
+      const fresh = cacheKey && readFresh(cacheKey);
+      if (fresh) return fresh;
+      if (cacheKey && limited(cacheKey)) return readGrace(cacheKey) || { ...notLicensed(), status: 'unavailable' };
       try {
         const result = await lookup(account);
-        if (result.status === 'unavailable') return (cacheKey && readCached(cacheKey)) || { ...notLicensed(), status: 'unavailable' };
+        if (result.status === 'unavailable') return (cacheKey && readGrace(cacheKey)) || { ...notLicensed(), status: 'unavailable', reason: result.reason };
         if (cacheKey) writeCache(cacheKey, result);
         return result;
       } catch {
-        return (cacheKey && readCached(cacheKey)) || { ...notLicensed(), status: 'unavailable' };
+        return (cacheKey && readGrace(cacheKey)) || { ...notLicensed(), status: 'unavailable' };
       }
     },
     webhook(headers, raw) {
