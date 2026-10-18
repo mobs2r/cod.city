@@ -45,7 +45,7 @@ export async function placeNativeStaticModels({ renderer, session, world, loose 
 
 // Set dressing carried as entities (not the static draw table). Objective
 // markers and scripted gameplay objects remain owned by their game mode.
-export async function placeNativeDecorations({ renderer, session, entities, loose = null }) {
+export async function placeNativeDecorations({ renderer, session, entities, loose = null, onPlaced = null }) {
   const models = new Map(), missing = new Set(), dynamic = []; let count = 0;
   const vector = (s, fallback) => { const n = String(s ?? fallback).trim().split(/\s+/).map(Number); return n.length === 3 && n.every(Number.isFinite) ? n : null; };
   for (const e of entities) {
@@ -55,6 +55,7 @@ export async function placeNativeDecorations({ renderer, session, entities, loos
     try {
       if (!models.has(e.model)) models.set(e.model, characterAsProp(await session.loadProp(e.model)));
       const instance = renderer.addProp(models.get(e.model)); instance.setPose(origin, angles); count++;
+      onPlaced?.(e, instance, origin, angles);
       const placement = { name: e.model, model: e.model, origin, scale: 1 };
       if (loose?.(placement)) dynamic.push({ ...placement, place: next => instance.setPose(next, angles, true) });
     } catch { missing.add(e.model); }

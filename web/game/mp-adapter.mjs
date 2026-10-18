@@ -30,6 +30,9 @@ import { isLooseProp, createLooseProps } from './physics-props.mjs';
 import { createBotOperators } from './bot-operators.mjs';
 import { RECON_BODY } from './bot-cosmetics.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
+import { createFiringRangeTargets } from './firing-range-targets.mjs';
+import { createNuketownMannequins } from './nuketown-mannequins.mjs';
+import { createMapSnow } from './map-snow.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
@@ -160,7 +163,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let recorder, finishResult = () => null, feedback, presentation, endSpawn;
   let directorNet = null, directorUI = null, sectorWorld = null, sectorMenu = null, paVoice = null, isDirector = false, directorMode = false, directorRound = 1, sectorHudKey = '', sectorBundles = null, zombieActors = null, offDirectorEvents = null;
   let survivalSectors = null, drink = null, previousPerks = [], sectorSequence = 0;
-  let botMatch = null, botSw = null, botLooks = null, looseProps = null, mapHazards = null, offBotRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
+  let botMatch = null, botSw = null, botLooks = null, looseProps = null, mapHazards = null, rangeTargets = null, mannequins = null, mapSnow = null, targetAudio = null, offBotRelay = null, offMapPropRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
   let combat = null; const guns = bindGunAudio();
   const navigationGraphs = new Set(), soloFriendlies = new Map(), supportTimers = new Map();
   const pendingDirectorDamage = new Map(); let directorDamageTimer = 0;
@@ -401,7 +404,8 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       // AI actors (survival / DiRECTOR) and remote players share the actor
       // service; a hit box owned by a remote player carries its playerId.
       const shotTrace = request => {
-        const w = sectorTrace(request);
+        const worldHit = sectorTrace(request);
+        const w = mannequins && request.mask === MASK_SHOT ? mannequins.trace(request, worldHit) : worldHit;
         if (request.mask !== MASK_SHOT || request.skipActors) return w;
         let best = ai || survival || directorMode || botMatch ? survivalShot(request, w) : w;
         if (best.actor && netMatch) { const id = netMatch.playerOfActor(best.actor.actorId); if (id) best = { ...best, actor: { ...best.actor, playerId: id } }; }
@@ -419,15 +423,34 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       setLoading('Building original map renderer…', .96);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       operatorBody=mountLocalOperator({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
-      for (const e of brushEntities) if (e.model > 0 && e.model < world.brushModels.length) renderer.addBrushModel(e.model).setPose(e.origin, e.angles, true);
+      const brushVisuals = new Map();
+      for (const e of brushEntities) if (e.model > 0 && e.model < world.brushModels.length) { const visual = renderer.addBrushModel(e.model); visual.setPose(e.origin, e.angles, true); brushVisuals.set(e.model, visual); }
+      if (entry.map === 'mp_firingrange') rangeTargets = createFiringRangeTargets({ entities: entities.entities, clip, visuals: brushVisuals, THREE, scene: renderer.scene, onHit: hit => {
+        renderer.addImpact({ point: hit.point, normal: hit.normal, material: 'metal' });
+        fire('map_target_hit', hit);
+        if (!hit.remote) net?.relay('map_prop', { type: 'target', id: hit.id });
+        try {
+          const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+          if (Audio) { targetAudio ??= new Audio(); const tone = targetAudio.createOscillator(), gain = targetAudio.createGain(), now = targetAudio.currentTime; tone.type = 'triangle'; tone.frequency.setValueAtTime(920, now); tone.frequency.exponentialRampToValueAtTime(420, now + .13); gain.gain.setValueAtTime(.075, now); gain.gain.exponentialRampToValueAtTime(.001, now + .18); tone.connect(gain).connect(targetAudio.destination); tone.start(now); tone.stop(now + .18); }
+        } catch { /* Audio is optional; hit animation and spark still run. */ }
+      } });
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
       const statics = await placeNativeStaticModels({ renderer, session, world, loose: isLooseProp });
-      const decorations = await placeNativeDecorations({ renderer, session, entities: entities.entities, loose: isLooseProp });
+      const mannequinVisuals = new Map();
+      const decorations = await placeNativeDecorations({ renderer, session, entities: entities.entities, loose: isLooseProp, onPlaced: (e, instance) => mannequinVisuals.set(e, instance) });
+      if (entry.map === 'mp_nuked') mannequins = createNuketownMannequins({ entities: entities.entities, placed: mannequinVisuals, session, renderer, onBreak: event => { fire('mannequin_break', event); if (!event.remote) net?.relay('map_prop', { type: 'mannequin', id: event.id }); } });
+      if (['mp_array', 'mp_mountain'].includes(entry.map)) mapSnow = createMapSnow({ THREE, scene: renderer.scene, trace: sectorTrace });
       looseProps = createLooseProps({ trace: sectorTrace, placements: [...(statics.loose ?? []), ...(decorations.loose ?? [])] });
       shown = first; shownWeapon = loadout.primary;
       // Other players: original multiplayer bodies (resident in the map zone)
       // animated by the original pb_* clips, over the matchmaking relay.
       net = survival ? null : netLink; localId = net?.you ?? 'local';
+      offMapPropRelay = net?.onRelay(message => {
+        if (message.from === localId || message.kind !== 'map_prop') return;
+        const { type, id } = message.data ?? {};
+        if (type === 'target' && typeof id === 'string') rangeTargets?.hit({ entity: id }, true);
+        if (type === 'mannequin' && typeof id === 'string') mannequins?.hit({ entity: id, normal: [1, 0, 0] }, true);
+      }) ?? null;
       const roleOf = roleFromLobby(net);
       isDirector = directorMode && roleOf(localId) === 'director';
       const aiMode = survival ? 'survival' : config.playlist === 'director' ? 'director' : null;
@@ -647,9 +670,12 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
           try { const r = botMatch.damage(hit.actor.actorId, hit, 'local', stats); feedback?.hit(!!r?.killed, hit.actor.hitLocation); if (r?.killed) recorder?.kill(hit.actor); } catch (error) { console.error(error); }
         }
         else if (hit.actor && ai) { try { const r = ai.damageActor(hit.actor.actorId, { amount: hit.damage, weapon: hit.weapon, hitLocation: hit.actor.hitLocation, bone: hit.actor.bone, point: hit.point, distance: hit.distance, mod: hit.mod ?? methodOfDeath(stats[hit.weapon]) }); feedback?.hit(r?.killed, hit.actor.hitLocation); if (r?.killed) recorder?.kill(hit.actor); } catch (error) { console.error(error); } }
-        else if (!hit.actor) renderer.addImpact(hit);
+        else if (!hit.actor && !mannequins?.hit(hit) && !rangeTargets?.hit(hit)) renderer.addImpact(hit);
       }
       const p = pmove.getState();
+      rangeTargets?.step(dt);
+      mannequins?.step(dt);
+      mapSnow?.step(dt, p.position, !isDirector);
       if (!isDirector) mapHazards?.step(p.position);
       // Survival / DiRECTOR: regeneration, AI, the box and use prompts.
       surv.t += dt;
@@ -794,14 +820,14 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     dispose() {
       presentation?.dispose();
       if (disposed) return; disposed = true; loading?.done(); loading = null;
-      try { combat?.dispose(); guns.dispose(); } catch (error) { console.error(error); }
+      try { combat?.dispose(); guns.dispose(); targetAudio?.close(); } catch (error) { console.error(error); }
       try { ai?.dispose(); } catch (error) { console.error(error); }
-      try { offBotRelay?.(); botMatch?.dispose(); botLooks?.dispose(); botSw?.dispose(); } catch (error) { console.error(error); }
+      try { offBotRelay?.(); offMapPropRelay?.(); botMatch?.dispose(); botLooks?.dispose(); botSw?.dispose(); } catch (error) { console.error(error); }
       weaponDrops?.dispose();dropView?.dispose();operatorBody?.dispose();directorUI?.dispose(); directorNet?.dispose(); sectorMenu?.dispose(); sectorWorld?.dispose(); paVoice?.dispose(); hud?.parentElement?.querySelector('.director-pa-listen')?.remove();
       offDirectorEvents?.(); zombieActors?.dispose();
       try { survCoop?.dispose(); survEnd?.dispose(); } catch (error) { console.error(error); }
       try { sw?.dispose(); box?.dispose(); effects?.dispose(); netMatch?.dispose(); actorService?.dispose(); } catch (error) { console.error(error); }
-      try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityMp; } } }
+      try { mapSnow?.dispose(); rangeTargets?.dispose(); mannequins?.dispose(); renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityMp; } } }
     },
   };
 }

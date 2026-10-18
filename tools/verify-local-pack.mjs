@@ -36,10 +36,11 @@ async function visit(value) {
   if (value.textureRoute && value.textureSha256) await check(value.textureRoute, value.textureSha256);
   for (const child of Object.values(value)) if (typeof child === 'object') await visit(child);
 }
-for (const route of ['/api/native-kino', '/api/native-mp', '/api/native-t4', '/api/native-t4mp', '/api/playable-slices', '/api/customization/catalog']) await visit(await json(route));
+const campaign = index.scope !== 'zombies-survival-mp-maps';
+for (const route of ['/api/native-kino', '/api/native-mp', ...(campaign ? ['/api/native-t4', '/api/native-t4mp'] : []), '/api/playable-slices', '/api/customization/catalog']) await visit(await json(route));
 const map = await json('/build/kino-map.json'), stats = (await json('/build/kino-weapons.json')).weapons;
 if (map.wallBuys.length !== 13 || !map.wallBuys.some(w => w.weapon === 'bowie_knife_zm')) throw Error('Pack lacks the expanded Kino wall buys');
 for (const id of ['m14_zm', 'm14_upgraded_zm', 'commando_zm', 'commando_upgraded_zm']) if (!stats[id]?.viewmodelRig) throw Error('Pack lacks original rig: ' + id);
-const asylum = (await json('/api/native-t4mp')).maps.mp_asylum;
-if (asylum?.status !== 'zones-loaded' || !asylum.world?.streams?.length) throw Error('Pack lost the integrated Asylum map');
-console.log(JSON.stringify({ files: index.files.length, verifiedHashes: hashes.size, bytes: index.files.reduce((n, f) => n + f.bytes, 0), kinoWallBuys: map.wallBuys.length, asylum: asylum.status }));
+const asylum = campaign ? (await json('/api/native-t4mp')).maps.mp_asylum : null;
+if (campaign && (asylum?.status !== 'zones-loaded' || !asylum.world?.streams?.length)) throw Error('Pack lost the integrated Asylum map');
+console.log(JSON.stringify({ files: index.files.length, verifiedHashes: hashes.size, bytes: index.files.reduce((n, f) => n + f.bytes, 0), kinoWallBuys: map.wallBuys.length, scope: index.scope ?? 'legacy', ...(asylum ? { asylum: asylum.status } : {}) }));
