@@ -18,13 +18,28 @@
 --
 -- cod.city never connects as codcity_app. That role receives no grants and no
 -- policies. omerta_app is the only writer. record_codcity_match clamps account
--- XP to 50000 per UTC day and still stores the match. A played_at in the
--- future is stored as now() so it cannot skip that day's sum.
+-- XP to 50000 per UTC day by summing recorded_at, the time the row was
+-- written, and still stores the match. played_at more than 24 hours in the
+-- past, or more than 5 minutes in the future, is rejected. A value inside
+-- that window is stored as least(played_at, now()).
+--
+-- The Supabase CLI wraps this file in a transaction. There is no BEGIN/COMMIT
+-- here. SET LOCAL applies inside that transaction. In the SQL editor, run the
+-- file as one transaction so SET LOCAL and LOCK TABLE apply.
+--
+-- If the (account_id, match_id) key is missing, extra rows are copied into
+-- codcity_match_dedupe_backup_20261018 before any delete. A 2026-10-18
+-- read-only check of Omerta Chat found that primary key already present,
+-- 0 rows in codcity_matches, and 0 duplicate rows. max_duplicate_match_rows
+-- is 0, so any duplicate aborts before a delete. codcity_progress is not
+-- adjusted: there is no duplicate XP to subtract, and progress had 0 rows.
+-- Drop the backup by hand with
+-- docs/runbooks/codcity-match-dedupe-backup-drop.sql on or after 2027-01-16.
+-- That runbook is not a migration.
 
-begin;
 set local lock_timeout = '3s';
 set local statement_timeout = '60s';
-set local search_path = public;
+set local search_path = public, pg_temp;
 
 do $$
 declare
@@ -42,6 +57,7 @@ declare
     'codcity_matches', 'xp', 'bigint',
     'codcity_matches', 'duration_seconds', 'integer',
     'codcity_matches', 'played_at', 'timestamp with time zone',
+    'codcity_matches', 'created_at', 'timestamp with time zone',
     'codcity_progress', 'account_id', 'text',
     'codcity_progress', 'xp', 'bigint',
     'codcity_progress', 'updated_at', 'timestamp with time zone',
@@ -97,12 +113,43 @@ begin
   end loop;
 end $$;
 
-do $$
+create table if not exists codcity_match_dedupe_backup_20261018 (
+  backup_id bigint generated always as identity primary key,
+  source_table text not null,
+  row_data jsonb not null,
+  backed_up_at timestamptz not null default now()
+);
+
+comment on table codcity_match_dedupe_backup_20261018 is
+  'Backup of duplicate codcity_matches rows from 2026-10-18. Can be dropped after 2027-01-16 (90 days). Hand-run docs/runbooks/codcity-match-dedupe-backup-drop.sql; it is not a migration.';
+
+alter table codcity_match_dedupe_backup_20261018 enable row level security;
+alter table codcity_match_dedupe_backup_20261018 force row level security;
+
+revoke all privileges on table codcity_match_dedupe_backup_20261018 from public;
+revoke all privileges on table codcity_match_dedupe_backup_20261018 from anon, authenticated, service_role;
+
+do $revoke_match_backup_sequence$
 declare
+  sequence_name text := pg_get_serial_sequence('codcity_match_dedupe_backup_20261018', 'backup_id');
+begin
+  if sequence_name is null then
+    raise exception 'codcity match dedupe pre-flight failed, missing identity sequence for codcity_match_dedupe_backup_20261018.backup_id'
+      using errcode = '42703';
+  end if;
+  execute format('revoke all privileges on sequence %s from public, anon, authenticated, service_role', sequence_name);
+end
+$revoke_match_backup_sequence$;
+
+do $dedupe_matches$
+declare
+  -- 2026-10-18 Omerta Chat read: 0 codcity_matches rows, so 0 duplicates.
+  max_duplicate_match_rows constant integer := 0;
   rel oid := 'codcity_matches'::regclass;
   account_att int2;
   match_att int2;
   already boolean;
+  duplicate_rows integer;
 begin
   select attnum into account_att from pg_attribute
   where attrelid = rel and attname = 'account_id' and not attisdropped;
@@ -115,24 +162,39 @@ begin
   if already then
     return;
   end if;
-  if not exists (
-    select 1 from information_schema.columns
-    where table_schema = current_schema() and table_name = 'codcity_matches' and column_name = 'created_at'
-      and data_type = 'timestamp with time zone'
-  ) then
-    raise exception 'codcity_matches.created_at timestamptz is required before duplicate cleanup';
+  lock table codcity_matches in share row exclusive mode;
+  select count(*) into duplicate_rows
+  from (
+    select row_number() over (partition by account_id, match_id order by created_at, ctid) as n
+    from codcity_matches
+  ) as ranked
+  where ranked.n > 1;
+  if duplicate_rows > max_duplicate_match_rows then
+    raise exception 'codcity match dedupe pre-flight failed, % duplicate rows is above max_duplicate_match_rows %', duplicate_rows, max_duplicate_match_rows
+      using errcode = '23514';
   end if;
-  delete from codcity_matches as match
-  where match.ctid in (
-    select ranked.ctid from (
+  with extras as (
+    select ranked.ctid
+    from (
       select ctid, row_number() over (partition by account_id, match_id order by created_at, ctid) as n
       from codcity_matches
     ) as ranked
     where ranked.n > 1
-  );
+  ),
+  copied as (
+    insert into codcity_match_dedupe_backup_20261018 (source_table, row_data)
+    select 'codcity_matches', to_jsonb(match) || jsonb_build_object('ctid', match.ctid::text)
+    from codcity_matches as match
+    join extras on extras.ctid = match.ctid
+    for update of match
+    returning (row_data->>'ctid')::tid as row_ctid
+  )
+  delete from codcity_matches as match
+  where match.ctid in (select copied.row_ctid from copied);
   alter table codcity_matches
     add constraint codcity_matches_account_id_match_id_key unique (account_id, match_id);
-end $$;
+end
+$dedupe_matches$;
 
 alter table codcity_matches
   add column if not exists headshots integer not null default 0,
@@ -143,6 +205,21 @@ alter table codcity_matches
   add column if not exists weapon_kills jsonb not null default '{}'::jsonb;
 
 update codcity_matches set weapon_kills = '{}'::jsonb where weapon_kills is null;
+
+alter table codcity_matches
+  add column if not exists recorded_at timestamptz;
+
+update codcity_matches
+  set recorded_at = created_at
+  where recorded_at is null;
+
+alter table codcity_matches
+  alter column recorded_at set default now();
+alter table codcity_matches
+  alter column recorded_at set not null;
+
+create index if not exists codcity_matches_account_id_recorded_at_idx
+  on codcity_matches (account_id, recorded_at);
 
 do $$
 declare
@@ -262,7 +339,7 @@ create policy codcity_rw on codcity_unlocks for all to omerta_app using (true) w
 -- Returns true only when this call inserted the match. Counters move only then.
 -- Out-of-range input is rejected. Null counters are stored as 0.
 -- The progress row is inserted, or updated when account_id already exists.
--- Account XP is clamped to 50,000 per UTC day. The match is still stored.
+-- Account XP is clamped to 50,000 per UTC day of recorded_at. The match is still stored.
 create or replace function record_codcity_match(
   p_account_id text,
   p_match_id text,
@@ -355,8 +432,8 @@ begin
   if p_duration_seconds is not null and (p_duration_seconds < 0 or p_duration_seconds > 86400) then
     raise exception 'duration_seconds must be from 0 to 86400';
   end if;
-  if p_played_at is not null and (p_played_at < timestamptz '2020-01-01' or p_played_at > now() + interval '1 day') then
-    raise exception 'played_at is outside the accepted window';
+  if p_played_at is not null and (p_played_at < now() - interval '24 hours' or p_played_at > now() + interval '5 minutes') then
+    raise exception 'played_at must be within the last 24 hours and no more than 5 minutes in the future';
   end if;
   if jsonb_typeof(v_weapon) is distinct from 'object' or pg_column_size(v_weapon) >= 8192
      or jsonb_path_exists(v_weapon, 'strict $.* ? (@.type() != "number" || @ < 0 || @ > 10000 || @.floor() != @)') then
@@ -368,8 +445,8 @@ begin
   select coalesce(sum(match.xp), 0)::bigint into v_earned
   from codcity_matches as match
   where match.account_id = p_account_id
-    and match.played_at >= (date_trunc('day', now() at time zone 'utc') at time zone 'utc')
-    and match.played_at < (date_trunc('day', now() at time zone 'utc') at time zone 'utc') + interval '1 day';
+    and match.recorded_at >= (date_trunc('day', now() at time zone 'utc') at time zone 'utc')
+    and match.recorded_at < (date_trunc('day', now() at time zone 'utc') at time zone 'utc') + interval '1 day';
   if v_earned >= v_daily_cap then
     v_xp := 0;
   elsif v_xp > v_daily_cap - v_earned then
@@ -380,11 +457,11 @@ begin
   insert into codcity_matches (
     account_id, match_id, mode, map, result, score, kills, deaths, assists,
     headshots, objectives, rounds, killstreak_xp, xp, duration_seconds, played_at,
-    training, weapon_kills
+    recorded_at, training, weapon_kills
   ) values (
     p_account_id, p_match_id, p_mode, coalesce(p_map, ''), p_result,
     v_score, v_kills, v_deaths, v_assists, v_headshots, v_objectives, v_rounds, v_streak,
-    v_xp, v_duration, v_played, coalesce(p_training, false), v_weapon
+    v_xp, v_duration, v_played, now(), coalesce(p_training, false), v_weapon
   )
   on conflict (account_id, match_id) do nothing
   returning true into inserted;
@@ -605,5 +682,3 @@ begin
     revoke all on function record_codcity_match(text, text, text, text, text, bigint, integer, integer, integer, integer, integer, integer, integer, bigint, integer, timestamptz, boolean, jsonb) from codcity_app;
   end if;
 end $$;
-
-commit;

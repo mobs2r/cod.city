@@ -332,12 +332,16 @@ must use `core.resolve_account('omerta', account_id)` and
 Anything else, including a failed call, refuses the ticket. The session
 cookie lasts 30 days and cannot be revoked on its own.
 
-Match tickets last 60 seconds. One open ticket per account lives in memory
-on the web process; a new ticket replaces the previous one, and the worker
-spends it by posting the raw body to `POST /api/internal/tickets/consume`
-with `x-codcity-signature` set to HMAC-SHA256 (base64url) of that body using
-`CODCITY_MATCH_TICKET_KEY`. Run one web replica so that map is shared. The
-daily XP cap in `record_codcity_match` is the cross-process backstop.
+Match tickets last 60 seconds. One open ticket per account lives in an
+in-process Map on the web process; a new ticket replaces the previous one,
+and the worker spends it by posting the raw body to
+`POST /api/internal/tickets/consume` with `x-codcity-signature` set to
+HMAC-SHA256 (base64url) of that body using `CODCITY_MATCH_TICKET_KEY`.
+A restart drops every open ticket, and the player has to ask for a new one.
+A second web instance does not share that Map, so single-use and the
+one-open-ticket rule both break. Move ticket state into the database before
+running more than one web process. The daily XP cap is not a substitute for
+that.
 
 When a match ends, the worker measures duration from its own lobby clock.
 Rounds are one per 15 seconds. Account XP is 8 per second, never above 2500
@@ -350,8 +354,9 @@ so the web process does not look in its own empty lobby and does not award
 XP twice. Every 15 seconds the worker posts `POST /api/internal/presence`.
 The web heartbeat sums reports from the last 30 seconds. Omerta's existing
 match handler must call `record_codcity_match` and must not add match XP
-again. The function clamps account XP to 50000 per UTC day and still stores
-the match.
+again. The function clamps account XP to 50000 per UTC day of `recorded_at`
+(when the row was written) and still stores the match. `played_at` more than
+24 hours in the past, or more than 5 minutes in the future, is rejected.
 
 ## Match admin hook
 
@@ -390,7 +395,10 @@ audit belong to the module that replaces this hook.
 
 There is no boot-time DDL. The only schema change is
 `supabase/migrations/20261018023000_codcity_match_progression.sql`. Apply it
-with crabcoin-api's migration runner, not from cod.city startup.
+with crabcoin-api's migration runner, not from cod.city startup. Any duplicate
+rows copied by that file stay in `codcity_match_dedupe_backup_20261018` until
+someone runs `docs/runbooks/codcity-match-dedupe-backup-drop.sql` by hand on
+or after 2027-01-16. That runbook is not a migration.
 
 ### Railway services and DNS to create by hand
 
