@@ -46,9 +46,9 @@ export function createAsylumDoors({ doors, blockers = { blockers: [] }, nodes = 
   const linksOf = flag => blockers.blockers.find(b => b.id === 'door:' + flag)?.links ?? [];
   const list = doors.map((d, index) => ({ ...d, index, open: false, slabs: doorSlabs(linksOf(d.flag), nodes) }));
   const interactables = list.flatMap(d => d.slabs.map(slab => ({
-    kind: 'door', label: `Door (${d.zone})`, origin: [slab.origin[0], slab.origin[1], slab.origin[2] + 56], radius: 128, minFacing: .3,
+    kind: 'door', label: d.label ?? `Door (${d.zone})`, origin: [slab.origin[0], slab.origin[1], slab.origin[2] + 56], radius: 128, minFacing: .3,
     enabled: () => !d.open,
-    hint: () => `Press E to open Door [Cost: ${d.cost}]`,
+    hint: () => `${d.prompt ?? 'Press E to open Door'} [Cost: ${d.cost}]`,
     use({ economy }) {
       if (d.open) return { bought: false, reason: 'busy' };
       if (!economy.spend(d.cost)) return { bought: false, reason: 'no_money' };
