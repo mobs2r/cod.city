@@ -3,23 +3,63 @@
 -- or after a snapshot, and confirm the live column names first.
 --
 -- Confirmed against Omerta Chat before this file was written:
---   codcity_links primary key is account_id (text), which references players(steam_id).
---   link_id (uuid) is only UNIQUE (codcity_links_link_id_key). It is not the key.
+--   codcity_links primary key is account_id (text), referencing players(steam_id)
+--   on delete cascade. link_id (uuid) is only UNIQUE. It is not the key.
+--   codcity_links.unlinked_at is a nullable timestamp on that same row, and there
+--   is no trigger that deletes the row. Unlink keeps the row. The row goes away
+--   when the player account is deleted. Career rows cascade from codcity_links
+--   for that account deletion, and they survive an unlink.
 --   codcity_matches primary key is already (account_id, match_id). match_id is text.
 --   codcity_progress primary key is account_id.
---   codcity_pill_offers.pill_id is text. The old check allows six ids.
--- The review text said link_id because that is the JSON cod.city posts. Omerta
--- resolves that uuid through codcity_links and stores account_id.
 --
--- Names below are unqualified on purpose. This migration sets search_path to
--- public, and record_codcity_match pins the same search_path. That pin is the
--- one schema name that has to stay put: when these tables move into the codcity
--- schema, change the two search_path settings instead of rewriting the objects.
--- anon, authenticated, and service_role are not granted anything.
+-- Unqualified names resolve through search_path. record_codcity_match pins
+-- search_path to public, pg_temp. When these tables move into the codcity schema,
+-- change those search_path settings instead of rewriting the objects.
 
-set search_path = public;
+begin;
+set local lock_timeout = '3s';
+set local statement_timeout = '60s';
+set local search_path = public;
 
 do $$
+declare
+  required text[] := array[
+    'codcity_links', 'account_id', 'text',
+    'codcity_matches', 'account_id', 'text',
+    'codcity_matches', 'match_id', 'text',
+    'codcity_matches', 'mode', 'text',
+    'codcity_matches', 'map', 'text',
+    'codcity_matches', 'result', 'text',
+    'codcity_matches', 'score', 'bigint',
+    'codcity_matches', 'kills', 'integer',
+    'codcity_matches', 'deaths', 'integer',
+    'codcity_matches', 'assists', 'integer',
+    'codcity_matches', 'xp', 'bigint',
+    'codcity_matches', 'duration_seconds', 'integer',
+    'codcity_matches', 'played_at', 'timestamp with time zone',
+    'codcity_progress', 'account_id', 'text',
+    'codcity_progress', 'xp', 'bigint',
+    'codcity_progress', 'updated_at', 'timestamp with time zone',
+    'codcity_pill_offers', 'pill_id', 'text'
+  ];
+  optional text[] := array[
+    'codcity_matches', 'headshots', 'integer',
+    'codcity_matches', 'objectives', 'integer',
+    'codcity_matches', 'rounds', 'integer',
+    'codcity_matches', 'killstreak_xp', 'integer',
+    'codcity_matches', 'training', 'boolean',
+    'codcity_matches', 'weapon_kills', 'jsonb',
+    'codcity_progress', 'matches', 'integer',
+    'codcity_progress', 'kills', 'integer',
+    'codcity_progress', 'deaths', 'integer',
+    'codcity_progress', 'assists', 'integer',
+    'codcity_progress', 'wins', 'integer',
+    'codcity_progress', 'headshots', 'integer',
+    'codcity_progress', 'objectives', 'integer',
+    'codcity_progress', 'best_zombie_round', 'integer'
+  ];
+  i integer;
+  actual text;
 begin
   if not exists (select 1 from pg_roles where rolname = 'omerta_app')
      or not exists (select 1 from pg_roles where rolname = 'codcity_app') then
@@ -28,53 +68,64 @@ begin
   if current_schema() is distinct from 'public' then
     raise exception 'search_path did not resolve to public';
   end if;
-  if not exists (
-    select 1 from information_schema.columns
-    where table_schema = current_schema() and table_name = 'codcity_links' and column_name = 'account_id'
-  ) or not exists (
-    select 1 from information_schema.columns
-    where table_schema = current_schema() and table_name = 'codcity_matches' and column_name = 'account_id'
-  ) or not exists (
-    select 1 from information_schema.columns
-    where table_schema = current_schema() and table_name = 'codcity_matches' and column_name = 'match_id'
-  ) or not exists (
-    select 1 from information_schema.columns
-    where table_schema = current_schema() and table_name = 'codcity_progress' and column_name = 'account_id'
-  ) or not exists (
-    select 1 from information_schema.columns
-    where table_schema = current_schema() and table_name = 'codcity_pill_offers' and column_name = 'pill_id'
-  ) then
-    raise exception 'expected codcity_links.account_id, codcity_matches(account_id, match_id), codcity_progress.account_id, and codcity_pill_offers.pill_id';
-  end if;
+  for i in 0 .. (array_length(required, 1) / 3) - 1 loop
+    select c.data_type into actual
+    from information_schema.columns as c
+    where c.table_schema = current_schema()
+      and c.table_name = required[i * 3 + 1]
+      and c.column_name = required[i * 3 + 2];
+    if actual is null then
+      raise exception 'missing %.%', required[i * 3 + 1], required[i * 3 + 2];
+    end if;
+    if actual is distinct from required[i * 3 + 3] then
+      raise exception '%.% is %, expected %', required[i * 3 + 1], required[i * 3 + 2], actual, required[i * 3 + 3];
+    end if;
+  end loop;
+  for i in 0 .. (array_length(optional, 1) / 3) - 1 loop
+    select c.data_type into actual
+    from information_schema.columns as c
+    where c.table_schema = current_schema()
+      and c.table_name = optional[i * 3 + 1]
+      and c.column_name = optional[i * 3 + 2];
+    if actual is not null and actual is distinct from optional[i * 3 + 3] then
+      raise exception '%.% is %, expected %', optional[i * 3 + 1], optional[i * 3 + 2], actual, optional[i * 3 + 3];
+    end if;
+  end loop;
 end $$;
-
--- One row per account and match. The live primary key already enforces this.
--- Delete extras first so adding the constraint still works where that key is absent.
-delete from codcity_matches as match
-where match.ctid in (
-  select ranked.ctid from (
-    select ctid, row_number() over (partition by account_id, match_id order by created_at, ctid) as n
-    from codcity_matches
-  ) as ranked
-  where ranked.n > 1
-);
 
 do $$
 declare
   rel oid := 'codcity_matches'::regclass;
   account_att int2;
   match_att int2;
+  already boolean;
 begin
   select attnum into account_att from pg_attribute
   where attrelid = rel and attname = 'account_id' and not attisdropped;
   select attnum into match_att from pg_attribute
   where attrelid = rel and attname = 'match_id' and not attisdropped;
-  if exists (
+  select exists (
     select 1 from pg_constraint
     where conrelid = rel and contype in ('p', 'u') and conkey = array[account_att, match_att]::int2[]
-  ) then
+  ) into already;
+  if already then
     return;
   end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = current_schema() and table_name = 'codcity_matches' and column_name = 'created_at'
+      and data_type = 'timestamp with time zone'
+  ) then
+    raise exception 'codcity_matches.created_at timestamptz is required before duplicate cleanup';
+  end if;
+  delete from codcity_matches as match
+  where match.ctid in (
+    select ranked.ctid from (
+      select ctid, row_number() over (partition by account_id, match_id order by created_at, ctid) as n
+      from codcity_matches
+    ) as ranked
+    where ranked.n > 1
+  );
   alter table codcity_matches
     add constraint codcity_matches_account_id_match_id_key unique (account_id, match_id);
 end $$;
@@ -87,18 +138,24 @@ alter table codcity_matches
   add column if not exists training boolean not null default false,
   add column if not exists weapon_kills jsonb not null default '{}'::jsonb;
 
+update codcity_matches set weapon_kills = '{}'::jsonb where weapon_kills is null;
+
 do $$
 begin
   if not exists (
     select 1 from pg_constraint
     where conname = 'codcity_matches_weapon_kills_check' and conrelid = 'codcity_matches'::regclass
   ) then
-    -- Shape and size only. Omerta checks each weapon id against the catalog.
     alter table codcity_matches
       add constraint codcity_matches_weapon_kills_check
-      check (jsonb_typeof(weapon_kills) = 'object' and pg_column_size(weapon_kills) < 8192);
+      check (
+        jsonb_typeof(weapon_kills) = 'object'
+        and pg_column_size(weapon_kills) < 8192
+        and not jsonb_path_exists(weapon_kills, '$.* ? (@.type() != "number" || @ < 0 || @ > 10000)')
+      ) not valid;
   end if;
 end $$;
+alter table codcity_matches validate constraint codcity_matches_weapon_kills_check;
 
 alter table codcity_progress
   add column if not exists matches integer not null default 0,
@@ -113,8 +170,8 @@ alter table codcity_progress
 create table if not exists codcity_weapon_progress (
   account_id text not null,
   weapon_id text not null,
-  xp integer not null default 0 check (xp >= 0),
-  kills integer not null default 0 check (kills >= 0),
+  xp integer not null default 0,
+  kills integer not null default 0,
   updated_at timestamptz not null default now(),
   primary key (account_id, weapon_id)
 );
@@ -122,14 +179,14 @@ create table if not exists codcity_weapon_progress (
 create table if not exists codcity_challenge_progress (
   account_id text not null,
   challenge_id text not null,
-  progress integer not null default 0 check (progress >= 0),
+  progress integer not null default 0,
   updated_at timestamptz not null default now(),
   primary key (account_id, challenge_id)
 );
 
 create table if not exists codcity_unlocks (
   account_id text not null,
-  kind text not null check (kind in ('card', 'emblem', 'camo', 'attachment')),
+  kind text not null,
   item_id text not null,
   source text not null default '',
   unlocked_at timestamptz not null default now(),
@@ -138,33 +195,71 @@ create table if not exists codcity_unlocks (
 
 do $$
 begin
+  if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_xp_check') then
+    alter table codcity_weapon_progress add constraint codcity_weapon_progress_xp_check check (xp >= 0) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_kills_check') then
+    alter table codcity_weapon_progress add constraint codcity_weapon_progress_kills_check check (kills >= 0) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'codcity_challenge_progress_progress_check') then
+    alter table codcity_challenge_progress add constraint codcity_challenge_progress_progress_check check (progress >= 0) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'codcity_unlocks_kind_check') then
+    alter table codcity_unlocks add constraint codcity_unlocks_kind_check check (kind in ('card', 'emblem', 'camo', 'attachment')) not valid;
+  end if;
   if not exists (select 1 from pg_constraint where conname = 'codcity_weapon_progress_account_id_fkey') then
     alter table codcity_weapon_progress
       add constraint codcity_weapon_progress_account_id_fkey
-      foreign key (account_id) references codcity_links (account_id) on delete cascade;
+      foreign key (account_id) references codcity_links (account_id) on delete cascade not valid;
   end if;
   if not exists (select 1 from pg_constraint where conname = 'codcity_challenge_progress_account_id_fkey') then
     alter table codcity_challenge_progress
       add constraint codcity_challenge_progress_account_id_fkey
-      foreign key (account_id) references codcity_links (account_id) on delete cascade;
+      foreign key (account_id) references codcity_links (account_id) on delete cascade not valid;
   end if;
   if not exists (select 1 from pg_constraint where conname = 'codcity_unlocks_account_id_fkey') then
     alter table codcity_unlocks
       add constraint codcity_unlocks_account_id_fkey
-      foreign key (account_id) references codcity_links (account_id) on delete cascade;
+      foreign key (account_id) references codcity_links (account_id) on delete cascade not valid;
   end if;
 end $$;
+
+alter table codcity_weapon_progress validate constraint codcity_weapon_progress_xp_check;
+alter table codcity_weapon_progress validate constraint codcity_weapon_progress_kills_check;
+alter table codcity_challenge_progress validate constraint codcity_challenge_progress_progress_check;
+alter table codcity_unlocks validate constraint codcity_unlocks_kind_check;
+alter table codcity_weapon_progress validate constraint codcity_weapon_progress_account_id_fkey;
+alter table codcity_challenge_progress validate constraint codcity_challenge_progress_account_id_fkey;
+alter table codcity_unlocks validate constraint codcity_unlocks_account_id_fkey;
 
 alter table codcity_weapon_progress enable row level security;
 alter table codcity_challenge_progress enable row level security;
 alter table codcity_unlocks enable row level security;
 
-grant select, insert, update, delete on codcity_weapon_progress to omerta_app, codcity_app;
-grant select, insert, update, delete on codcity_challenge_progress to omerta_app, codcity_app;
-grant select, insert, update, delete on codcity_unlocks to omerta_app, codcity_app;
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = current_schema() and tablename = 'codcity_weapon_progress' and policyname = 'codcity_rw'
+  ) then
+    create policy codcity_rw on codcity_weapon_progress for all to omerta_app, codcity_app using (true) with check (true);
+  end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = current_schema() and tablename = 'codcity_challenge_progress' and policyname = 'codcity_rw'
+  ) then
+    create policy codcity_rw on codcity_challenge_progress for all to omerta_app, codcity_app using (true) with check (true);
+  end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = current_schema() and tablename = 'codcity_unlocks' and policyname = 'codcity_rw'
+  ) then
+    create policy codcity_rw on codcity_unlocks for all to omerta_app, codcity_app using (true) with check (true);
+  end if;
+end $$;
 
--- Returns true only when this call inserted the match. A retry inserts nothing
--- and leaves the lifetime counters unchanged. best_zombie_round moves only upward.
+-- Returns true only when this call inserted the match. Counters move only then.
+-- Out-of-range input is rejected. Null counters are stored as 0.
 create or replace function record_codcity_match(
   p_account_id text,
   p_match_id text,
@@ -187,21 +282,96 @@ create or replace function record_codcity_match(
 ) returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   inserted boolean;
+  v_kills integer := coalesce(p_kills, 0);
+  v_deaths integer := coalesce(p_deaths, 0);
+  v_assists integer := coalesce(p_assists, 0);
+  v_headshots integer := coalesce(p_headshots, 0);
+  v_objectives integer := coalesce(p_objectives, 0);
+  v_rounds integer := coalesce(p_rounds, 0);
+  v_streak integer := coalesce(p_killstreak_xp, 0);
+  v_xp bigint := coalesce(p_xp, 0);
+  v_score bigint := coalesce(p_score, 0);
+  v_duration integer := coalesce(p_duration_seconds, 0);
+  v_weapon jsonb := coalesce(p_weapon_kills, '{}'::jsonb);
+  v_round integer;
+  v_win integer;
+  progress_matches integer;
+  progress_kills integer;
+  progress_deaths integer;
+  progress_assists integer;
+  progress_wins integer;
+  progress_headshots integer;
+  progress_objectives integer;
+  progress_xp bigint;
 begin
+  if p_account_id is null or length(btrim(p_account_id)) = 0 or length(p_account_id) > 64 then
+    raise exception 'account_id is missing or longer than 64 characters';
+  end if;
+  if p_match_id is null or length(btrim(p_match_id)) = 0 or length(p_match_id) > 80 then
+    raise exception 'match_id is missing or longer than 80 characters';
+  end if;
+  if p_mode is null or length(btrim(p_mode)) = 0 or length(p_mode) > 32 then
+    raise exception 'mode is missing or longer than 32 characters';
+  end if;
+  if p_map is not null and length(p_map) > 64 then
+    raise exception 'map is longer than 64 characters';
+  end if;
+  if p_result is null or p_result not in ('win', 'loss', 'draw', 'abandoned') then
+    raise exception 'result must be win, loss, draw, or abandoned';
+  end if;
+  if p_kills is not null and (p_kills < 0 or p_kills > 500) then
+    raise exception 'kills must be from 0 to 500';
+  end if;
+  if p_deaths is not null and (p_deaths < 0 or p_deaths > 500) then
+    raise exception 'deaths must be from 0 to 500';
+  end if;
+  if p_assists is not null and (p_assists < 0 or p_assists > 500) then
+    raise exception 'assists must be from 0 to 500';
+  end if;
+  if p_headshots is not null and (p_headshots < 0 or p_headshots > 500) then
+    raise exception 'headshots must be from 0 to 500';
+  end if;
+  if v_headshots > v_kills then
+    raise exception 'headshots cannot exceed kills';
+  end if;
+  if p_objectives is not null and (p_objectives < 0 or p_objectives > 200) then
+    raise exception 'objectives must be from 0 to 200';
+  end if;
+  if p_rounds is not null and (p_rounds < 0 or p_rounds > 1000) then
+    raise exception 'rounds must be from 0 to 1000';
+  end if;
+  if p_killstreak_xp is not null and (p_killstreak_xp < 0 or p_killstreak_xp > 5000) then
+    raise exception 'killstreak_xp must be from 0 to 5000';
+  end if;
+  if p_xp is not null and (p_xp < 0 or p_xp > 10000) then
+    raise exception 'xp must be from 0 to 10000';
+  end if;
+  if p_score is not null and (p_score < 0 or p_score > 1000000000) then
+    raise exception 'score must be from 0 to 1000000000';
+  end if;
+  if p_duration_seconds is not null and (p_duration_seconds < 0 or p_duration_seconds > 86400) then
+    raise exception 'duration_seconds must be from 0 to 86400';
+  end if;
+  if p_played_at is not null and (p_played_at < timestamptz '2020-01-01' or p_played_at > now() + interval '1 day') then
+    raise exception 'played_at is outside the accepted window';
+  end if;
+  if jsonb_typeof(v_weapon) is distinct from 'object' or pg_column_size(v_weapon) >= 8192
+     or jsonb_path_exists(v_weapon, '$.* ? (@.type() != "number" || @ < 0 || @ > 10000)') then
+    raise exception 'weapon_kills must be an object under 8192 bytes whose values are numbers from 0 to 10000';
+  end if;
+
   insert into codcity_matches (
     account_id, match_id, mode, map, result, score, kills, deaths, assists,
     headshots, objectives, rounds, killstreak_xp, xp, duration_seconds, played_at,
     training, weapon_kills
   ) values (
     p_account_id, p_match_id, p_mode, coalesce(p_map, ''), p_result,
-    coalesce(p_score, 0), coalesce(p_kills, 0), coalesce(p_deaths, 0), coalesce(p_assists, 0),
-    coalesce(p_headshots, 0), coalesce(p_objectives, 0), coalesce(p_rounds, 0), coalesce(p_killstreak_xp, 0),
-    coalesce(p_xp, 0), coalesce(p_duration_seconds, 0), coalesce(p_played_at, now()),
-    coalesce(p_training, false), coalesce(p_weapon_kills, '{}'::jsonb)
+    v_score, v_kills, v_deaths, v_assists, v_headshots, v_objectives, v_rounds, v_streak,
+    v_xp, v_duration, coalesce(p_played_at, now()), coalesce(p_training, false), v_weapon
   )
   on conflict (account_id, match_id) do nothing
   returning true into inserted;
@@ -210,31 +380,45 @@ begin
     return false;
   end if;
 
-  insert into codcity_progress as progress (
-    account_id, matches, kills, deaths, assists, wins, headshots, objectives, best_zombie_round, xp
-  ) values (
-    p_account_id,
-    1,
-    greatest(coalesce(p_kills, 0), 0),
-    greatest(coalesce(p_deaths, 0), 0),
-    greatest(coalesce(p_assists, 0), 0),
-    case when p_result = 'win' then 1 else 0 end,
-    greatest(coalesce(p_headshots, 0), 0),
-    greatest(coalesce(p_objectives, 0), 0),
-    case when p_mode in ('zombies', 'survival') then greatest(coalesce(p_rounds, 0), 0) else 0 end,
-    greatest(coalesce(p_xp, 0), 0)
-  )
-  on conflict (account_id) do update set
-    matches = progress.matches + 1,
-    kills = progress.kills + excluded.kills,
-    deaths = progress.deaths + excluded.deaths,
-    assists = progress.assists + excluded.assists,
-    wins = progress.wins + excluded.wins,
-    headshots = progress.headshots + excluded.headshots,
-    objectives = progress.objectives + excluded.objectives,
-    best_zombie_round = greatest(progress.best_zombie_round, excluded.best_zombie_round),
-    xp = progress.xp + excluded.xp,
-    updated_at = now();
+  v_round := case when p_mode in ('zombies', 'survival') then v_rounds else 0 end;
+  v_win := case when p_result = 'win' then 1 else 0 end;
+
+  select matches, kills, deaths, assists, wins, headshots, objectives, xp
+    into progress_matches, progress_kills, progress_deaths, progress_assists, progress_wins, progress_headshots, progress_objectives, progress_xp
+  from codcity_progress
+  where account_id = p_account_id
+  for update;
+
+  if found then
+    if progress_matches >= 2147483647
+       or progress_kills > 2147483647 - v_kills
+       or progress_deaths > 2147483647 - v_deaths
+       or progress_assists > 2147483647 - v_assists
+       or progress_wins > 2147483647 - v_win
+       or progress_headshots > 2147483647 - v_headshots
+       or progress_objectives > 2147483647 - v_objectives
+       or progress_xp > 9223372036854775807 - v_xp then
+      raise exception 'codcity_progress counter would overflow';
+    end if;
+    update codcity_progress as progress
+    set matches = progress.matches + 1,
+        kills = progress.kills + v_kills,
+        deaths = progress.deaths + v_deaths,
+        assists = progress.assists + v_assists,
+        wins = progress.wins + v_win,
+        headshots = progress.headshots + v_headshots,
+        objectives = progress.objectives + v_objectives,
+        best_zombie_round = greatest(progress.best_zombie_round, v_round),
+        xp = progress.xp + v_xp,
+        updated_at = now()
+    where progress.account_id = p_account_id;
+  else
+    insert into codcity_progress (
+      account_id, matches, kills, deaths, assists, wins, headshots, objectives, best_zombie_round, xp
+    ) values (
+      p_account_id, 1, v_kills, v_deaths, v_assists, v_win, v_headshots, v_objectives, v_round, v_xp
+    );
+  end if;
 
   return true;
 end;
@@ -263,7 +447,6 @@ grant execute on function record_codcity_match(
   text, text, text, text, text, bigint, integer, integer, integer, integer, integer, integer, integer, bigint, integer, timestamptz, boolean, jsonb
 ) to omerta_app, codcity_app;
 
--- PiLL allowlist. The old pill_id check is replaced by a foreign key.
 create table if not exists codcity_pills (
   id text primary key
 );
@@ -349,27 +532,62 @@ insert into codcity_pills (id) values
   ('tactical-diffusion')
 on conflict (id) do nothing;
 
--- Any offer already stored has to satisfy the foreign key. The catalog seed is
--- the list Omerta should keep using; rows copied here are only so the key can be added.
 insert into codcity_pills (id)
 select distinct offer.pill_id
 from codcity_pill_offers as offer
 where offer.pill_id is not null
 on conflict (id) do nothing;
 
-alter table codcity_pill_offers drop constraint if exists codcity_pill_offers_pill_id_check;
-
 do $$
+declare
+  check_name text;
+  found boolean := false;
 begin
+  for check_name in
+    select con.conname
+    from pg_constraint as con
+    join pg_class as rel on rel.oid = con.conrelid
+    join pg_namespace as namespace on namespace.oid = rel.relnamespace
+    where namespace.nspname = current_schema()
+      and rel.relname = 'codcity_pill_offers'
+      and con.contype = 'c'
+      and pg_get_constraintdef(con.oid) ilike '%pill_id%'
+  loop
+    found := true;
+    execute format('alter table codcity_pill_offers drop constraint %I', check_name);
+  end loop;
+  if not found and not exists (
+    select 1 from pg_constraint
+    where conname = 'codcity_pill_offers_pill_id_fkey' and conrelid = 'codcity_pill_offers'::regclass
+  ) then
+    raise exception 'no CHECK constraint mentioning pill_id was found on codcity_pill_offers';
+  end if;
   if not exists (
     select 1 from pg_constraint
     where conname = 'codcity_pill_offers_pill_id_fkey' and conrelid = 'codcity_pill_offers'::regclass
   ) then
     alter table codcity_pill_offers
       add constraint codcity_pill_offers_pill_id_fkey
-      foreign key (pill_id) references codcity_pills (id);
+      foreign key (pill_id) references codcity_pills (id) not valid;
   end if;
 end $$;
 
+alter table codcity_pill_offers validate constraint codcity_pill_offers_pill_id_fkey;
+
 alter table codcity_pills enable row level security;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = current_schema() and tablename = 'codcity_pills' and policyname = 'codcity_read'
+  ) then
+    create policy codcity_read on codcity_pills for select to omerta_app, codcity_app using (true);
+  end if;
+end $$;
+
+revoke all on codcity_weapon_progress, codcity_challenge_progress, codcity_unlocks, codcity_pills from public, anon, authenticated, service_role;
+grant select, insert, update, delete on codcity_weapon_progress, codcity_challenge_progress, codcity_unlocks to omerta_app, codcity_app;
 grant select on codcity_pills to omerta_app, codcity_app;
+
+commit;
