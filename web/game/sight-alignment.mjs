@@ -28,6 +28,22 @@ export function applyQuat(q, v) {
   ];
 }
 
+export function mulQuat(a, b) {
+  const [ax, ay, az, aw] = a, [bx, by, bz, bw] = b;
+  return [
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+    aw * bw - ax * bx - ay * by - az * bz,
+  ];
+}
+
+// Pitch about +Y (left). Positive pitches the barrel up.
+export function pitchQuat(radians) {
+  const h = radians * .5;
+  return [0, Math.sin(h), 0, Math.cos(h)];
+}
+
 // targetYZ is the camera ray in the same space as the points (mount space).
 export function alignSightLine(rear, front, targetYZ = [0, 0]) {
   if (!rear || !front || rear.length !== 3 || front.length !== 3) return null;
@@ -44,19 +60,112 @@ export function alignSightLine(rear, front, targetYZ = [0, 0]) {
   return { q, t };
 }
 
-// Highest point in the rear third is the rear sight; highest in the front
-// sixth is the front sight. That is the line the eye should look down.
-export function sightLineFromPoints(points, targetYZ = [0, 0]) {
+// A carrying-handle notch is a Y slice whose top sits below both neighbors.
+function sightNotch(band) {
+  if (!band || band.length < 6) return null;
+  let yMin = Infinity, yMax = -Infinity;
+  for (const p of band) { if (p[1] < yMin) yMin = p[1]; if (p[1] > yMax) yMax = p[1]; }
+  const span = yMax - yMin;
+  if (span < .75) return null;
+  const bins = 7, groups = Array.from({ length: bins }, () => []);
+  for (const p of band) {
+    let b = Math.floor((p[1] - yMin) / span * bins);
+    if (b < 0) b = 0; if (b >= bins) b = bins - 1;
+    groups[b].push(p);
+  }
+  const maxZ = groups.map(g => g.reduce((m, p) => Math.max(m, p[2]), -Infinity));
+  let best = null;
+  for (let i = 1; i < bins - 1; i++) {
+    if (!groups[i].length || !groups[i - 1].length || !groups[i + 1].length) continue;
+    const shoulders = Math.min(maxZ[i - 1], maxZ[i + 1]), dip = shoulders - maxZ[i];
+    if (dip < .15) continue;
+    const floor = maxZ[i];
+    const top = groups[i].filter(p => p[2] >= floor - .2);
+    const use = top.length ? top : groups[i];
+    const at = [0, 0, 0];
+    for (const p of use) { at[0] += p[0]; at[1] += p[1]; at[2] += p[2]; }
+    at[0] /= use.length; at[1] /= use.length;
+    at[2] = (floor + shoulders) * .5;
+    if (!best || dip > best.dip) best = { dip, at };
+  }
+  return best?.at ?? null;
+}
+
+// Tube center: centroid of the points sitting on the median height of the
+// upper cluster, so a scope housing top is not the aim point.
+function boreCenter(band) {
+  if (!band || band.length < 4) return null;
+  let zMax = -Infinity, zMin = Infinity;
+  for (const p of band) { if (p[2] > zMax) zMax = p[2]; if (p[2] < zMin) zMin = p[2]; }
+  const upper = band.filter(p => p[2] >= zMax - Math.max(1.5, (zMax - zMin) * .35));
+  const use = upper.length >= 4 ? upper : band;
+  const zs = use.map(p => p[2]).sort((a, b) => a - b);
+  const median = zs[zs.length >> 1], tol = Math.max(.25, (zs[zs.length - 1] - zs[0]) * .2);
+  const ring = use.filter(p => Math.abs(p[2] - median) <= tol);
+  const pts = ring.length >= 4 ? ring : use;
+  const c = [0, 0, 0];
+  for (const p of pts) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+  return c.map(n => n / pts.length);
+}
+
+// Highest point in the rear third is the rear sight, unless that band has a
+// notch (carrying handle). The front sight is the highest point in the front
+// sixth that sits on the rear sight's centerline. Optics use the tube bore.
+export function sightLineFromPoints(points, targetYZ = [0, 0], options = {}) {
   if (!points || points.length < 8) return null;
   let minX = Infinity, maxX = -Infinity;
   for (const p of points) { if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0]; }
   const span = maxX - minX;
   if (span < 1.5) return null;
   const rearCut = minX + span * .32, frontCut = maxX - span * .16;
+  const rearBand = [], frontBand = [];
   let rear = null, front = null;
   for (const p of points) {
-    if (p[0] <= rearCut && (!rear || p[2] > rear[2])) rear = p;
-    if (p[0] >= frontCut && (!front || p[2] > front[2])) front = p;
+    if (p[0] <= rearCut) { rearBand.push(p); if (!rear || p[2] > rear[2]) rear = p; }
+    if (p[0] >= frontCut) { frontBand.push(p); if (!front || p[2] > front[2]) front = p; }
+  }
+  if (options.optic) {
+    const optic = alignSightLine(boreCenter(rearBand), boreCenter(frontBand), targetYZ);
+    if (optic) return optic;
+  }
+  const notch = sightNotch(rearBand);
+  if (notch) rear = notch;
+  if (rear) {
+    let post = null;
+    for (const p of frontBand) {
+      if (Math.abs(p[1] - rear[1]) > 1.25) continue;
+      if (!post || p[2] > post[2]) post = p;
+    }
+    if (post) front = post;
   }
   return alignSightLine(rear, front, targetYZ);
+}
+
+// Aimed viewmodel FOV and optic-bore selection. The measured sight line is
+// the per-weapon offset; this table does not guess extra translations.
+const WEAPON_ADS = {
+  aug_acog_zm: { fov: 50, optic: true },
+  aug_acog_upgraded_zm: { fov: 50, optic: true },
+  aug_acog_mk_upgraded_zm: { fov: 50, optic: true },
+  mk_aug_upgraded_zm: { fov: 62 },
+};
+const OPTIC_PREFIX = /^(?:l96|psg1|dragunov|wa2000|barrett)/;
+
+export function weaponAdsProfile(id) {
+  const name = String(id ?? '');
+  if (WEAPON_ADS[name]) return WEAPON_ADS[name];
+  if (/^aug_acog/.test(name) || OPTIC_PREFIX.test(name)) return { fov: 50, optic: true };
+  return null;
+}
+
+// Optional authored nudge [y, z] and pitch (radians) on top of a measurement.
+// A profile with neither leaves the measurement untouched.
+export function applyAdsProfile(fix, profile) {
+  if (!profile) return fix ?? null;
+  const nudge = profile.nudge;
+  if (!fix && !nudge && !profile.pitch) return null;
+  const q = profile.pitch ? mulQuat(pitchQuat(profile.pitch), fix?.q ?? [0, 0, 0, 1]) : (fix?.q ?? [0, 0, 0, 1]);
+  const t = fix?.t ? [fix.t[0], fix.t[1], fix.t[2]] : [0, 0, 0];
+  if (nudge) { t[1] += nudge[0]; t[2] += nudge[1]; }
+  return { q, t };
 }
