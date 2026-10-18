@@ -8,6 +8,7 @@ import { channelArtwork, channelPreview } from './channel-art.mjs';
 import { trustedIllicitSignIn, returnsToCodcity, signInErrorMessage } from './illicit-access.mjs';
 import { createAccessRefresher } from './access-refresh.mjs';
 import { channelOpen, gameChannelsOpen, accountUiAccessible, localDevelopmentAccount, localDevelopmentUnlocked, hasDeveloperAccess, LOCAL_DEV_ACCOUNT_ID } from './access-policy.mjs';
+import { publicChannelMarkup } from './public-channels.mjs';
 import { createKinoAdapter } from './game/kino-adapter.mjs';
 import { createDedicatedAdapter } from './game/dedicated-adapter.mjs';
 import { createDedicatedClient } from './game/dedicated-client.mjs';
@@ -23,7 +24,7 @@ import { accountRequest, resumeIllicitAccount, mountAccountConnections } from '.
 import { mountCustomizationMenu } from './customization-menu.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
-import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode } from './profile.mjs';
+import { CLASS_WEAPONS, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode, MAX_RANK } from './profile.mjs';
 import { CLASS_LETHALS, CLASS_TACTICALS, grenadeName } from './game/class-grenades.mjs';
 import { clockMarkup, clockValues } from './clock.mjs';
 import { updateMenuTicker } from './menu-ticker.mjs';
@@ -54,7 +55,7 @@ const state = {
 };
 // DiRECTOR: a Zombies and Survival blend with one overhead director player. Its gameplay is in
 // development; the menu can already find a 2-5 player DiRECTOR lobby.
-const HOME_CHANNELS = [...MODES, { id: 'director', nav: 'DiRECTOR', title: 'DiRECTOR', tone: 'red' }, { id: 'customize', nav: 'CUSTOMiZE', title: 'CUSTOMiZE', tone: 'green' }];
+const HOME_CHANNELS = [...MODES, { id: 'director', nav: 'DiRECTOR', title: 'DiRECTOR', tone: 'red' }, { id: 'customize', nav: 'CUSTOMiZE', title: 'CUSTOMiZE', tone: 'green' }, { id: 'info', nav: 'iNFO', title: 'iNFO', tone: 'steel' }, { id: 'licenses', nav: 'LiCENSES', title: 'LiCENSES', tone: 'steel' }];
 try {
   const setup = JSON.parse(storage?.getItem('cod.city.match-setup.v1'));
   if (PLAYLISTS.some(entry => entry.id === setup?.playlist)) state.playlist = setup.playlist;
@@ -102,7 +103,7 @@ const bootPortal = mountBootPortal({
 const channels = mountChannels($('#mode-list'), {
   open: openMode, art: mode => channelArtwork(mode.id, state.channelArt),
   accessible: id => modeOpen(id),
-  lockedLabel: id => id === 'customize' ? 'Level 4 required for' : 'Sign in to unlock',
+  lockedLabel: () => 'Sign in with the required discs to unlock',
   announce: message => { $('#channel-announcement').textContent = message; },
 });
 channels.render(HOME_CHANNELS);
@@ -208,7 +209,7 @@ async function refreshPills(){
 }
 async function rollPill(){
   if(pillShop.busy||!pillShop.data)return;
-  if(!pillShop.retry&&!window.confirm('Spend 1,000 COiNS for one random pill? Each pill has a 1 in 6 chance.'))return;
+  if(!pillShop.retry&&!window.confirm('Spend 1,000 COiNS for one random pill? Every pill in the cabinet has an equal chance.'))return;
   pillShop.retry??=crypto.randomUUID();pillShop.busy=true;renderModeView();
   let receipt;
   try{receipt=await pillApi('roll',{request_id:pillShop.retry});pillShop.retry=null;
@@ -231,11 +232,11 @@ function unlocks() { return playerUnlocks({ account: state.account, progress: st
 function currentRank() {
   if (!state.account?.verified) return rankForXP(state.profile.xp);
   const p = state.accountProgress, xp = Math.max(0, Number(p?.xp) || 0);
-  if (p?.level >= 40) return { level: 40, xp, next: null, progress: 1 };
+  if (p?.level >= MAX_RANK) return { level: MAX_RANK, xp, next: null, progress: 1 };
   const into = Math.max(0, Number(p?.xp_into_level) || 0), needed = Math.max(1, Number(p?.xp_for_next) || 1000);
   return { level: unlocks().level, xp, next: xp - into + needed, progress: Math.min(1, into / needed) };
 }
-function modeOpen(id) { if (id === 'customize') return unlocks().customization; return channelOpen(id, state.access, location.hostname); }
+function modeOpen(id) { return channelOpen(id, state.access, location.hostname); }
 const devPreview = () => localDevelopmentUnlocked(state.access, location.hostname);
 const previewFor = () => devPreview() || hasDeveloperAccess(state.access);
 const devAccount = (status = state.access) => localDevelopmentAccount(status, location.hostname);
@@ -256,8 +257,9 @@ function openMode(index) {
   const channel = HOME_CHANNELS[index];
   if (!channel) return;
   const trigger = $('#mode-list').querySelector('[data-mode="' + channel.id + '"]');
-  if (channel.id === 'customize') { openCustomize(); return; }
+  if (channel.id === 'info' || channel.id === 'licenses') { openPublicChannel(channel.id, trigger); return; }
   if (!modeOpen(channel.id)) { openProfile(trigger); return; }
+  if (channel.id === 'customize') { openCustomize(); return; }
   if (channel.id === 'director') {
     state.modePage = 'reserved'; state.menuScreen = 'main'; state.menuOverlay = null; renderModeView();
     showDialog('mode-dialog', trigger); focusCodMenu($('#mode-view')); return;
@@ -364,7 +366,23 @@ function renderDirectorView() {
     directorText: 'One overhead Director. Up to four survivors. Ten escalating rounds, limited deployment credits and powered sector defenses. The first player in the lobby directs.',
   }, menuActions('director'));
 }
+function openPublicChannel(id, trigger) {
+  state.modePage = 'public';
+  state.publicChannel = id;
+  renderPublicChannel();
+  showDialog('mode-dialog', trigger);
+  $('#channel-back')?.focus({ preventScroll: true });
+}
+function renderPublicChannel() {
+  $('#mode-dialog').classList.add('channel-preview-dialog');
+  $('#mode-dialog').classList.remove('cod-menu-dialog');
+  $('#mode-dialog').setAttribute('aria-label', state.publicChannel === 'licenses' ? 'LiCENSES channel' : 'iNFO channel');
+  $('#mode-view').innerHTML = publicChannelMarkup(state.publicChannel);
+  const back = $('#channel-back');
+  if (back) back.onclick = () => $('#mode-dialog').close();
+}
 function renderModeView() {
+  if (state.modePage === 'public') { renderPublicChannel(); return; }
   if (state.modePage === 'reserved') { renderDirectorView(); return; }
   if (!modeOpen(MODES[state.selected].id)) { $('#mode-dialog').close(); return; }
   $('#mode-dialog').classList.toggle('channel-preview-dialog', state.modePage === 'preview');
@@ -628,7 +646,7 @@ async function openProfile(trigger = $('#profile-button'), destination = 'profil
     if (destination === 'settings') { dialog.close(); openUserSettings(trigger); }
     else { dialog.classList.remove('signin-dialog'); renderProfile(); $('#profile-view').querySelector('[data-close]')?.focus({ preventScroll: true }); }
   }
-  else { setSignIns(); $('#signin-feedback').textContent = 'Game channels locked until CoD 3, CoD 4, World at War, Black Ops and MW3 entitlements are verified. Player customization and Create a class unlock at level 4.'; }
+  else { setSignIns(); $('#signin-feedback').textContent = 'Game channels stay locked until CoD 3, CoD 4, World at War, Black Ops and MW3 entitlements are verified. iNFO and LiCENSES stay open.'; }
 }
 let disposeCustomization;
 async function openCustomize() {

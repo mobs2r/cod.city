@@ -3,10 +3,10 @@ import { resolveLoadoutPreview } from './loadout-preview-state.mjs';
 import { mountLoadoutCape } from './loadout-cape.mjs';
 import {normalizeCustomization} from './customization.mjs';
 const canvas = document.querySelector('canvas'), status = document.querySelector('[role=status]');
-const assetFetch = (route, options) => fetch('/api/backpack-preview/file?route=' + encodeURIComponent(route), options);
+const assetFetch = (route, options) => fetch('/api/backpack-preview/file?route=' + encodeURIComponent(route), { credentials: 'same-origin', ...options });
 let rig, generation = 0, cape, capeFrame = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const catalog = await fetch('/api/backpack-preview/catalog').then(r => { if (!r.ok) throw Error('Preview unavailable'); return r.json(); }).catch(() => null);
+const catalog = await fetch('/api/backpack-preview/catalog', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw Error('Preview unavailable'); return r.json(); }).catch(() => null);
 async function draw() {
   const n = ++generation; cancelAnimationFrame(capeFrame); cape?.dispose(); rig?.dispose(); canvas.dataset.ready = 'false'; status.hidden = false; status.textContent = 'Loading 3D preview…';
   if (!catalog) { status.textContent = '3D preview unavailable'; canvas.hidden = true; return; }

@@ -285,12 +285,16 @@ const server = createServer(async (request, response) => {
   }
 
   if (requestUrl.pathname === '/api/backpack-preview/catalog' || requestUrl.pathname === '/api/backpack-preview/file') {
-    response.setHeader('Access-Control-Allow-Origin', '*');
     if (request.method !== 'GET') { json(response, 405, { error: 'Method not allowed' }); return; }
+    const previewAccess = await authenticatedAccess(request);
+    if (!hasGameAccess(previewAccess)) {
+      json(response, previewAccess.accountVerified ? 403 : 401, { error: previewAccess.accountVerified ? 'Verified title entitlements or a developer grant are required.' : 'Sign in to view loadout models.' });
+      return;
+    }
     try {
       if (requestUrl.pathname.endsWith('/catalog')) { json(response, 200, await backpackPreview.catalog()); return; }
       const asset = await backpackPreview.file(requestUrl.searchParams.get('route'));
-      response.writeHead(200, { 'Content-Type': asset.type, 'Cache-Control': 'public, max-age=300', 'Cross-Origin-Resource-Policy': 'cross-origin', 'X-Content-Type-Options': 'nosniff', ETag: '"' + asset.hash + '"' }); response.end(asset.body);
+      response.writeHead(200, { 'Content-Type': asset.type, 'Cache-Control': 'private, no-store', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff', ETag: '"' + asset.hash + '"' }); response.end(asset.body);
     } catch (error) { json(response, error.statusCode || 503, { error: 'Backpack preview unavailable' }); }
     return;
   }

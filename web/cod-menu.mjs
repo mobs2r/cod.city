@@ -5,6 +5,7 @@
 // driven by a matchmaking state (see matchmaking.mjs). Works with mouse, keyboard, gamepad
 // and a Wiimote pointer (A clicks, B backs out).
 import { cityWordmark } from './brand.mjs';
+import { MAX_RANK } from './profile.mjs';
 import { menuTickerTrackMarkup, updateMenuTicker } from './menu-ticker.mjs';
 import { playerStatRows, zombieRecordRows } from './player-stats.mjs';
 import { mapPickerMarkup, mapPreviewMarkup } from './map-previews.mjs';
@@ -113,7 +114,7 @@ function overlayMarkup(view) {
   }
   if (overlay === 'stats') {
     const cells = [['Shared Rank', profile.level], ['XP', profile.xp + (profile.next ? ' / ' + profile.next : '')], ...playerStatRows(profile)];
-    return { header: 'STATS', rows: item('inventory', 'Inventory & Prestige', 'Owned Omerta cosmetics. Prestige at rank 40.', ' data-inventory') + item('records', 'Zombies Records', 'Your best runs on this device.', ' data-go-overlay="records"') + back('Close', 'Close your stats.'), info: ['Device stats · Detailed tracking starts with this update.'],
+    return { header: 'STATS', rows: item('inventory', 'Inventory & Prestige', 'Owned Omerta cosmetics. Prestige at rank ' + MAX_RANK + '.', ' data-inventory') + item('records', 'Zombies Records', 'Your best runs on this device.', ' data-go-overlay="records"') + back('Close', 'Close your stats.'), info: ['Device stats · Detailed tracking starts with this update.'],
       extra: '<dl class="cod-stats" tabindex="0" aria-label="Player statistics">' + cells.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + escapeHTML(value) + '</dd></div>').join('') + '</dl>' };
   }
   if (overlay === 'clan') {

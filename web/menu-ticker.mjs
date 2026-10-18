@@ -1,10 +1,11 @@
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 import { playerStatRows } from './player-stats.mjs';
+import { MAX_RANK } from './profile.mjs';
 const stat = value => Number.isFinite(Number(value)) ? Math.max(0,Math.floor(Number(value))) : 0;
 
 export function menuTickerContent(version,profile={}) {
   const rows = playerStatRows(profile);
-  return `<span>cod.city v${escapeHTML(version)}</span><span>${escapeHTML(profile.name)} · Device Stats</span><span>Rank ${Math.max(1,stat(profile.level))}</span>` + rows.map(([label,value]) => `<span>${escapeHTML(label)}: ${escapeHTML(value)}</span>`).join('');
+  return `<span>cod.city v${escapeHTML(version)}</span><span>${escapeHTML(profile.name)} · Device Stats</span><span>Rank ${Math.min(MAX_RANK, Math.max(1,stat(profile.level)))}</span>` + rows.map(([label,value]) => `<span>${escapeHTML(label)}: ${escapeHTML(value)}</span>`).join('');
 }
 
 export function menuTickerTrackMarkup(version,profile,copies=1) {

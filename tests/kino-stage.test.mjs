@@ -153,7 +153,7 @@ test('Kino adapter launches only as a labelled local preview and never claims ga
   assert.equal(launchAvailability({ ...config, players: 2 }, { slices, adapter: { ...adapter, capabilities: { ...adapter.capabilities, networked: false } }, preview: true }).available, false, 'networking is not deferrable');
 });
 
-test('local dev unlock opens channels only for a server-attested loopback session, never as an entitlement', () => {
+test('local dev unlock is loopback-only and does not open game channels or count as an entitlement', () => {
   const status = { schema: 1, accountVerified: false, localDevelopment: { unlocked: true, scope: 'loopback-dev-channels', entitlement: false, accountId: '2iLL' } };
   assert.equal(localDevelopmentUnlocked(status, '127.0.0.1'), true);
   assert.equal(localDevelopmentAccount(status, '127.0.0.1'), true);
@@ -161,8 +161,9 @@ test('local dev unlock opens channels only for a server-attested loopback sessio
   assert.equal(localDevelopmentAccount({ ...status, localDevelopment: { ...status.localDevelopment, accountId: 'other' } }, '127.0.0.1'), false);
   assert.equal(localDevelopmentUnlocked(status, 'cod.city'), false);
   assert.equal(localDevelopmentUnlocked({ ...status, localDevelopment: { unlocked: true } }, '127.0.0.1'), false);
-  assert.equal(gameChannelsOpen(status, 'localhost'), true);
-  assert.equal(channelOpen('zombies', status, '127.0.0.1'), true);
+  assert.equal(gameChannelsOpen(status, 'localhost'), false);
+  assert.equal(channelOpen('zombies', status, '127.0.0.1'), false);
+  assert.equal(channelOpen('licenses', status, '127.0.0.1'), true);
   assert.equal(channelOpen('zombies', status, 'example.com'), false);
   assert.equal(channelAccessible('zombies', status), false, 'the entitlement predicate is unchanged');
   const request = (remoteAddress, host) => ({ socket: { remoteAddress }, headers: { host } });

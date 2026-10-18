@@ -32,6 +32,7 @@ export const CLASS_WEAPONS = Object.freeze([
   { id: 'ray_gun_zm', name: 'Ray Gun', kind: 'wonder' },
   { id: 'thundergun_zm', name: 'Thunder Gun', kind: 'wonder' },
 ]);
+export const MAX_RANK = 40;
 const ids = new Set(CLASS_WEAPONS.map(weapon => weapon.id));
 const safeText = (value, fallback, limit) => typeof value === 'string' && value.trim() ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, limit) || fallback : fallback;
 const count = value => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 1_000_000_000) : 0;
@@ -59,10 +60,12 @@ export function normalizeProfile(value) {
 }
 
 // This is cod.city progression, not a claim to reproduce retail XP tables.
+// Level = 1 + floor(sqrt(xp / 500)), capped at MAX_RANK (40, the server cap).
+// Reaching level n takes 500 * (n - 1)^2 XP, so rank 40 starts at 760,500 XP.
 export function rankForXP(xp) {
-  const total = count(xp), level = Math.min(55, 1 + Math.floor(Math.sqrt(total / 500)));
+  const total = count(xp), level = Math.min(MAX_RANK, 1 + Math.floor(Math.sqrt(total / 500)));
   const floor = 500 * (level - 1) ** 2, next = 500 * level ** 2;
-  return { level, xp: total, next: level === 55 ? null : next, progress: level === 55 ? 1 : (total - floor) / (next - floor) };
+  return { level, xp: total, next: level === MAX_RANK ? null : next, progress: level === MAX_RANK ? 1 : (total - floor) / (next - floor) };
 }
 
 export function loadoutForMode(profile, mode, level = rankForXP(profile?.xp).level) {

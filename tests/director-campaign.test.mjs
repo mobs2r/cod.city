@@ -16,12 +16,13 @@ function campaign(options = {}) { return createDirectorCampaign({ sectors: direc
 const standing = { position: [0,0,0], downed: false };
 const buy = (m, action, item, sector = 'sector_0', player = standing) => m.buy('p', {action,item,sector}, player);
 
-test('Director is locked by default; a disc or client-stored account does not unlock it', () => {
+test('Director is locked without a verified entitlement, including a disc list or loopback session', () => {
   assert.equal(channelOpen('director', null, 'www.cod.city'), false);
   assert.equal(channelOpen('director', {accountVerified:true}, 'www.cod.city', Date.now(), {discs:[{modes:['director']}]}), false);
   const local = {localDevelopment:{unlocked:true,scope:'loopback-dev-channels'}};
-  assert.equal(channelOpen('director',local,'127.0.0.1'),true);
+  assert.equal(channelOpen('director',local,'127.0.0.1'),false);
   assert.equal(channelOpen('director',local,'www.cod.city'),false);
+  assert.equal(channelOpen('info',local,'127.0.0.1'),true);
 });
 test('sector sites are deterministic, walkable and well separated; snapshots are copies', () => {
   const a = directorSectors(sites,sites[0]); assert.deepEqual(a,directorSectors(sites,sites[0])); assert.equal(a.length,4);
