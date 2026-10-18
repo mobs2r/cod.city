@@ -101,11 +101,19 @@ export function paintRichText(parent, text, emotes = []) {
   }
 }
 
+const feedFrames = new WeakMap();
 export function renderKillFeed(host, entries, players = []) {
   const doc = host.ownerDocument, byId = new Map(players.map(p => [p.id, p]));
-  host.replaceChildren();
   const rows = (entries ?? []).slice(0, 6);
   host.hidden = !rows.length;
+  const identity = id => {
+    const p = byId.get(id);
+    return p ? [p.name, p.clan, p.you, feedNameStyle(p), p.emotes] : null;
+  };
+  const key = JSON.stringify(rows.map(e => [e.killer, e.victim, e.weapon, e.location, e.kind, e.mod, e.penetrated, identity(e.killer), identity(e.victim)]));
+  if (feedFrames.get(host) === key) return;
+  feedFrames.set(host, key);
+  host.replaceChildren();
   for (const entry of rows) {
     const killer = entry.killer ? byId.get(entry.killer) : null;
     const victim = byId.get(entry.victim);

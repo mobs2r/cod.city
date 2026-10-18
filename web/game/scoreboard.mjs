@@ -4,20 +4,21 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 
 function rowMarkup(player) {
   const style = feedNameStyle(player);
-  const side = player.side === 'axis' || player.team === 1 ? 'axis' : player.side === 'allies' || player.team === 0 ? 'allies' : 'free';
+  const side = player.side === 'axis' || player.team === 'axis' || player.team === 1 ? 'axis' : player.side === 'allies' || player.team === 'allies' || player.team === 0 ? 'allies' : 'free';
   const name = `${player.clan ? '[' + player.clan + '] ' : ''}${player.name || 'Player'}`;
   return `<tr data-side="${side}" ${player.you ? 'data-you="true"' : ''} ${player.alive === false ? 'data-dead="true"' : ''}>
     <td class="sb-name" style="color:${escape(style.color)};font-family:&quot;${escape(style.font)}&quot;, Arial, sans-serif">${escape(name)}</td>
-    <td>${Number(player.score) || 0}</td><td>${Number(player.kills) || 0}</td><td>${Number(player.deaths) || 0}</td><td>${player.ping ?? '—'}</td></tr>`;
+    <td>${Number(player.score) || 0}</td><td>${Number(player.kills) || 0}</td><td>${Number(player.deaths) || 0}</td><td>${escape(player.ping ?? '—')}</td></tr>`;
 }
 
 export function scoreboardMarkup(snapshot = {}) {
   const players = snapshot.players ?? [];
-  const teams = snapshot.ffa ? [players] : [players.filter(p => (p.side ?? (p.team === 1 ? 'axis' : 'allies')) !== 'axis'), players.filter(p => (p.side ?? (p.team === 1 ? 'axis' : 'allies')) === 'axis')];
+  const axis = p => p.side === 'axis' || p.team === 'axis' || p.team === 1;
+  const teams = snapshot.ffa ? [players] : [players.filter(p => !axis(p)), players.filter(axis)];
   const titles = snapshot.ffa ? ['FREE-FOR-ALL'] : ['ALLIES', 'AXIS'];
   const scores = snapshot.scores ?? [null, null];
   const head = `<header><b>${escape((snapshot.playlist || 'match').toString().toUpperCase())}</b><span>${escape(snapshot.clock || '')}</span></header>`;
-  const tables = teams.map((group, index) => `<section data-side="${titles[index] === 'AXIS' ? 'axis' : 'allies'}"><h2>${titles[index]}${scores[index] == null ? '' : `<i>${scores[index]}</i>`}</h2>
+  const tables = teams.map((group, index) => `<section data-side="${titles[index] === 'AXIS' ? 'axis' : 'allies'}"><h2>${titles[index]}${scores[index] == null ? '' : `<i>${escape(scores[index])}</i>`}</h2>
     <table><thead><tr><th>Name</th><th>Score</th><th>Kills</th><th>Deaths</th><th>Ping</th></tr></thead><tbody>${group.map(rowMarkup).join('') || '<tr><td colspan="5">No players</td></tr>'}</tbody></table></section>`).join('');
   return `${head}<div class="sb-columns">${tables}</div><footer>Hold TAB · release to return</footer>`;
 }
@@ -42,9 +43,11 @@ export function mountScoreboard(parent) {
     const show = held || forced;
     root.hidden = !show;
     if (!show || !snapshot) return;
-    const next = JSON.stringify(snapshot.players?.map(p => [p.id, p.score, p.kills, p.deaths, p.alive, p.name]) ?? []);
+    // Include the clock, team score, ping, clan and Omerta style as well as
+    // player stats; the old player-only key froze those fields while Tab held.
+    const next = scoreboardMarkup(snapshot);
     if (next === key && root.childElementCount) return;
-    key = next; root.innerHTML = scoreboardMarkup(snapshot);
+    key = next; root.innerHTML = next;
   }
   return {
     element: root,

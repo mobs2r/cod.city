@@ -6,6 +6,30 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = v => { const n = Math.hypot(v[0], v[1], v[2]); return n ? [v[0] / n, v[1] / n, v[2] / n] : [0, 0, 0]; };
 
+// Skinning returns mesh-local points. Sights must be measured in the mount
+// frame, including the animated tag_weapon and the hand rig's ADS origin.
+// Measuring only mesh-local points omits both and leaves the sights too low.
+export function posedSightPoints(THREE, root, meshes) {
+  root.parent?.updateWorldMatrix(true, false);
+  // SkinnedMesh.updateMatrixWorld also refreshes its attached bind inverse;
+  // Object3D.updateWorldMatrix alone does not perform that skinning step.
+  root.updateMatrixWorld(true);
+  const mountInverse = root.parent ? root.parent.matrixWorld.clone().invert() : new THREE.Matrix4();
+  const points = [], scratch = new THREE.Vector3();
+  for (const mesh of meshes ?? []) {
+    if (!mesh.isSkinnedMesh || mesh.visible === false || typeof mesh.applyBoneTransform !== 'function') continue;
+    const position = mesh.geometry.attributes.position, count = position?.count ?? 0;
+    const step = Math.max(1, Math.ceil(count / 12000));
+    for (let i = 0; i < count; i += step) {
+      scratch.fromBufferAttribute(position, i);
+      mesh.applyBoneTransform(i, scratch);
+      scratch.applyMatrix4(mesh.matrixWorld).applyMatrix4(mountInverse);
+      if ([scratch.x, scratch.y, scratch.z].every(Number.isFinite)) points.push([scratch.x, scratch.y, scratch.z]);
+    }
+  }
+  return points;
+}
+
 export function quatFromTo(from, to) {
   const a = norm(from), b = norm(to), d = dot(a, b);
   if (d > .999999) return [0, 0, 0, 1];

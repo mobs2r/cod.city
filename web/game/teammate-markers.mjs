@@ -33,28 +33,34 @@ export function friendlyMarkers(players, { enabled = true } = {}) {
 export function mountTeammateMarkers(parent) {
   const doc = parent.ownerDocument, layer = doc.createElement('div');
   layer.className = 'tm-layer'; layer.setAttribute('aria-hidden', 'true'); parent.append(layer);
+  const entries = new Map();
   return {
     element: layer,
     render(camera, players, { enabled = true, width, height } = {}) {
-      const box = parent.getBoundingClientRect?.() ?? { width, height };
+      layer.hidden = !enabled;
+      if (!enabled) return;
+      const box = width && height ? { width, height } : parent.getBoundingClientRect?.() ?? { width, height };
       const w = width || box.width, h = height || box.height;
-      const spots = [];
+      const present = new Set();
       for (const marker of friendlyMarkers(players, { enabled })) {
+        const key = marker.id ?? marker.name;
+        present.add(key);
         const at = projectWorldPoint(camera, marker.position, w, h);
-        if (at) spots.push({ ...marker, ...at });
+        let entry = entries.get(key);
+        if (!at) { if (entry) entry.el.hidden = true; continue; }
+        if (!entry) {
+          const el = doc.createElement('div'), chevron = doc.createElement('i'), name = doc.createElement('b'), tag = doc.createElement('small');
+          el.className = 'tm-marker'; chevron.className = 'tm-chevron'; chevron.setAttribute('aria-hidden', 'true');
+          tag.textContent = 'DOWN'; el.append(chevron, name, tag); layer.append(el);
+          entries.set(key, entry = { el, name, tag });
+        }
+        const { el, name, tag } = entry;
+        el.hidden = false; el.dataset.downed = String(marker.downed); tag.hidden = !marker.downed;
+        el.style.left = `${at.x}px`; el.style.top = `${at.y}px`;
+        if (name.textContent !== marker.name) name.textContent = marker.name;
       }
-      layer.replaceChildren();
-      for (const spot of spots) {
-        const el = doc.createElement('div');
-        el.className = 'tm-marker';
-        if (spot.downed) el.dataset.downed = 'true';
-        el.style.left = `${spot.x}px`; el.style.top = `${spot.y}px`;
-        el.innerHTML = '<i class="tm-chevron" aria-hidden="true"></i>';
-        const name = doc.createElement('b'); name.textContent = spot.name; el.append(name);
-        if (spot.downed) { const tag = doc.createElement('small'); tag.textContent = 'DOWN'; el.append(tag); }
-        layer.append(el);
-      }
+      for (const [key, entry] of entries) if (!present.has(key)) { entry.el.remove(); entries.delete(key); }
     },
-    dispose() { layer.remove(); },
+    dispose() { entries.clear(); layer.remove(); },
   };
 }
