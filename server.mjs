@@ -64,24 +64,58 @@ const mapThumbnails = createMapThumbnails({ readSource: async descriptor => {
   return bytes;
 } });
 const backpackPreview = createBackpackPreview({ gateway: bunnyAssets, onError: code => console.warn('[Backpack preview]', code) });
-// Catalog and file requests share one Omerta answer per account. developerAccess
-// plus licenses can take about 35s, so a 60s cache covers a burst of file reads.
+// Catalog and file requests share one Omerta answer per account. A settled
+// answer lasts until 60s or the developer grant's own expiry, whichever is
+// sooner. A license-service outage is kept only a few seconds, and a thrown
+// error is not stored, so neither is cached as a denial.
 const previewAccessCache = new Map();
 const PREVIEW_ACCESS_TTL_MS = 60_000;
+const PREVIEW_ACCESS_UNAVAILABLE_MS = 5_000;
+const PREVIEW_ACCESS_CACHE_MAX = 5_000;
+const PREVIEW_ACCESS_PENDING_MS = 90_000;
+function licenseServiceUnavailable(status) {
+  return status?.licenses?.xbox?.status === 'service-unavailable'
+    || status?.providers?.xbox?.status === 'service-unavailable';
+}
+function sweepPreviewAccessCache(now = Date.now()) {
+  for (const [linkId, hit] of previewAccessCache) if (!(now < hit.expiresAt)) previewAccessCache.delete(linkId);
+}
+function evictOldestPreviewAccess() {
+  while (previewAccessCache.size > PREVIEW_ACCESS_CACHE_MAX) {
+    const oldest = previewAccessCache.keys().next().value;
+    if (oldest === undefined) break;
+    previewAccessCache.delete(oldest);
+  }
+}
+function rememberPreviewAccess(linkId, status, now) {
+  previewAccessCache.delete(linkId);
+  if (!status || typeof status !== 'object') return;
+  const unavailable = licenseServiceUnavailable(status);
+  const grantExpiry = status.developerAccess?.expiresAt;
+  let expiresAt = now + (unavailable ? PREVIEW_ACCESS_UNAVAILABLE_MS : PREVIEW_ACCESS_TTL_MS);
+  if (!unavailable && Number.isSafeInteger(grantExpiry) && grantExpiry > now) expiresAt = Math.min(expiresAt, grantExpiry);
+  previewAccessCache.set(linkId, { expiresAt, status });
+  evictOldestPreviewAccess();
+}
+setInterval(() => sweepPreviewAccessCache(), PREVIEW_ACCESS_UNAVAILABLE_MS).unref();
 function backpackPreviewAccess(request) {
   const linkId = omerta.fromRequest(request)?.linkId;
   if (!linkId) return authenticatedAccess(request);
-  const now = Date.now(), hit = previewAccessCache.get(linkId);
-  if (hit?.status && now - hit.at < PREVIEW_ACCESS_TTL_MS) return Promise.resolve(hit.status);
-  if (hit?.pending) return hit.pending;
+  const now = Date.now();
+  sweepPreviewAccessCache(now);
+  const hit = previewAccessCache.get(linkId);
+  if (hit?.status && now < hit.expiresAt) return Promise.resolve(hit.status);
+  if (hit?.pending && now < hit.expiresAt) return hit.pending;
   const pending = authenticatedAccess(request).then(status => {
-    previewAccessCache.set(linkId, { at: Date.now(), status });
+    if (previewAccessCache.get(linkId)?.pending === pending) rememberPreviewAccess(linkId, status, Date.now());
     return status;
   }, error => {
     if (previewAccessCache.get(linkId)?.pending === pending) previewAccessCache.delete(linkId);
     throw error;
   });
-  previewAccessCache.set(linkId, { at: now, pending });
+  previewAccessCache.delete(linkId);
+  previewAccessCache.set(linkId, { expiresAt: now + PREVIEW_ACCESS_PENDING_MS, pending });
+  evictOldestPreviewAccess();
   return pending;
 }
 const channelArtFiles = new Map(['kino', 'nuketown', 'underground', 'campaign', 'zombies-reference'].map(id => [id, join(root, '.runtime', 'channel-art', id + '.png')]));
