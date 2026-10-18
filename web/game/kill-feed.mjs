@@ -116,6 +116,7 @@ export function renderKillFeed(host, entries, players = []) {
     row.dataset.headshot = String(info.headshot);
     row.dataset.wallbang = String(info.wallbang);
     if (info.methods.length) row.dataset.method = info.methods.join(' ');
+    if (/rcxd|predator/.test(stem(entry.weapon))) row.dataset.streak = info.label;
     const name = (person, fallback) => {
       const el = doc.createElement('b');
       el.className = 'kill-name';
@@ -135,6 +136,12 @@ export function renderKillFeed(host, entries, players = []) {
     icon.setAttribute('aria-label', info.label);
     icon.innerHTML = feedIcons(info).map(killIcon).join('');
     row.append(icon);
+    if (row.dataset.streak) {
+      const tag = doc.createElement('span');
+      tag.className = 'kill-streak';
+      tag.textContent = info.label;
+      row.append(tag);
+    }
     row.append(name(victim, entry.victim ? String(entry.victim) : 'Unknown'));
     host.append(row);
   }

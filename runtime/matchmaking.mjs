@@ -8,6 +8,7 @@ import { chatText, ownedTokens, relayNameStyle, sameChatTeam } from '../web/game
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
 import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
+import { streakSnapshot, streakHitMessage } from '../web/game/streak-protocol.mjs';
 
 export const PLAYLISTS = Object.freeze({
   tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
@@ -17,7 +18,7 @@ export const PLAYLISTS = Object.freeze({
   zombies: { id: 'zombies', name: 'Zombies Co-op', teams: false, min: 2, max: 4, coop: 'zombies', map: { id: 'zombie_theater', name: 'Kino der Toten' } },
   survival_coop: { id: 'survival_coop', name: 'Survival Co-op', teams: false, min: 2, max: 2, coop: 'survival' },
 });
-const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit']);
+const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit', 'mpstreak', 'mpstreak_hit']);
 // Co-op channel (co-op playlists only): the host relays AI snapshots (zsnap) and
 // awarded points; clients send their shots on actors to the host (zhit);
 // coop carries world events (doors, box, revives, downs) to everyone.
@@ -187,6 +188,18 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return;
     }
     const bots = MP_BOT_KINDS[message.kind];
+    if (message.kind === 'mpstreak' || message.kind === 'mpstreak_hit') {
+      if (PLAYLISTS[lobby.playlist.id]?.coop || lobby.playlist.id === 'director') return;
+      const snapshot = message.kind === 'mpstreak';
+      const data = snapshot ? streakSnapshot(message.data, owner => owner === client.id || (client.host && /^bot\d{1,3}$/.test(owner))) : streakHitMessage(message.data);
+      if (!data) return;
+      const field = snapshot ? 'streakAt' : 'streakHitAt';
+      if (now() - (client[field] ?? -Infinity) < (snapshot ? 70 : 40)) return;
+      client[field] = now();
+      const targets = snapshot ? lobby.members.filter(m => m !== client) : lobby.members.filter(m => m !== client && (/^bot\d{1,3}$/.test(data.owner) ? m.host : m.id === data.owner));
+      for (const m of targets) if (!m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
+      return;
+    }
     if (bots) {
       if (PLAYLISTS[lobby.playlist.id]?.coop || lobby.playlist.id === 'director' || (bots.from === 'host' && !client.host)) return;
       const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
