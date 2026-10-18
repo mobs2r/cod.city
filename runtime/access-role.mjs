@@ -1,13 +1,12 @@
-// Omerta role checks for match-server admin. Grant only when the integrations
-// route returns allowed === true. The role string is ignored, so a staff
-// role is not promoted. Never call /api/private/*.
-// Only a 404 means the endpoint is not live yet. That uses the fallback
-// steamid64 list, which always includes the owner id below. Any other error
-// denies the role. A successful { allowed: false } is a denial and is not cached.
+// GET /api/integrations/codcity/access-role/:link returns {allowed, role}.
+// Grant only when allowed === true and role is owner or admin. The role is
+// the rank: owner outranks admin. Anything else denies. Never call
+// /api/private/*. Only a 404 uses CODCITY_ADMIN_ACCOUNT_IDS. No other status
+// uses that list. A denial is not cached.
 
 const STEAM64 = /^7656119[0-9]{10}$/;
-export const OWNER_STEAM_ID = '76561199041513241';
 const MAX_TTL = 60_000;
+const RANK_IMMUNITY = Object.freeze({ admin: 80, owner: 100 });
 
 export function steamIdOf(value) {
   const text = String(value ?? '').trim();
@@ -31,8 +30,10 @@ export function steamIdFromPayload(data) {
 }
 
 export function roleAllowsAdmin(data) {
-  if (!data || typeof data !== 'object' || typeof data.allowed !== 'boolean') return { allowed: false, role: null };
-  return { allowed: data.allowed === true, role: typeof data.role === 'string' ? data.role : null };
+  const denied = { allowed: false, role: null, rank: null, immunity: 0 };
+  if (!data || typeof data !== 'object' || data.allowed !== true) return denied;
+  if (data.role !== 'owner' && data.role !== 'admin') return denied;
+  return { allowed: true, role: data.role, rank: data.role, immunity: RANK_IMMUNITY[data.role] };
 }
 
 // lookup(linkId) resolves GET /api/integrations/codcity/access-role/:link.
@@ -41,7 +42,7 @@ export function roleAllowsAdmin(data) {
 export function createAccessRole({ lookup, fallbackIds = [], now = () => Date.now(), ttl = MAX_TTL } = {}) {
   const allowTtl = Math.min(MAX_TTL, Math.max(0, ttl));
   const cache = new Map();
-  const fallback = new Set([OWNER_STEAM_ID, ...fallbackIds].map(steamIdOf).filter(Boolean));
+  const fallback = new Set(fallbackIds.map(steamIdOf).filter(Boolean));
   return {
     async decide(subject) {
       const linkId = subject && typeof subject === 'object' ? String(subject.linkId || '') : '';
@@ -54,20 +55,22 @@ export function createAccessRole({ lookup, fallbackIds = [], now = () => Date.no
         const value = roleAllowsAdmin(await lookup(linkId || steamId));
         if (value.allowed !== true) {
           cache.delete(cacheKey);
-          return { allowed: false, role: null, source: 'omerta' };
+          return { allowed: false, role: null, rank: null, immunity: 0, source: 'omerta' };
         }
-        const decision = { allowed: true, role: value.role, source: 'omerta' };
+        const decision = { allowed: true, role: value.role, rank: value.rank, immunity: value.immunity, source: 'omerta' };
         cache.set(cacheKey, { at: now(), ttl: allowTtl, value: decision });
         return decision;
       } catch (error) {
         cache.delete(cacheKey);
         if (error?.statusCode === 404) {
           const allowed = Boolean(steamId) && fallback.has(steamId);
-          const decision = { allowed, role: allowed ? 'fallback' : null, source: 'fallback' };
+          const decision = allowed
+            ? { allowed: true, role: 'admin', rank: 'admin', immunity: RANK_IMMUNITY.admin, source: 'fallback' }
+            : { allowed: false, role: null, rank: null, immunity: 0, source: 'fallback' };
           if (allowed) cache.set(cacheKey, { at: now(), ttl: allowTtl, value: decision });
           return decision;
         }
-        return { allowed: false, role: null, source: 'error' };
+        return { allowed: false, role: null, rank: null, immunity: 0, source: 'error' };
       }
     },
   };

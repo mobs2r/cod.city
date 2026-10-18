@@ -245,7 +245,7 @@ export function createOmertaIntegration({ origin, apiKey, authCookieDomain = '',
   }
 
   // GET /api/integrations/codcity/access-role/:link with X-CodCity-Key.
-  // Grant only when the body says allowed === true. Never call /api/private/*.
+  // Grant only when allowed === true and role is owner or admin. Never call /api/private/*.
   async function accessRole(linkId) {
     if (!UUID.test(linkId || '')) throw Object.assign(new Error('Link required.'), { statusCode: 400 });
     return request(`/api/integrations/codcity/access-role/${encodeURIComponent(linkId)}`);

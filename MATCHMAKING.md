@@ -409,12 +409,12 @@ Illicit replaces the handler; it does not need the access-role route.
 `adminRole` reads eligibility, then
 `GET /api/integrations/codcity/access-role/:link` with `X-CodCity-Key`.
 Omerta implements that with `core.has_role('cod.city', account_id, 'admin')`
-and returns `{allowed: boolean}`. cod.city grants admin only when
-`allowed === true`. The `role` string is ignored, so staff is not promoted.
-Match admin never calls `/api/private/*`. An allow is cached for at most 60
-seconds. A denial drops the cache immediately and is not stored. Only a 404
-from that route uses the fallback steamid64 list. That list always includes
-`76561199041513241`, plus `CODCITY_ADMIN_ACCOUNT_IDS` when set. Leave the
+and returns `{allowed, role}`. cod.city grants only when `allowed === true`
+and `role` is `owner` or `admin`. That role is the rank: owner outranks
+admin. Any other body denies. Match admin never calls `/api/private/*`. An
+allow is cached for at most 60 seconds. A denial drops the cache immediately
+and is not stored. Only a 404 from that route uses
+`CODCITY_ADMIN_ACCOUNT_IDS`. No other status uses that list. Leave the
 variable unset. Any other error denies the role. Eligibility should include
 `account_id` as the steamid64 (`codcity_links.account_id`). A 404 from
 eligibility continues on to connections, because that route is not deployed

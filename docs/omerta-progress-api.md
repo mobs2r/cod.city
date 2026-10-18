@@ -113,4 +113,5 @@ account-XP match. In-game bans are posted to
 including at ticket issue. Admin audit rows are posted to
 `POST /api/integrations/codcity/audit` (Omerta calls `core.audit('codcity', ...)`)
 and still written to the console. Match admin is granted only when
-`GET /api/integrations/codcity/access-role/:link` returns `allowed: true`.
+`GET /api/integrations/codcity/access-role/:link` returns `allowed: true`
+and `role` is `owner` or `admin`. Owner outranks admin. Anything else denies.

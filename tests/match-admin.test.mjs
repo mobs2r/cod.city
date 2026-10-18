@@ -124,32 +124,51 @@ test('Omerta role answers are cached and a missing endpoint uses the fallback li
   assert.throws(() => parseAdminAccountIds('not-a-steam-id'), /steamid64/);
   assert.equal(roleAllowsAdmin({ role: 'owner' }).allowed, false);
   assert.equal(roleAllowsAdmin({ allowed: false, role: 'admin' }).allowed, false);
-  assert.equal(roleAllowsAdmin({ allowed: true, role: 'staff' }).allowed, true);
+  assert.equal(roleAllowsAdmin({ allowed: true, role: 'staff' }).allowed, false);
+  assert.equal(roleAllowsAdmin({ allowed: true }).allowed, false);
   assert.equal(roleAllowsAdmin({ allowed: false, role: 'player' }).allowed, false);
+  const admin = roleAllowsAdmin({ allowed: true, role: 'admin' });
+  const owner = roleAllowsAdmin({ allowed: true, role: 'owner' });
+  assert.equal(admin.allowed, true);
+  assert.equal(admin.rank, 'admin');
+  assert.equal(owner.rank, 'owner');
+  assert.equal(owner.immunity > admin.immunity, true);
   let clock = 1_000;
   let calls = 0;
   const roles = createAccessRole({
     now: () => clock,
     ttl: 120_000,
-    lookup: async () => { calls += 1; if (calls === 1) return { allowed: true, role: 'staff' }; throw Object.assign(new Error('missing'), { statusCode: 404 }); },
+    fallbackIds: [OWNER],
+    lookup: async () => { calls += 1; if (calls === 1) return { allowed: true, role: 'owner' }; throw Object.assign(new Error('missing'), { statusCode: 404 }); },
   });
   assert.equal((await roles.decide(OWNER)).source, 'omerta');
-  assert.equal((await roles.decide(OWNER)).allowed, true);
+  assert.equal((await roles.decide(OWNER)).rank, 'owner');
   assert.equal(calls, 1);
   clock += 60_000;
   assert.equal((await roles.decide(OWNER)).source, 'fallback');
+  assert.equal((await roles.decide(OWNER)).rank, 'admin');
   assert.equal(calls, 2);
   let denials = 0;
   const denied = createAccessRole({ lookup: async () => { denials += 1; return { allowed: false, role: 'admin' }; }, fallbackIds: [OWNER] });
   assert.equal((await denied.decide(OWNER)).allowed, false);
   assert.equal((await denied.decide(OWNER)).source, 'omerta');
   assert.equal(denials, 2);
+  let staffCalls = 0;
+  const staff = createAccessRole({ lookup: async () => { staffCalls += 1; return { allowed: true, role: 'staff' }; } });
+  assert.equal((await staff.decide(OWNER)).allowed, false);
+  assert.equal((await staff.decide(OWNER)).allowed, false);
+  assert.equal(staffCalls, 2);
   const otherError = createAccessRole({ lookup: async () => { throw new Error('404'); }, fallbackIds: [OWNER] });
   assert.equal((await otherError.decide(OWNER)).source, 'error');
   assert.equal((await otherError.decide(OWNER)).allowed, false);
-  const fallback = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); } });
-  assert.deepEqual(await fallback.decide(OWNER), { allowed: true, role: 'fallback', source: 'fallback' });
+  const forbidden = createAccessRole({ lookup: async () => { throw Object.assign(new Error('no'), { statusCode: 403 }); }, fallbackIds: [OWNER] });
+  assert.equal((await forbidden.decide(OWNER)).source, 'error');
+  assert.equal((await forbidden.decide(OWNER)).allowed, false);
+  const fallback = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); }, fallbackIds: [OWNER] });
+  assert.deepEqual(await fallback.decide(OWNER), { allowed: true, role: 'admin', rank: 'admin', immunity: 80, source: 'fallback' });
   assert.equal((await fallback.decide('76561198000000000')).allowed, false);
+  const unset = createAccessRole({ lookup: async () => { throw Object.assign(new Error('missing'), { statusCode: 404 }); } });
+  assert.equal((await unset.decide(OWNER)).allowed, false);
 });
 
 test('the admin id list never reaches the browser config', () => {
