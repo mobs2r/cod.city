@@ -12,6 +12,7 @@ import { loadMpPlayerMotion, createPoseMapper, selectPlayerClip } from './mp-pla
 import { TEAM_BODIES } from './mp-net-match.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 import { createKinoAudio } from './kino-audio.mjs';
+import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';
@@ -23,6 +24,7 @@ import { KINO_SOUND_EVENTS as SND, animationSoundAliases } from './kino-sound-ev
 // keyboard/controller/Wii layer, including pointer-relative aim and diving.
 export function createDedicatedAdapter() {
   let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii;
+  const guns = bindGunAudio();
   let operatorBodies=null;
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null;
   let hudView, weaponEvents, unsubscribe;
@@ -149,7 +151,7 @@ export function createDedicatedAdapter() {
             const sound = stats[e.weapon]?.sounds, local = e.player === client.you;
             const shooter = s.players.find(p => p.id === e.player);
             if (local) renderer.muzzleFlash();
-            if (local || shooter) audio?.play(local ? sound?.fireSoundPlayer ?? sound?.fireSound : sound?.fireSound, { position: local ? null : shooter.position });
+            if (local || shooter) cueGunshot({ retailAudio: audio, alias: local ? sound?.fireSoundPlayer ?? sound?.fireSound : sound?.fireSound, gunAudio: guns.get(), weapon: e.weapon, position: local ? null : shooter?.position, local });
           }
           if (e.type === 'round_start') audio?.play(e.dogs ? SND.dogRoundStart : SND.roundStart);
           if (e.type === 'round_end') audio?.play(SND.roundOver);
@@ -187,6 +189,8 @@ export function createDedicatedAdapter() {
           visual.empty = cues.emptyReload;
           visual.reloadDuration = ((cues.emptyReload ? stats[w.weapon]?.reloadEmptyTime : 0) || stats[w.weapon]?.reloadTime || 1000) / 1000;
           if (p.perks?.includes('specialty_fastreload')) visual.reloadDuration *= .5;
+          const sounds = stats[w.weapon]?.sounds;
+          cueReload({ retailAudio: audio, alias: cues.emptyReload ? sounds?.reloadEmptySoundPlayer : sounds?.reloadSoundPlayer, gunAudio: guns.get(), weapon: w.weapon, empty: !!cues.emptyReload });
         }
         shown.viewmodel.command(command, visual); const pose = shown.viewmodel.update(dt); shown.rig.applyPose(pose.pose);
         for (const e of pose.events) if (e.name.startsWith('sndnt#')) audio?.play(e.name.slice(6));
@@ -202,11 +206,11 @@ export function createDedicatedAdapter() {
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
       operatorBodies?.step(dt,{...visual(p),ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(visual));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
-      renderer.render(camera); audio?.listen(camera.position, camera.forward);
+      renderer.render(camera); audio?.listen(camera.position, camera.forward); guns.listen(camera.position, camera.forward);
       hudView.render(snapshot, p, frame, { status: client.status, result: client.result });
     },
     dispose() {
-      if (disposed) return; disposed = true; unsubscribe?.(); detachWii?.(); client?.dispose(); loading?.done(); hud?.remove();
+      if (disposed) return; disposed = true; guns.dispose(); unsubscribe?.(); detachWii?.(); client?.dispose(); loading?.done(); hud?.remove();
       // Let in-flight asset loads settle before releasing their native heaps.
       if (!initializing) releaseGraphics();
     },

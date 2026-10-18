@@ -257,7 +257,7 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
     const weapon = inventory[current], def = weapon.definition;
     if (!consumeShot(weapon)) { if (!weapon.ammo) reload(); return; }
     sound(def.kind === 'ray' ? 'ray' : def.kind === 'thunder' ? 'thunder' : 'shot', def.kind === 'thunder' ? .15 : .055);
-    recoil += def.recoil; pitch = clamp(pitch + def.recoil * .3, -1.35, 1.35); flash.visible = true;
+    recoil += def.recoil; flash.visible = true;
     scene.updateMatrixWorld(true);
     camera.getWorldDirection(shotDirection);
     const origin = camera.position.clone();
@@ -268,7 +268,7 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
       }
       burst(origin.clone().addScaledVector(shotDirection, 4), 0x99dfff, 2); return;
     }
-    const spread = adsBlend > .8 ? .002 : .017;
+    const half = (adsBlend > .8 ? 0.16 : 0.22) * Math.PI / 180, spread = half * 2;
     shotDirection.add(new THREE.Vector3((Math.random() - .5) * spread, (Math.random() - .5) * spread, (Math.random() - .5) * spread)).normalize();
     raycaster.set(origin, shotDirection); raycaster.far = 70;
     const targets = actors.filter(actor => actor.alive).flatMap(actor => actor.hits);
@@ -396,7 +396,7 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
     if (elapsed - lastHurt > 4 && player.health < 100) player.health = Math.min(100, player.health + dt * 22);
     adsBlend += ((ads && !w.reloadLeft ? 1 : 0) - adsBlend) * Math.min(1, dt / w.definition.ads * 4);
     camera.position.set(player.x, (crouched ? 1.13 : 1.68) + jumpHeight + (forward || strafe ? Math.sin(bob) * .035 : 0), player.z);
-    camera.rotation.set(pitch + recoil * .3, yaw, 0);
+    camera.rotation.set(pitch, yaw, 0);
     camera.fov = 78 - adsBlend * 23 + (sprint ? 5 : 0); camera.updateProjectionMatrix();
     const reloadTilt = w.reloadLeft ? Math.sin((1 - w.reloadLeft / w.reloadDuration) * Math.PI) : 0;
     viewGun.position.set(.24 * (1 - adsBlend), -.24 - .07 * adsBlend - reloadTilt * .2, -.36 + recoil);

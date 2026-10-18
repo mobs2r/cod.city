@@ -1,5 +1,6 @@
 // Original Wii collision in the SAME address space as the native asset DB.
 // This marshals the ABI; it does not substitute a JS collision algorithm.
+import { readTraceMaterial } from './trace-material.mjs';
 export const NATIVE_COLLISION = Object.freeze({
   initializeHunk: 0x80a8a0e0, loadMap: 0x80a14bb0, boxTrace: 0x80a1cb5c, initializeContext: 0x80a19f50,
   transformedBoxTrace: 0x80a1cbe8, allocateDvars: 0x80a94748, dvarPool: 0x80f20000 + 17608 + 13616,
@@ -75,7 +76,7 @@ export function createNativeCollision(database) {
       const fraction = result.getFloat32(16), normal = [0, 4, 8].map(o => result.getFloat32(o));
       if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1 || !normal.every(Number.isFinite)) throw new Error('Native collision returned invalid trace data.');
       failed = false;
-      return { fraction, normal, surfaceFlags: result.getUint32(20), contents: result.getUint32(24), allSolid: !!result.getUint8(42), startSolid: !!result.getUint8(43), originalEntry: NATIVE_COLLISION.boxTrace, gameplayReady: false };
+      return { fraction, normal, surfaceFlags: result.getUint32(20), contents: result.getUint32(24), material: readTraceMaterial(memory, result), allSolid: !!result.getUint8(42), startSolid: !!result.getUint8(43), originalEntry: NATIVE_COLLISION.boxTrace, gameplayReady: false };
     },
     // Brush entity (submodel) trace through the original CM_TransformedBoxTrace
     // (0x80A1CBE8): results, start, end, mins, maxs, model, brushmask, origin
@@ -97,7 +98,7 @@ export function createNativeCollision(database) {
       const fraction = result.getFloat32(16), normal = [0, 4, 8].map(o => result.getFloat32(o));
       if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1 || !normal.every(Number.isFinite)) throw new Error('Native collision returned invalid trace data.');
       failed = false;
-      return { fraction, normal, surfaceFlags: result.getUint32(20), contents: result.getUint32(24), allSolid: !!result.getUint8(42), startSolid: !!result.getUint8(43), model, originalEntry: NATIVE_COLLISION.transformedBoxTrace, gameplayReady: false };
+      return { fraction, normal, surfaceFlags: result.getUint32(20), contents: result.getUint32(24), material: readTraceMaterial(memory, result), allSolid: !!result.getUint8(42), startSolid: !!result.getUint8(43), model, originalEntry: NATIVE_COLLISION.transformedBoxTrace, gameplayReady: false };
     },
   };
 }

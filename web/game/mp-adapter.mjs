@@ -13,7 +13,10 @@ import { verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
 import { mpMap } from '../runtime/native-mp-maps.mjs';
 import { createKinoPmove } from './kino-pmove.mjs';
-import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
+import { createInventory, MASK_SHOT, methodOfDeath, viewForward } from './kino-weapon.mjs';
+import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
+import { grenadeChoice } from './class-grenades.mjs';
+import { attachCombatSlice } from './combat-slice.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 import { createSurvivalCoop, isSurvivalCoopNet } from './survival-coop.mjs';
@@ -61,7 +64,7 @@ export async function loadMpActorData(fetcher = fetch) {
 }
 
 export const MP_PREVIEW_STAGE = Object.freeze({ id: 'multiplayer-map-preview', label: 'Multiplayer preview', summary: 'original map, spawns, collision and multiplayer weapon stats; no other players yet', deferred: Object.freeze(['combatLoop', 'originalActorsRendered', 'verifiedPlayableMap']) });
-export const MP_DEFAULT_LOADOUT = Object.freeze({ primary: 'm16_mp', secondary: 'm1911_mp' });
+export const MP_DEFAULT_LOADOUT = Object.freeze({ primary: 'm16_mp', secondary: 'm1911_mp', lethal: 'frag', tactical: 'concussion' });
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function importVerifiedModule(bytes) {
@@ -90,7 +93,7 @@ export function mpLoadout(loadout, stats) {
     const candidates=[name,id,...Object.keys(stats).filter(n=>typeof id==='string'&&canonicalWeaponId({id:n})===canonicalWeaponId({id}))];
     return candidates.find(n=>stats[n]&&(stats[n].rig||stats[n].rigStandIn))??fallback;
   };
-  return { primary: pick(loadout?.primary, MP_DEFAULT_LOADOUT.primary), secondary: pick(loadout?.secondary, MP_DEFAULT_LOADOUT.secondary) };
+  return { primary: pick(loadout?.primary, MP_DEFAULT_LOADOUT.primary), secondary: pick(loadout?.secondary, MP_DEFAULT_LOADOUT.secondary), lethal: grenadeChoice('lethal', loadout?.lethal).id, tactical: grenadeChoice('tactical', loadout?.tactical).id };
 }
 
 // Spawn choice (maps/mp/gametypes/_spawnlogic.gsc shape): team starts at the
@@ -121,7 +124,7 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · B emote/cancel · N next emote · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z / Ctrl dive${survival ? '' : ' · G lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -154,6 +157,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let directorNet = null, directorUI = null, sectorWorld = null, sectorMenu = null, paVoice = null, isDirector = false, directorMode = false, directorRound = 1, sectorHudKey = '', sectorBundles = null, zombieActors = null, offDirectorEvents = null;
   let survivalSectors = null, drink = null, previousPerks = [], sectorSequence = 0;
   let botMatch = null, botSw = null, offBotRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
+  let combat = null; const guns = bindGunAudio();
   const navigationGraphs = new Set(), soloFriendlies = new Map(), supportTimers = new Map();
   const pendingDirectorDamage = new Map(); let directorDamageTimer = 0;
   const sectorTrace = request => { const hit = clip.trace(request); return sectorWorld ? sectorWorld.trace(request, hit) : hit; };
@@ -292,9 +296,12 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (isDirector || sectorMenu || surv.reviveAt) { const p = pmove.getState(); return { ...p, ...inventory.state, fireAccepted: false }; }
       if (survCoop) packet = survCoop.filterPacket(packet);
       // Dead players hold still until the respawn (no movement or firing).
-      if (netMatch && !netMatch.alive) { const p = pmove.getState(); return { ...p, ...inventory.state, fireAccepted: false }; }
+      if (netMatch && !netMatch.alive) { const p = pmove.getState(); try { combat?.step(dt, { ...packet, pressed: { ...(packet.pressed ?? {}), throwLethal: false, throwTactical: false, fire: false } }, p); } catch (error) { console.error(error); } return { ...p, ...inventory.state, fireAccepted: false }; }
+      if (combat?.blocksPlayer) { const p = pmove.getState(); try { combat.step(dt, packet, p); } catch (error) { console.error(error); } return { ...p, ...inventory.state, fireAccepted: false }; }
       packet = debugFire.packet(packet);
       const player = pmove.step(packet, dt), w = inventory.step(packet, dt, player); debugFire.settle(w);
+      try { combat?.step(dt, packet, player); } catch (error) { console.error(error); }
+      if (w.reloadAccepted) { const weapon = inventory.current?.name, empty = !!w.empty; if (combat) combat.onReload(weapon, empty); else cueReload({ gunAudio: guns.get(), weapon, empty }); }
       stepWeaponPresentation(packet, dt, player, w);
       // Co-op relay, revive and bleed-out run on the fixed movement step (real time, held use).
       survCoop?.step(dt, { player, packet, firing: !!w.fireAccepted, yaw: (lastCamera?.yaw ?? 0) * 180 / Math.PI, pitch: (lastCamera?.pitch ?? 0) * 180 / Math.PI, health: surv.health, weapon: inventory.current?.name ?? '' });
@@ -391,14 +398,14 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       // service; a hit box owned by a remote player carries its playerId.
       const shotTrace = request => {
         const w = sectorTrace(request);
-        if (request.mask !== MASK_SHOT) return w;
+        if (request.mask !== MASK_SHOT || request.skipActors) return w;
         let best = ai || survival || directorMode || botMatch ? survivalShot(request, w) : w;
         if (best.actor && netMatch) { const id = netMatch.playerOfActor(best.actor.actorId); if (id) best = { ...best, actor: { ...best.actor, playerId: id } }; }
         const h = netMatch?.hitTest(request.start, request.end);
         if (h && h.fraction < best.fraction) best = { ...w, fraction: h.fraction, normal: [0, 0, 1], contents: 0, surfaceFlags: 0, startSolid: false, allSolid: false, actor: h };
         return best;
       };
-      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); }, meleeWeapon: stats.knife_mp ? 'knife_mp' : null });
+      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); if (combat) combat.onShot(shot); else cueGunshot({ gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_mp ? 'knife_mp' : null });
       pmove = createKinoPmove({ trace: sectorTrace, accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         weaponSpeedScale: ads => { const s = inventory.current?.stats, m = shock?.state().movement ?? 1; if (!s) return m; return (ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1) * m; } });
       setLoading('Loading original weapons…', .92);
@@ -430,13 +437,43 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       let resolved = { models: {}, missing: ['soldier', 'juggernaut'] };
       if (actorService) resolved = resolveInfantryModels(name => { try { return !!actorData?.[name] && !actorData[name].absent && !!session.database.findAsset(5, name) && !!session.loadCharacter(name); } catch { return false; } });
       const teamBodies = resolved.models.soldier?.[0] ? { 0: resolved.models.soldier[0], 1: resolved.models.juggernaut?.[0] ?? resolved.models.soldier[0], ffa: resolved.models.soldier[0] } : undefined;
+      const combatTeam = id => {
+        if (config.playlist === 'ffa') return id;
+        if (id === localId) return rules?.players.get(localId)?.team ?? 0;
+        const bot = (botMatch?.snapshot?.bots ?? []).find(b => `bot${b.id}` === id);
+        return bot ? bot.team : rules?.players.get(id)?.team ?? null;
+      };
+      const combatContacts = () => {
+        const list = [];
+        for (const b of botMatch?.snapshot?.bots ?? []) list.push({ id: `bot${b.id}`, name: b.name, team: b.team, weapon: b.weapon, position: b.pos, dead: !!b.dead, handle: b.handle, firing: !!b.anim?.fire });
+        for (const [id, remote] of netMatch?.remotes ?? []) {
+          const s = remote.state; if (!s?.pos) continue;
+          list.push({ id, name: net?.players.find(p => p.id === id)?.name ?? id, weapon: s.weapon, position: s.pos, dead: remote.alive === false, firing: !!s.firing });
+        }
+        return list;
+      };
+      const killerCamera = killer => {
+        const place = (pos, yawDeg, pitchDeg = 0) => { const yaw = (yawDeg ?? 0) * Math.PI / 180, pitch = (pitchDeg ?? 0) * Math.PI / 180; return { position: [pos[0], pos[1], pos[2] + 64], forward: viewForward(yaw, pitch), fov: 65, yaw, pitch, hideViewmodel: true }; };
+        const bot = (botMatch?.snapshot?.bots ?? []).find(b => `bot${b.id}` === killer);
+        if (bot?.pos) return place(bot.pos, bot.yaw, 0);
+        const remote = netMatch?.remotes?.get(killer)?.state;
+        return remote?.pos ? place(remote.pos, remote.yaw, remote.pitch) : null;
+      };
+      if (!survival && !directorMode && hud?.parentElement) combat = attachCombatSlice({ parent: hud.parentElement, loadout, appearance: config.player?.appearance, localId, trace: request => sectorTrace(request), THREE, scene: renderer.scene,
+        contacts: combatContacts, teamOf: combatTeam, killerView: () => ({ self: { position: pmove.getState().position, yaw: lastCamera?.yaw ?? 0 } }),
+        onBlast: ({ hits, weapon }) => { if (botMatch?.role !== 'host') return; for (const hit of hits) if (hit.handle != null) botMatch.damage(hit.handle, { damage: hit.damage, weapon, point: hit.position, actor: { hitLocation: 'torso_upper' } }, 'local', stats); } });
       if (!survival) netMatch = createMpNetMatch({ net, localId, actors: actorService, motion: playerMotion, bodies: teamBodies, stats, rules: () => rules, roundSurvival: directorMode,
-        onLocalDeath: () => { recorder?.down(); renderer.setViewmodel(null); shown = null; shownWeapon = null; drink = null; },
+        onLocalDeath: ({ killer, weapon } = {}) => {
+          recorder?.down(); renderer.setViewmodel(null); shown = null; shownWeapon = null; drink = null;
+          if (!combat) return;
+          const id = killer ?? '', bot = (botMatch?.snapshot?.bots ?? []).find(b => `bot${b.id}` === id), remote = netMatch?.remotes?.get(id)?.state, player = net?.players?.find(p => p.id === id);
+          combat.onDeath({ killer: id, weapon: weapon ?? '', name: id === localId ? (config.player?.name ?? 'You') : bot?.name ?? player?.name ?? (id || 'Unknown'), clan: id === localId ? (config.player?.clan ?? '') : '', appearance: id === localId ? config.player?.appearance : remote?.appearance ?? null, view: killerCamera(id) });
+        },
         canRespawn: () => botMatch ? botMatch.canRespawn() : true,
-        onLocalRespawn: (preset = null) => { const s = preset ?? chooseMpSpawn(spawns, { playlist: config.playlist === 'ffa' ? 'ffa' : 'tdm', team: rules?.players.get(localId)?.team ?? 0, initial: false, lands }); pmove.teleport(s.origin); inventory.refillAll(); return s; },
+        onLocalRespawn: (preset = null) => { combat?.onRespawn(); const s = preset ?? chooseMpSpawn(spawns, { playlist: config.playlist === 'ffa' ? 'ffa' : 'tdm', team: rules?.players.get(localId)?.team ?? 0, initial: false, lands }); pmove.teleport(s.origin); inventory.refillAll(); return s; },
         // With bots, bot-involved kills come from the bot authority (one feed line each);
-        // kills between humans add to its score.
-        onFeed: f => { if (botMatch && BOT_KEY.test(f.killer ?? '')) return; botMatch?.humanKill(f); pushFeed(f); },
+        // kills between humans add to its score. Streak credit is only this feed, and only for the local killer.
+        onFeed: f => { if (botMatch && BOT_KEY.test(f.killer ?? '')) return; botMatch?.humanKill(f); pushFeed(f); if (combat && f.killer === localId && f.victim !== localId) combat.onKill(); },
         onDamage: () => { const v = hud?.querySelector('[data-hurt]'); if (v) { v.style.opacity = '.6'; setTimeout(() => { v.style.opacity = '0'; }, 250); } } });
       // AI modes on multiplayer maps: 'survival' (stand-in map) and 'director'
       // (the DiRECTOR playlist; the host runs it). Missing module = no AI; a
@@ -650,7 +687,10 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       for(const r of netMatch?.remotes.values()??[])r.handle?.setRendered(!operatorBody?.ready(r.id)||!r.alive);
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
-      renderer.render(survEnd?.camera({ ...frame.camera, viewmodelFov: 65 },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : { ...frame.camera, viewmodelFov: 65 }));
+      const combatCam = !survEnd && !directorUI ? combat?.camera() : null;
+      const shownCam = survEnd?.camera({ ...frame.camera, viewmodelFov: 65 },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : combatCam ? { ...frame.camera, ...combatCam, viewmodelFov: 65, hideViewmodel: true } : { ...frame.camera, viewmodelFov: 65 });
+      renderer.render(shownCam);
+      try { if (combat) combat.render({ camera: shownCam }); else guns.listen(shownCam.position, shownCam.forward); } catch (error) { console.error(error); }
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock?.filter() ?? '';
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
       if (hud && !directorMode && (economy || sw)) renderModeHud();
@@ -697,6 +737,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     dispose() {
       presentation?.dispose();
       if (disposed) return; disposed = true; loading?.done(); loading = null;
+      try { combat?.dispose(); guns.dispose(); } catch (error) { console.error(error); }
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { offBotRelay?.(); botMatch?.dispose(); botSw?.dispose(); } catch (error) { console.error(error); }
       weaponDrops?.dispose();dropView?.dispose();operatorBody?.dispose();directorUI?.dispose(); directorNet?.dispose(); sectorMenu?.dispose(); sectorWorld?.dispose(); paVoice?.dispose(); hud?.parentElement?.querySelector('.director-pa-listen')?.remove();

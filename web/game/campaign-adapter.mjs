@@ -17,6 +17,7 @@ import { createKinoPmove } from './kino-pmove.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
+import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { createRigLibrary, loadKinoWeaponStats } from './kino-adapter.mjs';
 import { createActorService } from './kino-actors.mjs';
@@ -66,7 +67,7 @@ export function createCampaignAdapter() {
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, actorService, sw, ai = null, loading = null, loadingFraction = 0;
   let disposed = false, shown = null, shownWeapon = null, presenting = null, lastCamera = null, lastRender = null, lastHudKey = '', started = false, inputRef = null;
   let objectives, brushes, effects, indicator, root, endScreen, onResult, ended = false, interaction = {}, markerUntil = 0;
-  const recorder = createMatchRecorder({ mode: 'coop', map: 'Makin · campaign preview' }), weaponMovement = createWeaponMovement();
+  const recorder = createMatchRecorder({ mode: 'coop', map: 'Makin · campaign preview' }), weaponMovement = createWeaponMovement(), guns = bindGunAudio();
   const player = { health: 100, maxHealth: 100, downed: false, lastDamage: -Infinity, t: 0 };
   // Loopback test hook (fire()): see debug-fire.mjs.
   const debugFire = createDebugFire();
@@ -93,7 +94,7 @@ export function createCampaignAdapter() {
   }
   function shotTrace(request) {
     const w = clip.trace(request);
-    if (request.mask !== MASK_SHOT) return w;
+    if (request.mask !== MASK_SHOT || request.skipActors) return w;
     let h = actorService?.hitTest(request.start, request.end) ?? null;
     const a = ai?.hitTest ? ai.hitTest({ start: request.start, end: request.end }) : null;
     if (a && (!h || a.fraction < h.fraction)) h = a;
@@ -125,6 +126,7 @@ export function createCampaignAdapter() {
       interaction = objectives.step({ position: body.position, height: body.eyeHeight, use: packet.use, blocked: !!ai?.playerSequence || body.mantling }, dt);
       if (interaction.planting || ai?.playerSequence) packet = { ...packet, fire: false, ads: false, reload: false, wishMagnitude: 0, sprint: false, jumpRequested: false, diveRequested: false, pressed: {} };
       const p = pmove.step(packet, dt), w = inventory.step(packet, dt, { ...p, weaponBlocked: interaction.planting || !!ai?.playerSequence }); debugFire.settle(w);
+      if (w.reloadAccepted) cueReload({ gunAudio: guns.get(), weapon: inventory.current?.name, empty: !!w.empty });
       renderer?.setViewmodelMotion(weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt));
       recorder.tick(dt);
       player.t += dt;
@@ -161,7 +163,7 @@ export function createCampaignAdapter() {
       clip = createEntityCollision({ traceWorld: r => session.trace(r), traceModel: r => session.traceModel(r), brushModels: world.brushModels, anglesToAxis });
       const start = entities.entities.find(e => e.classname === 'info_player_start');
       const spawn = { origin: vec(start?.origin), angles: vec(start?.angles) };
-      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); } });
+      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); cueGunshot({ gunAudio: guns.get(), weapon: shot.weapon, local: true }); } });
       setLoading('Loading weapons…', .9);
       rigs = createRigLibrary(THREE);
       inventory.give(CAMPAIGN_LOADOUT.secondary); inventory.give(CAMPAIGN_LOADOUT.primary);
@@ -224,7 +226,7 @@ export function createCampaignAdapter() {
       sw?.render(dt);
       effects?.update(ended ? 0 : dt);
       operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:ended||!!ai?.playerSequence,dead:player.health<=0});
-      renderer.render({ ...frame.camera, viewmodelFov: 65 });
+      renderer.render({ ...frame.camera, viewmodelFov: 65 }); guns.listen(frame.camera.position, frame.camera.forward);
       endScreen?.poll({ wii: inputRef?.wiimote?.state, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') });
       if (hud && objectives) {
         const objective = objectives.state;
@@ -255,7 +257,7 @@ export function createCampaignAdapter() {
       input.setAimGeometry(() => { const c = lastCamera ?? { fov: 65 }, el = hud?.parentElement?.querySelector('canvas'), aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9; return { hfov: 2 * Math.atan(Math.tan((c.fov ?? 65) * Math.PI / 360) / (4 / 3) * aspect) * 180 / Math.PI, aspect }; });
       attachWiiControls(input, hud);
     },
-    dispose() {
+    dispose() { guns.dispose();
       if (disposed) return; disposed = true; loading?.done(); loading = null;
       endScreen?.dispose();
       try { ai?.dispose?.(); } catch (error) { console.error(error); }

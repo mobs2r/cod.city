@@ -23,7 +23,8 @@ test('multiplayer spawns come from the original gametype classes only', () => {
 
 test('class loadouts map to multiplayer weapons with a rig, else the default class', () => {
   const stats = { m16_mp: { rigStandIn: 'm16_zm' }, m1911_mp: { rigStandIn: 'm1911_zm' }, mp5k_mp: { rigStandIn: 'mp5k_zm' }, m14_mp: { rig: null, rigStandIn: null } };
-  assert.deepEqual(mpLoadout({ primary: 'mp5k_zm', secondary: 'm1911_zm' }, stats), { primary: 'mp5k_mp', secondary: 'm1911_mp' });
+  assert.deepEqual(mpLoadout({ primary: 'mp5k_zm', secondary: 'm1911_zm' }, stats), { primary: 'mp5k_mp', secondary: 'm1911_mp', lethal: 'frag', tactical: 'concussion' });
+  assert.deepEqual(mpLoadout({ primary: 'mp5k_zm', secondary: 'm1911_zm', lethal: 'semtex', tactical: 'smoke' }, stats), { primary: 'mp5k_mp', secondary: 'm1911_mp', lethal: 'semtex', tactical: 'smoke' });
   assert.deepEqual(mpLoadout({ primary: 'm14_zm', secondary: 'thundergun_zm' }, stats), { ...MP_DEFAULT_LOADOUT });
   assert.deepEqual(mpLoadout(null, stats), { ...MP_DEFAULT_LOADOUT });
   assert.equal(mpLoadout({primary:'mp5k_zm'},{...stats,mp5k_zm:{rig:'mp5k_zm'}}).primary,'mp5k_mp','Native MP tuning takes precedence over Zombie tuning');

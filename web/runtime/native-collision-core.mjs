@@ -2,6 +2,7 @@
 // than the verified Kino one (native-collision.mjs stays unchanged). Same
 // original CM_LoadMap / CM_BoxTrace / CM_TransformedBoxTrace ABI.
 import { NATIVE_COLLISION } from './native-collision.mjs';
+import { readTraceMaterial } from './trace-material.mjs';
 
 export const ZOMBIE_COLLISION_ADDRESSES = Object.freeze({ ...NATIVE_COLLISION, threadInfo: 0x80a32480 });
 // Multiplayer REL (wii_t5mp_revf_rel.rel). Code from build/mp-rel-address-map.json
@@ -66,7 +67,7 @@ export function createNativeCollisionCore(database, A = ZOMBIE_COLLISION_ADDRESS
   const checkResult = () => {
     const result = view(RESULT, 56), fraction = result.getFloat32(16), normal = [0, 4, 8].map(o => result.getFloat32(o));
     if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1 || !normal.every(Number.isFinite)) throw new Error('Native collision returned invalid trace data.');
-    return { fraction, normal, surfaceFlags: result.getUint32(20), contents: result.getUint32(24), allSolid: !!result.getUint8(RL.allSolid), startSolid: !!result.getUint8(RL.startSolid), gameplayReady: false };
+    return { fraction, normal, surfaceFlags: result.getUint32(20), contents: result.getUint32(24), material: readTraceMaterial(memory, result), allSolid: !!result.getUint8(RL.allSolid), startSolid: !!result.getUint8(RL.startSolid), gameplayReady: false };
   };
   let loaded = false, loadedName, mapInfo, failed = false;
   return {

@@ -20,6 +20,7 @@ import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
+import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { createRigLibrary, loadKinoWeaponStats, START_WEAPON } from './kino-adapter.mjs';
 import { createKinoEffects } from './kino-effects.mjs';
@@ -95,6 +96,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   let economy, offhand, barriers, doors, box, data, effects, feedback, recorder, finishResult = () => null, endScreen = null, spawn = null, inputRef = null;
   let disposed = false, gameOver = false, shown = null, shownWeapon = null, presenting = null, started = false, lastCamera = null, lastRender = null, lastHudKey = '', round = 0, useHeld = 0, focus = null;
   let props = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
+  const guns = bindGunAudio();
   let operatorBody=null;
   let perks=null,bottleView=null;
   const player = { health: 100, maxHealth: 100, downed: false, lastDamage: -Infinity, t: 0 };
@@ -108,7 +110,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   const worldTrace = request => doors ? doors.trace(request, clip.trace(request)) : clip.trace(request);
   function shotTrace(request) {
     const w = worldTrace(request);
-    if (request.mask !== MASK_SHOT) return w;
+    if (request.mask !== MASK_SHOT || request.skipActors) return w;
     const h = actorService?.hitTest(request.start, request.end) ?? null;
     return h && h.fraction < w.fraction ? { ...w, fraction: h.fraction, normal: [0, 0, 1], contents: 0, surfaceFlags: 0, startSolid: false, allSolid: false, actor: h } : w;
   }
@@ -175,6 +177,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       if(inventory.drinking)packet=perkDrinkPacket(packet,pmove.getState());
       inventory.setPerkScales({reload:(perks?.has('specialty_fastreload')?PERK_RELOAD_MULTIPLIER:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof')?PERK_RATE_MULTIPLIER:1,switchSpeed:pillRun?.state.active==='armamental-accomplishment'?.65:1,meleeSpeed:pillRun?.state.active==='armamental-accomplishment'?.65:1,meleeDamage:pillRun?.meleeScale??1,unlimitedAmmo:pillRun?.unlimitedAmmo,fireWhileSprint:pillRun?.fireWhileSprint,stockFire:pillRun?.stockFire});
       const p = pmove.step(packet, dt), w = inventory.step(packet, dt, p); debugFire.settle(w);
+      if (w.reloadAccepted) { const weapon = inventory.current?.name, empty = !!w.empty, sounds = stats[weapon]?.sounds; cueReload({ retailAudio: audio, alias: empty ? sounds?.reloadEmptySoundPlayer : sounds?.reloadSoundPlayer, gunAudio: guns.get(), weapon, empty }); }
       perks?.step(dt,{inventory,economy,player:p});
       const motion=weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt);viewAds=motion.adsBlend;renderer?.setViewmodelMotion(motion);
       projectiles?.step(dt);
@@ -233,7 +236,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
         if(selfDamage){const t=worldTrace({start:origin,end:centre,mask:MASK_SHOT});if(!t.startSolid&&t.fraction>=.99)damagePlayer(selfDamage,{weapon:p.weapon,mod:'MOD_PROJECTILE_SPLASH'});}
         for(const a of ai?.state.actors??[]){if(a.state==='dead')continue;const target=[a.pos[0],a.pos[1],a.pos[2]+30],amount=radiusDamageAt(Math.hypot(...target.map((n,i)=>n-origin[i])),{radius:p.stats.explosionRadius,inner:p.stats.explosionInnerDamage,outer:p.stats.explosionOuterDamage});if(!amount)continue;const t=worldTrace({start:origin,end:target,mask:MASK_SHOT});if(!t.startSolid&&t.fraction>=.99)pendingActorHits.push({actor:{actorId:a.handle??a.id,hitLocation:'torso_upper'},point:origin,damage:amount,weapon:p.weapon,mod:'MOD_PROJECTILE_SPLASH'});}
       }});
-      inventory = createInventory({ stats, trace: shotTrace,onProjectile:p=>projectiles.launch(p), onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon);audio?.play(stats[shot.weapon]?.sounds?.fireSoundPlayer); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); }, meleeWeapon: stats.knife_zm ? 'knife_zm' : null });
+      inventory = createInventory({ stats, trace: shotTrace,onProjectile:p=>projectiles.launch(p), onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; cueGunshot({ retailAudio: audio, alias: s?.fireSoundPlayer ?? s?.fireSound, gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_zm ? 'knife_zm' : null });
       setLoading('Loading weapons…', .84);
       rigs = createRigLibrary(THREE, config.player?.appearance);
       inventory.give(START_WEAPON);
@@ -326,7 +329,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver,dead:!!gameOver});
       pillDispenser?.update();renderer.setPillPresentation(shown?.hands?.palm,pillRun?.animation??0,pillRun?.color);
       const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};renderer.render(endScreen?.camera?.(cameraFrame, dt) ?? cameraFrame);
-      audio?.listen(frame.camera.position,frame.camera.forward);
+      audio?.listen(frame.camera.position,frame.camera.forward); guns.listen(frame.camera.position, frame.camera.forward);
       endScreen?.poll({ wii: inputRef?.wiimote?.state ?? null, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const cross = hud?.querySelector('.kino-crosshair'), ptr = frame.camera.pointer;
       feedback?.render(ptr, inventory.state);
@@ -361,7 +364,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     dispose() {
       if (disposed) return; disposed = true; loading?.done(); loading = null;
       endScreen?.dispose();
-      audio?.dispose();bottleView?.dispose();operatorBody?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
+      audio?.dispose();guns.dispose();bottleView?.dispose();operatorBody?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { props?.dispose(); effects?.dispose(); actorService?.dispose(); } catch (error) { console.error(error); }
       try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityAsylum; } } }
