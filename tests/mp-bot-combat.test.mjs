@@ -42,12 +42,35 @@ function crateTrace(request) {
 }
 const insideCrate = p => p[0] > CRATE.min[0] && p[0] < CRATE.max[0] && p[1] > CRATE.min[1] && p[1] < CRATE.max[1] && p[2] < CRATE.max[2];
 
+test('bot curb steps land on the actual raised floor, and uncertain traces cannot bypass props', () => {
+  const trace = r => {
+    const [sx, , sz] = r.start, [ex, , ez] = r.end;
+    if (ez < sz && ex >= 20) return { fraction: (sz - 10) / (sz - ez), normal: [0, 0, 1] };
+    if (sz < 10 && sx < 20 && ex >= 20) return { fraction: (20 - sx) / (ex - sx), normal: [-1, 0, 0] };
+    return { fraction: 1, normal: [0, 0, 1] };
+  };
+  assert.deepEqual(slideBotMove(trace, [0, 0, 0], [40, 0, 0]), [40, 0, 10]);
+  for (const uncertain of [() => null, () => { throw Error('collision unavailable'); }, () => ({ fraction: NaN })]) {
+    assert.deepEqual(slideBotMove(uncertain, [0, 0, 0], [40, 0, 0]), [0, 0, 0]);
+  }
+});
+
 test('an objective leash preserves height and its correction cannot cross a prop', () => {
   assert.deepEqual(clampToDisc([200, 0, 7], [0, 0, 50], 100), [100, 0, 7]);
   const from = [600, 500, 0], goal = clampToDisc(from, [400, 500, 0], 20);
   const corrected = slideBotMove(crateTrace, from, goal, 'stand');
   assert.ok(corrected[0] >= CRATE.max[0] + 14, JSON.stringify(corrected));
   assert.equal(insideCrate(corrected), false);
+});
+
+test('embedded bot recovery cannot recurse upward through a prop', () => {
+  let calls = 0;
+  const trace = r => {
+    calls++;
+    return r.end[2] > r.start[2] ? { fraction: 1, normal: [0, 0, 1] } : { fraction: 0, startSolid: true, normal: [1, 0, 0] };
+  };
+  const result = slideBotMove(trace, [0, 0, 0], [40, 0, 0]);
+  assert.deepEqual(result, [0, 0, 18]); assert.equal(calls, 3);
 });
 
 test('bot slides stop on a prop and continue along the wall', () => {

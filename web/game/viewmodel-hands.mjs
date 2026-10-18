@@ -6,7 +6,7 @@ import { loadViewmodelMotion, createMotionSampler, WeaponViewmodel, viewmodelAct
 import { loadMpPlayerMotion, createPoseMapper } from './mp-player-anim.mjs';
 import { VIEWMODEL_OFFSET } from './kino-renderer.mjs';
 import { createPillPalm, appendPillPalm } from './pill-palm.mjs';
-import { applyQuat, posedSightPoints, sightLineFromPoints, weaponAdsProfile, applyAdsProfile, pitchQuat } from './sight-alignment.mjs';
+import { applyQuat, measurePosedSights, weaponAdsProfile, applyAdsProfile, pitchQuat } from './sight-alignment.mjs';
 
 export function handAimBlend({ action, ads, clipTime }, duration) {
   const fraction = duration > 0 ? Math.max(0, Math.min(1, clipTime / duration)) : Number(ads);
@@ -267,9 +267,9 @@ function weaponPoses(weaponMotion) {
   } catch { return { idle: null, ads: null }; }
 }
 
-export async function attachViewmodelHands({ THREE, catalog, entry, appearance, rig, get, weaponMotion = null, retailHands = null, aimPitch = 0 }) {
+export async function attachViewmodelHands({ THREE, catalog, entry, appearance, rig, get, weaponMotion = null, retailHands = null, aimPitch = 0, fetcher = fetch }) {
   if (!entry.handMotion) return null; // Older private packs remain playable.
-  const motion = await loadViewmodelMotion(entry.handMotion), { pack } = motion;
+  const motion = await loadViewmodelMotion(entry.handMotion, fetcher), { pack } = motion;
   if (!Array.isArray(pack.bind) || pack.bind.length !== pack.boneNames.length || pack.bind.some(b => b.length !== 7 || b.some(n => !Number.isFinite(n)))) throw Error('Invalid hand bind pose');
   const source = handSource(catalog, appearance);
   if (!source.outfit) throw Error('Selected soldier arms unavailable');
@@ -291,7 +291,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   try {
     const retailNamed = retailHands?.name === VIEW_HANDS || retailHands?.model?.name === VIEW_HANDS;
     const retail = retailNamed ? retailHandParts(THREE, retailHands, pack.boneNames, pack.bind, idle, resources) : [];
-    const playerMotion = await loadMpPlayerMotion();
+    const playerMotion = await loadMpPlayerMotion(fetcher);
     const prepared = [];
     for (const [asset, donorGloves] of [[source.outfit, false], ...(source.gloves.id !== source.outfit.id ? [[source.gloves, true]] : [])]) {
       const bundle = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(asset.route, asset.sha256))));
@@ -365,7 +365,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
     const q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const adsDelta=new THREE.Quaternion(),adsFrom=new THREE.Quaternion(),adsTo=new THREE.Quaternion(),adsRotation=new THREE.Quaternion(),identity=new THREE.Quaternion();
     const sightQuat=new THREE.Quaternion(),blendedQuat=new THREE.Quaternion();
-    let sightFix=null;
+    let sightFix=null, sightMeasurement=null;
     const applyHandPose = pose => {
       for (let i = 0; i < pack.boneNames.length; i++) { const at = i * 8; bones[i].matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); bones[i].matrixWorldNeedsUpdate = true; }
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;
@@ -379,8 +379,8 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
         if (posedWeapon.ads && rig.applyPose) rig.applyPose(posedWeapon.ads);
         root.quaternion.identity(); root.position.set(...handViewOrigin(entry.id, tagOrigin(), 1));
         root.updateMatrixWorld(true);
-        const points = posedSightPoints(THREE, root, rig.meshes);
-        let fix = sightLineFromPoints(points, [-VIEWMODEL_OFFSET[1], -VIEWMODEL_OFFSET[2]], { optic: !!profile?.optic });
+        sightMeasurement = measurePosedSights(THREE, root, rig.meshes, [-VIEWMODEL_OFFSET[1], -VIEWMODEL_OFFSET[2]], { optic: !!profile?.optic, cameraX: -VIEWMODEL_OFFSET[0] });
+        let fix = sightMeasurement.fix;
         fix = applyAdsProfile(fix, profile);
         if (!fix && aimPitch) fix = { q: pitchQuat(aimPitch), t: [0, 0, 0] };
         sightFix = fix;
@@ -417,6 +417,6 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
     };
     root.userData = { ...weaponRoot.userData, hands: true, gloveStyle: source.gloves.id, gloveColor: source.appearance.accessoryColors.gloves };
     rig.root = root;
-    return { update, dispose, meshes, palm, gloveStyle: source.gloves.id };
+    return { update, dispose, meshes, palm, gloveStyle: source.gloves.id, sightMeasurement, nativeHands: retail.length > 0 };
   } catch (error) { dispose(); throw error; }
 }
