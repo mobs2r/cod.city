@@ -23,6 +23,7 @@ import { createBunnyAssetGateway } from './runtime/bunny-cdn.mjs';
 import { createBackpackPreview } from './runtime/backpack-preview.mjs';
 import { createHostedPack } from './runtime/hosted-pack.mjs';
 import { createMapThumbnails } from './runtime/map-thumbnails.mjs';
+import { steamImageRoute, loadSteamImage } from './web/game/steam-emote-image.mjs';
 import { runtimeReleaseReady } from './runtime/runtime-release.mjs';
 import { packRoute } from './web/runtime/local-pack.mjs';
 import { Readable } from 'node:stream';
@@ -665,6 +666,17 @@ async function onRequest(request, response) {
     if (!account) { json(response, 401, { signedIn: false }); return; }
     try { json(response, 200, { signedIn: true, account, locker: await omerta.locker(account) }); }
     catch (error) { json(response, error?.statusCode || 502, { signedIn: true, account, error: error?.message || 'Omerta locker unavailable.' }); }
+    return;
+  }
+
+  if (requestUrl.pathname.startsWith('/api/steam-image/')) {
+    const imageUrl = steamImageRoute(requestUrl.pathname);
+    if (request.method !== 'GET' || !imageUrl) { json(response, 404, { error: 'Image unavailable.' }); return; }
+    try {
+      const image = await loadSteamImage(imageUrl);
+      response.writeHead(200, { 'Content-Type': image.type, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+      response.end(image.body);
+    } catch { json(response, 404, { error: 'Image unavailable.' }); }
     return;
   }
 

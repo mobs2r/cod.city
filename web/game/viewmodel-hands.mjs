@@ -91,6 +91,35 @@ export function filterHandTriangles(part, bones, keepHand) {
   return out.positions.length ? out : null;
 }
 
+// A third-person outfit includes shoulders and upper arms that extend behind
+// the first-person camera. Their clipped triangles can fill the whole screen,
+// especially while ADS. Retain only forearm/sleeve triangles (gloves are
+// handled separately) so the chosen uniform remains visible without a torso.
+export function filterFirstPersonSleeveTriangles(part, bones) {
+  const stride = { positions: 3, normals: 3, uvs: 2, skinIndex: 4, skinWeight: 4 };
+  const out = { ...part, ...Object.fromEntries(Object.keys(stride).map(key => [key, []])) };
+  for (let v = 0; v + 2 < part.positions.length / 3; v += 3) {
+    let shoulder = false;
+    for (let n = v; n < v + 3; n++) for (let k = 0; k < 4; k++) {
+      const name = bones[part.skinIndex[n * 4 + k]] ?? '';
+      if (part.skinWeight[n * 4 + k] > .02 && /^j_(?:shoulder|shouldertwist)_/.test(name)) shoulder = true;
+    }
+    if (shoulder) continue;
+    for (const [key, size] of Object.entries(stride)) out[key].push(...part[key].slice(v * size, (v + 3) * size));
+  }
+  return out.positions.length ? out : null;
+}
+
+export function filterCameraNearTriangles(part, minimumX) {
+  const stride = { positions: 3, normals: 3, uvs: 2, skinIndex: 4, skinWeight: 4 };
+  const out = { ...part, ...Object.fromEntries(Object.keys(stride).map(key => [key, []])) };
+  for (let v = 0; v + 2 < part.positions.length / 3; v += 3) {
+    if ([v, v + 1, v + 2].some(n => part.positions[n * 3] < minimumX)) continue;
+    for (const [key, size] of Object.entries(stride)) out[key].push(...part[key].slice(v * size, (v + 3) * size));
+  }
+  return out.positions.length ? out : null;
+}
+
 // Idle-bind skinning is identity, so moving a wrist vertex onto the nearest
 // finger bone does not change the rest pose. Authored viewhands clips then
 // curl that vertex. Sleeves stay on the shoulder and elbow.
@@ -319,7 +348,11 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       const donor = { ...bundle, bind: bundle.bind.map(b => [...b]), bones: bundle.bones.map(n => n.replace('j_shouldertwist_', 'j_shoulder_').replace('j_elbow_bulge_', 'j_elbow_')) };
       let selected = armParts(bundle, { glovesOnly: donorGloves, withoutGloves: !donorGloves && source.gloves.id !== source.outfit.id });
       const openParts=selected.map(s=>({...s,positions:[...s.positions],normals:[...s.normals],uvs:[...s.uvs],skinIndex:[...s.skinIndex],skinWeight:[...s.skinWeight]}));
-      if (retail.length) selected = selected.map(s => s.part === 'gloves' ? s : filterHandTriangles(s, bundle.bones, false)).filter(Boolean);
+      selected = selected.map(s => {
+        if (s.part === 'gloves') return s;
+        const arm = retail.length ? filterHandTriangles(s, bundle.bones, false) : s;
+        return arm ? filterFirstPersonSleeveTriangles(arm, bundle.bones) : null;
+      }).filter(Boolean);
       // Third-person finger chains do not match viewhands. Bake the authored
       // grip onto the wrist, retarget, then weight each vertex to the nearest
       // viewhands finger so the retail clips curl the glove.
@@ -346,7 +379,11 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
         sum.applyMatrix4(unpose).toArray(s.positions, v * 3); sumN.transformDirection(unpose).toArray(s.normals, v * 3);
         s.skinIndex.splice(v * 4, 4, wrist, 0, 0, 0); s.skinWeight.splice(v * 4, 4, 1, 0, 0, 0);
       }
-      const parts = retargetGloveParts(THREE, shellGloves(selected, { hasHand: retail.length > 0 }), donor, target);
+      const tagged = pack.boneNames.indexOf('tag_weapon');
+      if (tagged < 0) throw Error('Original weapon attachment missing');
+      const minimumHandX = idle[tagged * 8 + 4] - VIEWMODEL_OFFSET[0] + 4;
+      const parts = retargetGloveParts(THREE, shellGloves(selected, { hasHand: retail.length > 0 }), donor, target)
+        .map(s => filterCameraNearTriangles(s, minimumHandX)).filter(Boolean);
       followFingerBones(parts, pack.boneNames, target.bind);
       const maps = new Map(), indexes = new Set();
       for (const s of [...parts, ...openParts]) if (s.textureIndex !== undefined && s.textureIndex !== null) indexes.add(s.textureIndex);
@@ -374,7 +411,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       const material = new THREE.MeshLambertMaterial({ map: map ?? null, color: 0xffffff, side: THREE.DoubleSide, alphaTest: .15, depthTest: true, depthWrite: true }); resources.push(material);
       if (s.part === 'gloves') { material.polygonOffset = true; material.polygonOffsetFactor = -1; material.polygonOffsetUnits = -1; }
       if (s.part !== 'skin') configurePlayerColor(THREE, material)(source.appearance.accessoryColors[s.part] ?? source.appearance);
-      const mesh = new THREE.SkinnedMesh(geometry, material); mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.renderOrder = s.part === 'gloves' ? 2 : 1; root.add(mesh); meshes.push(mesh);
+      const mesh = new THREE.SkinnedMesh(geometry, material); mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.renderOrder = s.part === 'gloves' ? 2 : 1; mesh.userData.viewmodelPart = s.part; mesh.userData.retailHand = !!s.retailHand; root.add(mesh); meshes.push(mesh);
     };
     for (const group of prepared) for (const s of group.parts) addMesh(s, s.map ?? group.maps.get(s.textureIndex));
     for (const s of retail) addMesh(s, s.map);

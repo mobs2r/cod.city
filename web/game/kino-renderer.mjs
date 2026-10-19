@@ -75,7 +75,7 @@ function anglesForward([pitch, yaw]) {
 // layers get approximate blending until Wii TEV/techset translation exists.
 // Sky portal brushes only select the sky pass. Drawing their colour map as
 // ordinary geometry creates the opaque white slabs around window openings.
-const HIDDEN_MATERIAL = /^wc?\/(shadowcaster|caulk_shadow|hdrportal_(darken|lighten)|extracam_|sky(?:_|\/|$))/;
+const HIDDEN_MATERIAL = /^wc?\/(shadowcaster|caulk_shadow|hdrportal_(darken|lighten)|extracam_|sky(?:_|\/|$)|global_black$)/;
 const DECAL_MATERIAL = /decal|_dec_|chalk|scrawl|blood|stain|poster|signs|fence|trashpile_blend/;
 const GLASS_MATERIAL = /global_glass/;
 const CHALK_MATERIAL = /chalk|scrawl/;

@@ -2,6 +2,16 @@ import { chatText, relayNameStyle } from './chat-protocol.mjs';
 import { paintRichText } from './kill-feed.mjs';
 import { readProfile } from '../profile.mjs';
 import {chatLibrary,emoteCompletion,insertEmote,localChatMessage} from './chat-emotes.mjs';
+import { steamEmoteProxyPath } from './steam-emote-image.mjs';
+
+const displayImage = emote => emote.provider === 'steam' ? steamEmoteProxyPath(emote.url) || emote.url : emote.url;
+const showMissingImage = (img, code) => {
+  img.onerror = () => {
+    const fallback = img.ownerDocument.createElement('span');
+    fallback.className = 'match-emote-missing'; fallback.textContent = code;
+    img.replaceWith(fallback);
+  };
+};
 
 export function mountMatchChat({ parent, canvas, net, input, capture, freePointer = false }) {
   const doc = parent.ownerDocument, win = doc.defaultView, abort = new AbortController();
@@ -23,7 +33,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
     if(!open||!picker.hidden||field.selectionStart!==field.selectionEnd||!completion?.matches.length){hideSuggestions();return;}
     if(previous?.start!==completion.start||previous?.end!==completion.end)selected=0;
     selected=Math.min(selected,completion.matches.length-1);suggestions.replaceChildren();
-    completion.matches.forEach((e,i)=>{const b=doc.createElement('button');b.type='button';b.id=`match-emote-option-${i}`;b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===selected));const img=doc.createElement('img');img.src=e.url;img.alt='';img.referrerPolicy='no-referrer';b.append(img,doc.createTextNode(e.code));b.onpointerdown=e=>e.preventDefault();b.onclick=()=>insert(e,completion.start,completion.end);suggestions.append(b);});
+    completion.matches.forEach((e,i)=>{const b=doc.createElement('button');b.type='button';b.id=`match-emote-option-${i}`;b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===selected));const img=doc.createElement('img');img.src=displayImage(e);img.alt='';img.referrerPolicy='no-referrer';showMissingImage(img,e.code);b.append(img,doc.createTextNode(e.code));b.onpointerdown=e=>e.preventDefault();b.onclick=()=>insert(e,completion.start,completion.end);suggestions.append(b);});
     suggestions.hidden=false;field.setAttribute('aria-expanded','true');field.setAttribute('aria-activedescendant',`match-emote-option-${selected}`);
   }
   async function loadLibrary(){
@@ -71,7 +81,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
     const matches = library.filter(e => e.name.toLowerCase().includes(search.value.trim().toLowerCase()));
     for (const e of matches.slice(offset, offset + 80)) {
       const button = doc.createElement('button'); button.type = 'button'; button.title = e.code; button.setAttribute('aria-label', e.code);
-      const img = doc.createElement('img'); img.src = e.url; img.alt = e.code; img.referrerPolicy = 'no-referrer'; img.loading = 'lazy'; button.append(img);
+      const img = doc.createElement('img'); img.src = displayImage(e); img.alt = e.code; img.referrerPolicy = 'no-referrer'; img.loading = 'lazy'; showMissingImage(img,e.code); button.append(img);
       button.onclick = () => insert(e);
       grid.append(button);
     }

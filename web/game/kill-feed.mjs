@@ -1,4 +1,5 @@
 import { chatParts, relayNameStyle } from './chat-protocol.mjs';
+import { steamEmoteProxyPath } from './steam-emote-image.mjs';
 
 const stem = value => String(value ?? '').toLowerCase().replace(/_(?:upgraded|pap|zm|mp|sp)$/g, '').replace(/_upgraded/g, '');
 
@@ -89,7 +90,8 @@ export function paintRichText(parent, text, emotes = []) {
     if (typeof part === 'string') { parent.append(doc.createTextNode(part)); continue; }
     const img = doc.createElement('img');
     img.className = 'chat-emote';
-    img.src = part.url; img.alt = part.code; img.title = `${part.code} · ${part.provider || 'emote'}`;
+    img.src = part.provider === 'steam' ? steamEmoteProxyPath(part.url) || part.url : part.url;
+    img.alt = part.code; img.title = `${part.code} · ${part.provider || 'emote'}`;
     const provider = part.provider || 'steam';
     if (img.dataset) img.dataset.provider = provider; else img.setAttribute?.('data-provider', provider);
     img.referrerPolicy = 'no-referrer'; img.decoding = 'async';

@@ -36,6 +36,7 @@ test('menu house casing, round tallies, separate enemy cues and compact hip fram
   assert.notEqual(enemySound('dog','death'),enemySound('zombie','death'));assert.notEqual(enemySound('quad','ambient'),enemySound('zombie','ambient'));assert.match(POWERUP_ANNOUNCERS.full_ammo,/ann_maxammo/);
   assert.ok(viewmodelFov('ray_gun_zm')>viewmodelFov('mp40_zm'));assert.equal(viewmodelFov('ray_gun_zm',1),65);
   assert.equal(materialPresentation('wc/sky_day',false).hidden,true);assert.notEqual(materialPresentation('w/eb_art_window_white_grimy',true).hidden,true);
+  assert.equal(materialPresentation('w/global_black', false).hidden, true, 'Kino void-mask geometry must not occlude playable rooms');
 });
 test('game binds cue manifests and pill controls without changing account inventory',async()=>{
   const code=await readFile(new URL('../web/game/kino-adapter.mjs',import.meta.url),'utf8');assert.match(code,/onProjectile:/);assert.match(code,/explosionInnerDamage/);assert.match(code,/recorder\?\.assist/);assert.match(code,/data-pill/);
