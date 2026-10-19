@@ -34,7 +34,7 @@ import { RECON_BODY } from './bot-cosmetics.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createFiringRangeTargets } from './firing-range-targets.mjs';
 import { createNuketownMannequins } from './nuketown-mannequins.mjs';
-import { createMapSnow } from './map-snow.mjs';
+import { createMapSnow, snowProfile } from './map-snow.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { viewmodelFov } from './viewmodel-framing.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
@@ -477,7 +477,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const mannequinVisuals = new Map();
       const decorations = await placeNativeDecorations({ renderer, session, entities: entities.entities, loose: isLooseProp, onPlaced: (e, instance) => mannequinVisuals.set(e, instance) });
       if (entry.map === 'mp_nuked') mannequins = createNuketownMannequins({ entities: entities.entities, placed: mannequinVisuals, session, renderer, onBreak: event => { fire('mannequin_break', event); if (!event.remote) net?.relay('map_prop', { type: 'mannequin', id: event.id }); } });
-      if (['mp_array', 'mp_mountain'].includes(entry.map)) mapSnow = createMapSnow({ THREE, scene: renderer.scene, trace: sectorTrace, ceiling: renderer.stats.bounds?.maxs?.[2] });
+      if (['mp_array', 'mp_mountain'].includes(entry.map)) mapSnow = createMapSnow({ THREE, scene: renderer.scene, trace: sectorTrace, ceiling: renderer.stats.bounds?.maxs?.[2], ...snowProfile(entry.map) });
       looseProps = createLooseProps({ trace: sectorTrace, placements: [...(statics.loose ?? []), ...(decorations.loose ?? [])] });
       shown = first; shownWeapon = loadout.primary;
       // Other players: original multiplayer bodies (resident in the map zone)

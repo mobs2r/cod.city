@@ -2,12 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../web/vendor/three/three.module.js';
 import { atmosphereProfile, createMapAtmosphere } from '../web/game/map-atmosphere.mjs';
-import { createMapSnow } from '../web/game/map-snow.mjs';
+import { createMapSnow, snowProfile } from '../web/game/map-snow.mjs';
+import { statePresentation } from '../web/game/kino-renderer.mjs';
 
 test('native maps get distinct atmospheric palettes without replacing their lightmaps', () => {
   assert.equal(atmosphereProfile('maps/zombie_theater.d3dbsp').kind, 'interior');
   assert.equal(atmosphereProfile('maps/mp/mp_mountain.d3dbsp').kind, 'alpine');
+  assert.notDeepEqual(atmosphereProfile('mp_array').fog, atmosphereProfile('mp_mountain').fog, 'storm palettes retain each map identity');
+  assert.ok(atmosphereProfile('mp_array').sunScale < atmosphereProfile('mp_mountain').sunScale);
   assert.equal(atmosphereProfile('maps/mp/mp_nuked.d3dbsp').kind, 'daylight');
+  assert.ok(snowProfile('mp_array').wind > snowProfile('mp_mountain').wind);
+  assert.ok(snowProfile('mp_array').count > snowProfile('mp_mountain').count);
   const atmo = createMapAtmosphere(THREE, { map: 'mp_array', outdoor: true });
   const material = new THREE.MeshBasicMaterial({ lightMap: new THREE.Texture() });
   const lightMap = material.lightMap;
@@ -48,5 +53,29 @@ test('a failed roof trace never renders a flake inside uncertain geometry', () =
   snow.step(.016, [0, 0, 0]);
   assert.equal(snow.stats.visible, 0);
   assert.equal(snow.stats.traces, 2);
+  snow.dispose();
+});
+
+test('coplanar Array snow-grunge decals get a small depth bias without changing their blend', () => {
+  const snow = statePresentation({ name: 'w/rus_dec_snow_grunge5', sortKey: 12, stateBits: [422089061, 12] }, true);
+  const base = statePresentation({ name: 'w/rus_metal_steel', sortKey: 4, stateBits: [422089061, 12] }, true);
+  assert.equal(snow.polygonOffset, 1);
+  assert.equal(base.polygonOffset, 0);
+  assert.deepEqual(snow.blend, base.blend);
+  assert.equal(snow.depthWrite, false);
+});
+
+test('nearby snow gets first collision budget after movement and invalid traces stay hidden', () => {
+  const scene = new THREE.Scene(), sampled = [];
+  // Six random draws per flake: first is far, second is next to the player.
+  const draws = [0, 0, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5]; let draw = 0;
+  const snow = createMapSnow({ THREE, scene, count: 2, traceBudget: 1, random: () => draws[draw++ % draws.length],
+    trace: request => { sampled.push(request.start.slice()); return { fraction: sampled.length === 1 ? 2 : .5, startSolid: false }; } });
+  snow.step(.016, [0, 0, 0]);
+  assert.equal(sampled.length, 1);
+  assert.ok(Math.abs(sampled[0][0]) < 240 && Math.abs(sampled[0][1]) < 240, 'near column was checked first');
+  assert.equal(snow.stats.visible, 0, 'out-of-range collision fraction is not trusted');
+  snow.step(.016, [0, 0, 0]);
+  assert.equal(snow.stats.visible, 1);
   snow.dispose();
 });

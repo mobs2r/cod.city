@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { loadNativeMpSession } from '../runtime/native-mp-session.mjs';
 import { createKinoRenderer } from '../game/kino-renderer.mjs';
 import { placeNativeSkybox, placeNativeStaticModels, placeNativeDecorations } from '../game/native-scene-props.mjs';
-import { createMapSnow } from '../game/map-snow.mjs';
+import { createMapSnow, snowProfile } from '../game/map-snow.mjs';
 
 const status = document.querySelector('#status'), canvas = document.querySelector('canvas'), load = document.querySelector('#load');
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -68,7 +68,7 @@ load.onclick = async () => {
     const start = entities.spawns.tdm.start[0]?.[0] ?? entities.spawns.tdm.respawn[0] ?? entities.spawns.ffa.respawn[0]; if (!start) throw Error('Native player spawn is missing.');
     spawns = [start, ...entities.spawns.ffa.respawn.filter(s => s !== start)]; selectSpawn(0);
     document.querySelector('#spawn').disabled = false;
-    if (['mp_array', 'mp_mountain'].includes(map)) snow = createMapSnow({ THREE, scene: renderer.scene, trace: q => session.trace(q), ceiling: renderer.stats.bounds.maxs[2] });
+    if (['mp_array', 'mp_mountain'].includes(map)) snow = createMapSnow({ THREE, scene: renderer.scene, trace: q => session.trace(q), ceiling: renderer.stats.bounds.maxs[2], ...snowProfile(map) });
     frame = requestAnimationFrame(render);
   } catch (e) { status.textContent = 'Renderer check failed: ' + e.message; console.error(e); }
   finally { load.disabled = false; }

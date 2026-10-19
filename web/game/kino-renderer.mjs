@@ -116,7 +116,11 @@ export function decodeStateBits(stateBits) {
 export function statePresentation(material, hasAlpha) {
   const s = decodeStateBits(material?.stateBits);
   if (!s) return null;
-  const look = { depthWrite: s.depthWrite, sortKey: material.sortKey ?? 0, polygonOffset: s.polygonOffset === 3 ? 0 : s.polygonOffset, state: s };
+  // Array's translucent snow-grunge decals are coplanar with their cylinders
+  // but request no retail depth bias. WebGL's depth precision makes them
+  // flicker at range; apply a minimal presentation-only bias to those decals.
+  const snowDecal = /(?:^|\/)\w*_dec_snow_grunge/i.test(material?.name ?? '');
+  const look = { depthWrite: s.depthWrite, sortKey: material.sortKey ?? 0, polygonOffset: snowDecal && !s.polygonOffset ? 1 : s.polygonOffset === 3 ? 0 : s.polygonOffset, state: s };
   if (s.op === 'none') return { ...look, alphaTest: s.alphaTest === 'ge128' ? .5 : s.alphaTest === 'gt0' ? .01 : hasAlpha && s.alphaTest !== 'none' ? .5 : 0 };
   if ((s.src === 'zero' && s.dst === 'srcColor') || (s.src === 'dstColor' && s.dst === 'zero')) return { ...look, transparent: true, multiply: true };
   if (s.dst === 'one' && (s.src === 'one' || s.src === 'srcAlpha')) return { ...look, transparent: true, additive: true, srcAlpha: s.src === 'srcAlpha' };
@@ -201,9 +205,6 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const outdoor = !!worldspawn?.skyboxModel, clear = outdoor ? 0x1b2730 : 0x07090b;
   scene.background = new THREE.Color(clear); scene.fog = new THREE.Fog(clear, outdoor ? 2600 : 1800, outdoor ? 8500 : 6000);
   const ambient = worldspawn?.ambientColor ?? [.57, .61, .65], sun = worldspawn?.sunColor ?? [.82, .76, .67];
-  scene.add(new THREE.AmbientLight(new THREE.Color(...ambient), .78 * (Number.isFinite(worldspawn?.ambientIntensity) ? worldspawn.ambientIntensity / .4 : 1)));
-  scene.add(new THREE.HemisphereLight(outdoor ? 0xbfd7df : 0xe9e2d6, outdoor ? 0x27301f : 0x2a2420, outdoor ? .5 : .38));
-  const sunLight = new THREE.DirectionalLight(new THREE.Color(...sun), 1.15 * (Number.isFinite(worldspawn?.sunLight) ? worldspawn.sunLight : 1));
   const toSun = worldspawn?.sunDirection ? anglesForward(worldspawn.sunDirection) : [.3, .4, .86];
   const worldBounds = { mins: [Infinity, Infinity, Infinity], maxs: [-Infinity, -Infinity, -Infinity] };
   for (const surface of world.surfaces) if (surface.bounds?.length === 6) for (let i = 0; i < 3; i++) {
@@ -212,7 +213,13 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   }
   const atmosphere = createMapAtmosphere(THREE, { map: world.name, outdoor, sunDirection: toSun, sunColor: sun, baseHeight: Number.isFinite(worldBounds.mins[2]) ? worldBounds.mins[2] : 0 });
   const look = atmosphere.profile;
+  scene.add(new THREE.AmbientLight(new THREE.Color(...ambient), .78 * look.ambientScale * (Number.isFinite(worldspawn?.ambientIntensity) ? worldspawn.ambientIntensity / .4 : 1)));
+  scene.add(new THREE.HemisphereLight(outdoor && look.kind === 'alpine' ? new THREE.Color(...ambient) : outdoor ? 0xbfd7df : 0xe9e2d6, outdoor ? 0x27301f : 0x2a2420, look.hemisphere));
+  const sunLight = new THREE.DirectionalLight(new THREE.Color(...sun), 1.15 * look.sunScale * (Number.isFinite(worldspawn?.sunLight) ? worldspawn.sunLight : 1));
   scene.fog.color.setRGB(...look.fog); scene.fog.near = look.near; scene.fog.far = look.far;
+  // When the native skybox is absent or a gap exposes the clear, match the
+  // horizon to the fog instead of revealing the old dark-blue hard edge.
+  if (outdoor) scene.background.copy(scene.fog.color);
   renderer.toneMappingExposure = look.exposure;
   sunLight.position.set(toSun[0] * 1000, toSun[1] * 1000, toSun[2] * 1000); scene.add(sunLight, sunLight.target);
   const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0, bounds: worldBounds, atmosphere: look.kind, performance: budget.state };

@@ -2,13 +2,15 @@
 // No screen-sized render targets, bloom pyramid or per-frame shader recompiles.
 export function atmosphereProfile(map = '', outdoor = true) {
   const name = String(map).toLowerCase();
-  const alpine = /mp_array|mp_mountain|snow|summit/.test(name);
   const theatre = /zombie_theater|kino/.test(name);
-  return theatre || !outdoor
-    ? { kind: 'interior', exposure: 1.05, density: .000045, fog: [0.018, .026, .024], near: 1800, far: 6000, falloff: .0025 }
-    : alpine
-      ? { kind: 'alpine', exposure: 1.02, density: .00017, fog: [.24, .30, .34], near: 1800, far: 7200, falloff: .0014 }
-      : { kind: 'daylight', exposure: 1.07, density: .000085, fog: [.17, .23, .27], near: 2800, far: 10000, falloff: .0018 };
+  if (theatre || !outdoor) return { kind: 'interior', exposure: 1.05, density: .000045, fog: [.018, .026, .024], near: 1800, far: 6000, falloff: .0025, ambientScale: 1, sunScale: 1, hemisphere: .38 };
+  // Array's overcast sky and Summit's brighter, broken cloud cover share
+  // snow, but not a single flat grey lighting preset. Retail lightmaps remain
+  // authoritative; these values tune unbaked props and aerial perspective.
+  if (/mp_array/.test(name)) return { kind: 'alpine', exposure: 1.03, density: .00021, fog: [.19, .26, .31], near: 1500, far: 6800, falloff: .0015, ambientScale: .96, sunScale: .88, hemisphere: .56 };
+  if (/mp_mountain|summit/.test(name)) return { kind: 'alpine', exposure: 1.07, density: .00015, fog: [.28, .31, .35], near: 1900, far: 7500, falloff: .0015, ambientScale: 1, sunScale: 1, hemisphere: .5 };
+  if (/snow/.test(name)) return { kind: 'alpine', exposure: 1.04, density: .00017, fog: [.24, .30, .34], near: 1800, far: 7200, falloff: .0014, ambientScale: 1, sunScale: 1, hemisphere: .5 };
+  return { kind: 'daylight', exposure: 1.07, density: .000085, fog: [.17, .23, .27], near: 2800, far: 10000, falloff: .0018, ambientScale: 1, sunScale: 1, hemisphere: .5 };
 }
 
 export function createMapAtmosphere(THREE, { map, outdoor, sunDirection = [.3, .4, .86], sunColor = [.82, .76, .67], baseHeight = 0 } = {}) {
