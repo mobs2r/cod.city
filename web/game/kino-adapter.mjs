@@ -595,8 +595,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       const displayName = id => weaponDisplayName({ id, name: id });
       session = await loadNativeKinoSession(manifest, { retainExecutables: true, onProgress: p => setLoading((STAGES[p.stage] ?? p.stage) + (p.total ? ` ${p.completed + 1}/${p.total}` : '') + '…', p.stage === 'zone' ? .05 + .35 * p.completed / p.total : p.stage === 'world-stream' ? .45 + .35 * p.completed / p.total : null) });
       if (disposed) throw new Error('Match cancelled.');
-      const world = await session.loadWorld();
-      const entities = await session.loadEntities();
+      const [world, entities] = await Promise.all([session.loadWorld(), session.loadEntities()]);
       const startingPoints = zombieStartingPoints(session.stringTable('mp/zombiemode.csv'), 1, 1);
       setLoading('Starting original movement routines…', .85);
       const [moduleBytes, wasmBinary] = await Promise.all([verifiedNativeBytes(manifest.movement.module), verifiedNativeBytes(manifest.movement.wasm)]);

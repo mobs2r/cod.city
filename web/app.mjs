@@ -300,7 +300,13 @@ function seedLocalDevProfile(status) {
 }
 function availability(mode) { return launchAvailability(matchConfig(mode), { slices: state.slices, adapter: adapterFor(mode), preview: previewFor(mode) }); }
 // Closing the menu leaves the lobby, except when the menu closes because the match it found is starting.
-$('#mode-dialog').addEventListener('close', () => { if (matchmaking.state.phase !== 'idle' && !state.launching && !state.netMatch) matchmaking.leave(); state.menuScreen = 'main'; state.menuOverlay = null; syncLocalJoin(null); });
+$('#mode-dialog').addEventListener('close', () => {
+  // Launch closes the modal before streaming begins. Do not treat that close
+  // as a player leaving the lobby or reset the screen we may need on failure.
+  if (state.launching) { syncLocalJoin(null); return; }
+  if (matchmaking.state.phase !== 'idle' && !state.netMatch) matchmaking.leave();
+  state.menuScreen = 'main'; state.menuOverlay = null; syncLocalJoin(null);
+});
 function openMode(index) {
   const channel = HOME_CHANNELS[index];
   if (!channel) return;
@@ -601,11 +607,13 @@ async function launchMode(mode) {
   if (!modeOpen(mode)) { openProfile(); return; }
   if (state.launching || !availability(mode).available || (!state.netMatch && comingSoon(mode))) return;
   state.launching = true; renderModeView();
-  await beginProgressionTicket(mode, state.maps[mode]);
+  const menuWasOpen = $('#mode-dialog').open;
+  if (menuWasOpen) $('#mode-dialog').close();
+  $('#game-shell').inert = true;
   const root = document.createElement('section'); root.className = 'city-match';
-  root.innerHTML = '<canvas tabindex="0" aria-label="Game view"></canvas><button class="city-button city-match-leave" aria-label="Leave match">Back to channels</button>';
+  root.innerHTML = '<canvas tabindex="0" aria-label="Game view"></canvas><button class="city-button city-match-leave" aria-label="Leave match" hidden>Back to channels</button>';
   document.body.append(root); document.body.classList.add('match-loading');
-  const leave = () => { state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('in-match', 'match-loading'); endNetMatch(); if(mode==='zombies')void refreshPills(); };
+  const leave = () => { state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('in-match', 'match-loading'); $('#game-shell').inert = false; endNetMatch(); if(mode==='zombies')void refreshPills(); };
   root.querySelector('button').onclick = leave;
   // Adapter end screens (Kino game over): Back to menu leaves; Restart starts a
   // fresh match of the same mode (new adapter, so everything resets).
@@ -616,6 +624,7 @@ async function launchMode(mode) {
     else { state.modePage = returnToDirector ? 'reserved' : 'lobby'; state.menuScreen = 'main'; renderModeView(); showDialog('mode-dialog'); focusCodMenu($('#mode-view')); }
   });
   try {
+    await beginProgressionTicket(mode, state.maps[mode]);
     state.adapter = adapterFor(mode, true);
     // A load that never settles surfaces as an error instead of an endless "Loading…".
     let timer;
@@ -626,15 +635,17 @@ async function launchMode(mode) {
         onRuntimeError: error => { leave(); console.error(error); } }), timeout]);
     } finally { clearTimeout(timer); }
     if (!root.isConnected) { state.session?.dispose(); state.session = null; return; }
-    $('#mode-dialog').close(); document.body.classList.remove('match-loading'); document.body.classList.add('in-match');
+    document.body.classList.remove('match-loading'); document.body.classList.add('in-match');
+    root.querySelector('button').hidden = false;
     root.querySelector('canvas').onclick = () => state.session?.capture();
     root.querySelector('canvas').focus({ preventScroll: true });
   } catch (error) {
     console.error('Match launch failed:', error);
-    state.session?.dispose(); state.session = null; state.adapter?.dispose(); root.remove(); document.body.classList.remove('match-loading');
+    state.session?.dispose(); state.session = null; state.adapter?.dispose(); root.remove(); document.body.classList.remove('match-loading'); $('#game-shell').inert = false;
     state.launchError = 'Could not start: ' + error.message;
     // A found match that can't start here goes back to the menu with the reason.
     if (state.netMatch) { state.menuScreen = 'notice'; endNetMatch(); }
+    if (menuWasOpen) { renderModeView(); showDialog('mode-dialog'); focusCodMenu($('#mode-view')); }
   } finally { state.launching = false; if ($('#mode-dialog').open) renderModeView(); }
 }
 // Local play (split screen, 2-4 players on this PC): Zombies co-op on Kino and
@@ -664,16 +675,19 @@ function syncLocalJoin(mode) {
 async function launchLocal(mode, players) {
   if (state.launching || state.session || !localPlayOpen(mode)) return;
   state.launching = true; syncLocalJoin(null); renderModeView();
-  await beginProgressionTicket(mode, state.maps[mode]);
+  const menuWasOpen = $('#mode-dialog').open;
+  if (menuWasOpen) $('#mode-dialog').close();
+  $('#game-shell').inert = true;
   const root = document.createElement('section'); root.className = 'city-match';
-  root.innerHTML = '<button class="city-button city-match-leave" aria-label="Leave match">Back to channels</button>';
+  root.innerHTML = '<button class="city-button city-match-leave" aria-label="Leave match" hidden>Back to channels</button>';
   document.body.append(root); document.body.classList.add('match-loading');
   const backToLocal = () => { state.modePage = 'lobby'; state.menuScreen = 'local'; renderModeView(); showDialog('mode-dialog'); focusCodMenu($('#mode-view')); };
-  const leave = () => { state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('in-match', 'match-loading'); };
+  const leave = () => { state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('in-match', 'match-loading'); $('#game-shell').inert = false; };
   root.querySelector('button').onclick = () => { leave(); backToLocal(); };
   // End screens: Back to menu (and a client's Restart) return to the join screen; the host restarts in place.
   root.addEventListener('codcity:match-exit', () => { leave(); backToLocal(); });
   try {
+    await beginProgressionTicket(mode, state.maps[mode]);
     let timer;
     const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Loading took longer than the limit and was stopped. Check the console for the stage that stalled.')), LAUNCH_TIMEOUT_MS * players.length); });
     try {
@@ -682,11 +696,13 @@ async function launchLocal(mode, players) {
         onRuntimeError: error => { leave(); console.error(error); } }), timeout]);
     } finally { clearTimeout(timer); }
     if (!root.isConnected) { state.session?.dispose(); state.session = null; return; }
-    $('#mode-dialog').close(); document.body.classList.remove('match-loading'); document.body.classList.add('in-match');
+    document.body.classList.remove('match-loading'); document.body.classList.add('in-match');
+    root.querySelector('button').hidden = false;
   } catch (error) {
     console.error('Local match launch failed:', error);
-    state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('match-loading');
+    state.session?.dispose(); state.session = null; root.remove(); document.body.classList.remove('match-loading'); $('#game-shell').inert = false;
     state.launchError = 'Could not start local play: ' + error.message;
+    if (menuWasOpen) { renderModeView(); showDialog('mode-dialog'); focusCodMenu($('#mode-view')); }
   } finally { state.launching = false; if ($('#mode-dialog').open) renderModeView(); }
 }
 function persistProfile() {
@@ -844,7 +860,7 @@ setInterval(() => { if (!document.hidden) refreshAccountAccess(); }, 30000);
 addEventListener('focus', refreshAccountAccess);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAccountAccess(); });
 // The local-play join screen reads every pad itself (A joins, B leaves).
-mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.session && !state.localJoin });
+mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.launching && !state.session && !state.localJoin });
 let catalogLoading = false;
 async function loadCatalog() {
   if (catalogLoading) return;

@@ -13,11 +13,11 @@ const motion = async entry => {
   const data = Float32Array.from({ length: bytes.length / 4 }, (_, i) => bytes.readFloatLE(i * 4));
   return { pack, actions: viewmodelActions(pack), sample: createMotionSampler(pack, data) };
 };
-test('six native gun and optic ADS measurements remain in the animated mount frame', async t => {
+test('native pistol, rifle, SMG, shotgun, LMG, wonder-weapon and optic ADS mounts stay in frame', async t => {
   let catalog;
   try { catalog = JSON.parse(await readFile(new URL('../.runtime/customization/catalog.json', import.meta.url))); }
   catch (e) { if (e.code === 'ENOENT') return t.skip('Build the local verified armory first.'); throw e; }
-  for (const id of ['m1911_zm', 'mp5k_zm', 'mp40_zm', 'ray_gun_zm', 'galil_zm', 'aug_acog_zm']) {
+  for (const id of ['m1911_zm', 'm1911_upgraded_zm', 'm14_zm', 'm16_zm', 'ak74u_zm', 'mp5k_zm', 'mp40_zm', 'mpl_zm', 'pm63_zm', 'cz75dw_zm', 'ithaca_zm', 'spas_zm', 'aug_acog_zm', 'galil_zm', 'commando_zm', 'hk21_zm', 'ray_gun_zm', 'thundergun_zm']) {
     const entry = catalog.weapons.find(w => w.id === id);
     assert.ok(entry?.motion && entry?.handMotion, id + ' native tracks');
     const [hands, weapon, bundle] = await Promise.all([motion(entry.handMotion), motion(entry.motion), readFile(asset(entry.route, '.json')).then(JSON.parse)]);
@@ -38,9 +38,8 @@ test('six native gun and optic ADS measurements remain in the animated mount fra
       const measured = measurePosedSights(THREE, root, rig.meshes, [3.4, 3.9], { optic, cameraX: -10 }), fix = measured.fix;
       assert.ok(fix, id + ' has a bounded sight correction');
       assert.ok([...fix.q, ...fix.t].every(Number.isFinite));
-      const selected = measured.source === 'mesh-fallback' ? points : posedSightPoints(THREE, root, rig.meshes, { part: optic ? 'optic' : 'iron' });
-      const rearX = selected.reduce((min, p) => Math.min(min, applyQuat(fix.q, p)[0] + fix.t[0] + 10), Infinity);
-      assert.ok(rearX >= 6 - 1e-5, id + ' sight geometry stays in front of the camera');
+      const rearX = applyQuat(fix.q, measured.anchor)[0] + fix.t[0] + 10;
+      assert.ok(rearX >= 6 - 1e-5, id + ' selected rear sight stays in front of the camera');
       t.diagnostic(id + ': ' + measured.source + ', mount correction ' + fix.t.map(n => n.toFixed(3)).join(', '));
     } finally { rig.dispose(); material.dispose(); }
   }

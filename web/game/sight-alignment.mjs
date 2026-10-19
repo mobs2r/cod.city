@@ -43,15 +43,17 @@ export function measurePosedSights(THREE, root, meshes, targetYZ, { optic = fals
   const tagged = posedSightPoints(THREE, root, meshes, { part: optic ? 'optic' : 'iron' });
   const finish = (points, source) => {
     let fix = sightLineFromPoints(points, targetYZ, { optic });
+    const anchor = fix?.rear ?? null;
     if (fix && Number.isFinite(cameraX)) {
       // Native hand/tag positions can put the rear sight behind our separate
       // viewmodel camera. Y/Z alignment alone then looks down inside the gun.
-      // Keep the selected sight geometry at least six units in front of it.
-      const rearX = points.reduce((min, p) => Math.min(min, applyQuat(fix.q, p)[0]), Infinity);
+      // Use the selected rear sight, not a stock/body vertex behind it.
+      const rearX = applyQuat(fix.q, anchor)[0];
       const forward = Math.max(0, cameraX + 6 - rearX);
-      fix = forward <= 24 ? { ...fix, t: [forward, fix.t[1], fix.t[2]] } : null;
+      fix = forward <= 32 ? { ...fix, t: [forward, fix.t[1], fix.t[2]] } : null;
     }
-    return { fix, source, points: points.length };
+    if (fix) fix = { q: fix.q, t: fix.t };
+    return { fix, source, points: points.length, anchor };
   };
   const measured = finish(tagged, 'native-sight-geometry');
   if (measured.fix) return measured;
@@ -178,20 +180,22 @@ export function sightLineFromPoints(points, targetYZ = [0, 0], options = {}) {
     if (p[0] >= frontCut) { frontBand.push(p); if (!front || p[2] > front[2]) front = p; }
   }
   if (options.optic) {
-    const optic = alignSightLine(boreCenter(rearBand), boreCenter(frontBand), targetYZ);
-    if (optic) return optic;
+    const bore = boreCenter(rearBand), optic = alignSightLine(bore, boreCenter(frontBand), targetYZ);
+    if (optic) return { ...optic, rear: bore };
   }
   const notch = sightNotch(rearBand);
-  if (notch) rear = notch;
-  if (rear) {
+  const highestRear = rear;
+  for (const candidate of notch ? [notch, highestRear] : [highestRear]) {
+    if (!candidate) continue;
     let post = null;
     for (const p of frontBand) {
-      if (Math.abs(p[1] - rear[1]) > 1.25) continue;
+      if (Math.abs(p[1] - candidate[1]) > 1.25) continue;
       if (!post || p[2] > post[2]) post = p;
     }
-    if (post) front = post;
+    const aligned = alignSightLine(candidate, post ?? front, targetYZ);
+    if (aligned) return { ...aligned, rear: candidate };
   }
-  return alignSightLine(rear, front, targetYZ);
+  return null;
 }
 
 // Aimed viewmodel FOV and optic-bore selection. The measured sight line is

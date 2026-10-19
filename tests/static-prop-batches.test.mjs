@@ -34,3 +34,21 @@ test('loose props keep movable ordinary instances, never immutable batches', asy
   assert.equal(result.loose.length, 1); assert.equal(grouped.length, 2); assert.equal(renderer.stats.staticModelPlacements, 3);
   result.loose[0].place([15, 0, 0]); assert.deepEqual(moved.at(-1), [15, 0, 0]);
 });
+
+test('streamed static models load with bounded concurrency and retain placement order', async () => {
+  const waiting = [], placed = [], world = { staticModels: Array.from({ length: 6 }, (_, i) => ({ ...placement(i), name: `prop_${i}` })) };
+  const session = {
+    loadCharacter() { throw new Error('streamed'); },
+    loadProp(name) { return new Promise(resolve => waiting.push({ name, resolve })); },
+  };
+  const renderer = { stats: {}, addStaticProps(model, entries) { placed.push(model.name); return { instances: [], batches: [] }; } };
+  const pending = placeNativeStaticModels({ renderer, session, world });
+  assert.equal(waiting.length, 4, 'first four streams begin without waiting on each other');
+  waiting.splice(0, 4).forEach(({ name, resolve }) => resolve({ name, surfaces: [] }));
+  await Promise.resolve();
+  assert.equal(waiting.length, 2, 'remaining streams begin as slots are released');
+  waiting.splice(0).forEach(({ name, resolve }) => resolve({ name, surfaces: [] }));
+  const report = await pending;
+  assert.equal(report.placements, 6);
+  assert.deepEqual(placed, world.staticModels.map(model => model.name));
+});

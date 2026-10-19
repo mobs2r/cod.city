@@ -421,7 +421,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       loadout = mpLoadout(config.player?.loadout, stats);
       session = await loadNativeMpSession(manifest, entry.map, { onProgress: p => setLoading((STAGES[p.stage] ?? p.stage) + (p.total ? ` ${p.completed + 1}/${p.total}` : '') + '…', p.stage === 'zone' ? .05 + .45 * p.completed / p.total : p.stage === 'world-stream' ? .55 + .3 * p.completed / p.total : null) });
       if (disposed) throw new Error('Match cancelled.');
-      const world = await session.loadWorld(), entities = await session.loadEntities();
+      const [world, entities] = await Promise.all([session.loadWorld(), session.loadEntities()]);
       spawns = entities.spawns;
       setLoading('Starting original movement routines…', .88);
       const [moduleBytes, wasmBinary, movementRel] = await Promise.all([verifiedNativeBytes(manifest.movement.module), verifiedNativeBytes(manifest.movement.wasm), verifiedNativeBytes(manifest.movement.rel)]);

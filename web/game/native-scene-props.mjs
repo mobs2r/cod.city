@@ -32,16 +32,23 @@ export function placeNativeSkybox({ renderer, session, worldspawn }) {
 
 export async function placeNativeStaticModels({ renderer, session, world, loose = null }) {
   const placements = world.staticModels ?? [], models = new Map(), failed = new Map(), instances = [], batches = [], dynamic = [], immutable = new Map();
-  let count = 0;
-  for (const p of placements) {
-    if (!models.has(p.name) && !failed.has(p.name)) {
+  // Stream independent model ranges concurrently, but keep native bindings and
+  // renderer placement in authored order. A small cap avoids a burst of large
+  // XModel requests and peak-memory spikes on high-detail maps.
+  const names = [...new Set(placements.map(p => p.name))];
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(4, names.length) }, async () => {
+    while (cursor < names.length) {
+      const name = names[cursor++];
       try {
         let model;
-        try { model = session.loadCharacter(p.name); } catch (error) { if (!session.loadProp) throw error; model = await session.loadProp(p.name); }
-        models.set(p.name, characterAsProp(model));
-      }
-      catch (error) { failed.set(p.name, error.message); }
+        try { model = session.loadCharacter(name); } catch (error) { if (!session.loadProp) throw error; model = await session.loadProp(name); }
+        models.set(name, characterAsProp(model));
+      } catch (error) { failed.set(name, error.message); }
     }
+  }));
+  let count = 0;
+  for (const p of placements) {
     const model = models.get(p.name); if (!model) continue;
     const movable = !!loose?.(p);
     count++;
@@ -60,7 +67,7 @@ export async function placeNativeStaticModels({ renderer, session, world, loose 
   renderer.stats.staticModelPlacements = count;
   renderer.stats.staticModelTypes = models.size;
   renderer.stats.pendingStaticModelTypes = failed.size;
-  return { placements: placements.length, instances, batches, loose: dynamic, models: [...models.keys()], missing: [...failed.entries()].map(([name, error]) => ({ name, error })) };
+  return { placements: placements.length, instances, batches, loose: dynamic, models: names.filter(name => models.has(name)), missing: names.filter(name => failed.has(name)).map(name => ({ name, error: failed.get(name) })) };
 }
 
 // Set dressing carried as entities (not the static draw table). Objective
