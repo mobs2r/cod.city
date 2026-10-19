@@ -1,4 +1,4 @@
-const ACTIONS = ['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment','usePill','underbarrel'];
+const ACTIONS = ['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'readyKnife', 'readyGrenade', 'throwLethal', 'throwTactical', 'placeEquipment','usePill','underbarrel'];
 const STANCES = new Set(['stand', 'crouch', 'prone']), DIVES = new Set(['none', 'start', 'airborne', 'recover']);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value));
@@ -92,7 +92,7 @@ export class FPSController {
           jumpRequested: pressed.jump, diveRequested, slideRequested, pressed, aimYaw: this.aim.yaw, aimPitch: this.aim.pitch };
         // A quick click released between two movement ticks still occupies
         // one native command; holding a button continues through later ticks.
-        for (const action of ['fire', 'reload', 'use', 'melee', 'jump', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment']) packet[action] ||= pressed[action];
+        for (const action of ['fire', 'reload', 'use', 'melee', 'jump', 'switchWeapon', 'readyKnife', 'readyGrenade', 'throwLethal', 'throwTactical', 'placeEquipment']) packet[action] ||= pressed[action];
         const result = this.movement.step(packet, this.fixedStep);
         if (result?.then) throw new Error('FPS movement must run synchronously beside the native runtime.');
         // Preserve the authored orientation when Claude's cinematic hands

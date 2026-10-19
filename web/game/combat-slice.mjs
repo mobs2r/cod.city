@@ -22,7 +22,7 @@ function ensureStyle(doc) {
   doc.head.append(link);
 }
 
-export function attachCombatSlice({ parent, loadout, appearance, localId = 'local', trace, onBlast = () => {}, onVehicleShot = () => {}, contacts = () => [], teamOf = () => null, killerView = () => null, localState = () => null, THREE = null, scene = null } = {}) {
+export function attachCombatSlice({ parent, loadout, appearance, localId = 'local', trace, onBlast = () => {}, onVehicleShot = () => {}, contacts = () => [], teamOf = () => null, killerView = () => null, localState = () => null, THREE = null, scene = null, makeGrenadeVisual = null } = {}) {
   ensureStyle(parent?.ownerDocument);
   const audio = createGunAudio({ up: 'z' });
   const table = streakTable(loadout?.streaks);
@@ -200,12 +200,13 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
     replicas.delete(body.id);
   }
   function endVehicle(detonate) { if (vehicle) finish(vehicle, detonate); }
+  let grenadeSerial = 0;
   function throwGrenade(slot, packet, player) {
     const eye = [player.position[0], player.position[1], player.position[2] + (player.eyeHeight ?? 60)];
     const dir = viewForward(packet.yaw ?? 0, packet.pitch ?? 0);
     const vel = player.velocity ?? [0, 0, 0];
     const thrown = grenades.throw(slot, { origin: eye, velocity: dir.map((n, i) => n * 920 + (vel[i] ?? 0) + (i === 2 ? 200 : 0)) });
-    if (thrown) { audio?.shot({ weapon: 'special', local: true, minInterval: 0 }); say(slot === 'lethal' ? grenades.defs.lethal.name.toUpperCase() : grenades.defs.tactical.name.toUpperCase(), 1); }
+    if (thrown) { grenadeSerial++; audio?.shot({ weapon: 'special', local: true, minInterval: 0 }); say(slot === 'lethal' ? grenades.defs.lethal.name.toUpperCase() : grenades.defs.tactical.name.toUpperCase(), 1); }
     syncButtons();
   }
   function nearestEnemy(owner, pos) {
@@ -309,6 +310,7 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
   syncButtons();
   return {
     audio,
+    grenadeState() { return { lethal: grenades.defs.lethal.id, stock: grenades.stock().lethal, serial: grenadeSerial }; },
     get blocksPlayer() { return !!vehicle?.alive; },
     setAuthority(next) { authority = !!next; },
     noteKill,
@@ -393,13 +395,14 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
           live.add(grenade.id);
           let mesh = grenadeMeshes.get(grenade.id);
           if (!mesh) {
-            mesh = new THREE.Mesh(new THREE.SphereGeometry(6, 10, 8), new THREE.MeshStandardMaterial({ color: grenade.slot === 'lethal' ? 0x6d8a3c : 0xd2c078 }));
-            scene.add(mesh);
+            if (grenade.slot === 'lethal' && grenades.defs.lethal.id === 'frag') try { mesh = makeGrenadeVisual?.(grenade) ?? null; } catch { mesh = null; }
+            if (!mesh) { mesh = new THREE.Mesh(new THREE.SphereGeometry(6, 10, 8), new THREE.MeshStandardMaterial({ color: grenade.slot === 'lethal' ? 0x6d8a3c : 0xd2c078 })); scene.add(mesh); }
             grenadeMeshes.set(grenade.id, mesh);
           }
-          mesh.position.set(grenade.pos[0], grenade.pos[1], grenade.pos[2]);
+          if (mesh.setPose) mesh.setPose(grenade.pos, [0, 0, 0]);
+          else mesh.position.set(grenade.pos[0], grenade.pos[1], grenade.pos[2]);
         }
-        for (const [id, mesh] of grenadeMeshes) if (!live.has(id)) { mesh.removeFromParent(); mesh.geometry?.dispose(); mesh.material?.dispose(); grenadeMeshes.delete(id); }
+        for (const [id, mesh] of grenadeMeshes) if (!live.has(id)) { if (mesh.setPose) mesh.remove(); else { mesh.removeFromParent(); mesh.geometry?.dispose(); mesh.material?.dispose(); } grenadeMeshes.delete(id); }
       }
       if (authority) {
         for (const contact of contacts()) if (contact?.dead && botBooks.has(contact.id)) {
@@ -482,7 +485,7 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
       for (const body of [...botVehicles.values()]) finish(body, false);
       for (const id of [...replicas.keys()]) dropMesh(id);
       replicas.clear();
-      for (const mesh of grenadeMeshes.values()) { mesh.removeFromParent(); mesh.geometry?.dispose(); mesh.material?.dispose(); }
+      for (const mesh of grenadeMeshes.values()) { if (mesh.setPose) mesh.remove(); else { mesh.removeFromParent(); mesh.geometry?.dispose(); mesh.material?.dispose(); } }
       grenadeMeshes.clear();
       audio?.dispose();
       killcam.dispose();

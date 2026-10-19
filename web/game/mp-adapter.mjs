@@ -134,7 +134,7 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive${survival ? '' : ' · G lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive${survival ? '' : ' · G lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -159,6 +159,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   const matchFinishes=new Map();
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, disposed = false, lastHudKey = '', lastRender = null, lastCamera = null;
   let shown = null, shownWeapon = null, started = false, presenting = null, config = null, spawns = null, loadout = null, rules = null, viewAds = 0;
+  let selectedOffhand = null, shownGrenadeSerial = 0, lastGrenadeSerial = 0, grenadeRecover = 0, knifeSwinging = false;
   let loading = null, loadingFraction = 0, net = null, localId = 'local', netMatch = null, actorService = null, feed = [], lastPacket = null;
   // Survival / DiRECTOR state.
   let ai = null, sw = null, economy = null, effects = null, shock = null, box = null, offhand = null, focus = null, surv = { health: SURVIVAL_PLAYER.maxHealth, t: 0, lastDamage: -Infinity, downed: false, indicator: null };
@@ -328,8 +329,16 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (netMatch && !netMatch.alive) { const p = pmove.getState(); try { combat?.step(dt, { ...packet, pressed: { ...(packet.pressed ?? {}), throwLethal: false, throwTactical: false, fire: false } }, p); } catch (error) { console.error(error); } return { ...p, ...inventory.state, fireAccepted: false, ...handoff() }; }
       if (combat?.blocksPlayer) { const p = pmove.getState(); try { combat.step(dt, packet, p); } catch (error) { console.error(error); } return { ...p, ...inventory.state, fireAccepted: false, ...handoff() }; }
       packet = debugFire.packet(packet);
+      grenadeRecover = Math.max(0, grenadeRecover - dt);
+      if (packet.pressed?.readyKnife) selectedOffhand = selectedOffhand === 'knife_zm' ? null : 'knife_zm';
+      if (packet.pressed?.readyGrenade && combat?.grenadeState().lethal === 'frag' && combat.grenadeState().stock > 0) selectedOffhand = selectedOffhand === 'frag_grenade_zm' ? null : 'frag_grenade_zm';
+      if (packet.pressed?.switchWeapon || surv.downed || selectedOffhand === 'frag_grenade_zm' && combat?.grenadeState().stock === 0 && grenadeRecover === 0) selectedOffhand = null;
+      if (selectedOffhand === 'knife_zm') packet = { ...packet, fire: false, ads: false, melee: packet.fire || packet.melee, pressed: { ...packet.pressed, fire: false, melee: !!packet.pressed?.fire || !!packet.pressed?.melee } };
+      else if (selectedOffhand === 'frag_grenade_zm') packet = { ...packet, fire: false, ads: false, throwLethal: packet.fire || packet.throwLethal, pressed: { ...packet.pressed, fire: false, throwLethal: !!packet.pressed?.fire || !!packet.pressed?.throwLethal } };
       const player = pmove.step(packet, dt), w = inventory.step(packet, dt, player); debugFire.settle(w);
       try { combat?.step(dt, packet, player); } catch (error) { console.error(error); }
+      const serial = combat?.grenadeState().serial ?? 0;
+      if (serial !== lastGrenadeSerial) { lastGrenadeSerial = serial; if (selectedOffhand === 'frag_grenade_zm') grenadeRecover = .47; }
       const restored = combat?.takeRestore?.();
       if (w.reloadAccepted) { const weapon = inventory.current?.name, empty = !!w.empty; if (combat) combat.onReload(weapon, empty); else cueReload({ gunAudio: guns.get(), weapon, empty }); }
       stepWeaponPresentation(packet, dt, player, w);
@@ -348,12 +357,21 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     viewAds = motion.adsBlend;
     renderer?.setViewmodelMotion(motion);
     if (motion.ladderStep || motion.footstep) cueStep({ gunAudio: combat?.audio ?? guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint });
-    const held = inventory.current?.name;
+    const held = selectedOffhand ?? inventory.current?.name;
     if (!started) { started = true; if (shown) { const action = shown.viewmodel.supports('first_raise') ? 'first_raise' : 'idle'; shown.viewmodel.play(action, action === 'first_raise' ? { duration: Math.max(.01, (inventory.current?.stats.firstRaiseTime || 500) / 1000) } : {}); shown.raisedBefore = true; } }
     if (!held) { if (shown) { renderer.setViewmodel(null); shown = null; shownWeapon = null; } }
     else if (inventory.state.phase === 'dropping') { if (shown?.viewmodel.supports('putaway') && shown.viewmodel.action !== 'putaway') shown.viewmodel.play('putaway', { duration: Math.max(.01, (inventory.current?.stats.dropTime || 300) / 1000) }); }
     else if (held !== shownWeapon) presentWeapon(held);
-    else shown?.viewmodel.command(packet, { ...player, ...w });
+    else if (selectedOffhand === 'knife_zm') {
+      if (w.meleeing && !knifeSwinging) {
+        const swing = shown?.motion.pack.clips.find(c => /knife_melee/.test(c.name));
+        if (swing) shown.viewmodel.playClip(swing.name);
+      }
+      knifeSwinging = !!w.meleeing;
+    } else if (selectedOffhand === 'frag_grenade_zm') {
+      const serial = combat?.grenadeState().serial ?? 0;
+      if (serial !== shownGrenadeSerial && shown?.viewmodel.supports('fire')) { shownGrenadeSerial = serial; shown.viewmodel.play('fire'); }
+    } else shown?.viewmodel.command(packet, { ...player, ...w });
     if (shown) shown.rig.applyPose(shown.viewmodel.update(dt).pose);
   }
   // Bullets in survival: nearest of world/brush clip, the actor service's
@@ -370,11 +388,11 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   }
   const presentWeapon = async name => {
     const finish=matchFinishes.get(name)??null,key=name+':'+(finish??'saved');if (presenting === key) return; presenting = key;
-    const rigId = stats[name]?.rig ?? stats[name]?.rigStandIn;
+    const rigId = name === 'knife_zm' || name === 'frag_grenade_zm' ? name : stats[name]?.rig ?? stats[name]?.rigStandIn;
     let entry;
     try { entry = await rigs.load(rigId,{finish}); } catch (error) { console.error(error);if(presenting===key)presenting = null; return; }
     if (presenting === key) presenting = null;
-    if (disposed || inventory.current?.name !== name||(matchFinishes.get(name)??null)!==finish) return;
+    if (disposed || (selectedOffhand ?? inventory.current?.name) !== name||(matchFinishes.get(name)??null)!==finish) return;
     shown = entry; shownWeapon = name; renderer.setViewmodel(entry.rig.root);
     const action = entry.viewmodel.supports('first_raise') && !entry.raisedBefore ? 'first_raise' : entry.viewmodel.supports('pullout') ? 'pullout' : 'idle';
     const duration = action === 'first_raise' ? stats[name]?.firstRaiseTime : action === 'pullout' ? stats[name]?.raiseTime : null;
@@ -458,6 +476,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       rigs = createRigLibrary(THREE, config.player.appearance, { session, stats });
       inventory.give(loadout.secondary); inventory.give(loadout.primary);
       const first = await rigs.load(stats[loadout.primary].rig ?? stats[loadout.primary].rigStandIn);
+      for (const id of ['knife_zm', 'frag_grenade_zm']) void rigs.load(id).catch(error => console.warn(`${id} viewmodel unavailable:`, error.message));
       setLoading('Building original map renderer…', .96);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       operatorBody=mountLocalOperator({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
@@ -476,7 +495,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const statics = await placeNativeStaticModels({ renderer, session, world, loose: isLooseProp });
       const mannequinVisuals = new Map();
       const decorations = await placeNativeDecorations({ renderer, session, entities: entities.entities, loose: isLooseProp, onPlaced: (e, instance) => mannequinVisuals.set(e, instance) });
-      if (entry.map === 'mp_nuked') mannequins = createNuketownMannequins({ entities: entities.entities, placed: mannequinVisuals, session, renderer, onBreak: event => { fire('mannequin_break', event); if (!event.remote) net?.relay('map_prop', { type: 'mannequin', id: event.id }); } });
+      if (entry.map === 'mp_nuked') mannequins = createNuketownMannequins({ entities: entities.entities, placed: mannequinVisuals, session, renderer, onBreak: event => { fire('mannequin_break', event); if (!event.remote) net?.relay('map_prop', { type: 'mannequin', id: event.id, part: event.part }); } });
       if (['mp_array', 'mp_mountain'].includes(entry.map)) mapSnow = createMapSnow({ THREE, scene: renderer.scene, trace: sectorTrace, ceiling: renderer.stats.bounds?.maxs?.[2], ...snowProfile(entry.map) });
       looseProps = createLooseProps({ trace: sectorTrace, placements: [...(statics.loose ?? []), ...(decorations.loose ?? [])] });
       shown = first; shownWeapon = loadout.primary;
@@ -487,7 +506,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         if (message.from === localId || message.kind !== 'map_prop') return;
         const { type, id } = message.data ?? {};
         if (type === 'target' && typeof id === 'string') rangeTargets?.hit({ entity: id }, true);
-        if (type === 'mannequin' && typeof id === 'string') mannequins?.hit({ entity: id, normal: [1, 0, 0] }, true);
+        if (type === 'mannequin' && typeof id === 'string') mannequins?.hit({ entity: id, part: message.data.part, normal: [1, 0, 0] }, true);
       }) ?? null;
       const roleOf = roleFromLobby(net);
       isDirector = directorMode && roleOf(localId) === 'director';
@@ -525,7 +544,10 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         const remote = netMatch?.remotes?.get(killer)?.state;
         return remote?.pos ? place(remote.pos, remote.yaw, remote.pitch) : null;
       };
+      let grenadeWorldProp = null;
+      if (!survival && !directorMode && loadout.lethal === 'frag') void session.loadProp('weapon_m67_grenade').then(prop => { if (!disposed) grenadeWorldProp = prop; }).catch(() => {});
       if (!survival && !directorMode && hud?.parentElement) combat = attachCombatSlice({ parent: hud.parentElement, loadout: { ...loadout, streaks: config.player?.loadout?.streaks }, appearance: config.player?.appearance, localId, trace: request => sectorTrace(request), THREE, scene: renderer.scene,
+        makeGrenadeVisual: () => grenadeWorldProp ? renderer.addProp(grenadeWorldProp) : null,
         contacts: combatContacts, teamOf: combatTeam, killerView: () => ({ self: { position: pmove.getState().position, yaw: lastCamera?.yaw ?? 0, pitch: lastCamera?.pitch ?? 0 } }),
         localState: () => { const s = pmove.getState(); return { position: s.position, dead: netMatch?.alive === false, team: combatTeam(localId) }; },
         onVehicleShot: shot => { try { net?.relay('mpstreak_hit', { id: shot.id, owner: shot.owner, damage: shot.damage }); } catch {} },

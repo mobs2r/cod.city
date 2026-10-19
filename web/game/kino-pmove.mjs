@@ -63,7 +63,7 @@ export const PMOVE_ARCADE = Object.freeze({
   jumpBufferMs: 150,          // a jump pressed just before landing still fires
   autoBunnyhop: true,         // holding jump re-jumps on the landing tick
   airAccelerate: 12, airWishCap: 30,
-  airSpeedCap: 480,           // strafe-gain ceiling; dives can still exceed it
+  airSpeedCap: 0,             // no horizontal strafe-gain ceiling (Source-style)
   diveStartupMs: 0,           // dive the instant sprint is held
   diveCooldownMs: 120,
   diveBoost: 70,              // added to horizontal speed at launch
@@ -489,7 +489,9 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         groundTrace();
         return this.getState();
       }
-      if (!mantle && ps.time >= mantleLock && dive === 'none' && slide === 'none' && !onLadder && cmd.jump && cmd.forwardmove > 0 && ps.stance === 'stand' && !packet.diveRequested && !packet.slideRequested) {
+      // Held jump is for auto-hop only. A mantle requires a fresh press after
+      // releasing jump, so skimming a ledge cannot interrupt a bunnyhop.
+      if (!mantle && ps.time >= mantleLock && dive === 'none' && slide === 'none' && !onLadder && jumpPressed && cmd.forwardmove > 0 && ps.stance === 'stand' && !packet.diveRequested && !packet.slideRequested) {
         mantle = findMantle({ origin: ps.origin, forward: pml.forward, trace, mask: c.mask });
         if (mantle) { ps.sprint = false; sprintMs = 0; ps.velocity = [0, 0, 0]; jumpClear(); ps.pmTime = 0; }
       }

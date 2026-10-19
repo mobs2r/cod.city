@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handSource, handAimBlend, attachViewmodelHands, shellGloves } from '../web/game/viewmodel-hands.mjs';
+import { handSource, handAimBlend, attachViewmodelHands, shellGloves, filterHandTriangles } from '../web/game/viewmodel-hands.mjs';
 import { CLASS_WEAPONS, loadoutForMode } from '../web/profile.mjs';
 
 test('hands use the selected donor glove and preserve its color independently of the soldier', () => {
@@ -12,6 +12,13 @@ test('hands use the selected donor glove and preserve its color independently of
 });
 test('older asset packs remain playable without native hand tracks', async () => {
   assert.equal(await attachViewmodelHands({ entry:{} }), null);
+});
+test('retail fingers and customized sleeves occupy separate triangles', () => {
+  const bones = ['j_wrist_le', 'j_elbow_le'];
+  const part = { part: 'skin', positions: Array.from({ length: 18 }, (_, i) => i), normals: Array(18).fill(0), uvs: Array(12).fill(0), skinIndex: [0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0], skinWeight: Array.from({ length: 6 }, () => [1,0,0,0]).flat() };
+  assert.equal(filterHandTriangles(part, bones, true).positions.length, 9);
+  assert.equal(filterHandTriangles(part, bones, false).positions.length, 9);
+  assert.deepEqual(filterHandTriangles(part, bones, false).positions, part.positions.slice(9));
 });
 test('hand framing transitions continuously into the original centered ADS origin', () => {
   assert.equal(handAimBlend({ action:'ads_up', ads:true, clipTime:.25 }, 1), .25);

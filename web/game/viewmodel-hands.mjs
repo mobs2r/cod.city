@@ -72,6 +72,25 @@ export function armParts(bundle, { glovesOnly = false, withoutGloves = false } =
   });
 }
 
+// The retail first-person mesh supplies detailed fingers, while the selected
+// soldier supplies sleeves/forearms and the chosen glove supplies its shell.
+// Split on triangle boundaries so the two arm sources do not z-fight.
+export function filterHandTriangles(part, bones, keepHand) {
+  const stride = { positions: 3, normals: 3, uvs: 2, skinIndex: 4, skinWeight: 4 };
+  const out = { ...part, ...Object.fromEntries(Object.keys(stride).map(key => [key, []])) };
+  for (let v = 0; v + 2 < part.positions.length / 3; v += 3) {
+    let hand = 0;
+    for (let n = v; n < v + 3; n++) {
+      let weight = 0;
+      for (let k = 0; k < 4; k++) if (HAND.test(bones[part.skinIndex[n * 4 + k]] ?? '')) weight += part.skinWeight[n * 4 + k] ?? 0;
+      if (weight >= .5) hand++;
+    }
+    if ((hand >= 2) !== keepHand) continue;
+    for (const [key, size] of Object.entries(stride)) out[key].push(...part[key].slice(v * size, (v + 3) * size));
+  }
+  return out.positions.length ? out : null;
+}
+
 // Idle-bind skinning is identity, so moving a wrist vertex onto the nearest
 // finger bone does not change the rest pose. Authored viewhands clips then
 // curl that vertex. Sleeves stay on the shoulder and elbow.
@@ -290,7 +309,8 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   const dispose = () => { root.removeFromParent();palm.root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
   try {
     const retailNamed = retailHands?.name === VIEW_HANDS || retailHands?.model?.name === VIEW_HANDS;
-    const retail = retailNamed ? retailHandParts(THREE, retailHands, pack.boneNames, pack.bind, idle, resources) : [];
+    const retail = (retailNamed ? retailHandParts(THREE, retailHands, pack.boneNames, pack.bind, idle, resources) : [])
+      .map(part => filterHandTriangles(part, pack.boneNames, true)).filter(Boolean);
     const playerMotion = await loadMpPlayerMotion(fetcher);
     const prepared = [];
     for (const [asset, donorGloves] of [[source.outfit, false], ...(source.gloves.id !== source.outfit.id ? [[source.gloves, true]] : [])]) {
@@ -299,7 +319,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       const donor = { ...bundle, bind: bundle.bind.map(b => [...b]), bones: bundle.bones.map(n => n.replace('j_shouldertwist_', 'j_shoulder_').replace('j_elbow_bulge_', 'j_elbow_')) };
       let selected = armParts(bundle, { glovesOnly: donorGloves, withoutGloves: !donorGloves && source.gloves.id !== source.outfit.id });
       const openParts=selected.map(s=>({...s,positions:[...s.positions],normals:[...s.normals],uvs:[...s.uvs],skinIndex:[...s.skinIndex],skinWeight:[...s.skinWeight]}));
-      if (retail.length) selected = selected.filter(s => s.part === 'gloves');
+      if (retail.length) selected = selected.map(s => s.part === 'gloves' ? s : filterHandTriangles(s, bundle.bones, false)).filter(Boolean);
       // Third-person finger chains do not match viewhands. Bake the authored
       // grip onto the wrist, retarget, then weight each vertex to the nearest
       // viewhands finger so the retail clips curl the glove.

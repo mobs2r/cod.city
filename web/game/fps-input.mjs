@@ -7,10 +7,10 @@ import { boundingBoxTurn, pointerAimOffset, createPointerFilter, WII_POINTER_DEF
 // up the tactical (cymbal monkey), Plus/Home pause.
 export const WII_LAYOUT = Object.freeze({ fire: 'b', use: 'a', reload: 'minus', pause: ['plus', 'home'], switchWeapon: ['left', 'right'], throwLethal: 'down', throwTactical: 'up' });
 export const WII_SHAKE_THRESHOLD = 220; // accelerometer jolt per report (raw units), borrowed tuning
-export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), throwLethal: 'KeyG', throwTactical: 'KeyT', placeEquipment: 'Digit4',usePill:'Digit5' });
+export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), readyKnife: 'Digit3', readyGrenade: 'Digit4', throwLethal: 'KeyG', throwTactical: 'KeyT', placeEquipment: 'KeyX',usePill:'Digit5',underbarrel:'KeyH' });
 // CoD pad layout: X reloads and uses (held), Y switches weapons, RB lethal / LB tactical grenade.
 export const STANDARD_PAD = Object.freeze({ moveX: 0, moveY: 1, lookX: 2, lookY: 3, jump: 0, crouch: 1, reload: 2, use: 2, switchWeapon: 3, throwTactical: 4, throwLethal: 5, ads: 6, fire: 7, pause: 9, sprint: 10, melee: 11, placeEquipment: 13 });
-const ACTIONS = Object.freeze(['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'throwLethal', 'throwTactical', 'placeEquipment','usePill','underbarrel']);
+const ACTIONS = Object.freeze(['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'readyKnife', 'readyGrenade', 'throwLethal', 'throwTactical', 'placeEquipment','usePill','underbarrel']);
 const axisValue = value => Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
 
 export function stickVector(x = 0, y = 0, deadzone = .18) {
@@ -59,7 +59,7 @@ export class FPSInput {
     if (!Number.isFinite(mouseRadiansPerPixel) || mouseRadiansPerPixel <= 0 || mouseRadiansPerPixel > 1 || !Number.isFinite(padRadiansPerSecond) || padRadiansPerSecond <= 0 || padRadiansPerSecond > 100) throw new Error('Invalid FPS look sensitivity.');
     stickVector(0, 0, deadzone);
     Object.assign(this, { mouseRadiansPerPixel, padRadiansPerSecond, deadzone, invertY: !!invertY, padProfile });
-    this.bindings = { underbarrel: 'Digit3', ...DEFAULT_BINDINGS, ...bindings };
+    this.bindings = { ...DEFAULT_BINDINGS, ...bindings };
     for (const value of Object.values(this.bindings)) if (![value].flat().every(code => typeof code === 'string' && /^[A-Za-z0-9]{1,40}$/.test(code))) throw new Error('Invalid keyboard binding.');
     // taps/tapButtons latch presses released before the next sample (quick taps).
     this.keys = new Set(); this.taps = new Set(); this.mouse = [0, 0]; this.buttons = new Set(); this.tapButtons = new Set(); this.previous = {};

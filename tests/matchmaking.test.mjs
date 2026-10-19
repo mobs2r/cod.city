@@ -39,12 +39,14 @@ test('map prop reactions relay only valid cosmetic IDs for the active map', () =
   t = 16000; mm.tick();
   const send = data => mm.message(a, { type: 'relay', kind: 'map_prop', data });
   send({ type: 'target', id: 'brush:15' });
-  send({ type: 'mannequin', id: 'mannequin:1', xp: 999 });
-  assert.deepEqual(b.sent.filter(m => m.kind === 'map_prop').map(m => m.data), [{ type: 'mannequin', id: 'mannequin:1' }]);
-  t += 50; send({ type: 'mannequin', id: 'mannequin:2' });
+  send({ type: 'mannequin', id: 'mannequin:1', part: 'head', xp: 999 });
+  assert.deepEqual(b.sent.filter(m => m.kind === 'map_prop').map(m => m.data), [{ type: 'mannequin', id: 'mannequin:1', part: 'head' }]);
+  t += 50; send({ type: 'mannequin', id: 'mannequin:2', part: 'arm_left' });
   assert.equal(b.sent.filter(m => m.kind === 'map_prop').length, 2);
-  send({ type: 'mannequin', id: 'mannequin:3' });
+  send({ type: 'mannequin', id: 'mannequin:3', part: 'arm_right' });
   assert.equal(b.sent.filter(m => m.kind === 'map_prop').length, 2, 'bursts are rate limited');
+  t += 50; send({ type: 'mannequin', id: 'mannequin:3', part: 'body' });
+  assert.equal(b.sent.filter(m => m.kind === 'map_prop').length, 2, 'body removal is invalid');
 });
 
 test('search, test fill, lobby countdown and starting follow the menu protocol', () => {

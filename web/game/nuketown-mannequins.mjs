@@ -5,11 +5,42 @@ const idOf = e => `mannequin:${e.index}`;
 const partsOf = name => {
   const base = name.replace(/_d0$/, '');
   const donor = base.endsWith('female_03') ? base.replace('female_03', 'female_02') : base;
-  return ['head', 'arm_left', 'arm_right'].map(part => `${donor}_${part}`);
+  return Object.fromEntries(['head', 'arm_left', 'arm_right'].map(part => [part, `${donor}_${part}`]));
 };
 
-function intercept(start, end, origin) {
-  const low = [origin[0] - 17, origin[1] - 17, origin[2]], high = [origin[0] + 17, origin[1] + 17, origin[2] + 83];
+// The retail d0 XModel has four separate surfaces: the long torso/legs mesh,
+// head and two arms. Keep the first in place and hide each detachable surface
+// independently. Its part XModels are only the flying debris, not replacements.
+export function mannequinSurfaces(visual) {
+  const meshes = visual?.group?.children?.filter(child => child.geometry?.attributes?.position) ?? [];
+  if (meshes.length < 4) return null;
+  const bounds = meshes.map(mesh => { mesh.geometry.computeBoundingBox(); const { min, max } = mesh.geometry.boundingBox; return { mesh, center: [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2], height: max.z - min.z }; });
+  const body = bounds.reduce((best, entry) => entry.height > best.height ? entry : best);
+  const detachable = bounds.filter(entry => entry !== body);
+  const head = detachable.reduce((best, entry) => entry.center[2] > best.center[2] ? entry : best);
+  const arms = detachable.filter(entry => entry !== head).sort((a, b) => b.center[1] - a.center[1]);
+  return { head, arm_left: arms[0], arm_right: arms[1] };
+}
+
+const toLocal = (point, body) => {
+  const yaw = body.angles[1] * Math.PI / 180, c = Math.cos(yaw), s = Math.sin(yaw), x = point[0] - body.origin[0], y = point[1] - body.origin[1];
+  return [x * c + y * s, -x * s + y * c, point[2] - body.origin[2]];
+};
+const toWorld = (point, body) => {
+  const yaw = body.angles[1] * Math.PI / 180, c = Math.cos(yaw), s = Math.sin(yaw);
+  return [body.origin[0] + point[0] * c - point[1] * s, body.origin[1] + point[0] * s + point[1] * c, body.origin[2] + point[2]];
+};
+const normalToWorld = (normal, body) => {
+  const yaw = body.angles[1] * Math.PI / 180, c = Math.cos(yaw), s = Math.sin(yaw);
+  return [normal[0] * c - normal[1] * s, normal[0] * s + normal[1] * c, normal[2]];
+};
+const HITBOX = {
+  head: { low: [-7, -7, 62], high: [7, 7, 75] },
+  arm_left: { low: [-5, 3, 35], high: [19, 13, 62] },
+  arm_right: { low: [-5, -13, 35], high: [19, -3, 62] },
+  body: { low: [-8, -7, 0], high: [8, 7, 63] },
+};
+function intercept(start, end, low, high) {
   let enter = 0, leave = 1, axis = 2, sign = 1;
   for (let i = 0; i < 3; i++) {
     const delta = end[i] - start[i];
@@ -26,22 +57,22 @@ function intercept(start, end, origin) {
 
 export function createNuketownMannequins({ entities, placed, session, renderer, onBreak = () => {} }) {
   const bodies = (entities ?? []).filter(e => e.classname === 'script_model' && /^dest_mp_nuked_(male|female)_\d+_d0$/.test(e.model ?? '') && placed.has(e)).map((e, index) => ({
-    id: idOf({ index }), name: e.model, origin: vec(e.origin), angles: vec(e.angles), visual: placed.get(e), broken: false,
+    id: idOf({ index }), name: e.model, origin: vec(e.origin), angles: vec(e.angles), visual: placed.get(e), missing: new Set(), surfaces: mannequinSurfaces(placed.get(e)),
   }));
   const byId = new Map(bodies.map(b => [b.id, b])), pieces = [], models = new Map();
   let disposed = false;
-  async function breakApart(body, hit) {
+  async function breakApart(body, part, hit) {
     const direction = hit.normal ?? [1, 0, 0];
-    for (const [index, name] of partsOf(body.name).entries()) {
-      try {
-        if (!models.has(name)) models.set(name, session.loadProp(name));
-        const model = await models.get(name);
-        if (disposed) return;
-        const visual = renderer.addProp(characterAsProp(model));
-        const origin = body.origin.map((n, i) => n + (i === 2 ? index === 0 ? 68 : 49 : i === 0 ? index === 1 ? -10 : index === 2 ? 10 : 0 : 0));
-        pieces.push({ visual, origin, angles: body.angles.slice(), velocity: [direction[0] * 130 + (index - 1) * 65, direction[1] * 130 + (1 - index) * 45, 180 + index * 38], floor: body.origin[2] + 3, age: 0 });
-      } catch { /* Some variants lack a separate resident part model. */ }
-    }
+    const name = partsOf(body.name)[part];
+    try {
+      if (!models.has(name)) models.set(name, session.loadProp(name));
+      const model = await models.get(name);
+      if (disposed) return;
+      const visual = renderer.addProp(characterAsProp(model));
+      const fallback = part === 'head' ? [0, 0, 67] : part === 'arm_left' ? [5, 7, 48] : [5, -8, 49];
+      const origin = toWorld(body.surfaces?.[part]?.center ?? fallback, body);
+      pieces.push({ visual, origin, angles: body.angles.slice(), velocity: [direction[0] * 130 + (part === 'arm_left' ? -65 : 65), direction[1] * 130 + (part === 'arm_right' ? -45 : 45), part === 'head' ? 220 : 180], floor: body.origin[2] + 3, age: 0 });
+    } catch { /* Some variants lack a separate resident part model. */ }
   }
   return {
     get count() { return bodies.length; },
@@ -49,19 +80,26 @@ export function createNuketownMannequins({ entities, placed, session, renderer, 
       if (request.skipActors || worldHit?.startSolid) return worldHit;
       let best = worldHit;
       for (const body of bodies) {
-        if (body.broken) continue;
-        const hit = intercept(request.start, request.end, body.origin);
-        if (hit && hit.fraction < (best?.fraction ?? 1)) best = { ...(worldHit ?? {}), ...hit, entity: body.id, material: 'plastic', surfaceFlags: 0x100, startSolid: false, allSolid: false };
+        const start = toLocal(request.start, body), end = toLocal(request.end, body);
+        // Detachable parts take priority over the broad torso box where the
+        // original geometry overlaps. A detached part never grows back.
+        for (const part of ['head', 'arm_left', 'arm_right', 'body']) {
+          if (body.missing.has(part)) continue;
+          const hit = intercept(start, end, HITBOX[part].low, HITBOX[part].high);
+          if (hit && hit.fraction < (best?.fraction ?? 1)) best = { ...(worldHit ?? {}), ...hit, normal: normalToWorld(hit.normal, body), entity: body.id, part, material: 'plastic', surfaceFlags: 0x100, startSolid: false, allSolid: false };
+          if (best?.entity === body.id && part !== 'body') break;
+        }
       }
       return best;
     },
     hit(hit, remote = false) {
       const body = byId.get(hit?.entity);
-      if (!body || body.broken || hit.cosmetic) return false;
-      body.broken = true;
-      body.visual.setPose(body.origin, body.angles, false);
-      onBreak({ id: body.id, name: body.name, origin: body.origin.slice(), point: hit.point, remote });
-      void breakApart(body, hit);
+      const part = hit.part;
+      if (!body || !['head', 'arm_left', 'arm_right'].includes(part) || body.missing.has(part) || hit.cosmetic) return false;
+      body.missing.add(part);
+      if (body.surfaces?.[part]) body.surfaces[part].mesh.visible = false;
+      onBreak({ id: body.id, part, name: body.name, origin: body.origin.slice(), point: hit.point, remote });
+      void breakApart(body, part, hit);
       return true;
     },
     step(dt) {

@@ -94,6 +94,14 @@ export class WeaponViewmodel {
     // A presentation period only advances the state machine; its pose is constant.
     this.action = action; this.clip = clip; this.duration = duration ?? (clip.static?1:clip.duration); this.loop = loop; this.time = 0; this.serial++; this.startNotifies = true; this.aimHold = false;
   }
+  // Some retail offhand clips (pin pull and knife strike) are present in the
+  // motion pack but intentionally have no gun action binding.
+  playClip(name) {
+    const clip = this.clips.get(name);
+    if (!clip) throw Error('Original offhand animation missing.');
+    this.action = 'offhand'; this.clip = clip; this.duration = clip.static ? 1 : clip.duration;
+    this.loop = false; this.time = 0; this.serial++; this.startNotifies = true; this.aimHold = false;
+  }
   resting() { if (this.dive === 'airborne' && this.supports('dtp_loop')) this.play('dtp_loop', { loop: true }); else if (this.sprint && !this.ads && this.supports('sprint')) this.play('sprint', { loop: true }); else if (this.ads && this.supports('ads_up')) { this.play('ads_up'); this.time = this.duration; this.aimHold = true; } else this.play('idle', { loop: true }); }
   command(command = {}, { empty = this.empty, sprint = false, dive = 'none', ladder = false, fireAccepted = false, reloadAccepted = false, reloadDuration = null, adsAllowed = true } = {}) {
     if (ladder) { sprint = false; dive = 'none'; }

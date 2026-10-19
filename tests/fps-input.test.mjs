@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FPSInput, readFPSGamepad, stickVector, STANDARD_PAD } from '../web/game/fps-input.mjs';
 
 test('equipment has independent keyboard, pad and Wii edges without accidental frag throws', () => {
-  const input = new FPSInput(); input.active = true; input.keys.add('Digit4');
+  const input = new FPSInput(); input.active = true; input.keys.add('KeyX');
   assert.equal(input.sample(.016).pressed.placeEquipment, true);
   assert.equal(input.sample(.016).pressed.placeEquipment, false);
   input.keys.clear(); input.sample(.016);
@@ -18,6 +18,12 @@ test('equipment has independent keyboard, pad and Wii edges without accidental f
   assert.equal(input.sample(.016).throwLethal, false);
   state.buttons.down = false; input.sample(.016); state.buttons.down = true;
   assert.equal(input.sample(.016).pressed.throwLethal, true);
+});
+test('3 draws the knife and 4 draws the frag without throwing either one', () => {
+  const input = new FPSInput(); input.active = true; input.keys.add('Digit3');
+  const knife = input.sample(.016); assert.equal(knife.pressed.readyKnife, true); assert.equal(knife.pressed.underbarrel, false);
+  input.keys.clear(); input.sample(.016); input.keys.add('Digit4');
+  const frag = input.sample(.016); assert.equal(frag.pressed.readyGrenade, true); assert.equal(frag.pressed.throwLethal, false);
 });
 
 test('relative mouse look is not frame-rate dependent or clamped into a Wii stick', () => {

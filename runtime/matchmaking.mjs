@@ -147,10 +147,11 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     if (!lobby?.matchId || !RELAY_KINDS.has(message.kind) || typeof message.data !== 'object' || message.data === null || Array.isArray(message.data)) return;
     if (message.kind === 'map_prop') {
       const { type, id } = message.data;
-      if (!(lobby.map?.id === 'mp_nuked' && type === 'mannequin' && /^mannequin:\d{1,2}$/.test(id) || lobby.map?.id === 'mp_firingrange' && type === 'target' && /^brush:\d{1,3}$/.test(id))) return;
+      const part = message.data?.part;
+      if (!(lobby.map?.id === 'mp_nuked' && type === 'mannequin' && /^mannequin:\d{1,2}$/.test(id) && ['head', 'arm_left', 'arm_right'].includes(part) || lobby.map?.id === 'mp_firingrange' && type === 'target' && /^brush:\d{1,3}$/.test(id))) return;
       if (now() - (client.mapPropAt ?? -Infinity) < 45) return;
       client.mapPropAt = now();
-      for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'map_prop', data: { type, id }, t: now() });
+      for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'map_prop', data: type === 'mannequin' ? { type, id, part } : { type, id }, t: now() });
       return;
     }
     if (message.kind === 'chat') {

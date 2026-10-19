@@ -153,7 +153,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 Masterkey · Hold G cook frag · T monkey bomb · 4 Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 knife · 4 frag · G cook frag · H Masterkey · T monkey bomb · X Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1 + D-pad down Claymore · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -181,6 +181,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   const NOTICES = { no_money: 'Not enough points', ammo_full: 'Ammo is full', unavailable: 'Not available in this build yet', bottle_loading: 'Perk bottle is loading. Try again in a moment.', need_power: 'You must turn on the power first!', cannot_upgrade: 'This weapon cannot be upgraded' };
   const ctx = () => ({ inventory, economy, offhand, grenade: grenadeActions?.state });
   let shown = null, shownWeapon = null, started = false, viewAds = 0; // presented rig/viewmodel
+  let selectedOffhand = null, shownGrenadeSerial = 0, shownGrenadePhase = 'idle', knifeSwinging = false;
   const interactables = []; // filled by later Kino systems (wall buys, box, doors, perks)
   let focus = null;
   const weaponMovement = createWeaponMovement();
@@ -195,6 +196,12 @@ export function createKinoAdapter({pillApi=null}={}) {
       inventory.setPerkScales({reload:(perks?.has('specialty_fastreload') ? .5:1)*(pillRun?.reloadScale??1),rate:perks?.has('specialty_rof') ? .75:1,switchSpeed:pillRun?.state.active==='armamental-accomplishment'?.65:1,meleeSpeed:pillRun?.state.active==='armamental-accomplishment'?.65:1,meleeDamage:pillRun?.meleeScale??1,unlimitedAmmo:pillRun?.unlimitedAmmo,fireWhileSprint:pillRun?.fireWhileSprint,stockFire:pillRun?.stockFire});
       if (coop) packet = coop.filterPacket(packet);
       if (inventory.drinking) packet = perkDrinkPacket(packet, pmove.getState());
+      if (packet.pressed?.readyKnife && stats[inventory.meleeWeapon]) selectedOffhand = selectedOffhand === inventory.meleeWeapon ? null : inventory.meleeWeapon;
+      if (packet.pressed?.readyGrenade && offhand.has('frag_grenade_zm')) selectedOffhand = selectedOffhand === 'frag_grenade_zm' ? null : 'frag_grenade_zm';
+      if (packet.pressed?.switchWeapon || inventory.drinking || playerHealth.downed) selectedOffhand = null;
+      if (selectedOffhand === 'frag_grenade_zm' && !offhand.count('frag_grenade_zm') && !grenadeActions?.busy) selectedOffhand = null;
+      if (selectedOffhand === inventory.meleeWeapon) packet = { ...packet, fire: false, ads: false, melee: packet.fire || packet.melee, pressed: { ...packet.pressed, fire: false, melee: !!packet.pressed?.fire || !!packet.pressed?.melee } };
+      else if (selectedOffhand === 'frag_grenade_zm') packet = { ...packet, fire: false, ads: false, throwLethal: packet.fire || packet.throwLethal, pressed: { ...packet.pressed, fire: false, throwLethal: !!packet.pressed?.fire || !!packet.pressed?.throwLethal } };
       const canThrow = !pillRun?.busy&&!inventory.drinking && !playerHealth.downed && !coop?.lastStand.out && ['ready', 'firing'].includes(inventory.state.phase) && pmove.getState().dive === 'none' && !pmove.getState().mantling;
       grenadeActions?.step(packet, dt, pmove.getState(), canThrow);
       const busy = grenadeActions?.busy||pillRun?.busy;
@@ -238,18 +245,31 @@ export function createKinoAdapter({pillApi=null}={}) {
       return; // Never send fire/ADS/reload commands into the native drink clip.
     }
     bottleView?.step(null);
-    const held = inventory.current?.name;
+    const grenade = grenadeActions?.state;
+    const held = grenadeActions?.busy ? grenade.name : selectedOffhand ?? inventory.current?.name;
     if (!started) { started = true; if (shown) { const action = shown.viewmodel.supports('first_raise') ? 'first_raise' : 'idle'; shown.viewmodel.play(action, action === 'first_raise' ? { duration: Math.max(.01, (inventory.current?.stats.firstRaiseTime || 500) / 1000) } : {}); shown.raisedBefore = true; } }
     if (!held || inventory.state.phase === 'occupied') { if (shown) { renderer.setViewmodel(null); shown = null; shownWeapon = null; } }
     else if (inventory.state.phase === 'dropping' || inventory.state.phase === 'dropping-to-drink') { if (shown?.viewmodel.supports('putaway') && shown.viewmodel.action !== 'putaway') shown.viewmodel.play('putaway', { duration: Math.max(.01, (inventory.current?.stats.dropTime || 300) / 1000) }); }
     else if (held !== shownWeapon) presentWeapon(held);
-    else shown?.viewmodel.command(packet, { ...player, ...w });
+    else if (grenadeActions?.busy && shownWeapon === grenade.name) {
+      if (grenade.serial !== shownGrenadeSerial) {
+        shownGrenadeSerial = grenade.serial;
+        const pin = shown.motion.pack.clips.find(c => /(?:pullpin|hold_fire)/.test(c.name));
+        if (pin) shown.viewmodel.playClip(pin.name);
+      }
+      if (grenade.phase === 'recover' && shownGrenadePhase !== 'recover' && shown.viewmodel.supports('fire')) shown.viewmodel.play('fire');
+    } else if (selectedOffhand === inventory.meleeWeapon && shownWeapon === selectedOffhand) {
+      if (w.meleeing && !knifeSwinging) {
+        const swing = shown.motion.pack.clips.find(c => /knife_melee/.test(c.name));
+        if (swing) shown.viewmodel.playClip(swing.name);
+      }
+      knifeSwinging = !!w.meleeing;
+    } else shown?.viewmodel.command(packet, { ...player, ...w });
+    shownGrenadePhase = grenade?.phase ?? 'idle';
     if (shown) {
       const result = shown.viewmodel.update(dt); shown.rig.applyPose(result.pose);
       for (const event of result.events) if (event.name.startsWith('sndnt#')) audio?.play(event.name.slice(6));
-      // Until the original offhand hand rig is bound, lower the gun instead of
-      // displaying a firing pose while the player is holding a cooked grenade.
-      shown.rig.root.visible = !grenadeActions?.busy;
+      shown.rig.root.visible = true;
     }
   }
   function eyeOf(player) { return [player.position[0], player.position[1], player.position[2] + player.eyeHeight]; }
@@ -378,9 +398,10 @@ export function createKinoAdapter({pillApi=null}={}) {
   const presentWeapon = async name => {
     if (presenting === name) return; presenting = name;
     let entry;
-    try { entry = await rigs.load(name); } catch (error) { console.error(error); presenting = null; return; }
+    try { entry = await rigs.load(name === 'bowie_knife_zm' ? 'knife_zm' : name); } catch (error) { console.error(error); presenting = null; return; }
     if (presenting === name) presenting = null;
-    if (disposed || inventory.current?.name !== name) return;
+    const desired = grenadeActions?.busy ? grenadeActions.state.name : selectedOffhand ?? inventory.current?.name;
+    if (disposed || desired !== name) return;
     shown = entry; shownWeapon = name; renderer.setViewmodel(entry.rig.root);
     const action = entry.viewmodel.supports('first_raise') && !entry.raisedBefore ? 'first_raise' : entry.viewmodel.supports('pullout') ? 'pullout' : 'idle';
     const duration = action === 'first_raise' ? stats[name]?.firstRaiseTime : action === 'pullout' ? stats[name]?.raiseTime : null;
@@ -618,6 +639,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       setLoading('Loading original weapons…', .9);
       rigs = createRigLibrary(THREE, config.player.appearance, { session, stats });
       const first = await rigs.load(START_WEAPON);
+      for (const id of ['knife_zm', 'frag_grenade_zm']) void rigs.load(id).catch(error => console.warn(`${id} viewmodel unavailable:`, error.message));
       setLoading('Building original map renderer…', .95);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       void createOperatorBodies({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden),onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
@@ -783,7 +805,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         for (const [model, b] of brushes) { b.instance.setPose(b.entity.origin, b.entity.angles, !b.entity.hidden); clip.set('brush:' + model, { origin: b.entity.origin, angles: b.entity.angles, solid: true }); }
         playerHealth.downed = false; playerHealth.lastDamage = -Infinity;
         buildSystems();
-        if (shown) renderer.setViewmodel(null); shown = null; shownWeapon = null; presenting = null; started = false;
+        if (shown) renderer.setViewmodel(null); shown = null; shownWeapon = null; presenting = null; started = false; selectedOffhand = null; shownGrenadeSerial = 0; shownGrenadePhase = 'idle'; knifeSwinging = false;
         try { pmove.teleport(spawnPoint.origin); } catch (error) { console.error(error); }
         coop?.reset();
         await buildAI();
@@ -866,7 +888,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       if (cross) { cross.style.left = ptr ? `calc(50% + ${ptr.x * 50}%)` : ''; cross.style.top = ptr ? `calc(50% + ${ptr.y * 50}%)` : ''; }
       const coopHint = coop?.hint(pmove.getState().position) ?? '';
       const w = inventory.state, cur = inventory.current, hint = coopHint || (performance.now() < noticeUntil ? notice : focus ? focus.hint(ctx()) : barriers?.hint(pmove.getState()) ?? '');
-      const extras = [['frag_grenade_zm', 'G · FRAG'], ['zombie_cymbal_monkey', 'T · MONKEY'], ['claymore_zm', '4 · CLAYMORE']].filter(([n]) => offhand.has(n)).map(([n, l]) => `${l}  ${offhand.count(n)}`).join('   ');
+      const extras = [['frag_grenade_zm', '4 / G · FRAG'], ['zombie_cymbal_monkey', 'T · MONKEY'], ['claymore_zm', 'X · CLAYMORE']].filter(([n]) => offhand.has(n)).map(([n, l]) => `${l}  ${offhand.count(n)}`).join('   ');
       const owned = perks?.owned ?? [];
       const key = [w.weapon, shownWeapon, w.clip, w.stock, economy.points, hint, extras, owned].join(':');
       if (hud && key !== lastHudKey) {

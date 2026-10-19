@@ -65,7 +65,7 @@ test('Mystery Box checks the held item at collection, not when buying the spin',
  const result=buy.use(ctx);assert.equal(result.kind,'box-weapon');assert.equal(result.carry,'cooked-frag');assert.equal(ctx.inventory.weapons.length,3);assert.equal(ctx.economy.points,4050);
 });
 test('Masterkey controls have independent PC, pad and Wii edges; never steal ordinary weapon switch',()=>{
- const input=new FPSInput();input.active=true;input.keys.add('Digit3');assert.equal(input.sample(.016).pressed.underbarrel,true);assert.equal(input.sample(.016).pressed.underbarrel,false);
+ const input=new FPSInput();input.active=true;input.keys.add('KeyH');assert.equal(input.sample(.016).pressed.underbarrel,true);assert.equal(input.sample(.016).pressed.underbarrel,false);
  const pad={mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false}))};pad.buttons[15].pressed=true;assert.equal(readFPSGamepad(pad).underbarrel,true);
  input.keys.clear();input.sample(.016);const state={connected:true,buttons:{one:true,right:true}};input.setWiimote({state});const action=input.sample(.016);assert.equal(action.pressed.underbarrel,true);assert.equal(action.switchWeapon,false);
  state.buttons.one=false;assert.equal(input.sample(.016).switchWeapon,false);state.buttons.right=false;input.sample(.016);state.buttons.right=true;assert.equal(input.sample(.016).switchWeapon,true);

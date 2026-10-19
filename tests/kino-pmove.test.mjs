@@ -219,7 +219,7 @@ test('a jump pressed just before landing is buffered', () => {
   assert.ok(hopped, 'early press must fire on landing');
 });
 
-test('air strafing turns and gains speed, capped at airSpeedCap', () => {
+test('air strafing turns and gains speed without an arcade speed cap', () => {
   const pm = arcade([FLOOR]); let s = sprintUp(pm, 30); const start = hspeed(s);
   let yaw = 0;
   s = pm.step(packet({ moveY: 1, jumpRequested: true }), 1 / 60);
@@ -228,7 +228,15 @@ test('air strafing turns and gains speed, capped at airSpeedCap', () => {
   }
   assert.ok(hspeed(s) > start, `strafe ${hspeed(s)} from ${start}`);
   assert.ok(Math.atan2(s.velocity[1], s.velocity[0]) > .3, 'velocity follows the view');
-  assert.ok(hspeed(s) <= PMOVE_ARCADE.airSpeedCap + .01);
+  assert.equal(PMOVE_ARCADE.airSpeedCap, 0);
+});
+
+test('holding jump auto-hops but never starts a new mantle until released and pressed again', () => {
+  const ledge = { min: [35, -100, 0], max: [200, 100, 48] };
+  const pm = arcade([FLOOR, ledge]);
+  for (let i = 0; i < 5; i++) assert.equal(pm.step(packet({ moveY: 1, jump: true, jumpRequested: false }), 1 / 60).mantling, false);
+  pm.step(packet({ moveY: 1, jump: false, jumpRequested: false }), 1 / 60);
+  assert.equal(pm.step(packet({ moveY: 1, jump: true, jumpRequested: true }), 1 / 60).mantling, true);
 });
 
 test('arcade dive launches faster, slides on landing, and sprints out into another dive', () => {
