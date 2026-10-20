@@ -12,22 +12,19 @@ export function createFlashlightBattery({seconds=FLASHLIGHT_SECONDS}={}) {
 
 export function mountOperatorFlashlight({THREE,scene,canvas}) {
   const battery=createFlashlightBattery();
-  const light=new THREE.SpotLight(0xd8fff0,65,900,Math.PI/8,.62,1.3);
-  light.name='cod-city-jacket-flashlight';light.visible=false;light.castShadow=false;
-  scene.add(light);scene.add(light.target);
   const lens=new THREE.Mesh(new THREE.SphereGeometry(.75,8,6),new THREE.MeshBasicMaterial({color:0xc6ffe8}));
   lens.name='cod-city-jacket-flashlight-lens';lens.visible=false;scene.add(lens);
   const hud=canvas?.parentElement?.appendChild(canvas.ownerDocument.createElement('div'))??null;
   if(hud){hud.className='operator-flashlight-status';hud.style.cssText='position:absolute;left:18px;bottom:112px;z-index:18;padding:5px 8px;background:#09251fbd;border:1px solid #8ce4c566;border-radius:5px;color:#caffe9;font:12px monospace;pointer-events:none;text-shadow:0 1px 2px #000';}
+  let lastHud='';
   const set=({position,viewForward,dead=false,paused=false},dt)=>{
     const state=battery.step(dt,{dead,paused}),p=position??[0,0,0],f=Array.isArray(viewForward)&&viewForward.every(Number.isFinite)?viewForward:[1,0,0];
     const len=Math.hypot(...f)||1,forward=f.map(n=>n/len);
-    light.position.set(p[0]+forward[0]*8,p[1]+forward[1]*8,p[2]+58+forward[2]*8);
-    light.target.position.set(light.position.x+forward[0]*600,light.position.y+forward[1]*600,light.position.z+forward[2]*600);
-    light.target.updateMatrixWorld();light.visible=lens.visible=state.on;
-    lens.position.copy(light.position);lens.material.color.set(state.on?0xb9ffe0:0x37574a);
-    if(hud){hud.textContent=`F · LIGHT ${state.on?'ON':'OFF'} · ${Math.ceil(state.remaining/state.capacity*100)}%`;hud.style.color=state.remaining<=15?'#ffb6a9':'#caffe9';}
+    const origin=[p[0]+forward[0]*8,p[1]+forward[1]*8,p[2]+58+forward[2]*8];
+    scene.userData?.codDynamicLighting?.setFlashlight(origin,forward,state.on);
+    lens.visible=state.on;lens.position.set(...origin);
+    if(hud){const label=`F · LIGHT ${state.on?'ON':'OFF'} · ${Math.ceil(state.remaining/state.capacity*100)}%`;if(label!==lastHud){hud.textContent=label;hud.style.color=state.remaining<=15?'#ffb6a9':'#caffe9';lastHud=label;}}
     return state;
   };
-  return {get state(){return battery.state;},toggle:()=>battery.toggle(),refill:()=>battery.refill(),step:set,dispose(){hud?.remove();light.removeFromParent();light.target.removeFromParent();lens.removeFromParent();lens.geometry.dispose();lens.material.dispose();light.dispose?.();}};
+  return {get state(){return battery.state;},toggle:()=>battery.toggle(),refill:()=>battery.refill(),step:set,dispose(){scene.userData?.codDynamicLighting?.setFlashlight(null,null,false);hud?.remove();lens.removeFromParent();lens.geometry.dispose();lens.material.dispose();}};
 }

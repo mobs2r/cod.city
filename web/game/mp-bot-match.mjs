@@ -97,6 +97,7 @@ export async function createBotMatchHost({ mode, settings, entities, mapId, data
     } else if (e === 'mp_match_over') { const combined = scores(), winner = core.ffa ? leader(combined) : p.winner === 'draw' ? 'draw' : (combined.allies ?? 0) === (combined.axis ?? 0) ? p.winner : (combined.allies ?? 0) > (combined.axis ?? 0) ? 'allies' : 'axis'; event('match_over', { winner: ext(winner), scores: combined }); core.finish(ext(winner)); }
     else if (e === 'mp_objective') event('objective', { type: p.type, flag: p.flag, site: p.site, team: p.team, by: p.by ? ext(p.by) : undefined, winner: p.winner, why: p.why });
     else if (e === 'mp_round_reset') { const o = bots?.objective; event('round_reset', { attackers: o?.attackers ?? null }); respawnLocal(o?.attackers); }
+    else if (e === 'ai_fire' && Array.isArray(p.start) && Array.isArray(p.end) && p.start.length === 3 && p.end.length === 3 && [...p.start, ...p.end].every(Number.isFinite)) event('bot_fire', { weapon: p.weapon, start: p.start, end: p.end, hit: !!p.hit });
     else if (e === 'mp_bot_spawn') { /* drawn from the next snapshot */ }
   }
   function respawnLocal(attackers) {

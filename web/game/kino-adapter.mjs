@@ -12,6 +12,8 @@ import { createMatchPresentation } from './match-presentation.mjs';
 import { postGamePlayers } from './lineup-cosmetics.mjs';
 import { resolveWeaponCosmetic, applyWeaponFinish } from '../weapon-cosmetics.mjs';
 import { createCombatFeedback } from './combat-feedback.mjs';
+import { createDamageFeedback } from './damage-feedback.mjs';
+import { damageIndicatorAngle } from './survival-world.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
 import { zombieStartingPoints } from '../runtime/native-map-ents.mjs';
 import { createKinoPmove } from './kino-pmove.mjs';
@@ -162,7 +164,7 @@ function hudMarkup() {
 const STAGES = { executables: 'Verifying original executables', zone: 'Loading original zones', 'm1911-stream': 'Binding original M1911 stream', collision: 'Loading original Kino collision', 'components-loaded-not-gameplay': 'Original components loaded', 'world-stream': 'Streaming original map cells', 'world-geometry-loaded-not-gameplay': 'Original map geometry resolved', 'map-entities': 'Reading original map entities' };
 
 export function createKinoAdapter({pillApi=null}={}) {
-  let session, nativeMovement, pmove, inventory, economy, offhand, renderer, rigs, hud, THREE, stats, disposed = false, lastHudKey = '', lastRender = null, lastShot = null;
+  let session, nativeMovement, pmove, inventory, economy, offhand, renderer, rigs, hud, hitFeedback, THREE, stats, disposed = false, lastHudKey = '', lastRender = null, lastShot = null;
   let box = null, power = null, pap = null, props = null, barriers = null, doors = null, perks = null, clip = null, brushes = new Map(), useHeld = 0;
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
@@ -316,6 +318,9 @@ export function createKinoAdapter({pillApi=null}={}) {
     if (pillRun?.explosiveImmune && /SPLASH|GRENADE|PROJECTILE/.test(String(info.mod ?? ''))) return { health: p.health, downed: false, immune: true };
     amount*=pillRun?.damageScale??1;
     p.health = Math.max(0, p.health - Math.max(0, amount)); playerHealth.lastDamage = playerHealth.t;
+    const source = info.point ?? info.attackerOrigin ?? null;
+    const angle = damageIndicatorAngle(pmove.getState().position, (lastCamera?.yaw ?? 0) * 180 / Math.PI, { point: source, direction: info.direction ?? null });
+    hitFeedback?.hit({ amount, health: p.health, maxHealth: p.maxHealth, angle });
     if (info.mod === 'MOD_MELEE') audio?.play(enemySound(String(info.attacker??'').split(':')[0],'attack'), { position: info.point ?? pmove.getState().position, minInterval: .35 });
     fire('player_damage', { amount, health: p.health, ...info });
     if (p.health <= 0) { recorder?.down(); grenadeActions?.cancel(); bottleView?.cancel(); }
@@ -601,7 +606,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       recorder = newRecorder(); finishResult = onResult;
       if (config.mode !== 'zombies' || config.mapId !== 'zombie_theater') throw new Error('This adapter only runs Kino der Toten.');
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
-      if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup()); hud = canvas.parentElement.querySelector('.kino-hud'); }
+      if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup()); hud = canvas.parentElement.querySelector('.kino-hud'); hitFeedback = createDamageFeedback(hud); }
       if (typeof document !== 'undefined') { loading = showLoadingScreen({ title: 'Kino der Toten', mode: 'ZOMBiES · PREVIEW' }); setLoading('Verifying original data…', .02); }
       THREE = await import('../vendor/three/three.module.js');
       const manifestResponse = await fetch('/api/native-kino', { cache: 'no-store' });
@@ -949,7 +954,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { coop?.dispose(); } catch (error) { console.error(error); }
       try { audio?.dispose(); guns.dispose(); } catch (error) { console.error(error); }
-      operatorBodies?.dispose();
+      operatorBodies?.dispose(); hitFeedback?.dispose();
       bottleView?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
       try { effects?.dispose(); } catch (error) { console.error(error); }
       try { actorService?.dispose(); } catch (error) { console.error(error); }

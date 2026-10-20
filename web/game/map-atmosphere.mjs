@@ -19,6 +19,8 @@ export function createMapAtmosphere(THREE, { map, outdoor, sunDirection = [.3, .
     codHazeDensity: { value: profile.density }, codHazeBase: { value: baseHeight }, codHazeFalloff: { value: profile.falloff },
     codHazeSun: { value: new THREE.Vector3(...sunDirection).normalize() },
     codHazeSunColor: { value: new THREE.Color(...sunColor) },
+    codFlashOrigin: { value: new THREE.Vector3() }, codFlashDirection: { value: new THREE.Vector3(1, 0, 0) },
+    codFlashStrength: { value: 0 },
   };
   const seen = new WeakSet();
   function decorate(material) {
@@ -41,8 +43,17 @@ export function createMapAtmosphere(THREE, { map, outdoor, sunDirection = [.3, .
       shader.fragmentShader = `varying vec3 vCodHazeWorld;
         uniform float codHazeDensity, codHazeBase, codHazeFalloff;
         uniform vec3 codHazeSun, codHazeSunColor;
+        uniform vec3 codFlashOrigin, codFlashDirection;
+        uniform float codFlashStrength;
         ` + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `#include <fog_fragment>
+        if (codFlashStrength > 0.0) {
+          vec3 codFlashRay = vCodHazeWorld - codFlashOrigin;
+          float codFlashDistance = length(codFlashRay);
+          float codFlashCone = smoothstep(0.89, 0.965, dot(codFlashRay / max(codFlashDistance, 0.001), codFlashDirection));
+          float codFlashFade = 1.0 - smoothstep(90.0, 670.0, codFlashDistance);
+          gl_FragColor.rgb += vec3(0.62, 0.96, 0.80) * codFlashCone * codFlashFade * codFlashStrength;
+        }
         #ifdef USE_FOG
           vec3 codHazeRay = vCodHazeWorld - cameraPosition;
           float codHazeDistance = length(codHazeRay);
@@ -54,8 +65,15 @@ export function createMapAtmosphere(THREE, { map, outdoor, sunDirection = [.3, .
         #endif`);
     };
     const priorKey = cacheKey?.() ?? '';
-    material.customProgramCacheKey = () => priorKey + '|cod-height-haze-v1';
+    material.customProgramCacheKey = () => priorKey + '|cod-height-haze-flash-v2';
     return material;
   }
-  return { profile, decorate };
+  function setFlashlight(position, direction, active) {
+    const valid = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+    if (!active || !valid(position) || !valid(direction)) { uniforms.codFlashStrength.value = 0; return; }
+    uniforms.codFlashOrigin.value.set(...position);
+    uniforms.codFlashDirection.value.set(...direction).normalize();
+    uniforms.codFlashStrength.value = 1;
+  }
+  return { profile, decorate, setFlashlight };
 }

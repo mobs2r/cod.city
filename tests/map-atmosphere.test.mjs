@@ -24,10 +24,16 @@ test('native maps get distinct atmospheric palettes without replacing their ligh
   assert.equal(material.lightMap, lightMap);
   assert.equal(shader.uniforms.nativeLayer.value, 1);
   assert.equal(shader.uniforms.codHazeDensity.value, atmo.profile.density);
-  assert.equal(material.customProgramCacheKey(), 'native-layer2|cod-height-haze-v1');
+  assert.equal(material.customProgramCacheKey(), 'native-layer2|cod-height-haze-flash-v2');
   assert.equal((shader.vertexShader.match(/varying vec3 vCodHazeWorld/g) ?? []).length, 1);
   assert.match(shader.fragmentShader, /#include <fog_fragment>/);
   assert.match(shader.fragmentShader, /max\(codHazeDistance, 0.001\)/);
+  assert.match(shader.fragmentShader, /codFlashCone/);
+  atmo.setFlashlight([10, 20, 30], [1, 0, 0], true);
+  assert.equal(shader.uniforms.codFlashStrength.value, 1);
+  assert.deepEqual(shader.uniforms.codFlashOrigin.value.toArray(), [10, 20, 30]);
+  atmo.setFlashlight(null, null, false);
+  assert.equal(shader.uniforms.codFlashStrength.value, 0);
 });
 
 test('weather has a hard collision-query budget and hides unverified columns', () => {

@@ -44,6 +44,7 @@ import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { matchNet, rulesPlayers } from './match-net.mjs';
 import { createMpNetMatch, roleFromLobby } from './mp-net-match.mjs';
 import { createSurvivalWorld, damageIndicatorAngle, resolveInfantryModels } from './survival-world.mjs';
+import { createDamageFeedback } from './damage-feedback.mjs';
 import {npcAppearance} from './npc-appearance.mjs';
 import {createNpcArsenal} from './npc-arsenal.mjs';
 import {createWeaponDrops,createWeaponDropView} from './weapon-drops.mjs';
@@ -157,7 +158,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   const survival = mode === 'survival', STAGE = survival ? SURVIVAL_PREVIEW_STAGE : MP_PREVIEW_STAGE;
   let operatorBody=null,arsenal=null,weaponDrops=null,dropView=null;
   const matchFinishes=new Map();
-  let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, disposed = false, lastHudKey = '', lastRender = null, lastCamera = null;
+  let session, nativeMovement, pmove, inventory, renderer, rigs, hud, hitFeedback, THREE, stats, clip, disposed = false, lastHudKey = '', lastRender = null, lastCamera = null;
   let shown = null, shownWeapon = null, started = false, presenting = null, config = null, spawns = null, loadout = null, rules = null, viewAds = 0;
   let selectedOffhand = null, shownGrenadeSerial = 0, lastGrenadeSerial = 0, grenadeRecover = 0, knifeSwinging = false;
   let loading = null, loadingFraction = 0, net = null, localId = 'local', netMatch = null, actorService = null, feed = [], lastPacket = null;
@@ -311,6 +312,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     surv.health = Math.max(0, surv.health - Math.max(0, Number(amount) || 0)); surv.lastDamage = surv.t;
     const p = pmove.getState(), angle = damageIndicatorAngle(p.position, (lastCamera?.yaw ?? 0) * 180 / Math.PI, { point: info.point ?? info.attackerOrigin ?? null, direction: info.direction ?? null });
     if (angle !== null) surv.indicator = { angle, until: surv.t + 1.2 };
+    hitFeedback?.hit({ amount, health: surv.health, maxHealth: SURVIVAL_PLAYER.maxHealth, angle });
     fire('player_damage', { amount, health: surv.health, ...info });
     if (surv.health <= 0) recorder?.down();
     if (surv.health <= 0 && survivalSectors?.state.survivors[0]?.perks.includes('quickrevive')) { survivalSectors.clearPerks('local'); surv.reviveAt = surv.t + 8; inventory.drink(8); useNotice = { text: 'Quick Revive · recovering', until: surv.reviveAt }; return { health: 0, downed: false }; }
@@ -429,7 +431,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (config.mode !== mode || !entry) throw new Error(survival ? 'This adapter runs Survival on a verified multiplayer map stand-in.' : 'This adapter runs the verified multiplayer maps only.');
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
       if ((directorMode || survival) && !document.querySelector('link[data-director-style]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./director.css', import.meta.url).href; link.dataset.directorStyle = ''; document.head.append(link); }
-      if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup(entry.title, STAGE, survival)); hud = canvas.parentElement.querySelector('.mp-hud'); }
+      if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup(entry.title, STAGE, survival)); hud = canvas.parentElement.querySelector('.mp-hud'); hitFeedback = createDamageFeedback(hud); }
       if (typeof document !== 'undefined') { loading = showLoadingScreen({ title: entry.title, mode: (survival ? 'SURViVAL · ' : 'MULTiPLAYER · ') + STAGE.label }); setLoading('Verifying original files… (the original Wii database code runs in this tab and may pause briefly)', .02); }
       THREE = await import('../vendor/three/three.module.js');
       const response = await fetch('/api/native-mp', { cache: 'no-store' });
@@ -585,7 +587,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         // With bots, bot-involved kills come from the bot authority (one feed line each);
         // kills between humans add to its score. Streak credit is only this feed, and only for the local killer.
         onFeed: f => { if (botMatch && BOT_KEY.test(f.killer ?? '')) return; botMatch?.humanKill(f); publishFeed(f); },
-        onDamage: () => { const v = hud?.querySelector('[data-hurt]'); if (v) { v.style.opacity = '.6'; setTimeout(() => { v.style.opacity = '0'; }, 250); } } });
+        onDamage: ({ amount, from, health }) => { const p = pmove?.getState()?.position, source = netMatch?.remotes?.get(from)?.state?.pos; const angle = p && source ? damageIndicatorAngle(p, (lastCamera?.yaw ?? 0) * 180 / Math.PI, { point: source }) : null; hitFeedback?.hit({ amount, health, maxHealth: 100, angle }); } });
       // AI modes on multiplayer maps: 'survival' (stand-in map) and 'director'
       // (the DiRECTOR playlist; the host runs it). Missing module = no AI; a
       // failing module is reported and the game goes on.
@@ -621,7 +623,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         const buildSurvival = async () => { if (actorService && (isHost || coopNet || directorMode)) try {
           if (resolved.missing.length) console.warn(`${entry.map}: no decodable ${resolved.missing.join('/')} body in this map's zones; those spawns will report an error.`);
           const npcStyle=()=>{const director=net?.players.find(p=>p.role==='director');return npcAppearance(director&&director.id!==localId?netMatch?.remotes.get(director.id)?.state?.appearance??{}:config.player.appearance);};
-          sw = createSurvivalWorld({ actors: actorService, motions: { player: playerMotion, dog: dogMotion }, effects, models: resolved.models,appearance:npcStyle,arsenal, onHud: state => { this.survivalHud = state; } });
+          sw = createSurvivalWorld({ actors: actorService, motions: { player: playerMotion, dog: dogMotion }, effects, models: resolved.models,appearance:npcStyle,arsenal, onGunshot: shot => cueGunshot({ gunAudio: combat?.audio ?? guns.get(), weapon: shot.weapon, position: shot.start, local: false }), onHud: state => { this.survivalHud = state; } });
           if (coopNet && !survCoop) survCoop = createSurvivalCoop({ net: coopNet, actors: actorService, playerMotion, sw, bodyFor: i => { const m = i % 2 ? teamBodies?.[1] : teamBodies?.[0]; return m ? { model: m } : null; }, game: {
             ai: () => ai,emote:()=>operatorBody?.emote,weaponFinish:()=>shown?.finishId,appearance:config.player.appearance, economy: () => economy, damageLocal: (amount, info) => damageSurvivor(amount, info),
             onDown: () => { inventory.lastStand({ fallback: loadout.secondary, values: [] }); fire('player_downed', { coop: true }); if (ai) { try { ai.onPlayerDowned?.(); } catch (error) { console.error(error); } } else fire('player_down_coop', { player: 'local' }); },
@@ -707,7 +709,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         setLoading('Placing bots…', .98);
         let botBody = resolved.models.soldier?.[0] ?? null;
         try { if (actorData?.[RECON_BODY] && !actorData[RECON_BODY].absent && session.database.findAsset(5, RECON_BODY) && session.loadCharacter(RECON_BODY)) botBody = RECON_BODY; } catch { /* the decodable soldier body stays the hit target */ }
-        botSw = createSurvivalWorld({ actors: actorService, motions: { player: playerMotion }, models: { soldier: botBody ? [botBody] : [] } });
+        botSw = createSurvivalWorld({ actors: actorService, motions: { player: playerMotion }, effects, onGunshot: shot => cueGunshot({ gunAudio: combat?.audio ?? guns.get(), weapon: shot.weapon, position: shot.start, local: false }), models: { soldier: botBody ? [botBody] : [] } });
         botLooks = createBotOperators({ THREE, scene: renderer.scene, onError: error => console.warn('Bot customizer body unavailable:', error.message) });
         const hostId = net?.players.find(p => p.host)?.id ?? localId;
         const local = {
@@ -718,10 +720,10 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         if (hostId === localId) {
           const { createMpBots } = await import('./ai/mp-bots.mjs');
           botMatch = await createBotMatchHost({ mode: config.playlist, settings: botSettings, entities: entities.entities, mapId: entry.map, trace: sectorTrace, net, localId, rules: () => rules, local, infantry: botSw.infantry, createBots: createMpBots, onFeed: publishFeed,
-            onEvent: d => { if (['dom_captured', 'sd_planted', 'sd_defused', 'hq_captured'].includes(d?.e) && (!d.by || d.by === localId || d.by === 'local')) recorder?.objective(); },
+            onEvent: d => { if (d?.e === 'bot_fire') botSw?.onEvent('ai_fire', d); if (['dom_captured', 'sd_planted', 'sd_defused', 'hq_captured'].includes(d?.e) && (!d.by || d.by === localId || d.by === 'local')) recorder?.objective(); },
             remotes: () => [...netMatch.remotes.values()].filter(r => r.state).map(r => ({ id: r.id, position: r.state.pos, stance: r.state.stance, velocity: r.state.vel, alive: r.alive && r.state.alive, health: r.state.health })) });
           offBotRelay = net?.onRelay(message => botMatch?.onRelay(message)) ?? null;
-        } else botMatch = createBotMatchView({ mode: config.playlist, entities: entities.entities, net, hostId, localId, rules: () => rules, local, infantry: botSw.infantry, onFeed: publishFeed });
+        } else botMatch = createBotMatchView({ mode: config.playlist, entities: entities.entities, net, hostId, localId, rules: () => rules, local, infantry: botSw.infantry, onFeed: publishFeed, onEvent: d => { if (d?.e === 'bot_fire') botSw?.onEvent('ai_fire', d); } });
         // Round-based modes start humans on their side's original spawns.
         const start = botMatch.spawnFor(); if (start) { pmove.teleport(start.origin); endSpawn = start; }
       } catch (error) { console.error('Multiplayer bots failed to start; continuing without them.', error); try { botMatch?.dispose(); botSw?.dispose(); botLooks?.dispose(); } catch {} botMatch = null; botSw = null; botLooks = null; }
@@ -840,7 +842,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const aimFov = viewmodelFov(shownWeapon, viewAds);
       const shownCam = survEnd?.camera({ ...frame.camera, viewmodelFov: aimFov },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : combatCam ? { ...frame.camera, ...combatCam, viewmodelFov: aimFov, hideViewmodel: true } : { ...frame.camera, viewmodelFov: aimFov });
       renderer.render(shownCam);
-      try { if (combat) combat.render({ camera: shownCam }); else guns.listen(shownCam.position, shownCam.forward); } catch (error) { console.error(error); }
+      try { if (combat) combat.render({ camera: shownCam }); guns.listen(shownCam.position, shownCam.forward); } catch (error) { console.error(error); }
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock?.filter() ?? '';
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
       if (hud && !directorMode && (economy || sw)) renderModeHud();
@@ -926,7 +928,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       try { combat?.dispose(); guns.dispose(); targetAudio?.close(); } catch (error) { console.error(error); }
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { offStreak?.(); offBotRelay?.(); offMapPropRelay?.(); botMatch?.dispose(); botLooks?.dispose(); botSw?.dispose(); } catch (error) { console.error(error); }
-      weaponDrops?.dispose();dropView?.dispose();operatorBody?.dispose();directorUI?.dispose(); directorNet?.dispose(); sectorMenu?.dispose(); sectorWorld?.dispose(); paVoice?.dispose(); hud?.parentElement?.querySelector('.director-pa-listen')?.remove();
+      weaponDrops?.dispose();dropView?.dispose();operatorBody?.dispose();hitFeedback?.dispose();directorUI?.dispose(); directorNet?.dispose(); sectorMenu?.dispose(); sectorWorld?.dispose(); paVoice?.dispose(); hud?.parentElement?.querySelector('.director-pa-listen')?.remove();
       offDirectorEvents?.(); zombieActors?.dispose();
       try { survCoop?.dispose(); survEnd?.dispose(); } catch (error) { console.error(error); }
       try { sw?.dispose(); box?.dispose(); effects?.dispose(); netMatch?.dispose(); actorService?.dispose(); } catch (error) { console.error(error); }

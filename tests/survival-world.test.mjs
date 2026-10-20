@@ -81,9 +81,11 @@ test('armory unlocks reach the live HUD state; a wave summary and an unlock both
 });
 
 test("'ai_fire' draws a tracer; malformed shots are ignored", () => {
-  const tracers = [], w = createSurvivalWorld({ actors: fakeActors(), effects: { tracer: (a, b) => tracers.push([a, b]) } });
+  const tracers = [], shots = [], w = createSurvivalWorld({ actors: fakeActors(), effects: { tracer: (a, b) => tracers.push([a, b]) }, onGunshot: shot => shots.push(shot) });
   w.onEvent('ai_fire', { actorId: 1, start: [0, 0, 60], end: [500, 0, 40], hit: false }); w.onEvent('ai_fire', { start: [0, 0], end: [1, 1, 1] });
   assert.deepEqual(tracers, [[[0, 0, 60], [500, 0, 40]]]);
+  assert.equal(shots.length, 1, 'only a valid shot reaches the spatial audio path');
+  assert.deepEqual(shots[0].start, [0, 0, 60]);
 });
 
 test('damage-direction indicator: angle of the source around the crosshair', () => {

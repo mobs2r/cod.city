@@ -73,7 +73,7 @@ export function infantryClip(kind, anim, yaw, dogClips = new Set()) {
 // Banner times (ms): wave intro, wave-complete summary, armory unlock.
 export const BANNER_MS = Object.freeze({ wave: 3000, summary: 4000, unlock: 3000 });
 
-export function createSurvivalWorld({ actors, motions = {}, economy = null, random = Math.random, onHud = () => {}, effects = null, now = () => Date.now(), models: infantryModels = INFANTRY_MODELS, teamModels = null,appearance=null,arsenal=null }) {
+export function createSurvivalWorld({ actors, motions = {}, economy = null, random = Math.random, onHud = () => {}, effects = null, onGunshot = () => {}, now = () => Date.now(), models: infantryModels = INFANTRY_MODELS, teamModels = null,appearance=null,arsenal=null }) {
   const live = new Map(), locked = new Set(SHOP_CATEGORIES);
   // hud.banner is the banner showing now; banners queue so a wave-complete
   // summary and an armory unlock that arrive together are both readable
@@ -145,7 +145,7 @@ export function createSurvivalWorld({ actors, motions = {}, economy = null, rand
     else if (event === 'game_over') { hud.gameOver = { wave: data.wave ?? hud.wave }; push(); }
     else if (event === 'ai_fire') {
       const ok = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
-      if (ok(data.start) && ok(data.end)) effects?.tracer?.(data.start, data.end);
+      if (ok(data.start) && ok(data.end)) { effects?.tracer?.(data.start, data.end); onGunshot(data); }
     }
   }
   return {

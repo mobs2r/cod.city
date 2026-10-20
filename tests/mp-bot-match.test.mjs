@@ -54,8 +54,8 @@ test('bot lobby option: normalized settings, menu data and match config', () => 
 });
 
 test('host TDM: bots fill the lobby, human kills score through the rules, bot kills feed once', async () => {
-  const rules = new MultiplayerRules('tdm', [{ id: 'local', team: 0 }, { id: 'open-slot', team: 1 }]), feed = [], me = human([0, 512, 0]);
-  const host = await createBotMatchHost({ mode: 'tdm', settings: { lobbySize: 6, difficulty: 'hardened' }, entities: ents, mapId: 'arena', data: arena(), trace: clear, random: seeded(5), localId: 'local', rules: () => rules, local: me.local, createBots: createMpBots, onFeed: f => feed.push(f) });
+  const rules = new MultiplayerRules('tdm', [{ id: 'local', team: 0 }, { id: 'open-slot', team: 1 }]), feed = [], events = [], me = human([0, 512, 0]);
+  const host = await createBotMatchHost({ mode: 'tdm', settings: { lobbySize: 6, difficulty: 'hardened' }, entities: ents, mapId: 'arena', data: arena(), trace: clear, random: seeded(5), localId: 'local', rules: () => rules, local: me.local, createBots: createMpBots, onFeed: f => feed.push(f), onEvent: e => events.push(e) });
   assert.equal(host.bots.bots.length, 5, 'the lobby minus the human');
   const enemy = host.bots.bots.find(b => b.team === 'axis');
   const r = host.damage('bot' + enemy.id, { damage: 200, weapon: 'm16_mp', actor: { hitLocation: 'head' } }, 'local', { m16_mp: { locHead: 1.4 } });
@@ -65,6 +65,7 @@ test('host TDM: bots fill the lobby, human kills score through the rules, bot ki
   assert.equal(feed.length, 1); assert.equal(feed[0].killer, 'local');
   for (let i = 0; i < 60 * 40 && me.alive; i++) host.step(1 / 60);
   assert.ok(me.hits.every(k => /^bot\d+$/.test(k)) && me.hits.length > 0, 'bots shoot the human and name themselves');
+  assert.ok(events.some(e => e.e === 'bot_fire' && e.start?.length === 3 && e.end?.length === 3), 'bot shots reach the sound and tracer event path');
   assert.equal(host.canRespawn(), true, 'TDM humans respawn');
   host.dispose();
 });

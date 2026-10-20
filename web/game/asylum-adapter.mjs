@@ -21,6 +21,8 @@ import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
 import { bindGunAudio, cueGunshot, cueReload, cueStep } from './gun-audio.mjs';
+import { createDamageFeedback } from './damage-feedback.mjs';
+import { damageIndicatorAngle } from './survival-world.mjs';
 import { ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { createRigLibrary, loadKinoWeaponStats, START_WEAPON } from './kino-adapter.mjs';
@@ -97,7 +99,7 @@ function hudMarkup(stage=ASYLUM_PREVIEW_STAGE,title='Asylum') {
 
 export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   const nuketown=remix==='nuketown',stage=nuketown?NUKETOWN_ZOMBIES_STAGE:ASYLUM_PREVIEW_STAGE,title=nuketown?NUKETOWN_ZOMBIES.name:'Asylum',mapId=nuketown?NUKETOWN_ZOMBIES.mapId:ASYLUM_MAP_ID;
-  let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, actorService = null, ai = null, loading = null, loadingFraction = 0;
+  let session, nativeMovement, pmove, inventory, renderer, rigs, hud, hitFeedback, THREE, stats, clip, actorService = null, ai = null, loading = null, loadingFraction = 0;
   let economy, offhand, barriers, doors, box, data, effects, feedback, recorder, finishResult = () => null, endScreen = null, spawn = null, inputRef = null;
   let disposed = false, gameOver = false, shown = null, shownWeapon = null, presenting = null, started = false, lastCamera = null, lastRender = null, lastHudKey = '', round = 0, useHeld = 0, focus = null;
   let props = null, looseProps = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
@@ -126,7 +128,8 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     player.health = Math.max(0, player.health - Math.max(0, Number(amount) || 0)); player.lastDamage = player.t;
     if(info.mod==='MOD_MELEE')audio?.play(enemySound(String(info.attacker??'').split(':')[0],'attack'),{position:info.point,minInterval:.3});
     fire('player_damage', { amount, health: player.health, ...info });
-    const hurt = hud?.querySelector('[data-hurt]'); if (hurt) { hurt.style.opacity = '.6'; setTimeout(() => { hurt.style.opacity = '0'; }, 250); }
+    const angle = damageIndicatorAngle(pmove.getState().position, (lastCamera?.yaw ?? 0) * 180 / Math.PI, { point: info.point ?? null, direction: info.direction ?? null });
+    hitFeedback?.hit({ amount, health: player.health, maxHealth: player.maxHealth, angle });
     if (player.health <= 0) { player.downed = true; recorder?.down();bottleView?.cancel();const result=perks?.playerDowned(ctx())??{selfRevive:false};fire('player_downed',result);try { ai?.onPlayerDowned(result); } catch (error) { console.error(error); } }
     return { health: player.health, downed: player.downed };
   }
@@ -220,7 +223,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       localPlayer = config.player ?? null;
       finishResult = onResult; recorder = createMatchRecorder({ mode: 'zombies', map: title, assisted: test.unlimitedPoints === true });
       if (typeof document !== 'undefined' && !document.querySelector('link[data-kino-hud]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./kino-hud.css', import.meta.url).href; link.dataset.kinoHud = ''; document.head.append(link); }
-      if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup(stage,title)); hud = canvas.parentElement.querySelector('.kino-hud'); }
+      if (canvas?.parentElement) { canvas.parentElement.insertAdjacentHTML('beforeend', hudMarkup(stage,title)); hud = canvas.parentElement.querySelector('.kino-hud'); hitFeedback = createDamageFeedback(hud); }
       if (typeof document !== 'undefined') loading = showLoadingScreen({ title, mode: 'ZOMBiES · ' + stage.label });
       setLoading('Verifying original map files… (the original Wii database code runs in this tab and may pause briefly)', .02);
       THREE = await import('../vendor/three/three.module.js');
@@ -396,7 +399,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     dispose() {
       if (disposed) return; disposed = true; loading?.done(); loading = null;
       endScreen?.dispose();
-      audio?.dispose();guns.dispose();bottleView?.dispose();operatorBody?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
+      audio?.dispose();guns.dispose();bottleView?.dispose();operatorBody?.dispose();hitFeedback?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { props?.dispose(); effects?.dispose(); actorService?.dispose(); } catch (error) { console.error(error); }
       try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityAsylum; } } }

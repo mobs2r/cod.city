@@ -223,6 +223,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     worldBounds.maxs[i] = Math.max(worldBounds.maxs[i], surface.bounds[i + 3]);
   }
   const atmosphere = createMapAtmosphere(THREE, { map: world.name, outdoor, sunDirection: toSun, sunColor: sun, baseHeight: Number.isFinite(worldBounds.mins[2]) ? worldBounds.mins[2] : 0 });
+  scene.userData.codDynamicLighting = atmosphere;
   const look = atmosphere.profile;
   scene.add(new THREE.AmbientLight(new THREE.Color(...ambient), .78 * look.ambientScale * (Number.isFinite(worldspawn?.ambientIntensity) ? worldspawn.ambientIntensity / .4 : 1)));
   scene.add(new THREE.HemisphereLight(outdoor && look.kind === 'alpine' ? new THREE.Color(...ambient) : outdoor ? 0xbfd7df : 0xe9e2d6, outdoor ? 0x27301f : 0x2a2420, look.hemisphere));
