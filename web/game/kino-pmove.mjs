@@ -211,7 +211,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     ps.velocity = accelerate({ velocity: ps.velocity, wishDirection: wishdir, wishSpeed: f32(wishspeed), acceleration: accel, dt: pml.frametime, minimumSpeed: c.stopspeed, flags: 0 });
   }
   function jumpCheck(cmd) {
-    if (!cmd.jump || ps.stance !== 'stand' || ps.time - ps.jumpTime < c.jumpCooldownMs) return false;
+    if (!cmd.jump || ps.stance === 'prone' || ps.time - ps.jumpTime < c.jumpCooldownMs) return false;
     const velocitySqrd = c.jumpHeight * 2 * c.gravity / (c.jumpSlowdown && ps.jumping && ps.pmTime <= 1800 ? jumpLandFactor() : 1);
     lastJumpPress = -Infinity;
     pml.groundPlane = pml.walking = false; ps.groundEntity = false;
@@ -534,6 +534,17 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         if (ps.time - diveAt >= 60) dive = 'airborne';
         steerDive(); slideMove(true);
       } else if (slide === 'slide') {
+        // G-slide: a fresh jump cancels the grounded slide and launches from
+        // its current horizontal velocity. Clearance still has to allow the
+        // standing hull; holding jump cannot repeatedly relaunch in mid-air.
+        if (packet.jumpRequested && pml.walking) {
+          checkStance('stand');
+          if (ps.stance === 'stand' && jumpCheck(cmd)) {
+            slide = 'none'; ps.sprint = false;
+            airMove(cmd); groundTrace();
+            return this.getState();
+          }
+        }
         steerDive(c.slideSteer ?? 2.6);
         friction(c.slideFriction ?? 1.35);
         slideMove(!pml.walking);

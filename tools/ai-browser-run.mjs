@@ -7,9 +7,8 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2), scenarioPath = args.find(a => !a.startsWith('--') && !/^https?:/.test(a));
 const url = args[args.indexOf('--url') + 1]?.startsWith('http') ? args[args.indexOf('--url') + 1] : 'http://127.0.0.1:4175/';
@@ -18,7 +17,9 @@ const root = new URL('../', import.meta.url);
 const browsers = [process.env.CHROME_PATH, 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', '/usr/bin/chromium', '/opt/pw-browsers/chromium'].filter(Boolean);
 const exe = browsers.find(p => existsSync(p));
 if (!exe) throw new Error('No local Chrome/Edge found (set CHROME_PATH).');
-const profile = await mkdtemp(join(tmpdir(), 'cod-city-ai-'));
+const qaTemp = new URL('../build/browser-profiles/', root);
+await mkdir(qaTemp, { recursive: true });
+const profile = await mkdtemp(join(fileURLToPath(qaTemp), 'cod-city-ai-'));
 const proc = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, ...(headed ? [] : ['--headless=new']), '--window-size=1280,720', '--no-first-run', '--no-default-browser-check',
   ...(args.includes('--swiftshader') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : process.platform === 'win32' ? ['--use-angle=d3d11', '--enable-gpu'] : []), '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));

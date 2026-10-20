@@ -134,7 +134,7 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive${survival ? '' : ' · G lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive${survival ? '' : ' · G lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -479,7 +479,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       for (const id of ['knife_zm', 'frag_grenade_zm']) void rigs.load(id).catch(error => console.warn(`${id} viewmodel unavailable:`, error.message));
       setLoading('Building original map renderer…', .96);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
-      operatorBody=mountLocalOperator({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
+      operatorBody=mountLocalOperator({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:sectorTrace,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
       const brushVisuals = new Map();
       for (const e of brushEntities) if (e.model > 0 && e.model < world.brushModels.length) { const visual = renderer.addBrushModel(e.model); visual.setPose(e.origin, e.angles, true); brushVisuals.set(e.model, visual); }
       if (entry.map === 'mp_firingrange') rangeTargets = createFiringRangeTargets({ entities: entities.entities, clip, visuals: brushVisuals, THREE, scene: renderer.scene, onHit: hit => {
@@ -832,7 +832,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       if (botMatch) try { botMatch.render(dt); botSw?.render(dt); botLooks?.sync(botMatch.bodies?.() ?? [], dt); } catch (error) { console.error(error); }
       directorNet?.render(dt);
-      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},survCoop?.session.teammates()??[...(netMatch?.remotes.values()??[])].filter(r=>r.state&&roleFromLobby(net)(r.id)!=='director').map(r=>({id:r.id,...r.state,out:!r.alive,dead:!r.alive})));
+      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},survCoop?.session.teammates()??[...(netMatch?.remotes.values()??[])].filter(r=>r.state&&roleFromLobby(net)(r.id)!=='director').map(r=>({id:r.id,...r.state,out:!r.alive,dead:!r.alive})));
       for(const r of netMatch?.remotes.values()??[])r.handle?.setRendered(!operatorBody?.ready(r.id)||!r.alive);
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
@@ -875,6 +875,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       }
     },
     playEmote(id) { return !!operatorBody?.playEmote?.(id); },
+    toggleFlashlight() { return operatorBody?.toggleFlashlight(); },
     hudSnapshot() {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const ffa = config?.playlist === 'ffa';

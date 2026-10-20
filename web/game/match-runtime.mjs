@@ -70,6 +70,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
         if (canvas.ownerDocument.pointerLockElement === canvas) canvas.ownerDocument.exitPointerLock();
         onPause(); command = input.sample(dt);
       }
+      if(command.pressed?.flashlight)adapter.toggleFlashlight?.();
       const wii = input.wiimote?.state, status = canvas.parentElement?.querySelector('[data-wii-status]');
       if (wii?.connected && status) {
         const text = wii.motionPlus ? wii.gyro?.calibrated ? 'MotionPlus ready · 1 sprint · 2 recalibrate' : 'MotionPlus · hold still to calibrate' : 'Wii Remote · 1 sprint · hold C to dive while sprinting';

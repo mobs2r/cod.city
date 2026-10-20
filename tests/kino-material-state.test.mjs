@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeStateBits, statePresentation, authoredSide, composeAlphaImage, alphaLink, ALPHA_MAP, LAYER_MAPS, LAYER1_ALPHA, layerLinks, layerBlend, buildWorldBatches } from '../web/game/kino-renderer.mjs';
+import { decodeStateBits, statePresentation, authoredSide, composeAlphaImage, alphaLink, ALPHA_MAP, LAYER_MAPS, LAYER1_ALPHA, layerLinks, layerBlend, buildWorldBatches, bakedLightmapOptions } from '../web/game/kino-renderer.mjs';
+
+test('baked lighting preserves the original world vertex colors', () => {
+  const options = bakedLightmapOptions({ map: 'retail-diffuse', vertexColors: true, side: 1, alphaTest: 0, transparent: false, opacity: 1, depthWrite: true });
+  assert.equal(options.vertexColors, true);
+  assert.equal(options.map, 'retail-diffuse');
+});
 
 test('WaW mask-only layer control does not tint the base texture magenta', () => {
   const image = {id:1, width:1, height:1, rgba:Uint8Array.of(80,70,60,255)};

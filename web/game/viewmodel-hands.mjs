@@ -7,6 +7,7 @@ import { loadMpPlayerMotion, createPoseMapper } from './mp-player-anim.mjs';
 import { VIEWMODEL_OFFSET } from './kino-renderer.mjs';
 import { createPillPalm, appendPillPalm } from './pill-palm.mjs';
 import { applyQuat, measurePosedSights, weaponAdsProfile, applyAdsProfile, pitchQuat } from './sight-alignment.mjs';
+import { createViewmodelGrip } from './viewmodel-grip.mjs';
 
 export function handAimBlend({ action, ads, clipTime }, duration) {
   const fraction = duration > 0 ? Math.max(0, Math.min(1, clipTime / duration)) : Number(ads);
@@ -248,11 +249,20 @@ function skinPoint(mesh, position, index, target) {
   return { x: target.x, y: target.y, z: target.z };
 }
 
+// Some retail viewhands names resolve to a tiny 2-triangle attachment proxy,
+// not an arm mesh. Never let one suppress the equipped soldier's visible
+// hands/gloves or the fallback grip.
+export function isUsableRetailViewhands(character) {
+  const surfaces = character?.flat?.surfaces ?? [];
+  return character?.model?.surfaces?.length === surfaces.length &&
+    surfaces.reduce((total, surface) => total + (surface.triangles ?? surface.positions?.length / 9 ?? 0), 0) >= 100;
+}
+
 // Resident viewhands mesh only. Streamed .xgm throws inside loadCharacter;
 // callers treat that as "use the soldier arm". Verts are rewritten from the
 // model bind into the idle bind the viewmodel skeleton already uses.
 function retailHandParts(THREE, character, boneNames, modelBind, idle, resources) {
-  if (!character?.model?.surfaces?.length || character.model.numBones !== boneNames.length || modelBind?.length !== boneNames.length) return [];
+  if (!isUsableRetailViewhands(character) || character.model.numBones !== boneNames.length || modelBind?.length !== boneNames.length) return [];
   try {
     const poseOf = b => new THREE.Matrix4().compose(new THREE.Vector3(b[4], b[5], b[6]), new THREE.Quaternion(b[0], b[1], b[2], b[3]).normalize(), new THREE.Vector3(1, 1, 1));
     const rebase = boneNames.map((_, i) => poseOf(idle.slice(i * 8, i * 8 + 7)).multiply(poseOf(modelBind[i]).invert()));
@@ -335,7 +345,8 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   const matrix = b => new THREE.Matrix4().compose(new THREE.Vector3(...b.slice(4, 7)), new THREE.Quaternion(...b.slice(0, 4)).normalize(), new THREE.Vector3(1, 1, 1));
   const bones = pack.boneNames.map((name, i) => { const b = new THREE.Bone(); b.name = name; b.matrixAutoUpdate = false; b.matrix.copy(matrix(target.bind[i])); root.add(b); return b; });
   const skeleton = new THREE.Skeleton(bones, target.bind.map(b => matrix(b).invert()));
-  const dispose = () => { root.removeFromParent();palm.root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
+  let grip=null;
+  const dispose = () => { grip?.dispose();root.removeFromParent();palm.root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
   try {
     const retailNamed = retailHands?.name === VIEW_HANDS || retailHands?.model?.name === VIEW_HANDS;
     const retail = (retailNamed ? retailHandParts(THREE, retailHands, pack.boneNames, pack.bind, idle, resources) : [])
@@ -384,7 +395,28 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       const minimumHandX = idle[tagged * 8 + 4] - VIEWMODEL_OFFSET[0] + 4;
       const parts = retargetGloveParts(THREE, shellGloves(selected, { hasHand: retail.length > 0 }), donor, target)
         .map(s => filterCameraNearTriangles(s, minimumHandX)).filter(Boolean);
-      followFingerBones(parts, pack.boneNames, target.bind);
+      // The third-person skin weights bridge many helper joints absent from
+      // the first-person rig. Keep each visible triangle on one arm joint;
+      // otherwise ADS pulls its corners into screen-filling black shards.
+      for(const s of parts){
+        for(let v=0;v+2<s.positions.length/3;v+=3){
+          let left=0,right=0;
+          for(let n=v;n<v+3;n++)for(let k=0;k<4;k++){
+            const weight=s.skinWeight[n*4+k],name=pack.boneNames[s.skinIndex[n*4+k]]??'';
+            if(name.includes('_le'))left+=weight;else if(name.includes('_ri'))right+=weight;
+          }
+          const side=left>=right?'le':'ri';
+          const joint=pack.boneNames.indexOf((s.part==='uniform'?'j_elbow_':'j_wrist_')+side);
+          if(joint<0)continue;
+          for(let n=v;n<v+3;n++){
+            s.skinIndex.splice(n*4,4,joint,0,0,0);
+            s.skinWeight.splice(n*4,4,1,0,0,0);
+          }
+        }
+      }
+      // Keep the donor's continuous skin weights while validating its grip.
+      // Nearest-finger reassignment can split one triangle across unrelated
+      // retail finger bones and tear it into the ADS sight picture.
       const maps = new Map(), indexes = new Set();
       for (const s of [...parts, ...openParts]) if (s.textureIndex !== undefined && s.textureIndex !== null) indexes.add(s.textureIndex);
       for (const index of indexes) {
@@ -416,6 +448,14 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
     for (const group of prepared) for (const s of group.parts) addMesh(s, s.map ?? group.maps.get(s.textureIndex));
     for (const s of retail) addMesh(s, s.map);
     if (!meshes.length) throw Error('Selected soldier has no decoded arms');
+    if(!retail.length){
+      const mapped=part=>{
+        for(const group of prepared){const s=group.parts.find(candidate=>candidate.part===part);if(s)return s.map??group.maps.get(s.textureIndex)??null;}
+        return null;
+      };
+      grip=createViewmodelGrip(THREE,{gloveMap:mapped('gloves'),sleeveMap:mapped('uniform'),gloveColor:source.appearance.accessoryColors.gloves,sleeveColor:source.appearance,tint:(material,color)=>configurePlayerColor(THREE,material)(color)});
+      root.add(grip.root);
+    }
     // Preserve the established gameplay framing while retaining the original
     // attachment's animated motion. Native weapons have different idle origins.
     root.position.fromArray(idle, weaponTag * 8 + 4).negate();
@@ -450,6 +490,45 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       }
     }
     if(adsPose)measureSights();
+    // Imported third-person sleeves occasionally swing through the near plane
+    // in a first-person ADS pose. Cull only the offending triangles in the
+    // actual hip/ADS projections, preserving the rest of the selected outfit
+    // and gloves. This is done once per weapon instead of every render frame.
+    const cullCameraIntrusions=()=>{
+      const poses=[{pose:idle,aim:0,near:3,maxArea:.16},...(adsPose?[{pose:adsPose,aim:1,near:4.25,maxArea:.085}]:[])];
+      const bad=meshes.map(mesh=>new Set());
+      const point=new THREE.Vector3();
+      for(const state of poses){
+        applyHandPose(state.pose);
+        const origin=handViewOrigin(entry.id,tagOrigin(),state.aim);
+        if(sightFix&&state.aim){root.quaternion.fromArray(sightFix.q);const spun=applyQuat(sightFix.q,origin);root.position.set(spun[0]+sightFix.t[0],spun[1]+sightFix.t[1],spun[2]+sightFix.t[2]);}
+        else{root.quaternion.identity();root.position.set(...origin);}
+        root.updateMatrixWorld(true);
+        meshes.forEach((mesh,mi)=>{
+          const positions=mesh.geometry.attributes.position;
+          for(let i=0;i+2<positions.count;i+=3){
+            const projected=[];let near=false;
+            for(let k=0;k<3;k++){
+              point.fromBufferAttribute(positions,i+k);mesh.applyBoneTransform(i+k,point);point.applyMatrix4(mesh.matrixWorld);
+              point.x+=VIEWMODEL_OFFSET[0];point.y+=VIEWMODEL_OFFSET[1];point.z+=VIEWMODEL_OFFSET[2];
+              if(point.x<state.near){near=true;break;}
+              projected.push([point.y/point.x,point.z/point.x]);
+            }
+            if(near){bad[mi].add(i);continue;}
+            const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+            const area=Math.abs(cross([projected[1][0]-projected[0][0],projected[1][1]-projected[0][1]],[projected[2][0]-projected[0][0],projected[2][1]-projected[0][1]]))*.5;
+            const sides=[cross(projected[0],projected[1]),cross(projected[1],projected[2]),cross(projected[2],projected[0])];
+            if(area>state.maxArea||sides.every(v=>v>=0)||sides.every(v=>v<=0))bad[mi].add(i);
+          }
+        });
+      }
+      meshes.forEach((mesh,mi)=>{
+        const indices=[];for(let i=0;i+2<mesh.geometry.attributes.position.count;i+=3)if(!bad[mi].has(i))indices.push(i,i+1,i+2);
+        mesh.geometry.setIndex(indices);
+      });
+      applyHandPose(idle);root.quaternion.identity();root.position.set(...handViewOrigin(entry.id,tagOrigin(),0));root.updateMatrixWorld(true);
+    };
+    cullCameraIntrusions();
     const update = frame => {
       const { clip, clipTime } = frame;
       const pose = sampler.sample(clip, clipTime);
@@ -471,6 +550,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       bones.forEach((b, i) => { const at = i * 8; b.matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); b.matrixWorldNeedsUpdate = true; });
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;
       root.updateMatrixWorld(true);
+      grip?.setAim(aim,meshes,root,VIEWMODEL_OFFSET);
     };
     root.userData = { ...weaponRoot.userData, hands: true, gloveStyle: source.gloves.id, gloveColor: source.appearance.accessoryColors.gloves };
     rig.root = root;

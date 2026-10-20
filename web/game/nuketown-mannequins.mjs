@@ -14,12 +14,15 @@ const partsOf = name => {
 export function mannequinSurfaces(visual) {
   const meshes = visual?.group?.children?.filter(child => child.geometry?.attributes?.position) ?? [];
   if (meshes.length < 4) return null;
-  const bounds = meshes.map(mesh => { mesh.geometry.computeBoundingBox(); const { min, max } = mesh.geometry.boundingBox; return { mesh, center: [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2], height: max.z - min.z }; });
+  const bounds = meshes.map(mesh => { mesh.geometry.computeBoundingBox(); const { min, max } = mesh.geometry.boundingBox; return {
+    mesh, low: [min.x, min.y, min.z], high: [max.x, max.y, max.z],
+    center: [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2], height: max.z - min.z,
+  }; });
   const body = bounds.reduce((best, entry) => entry.height > best.height ? entry : best);
   const detachable = bounds.filter(entry => entry !== body);
   const head = detachable.reduce((best, entry) => entry.center[2] > best.center[2] ? entry : best);
   const arms = detachable.filter(entry => entry !== head).sort((a, b) => b.center[1] - a.center[1]);
-  return { head, arm_left: arms[0], arm_right: arms[1] };
+  return { body, head, arm_left: arms[0], arm_right: arms[1] };
 }
 
 const toLocal = (point, body) => {
@@ -81,14 +84,24 @@ export function createNuketownMannequins({ entities, placed, session, renderer, 
       let best = worldHit;
       for (const body of bodies) {
         const start = toLocal(request.start, body), end = toLocal(request.end, body);
-        // Detachable parts take priority over the broad torso box where the
-        // original geometry overlaps. A detached part never grows back.
+        // Each retail mannequin variant has different limb/head heights.
+        // Trace its actual surface bounds, not one male-sized box for all 28.
+        // A head/arm overlaps the broad torso bounds; prefer the detachable
+        // surface whenever the ray intersects one. Torso/legs stay planted.
+        let detachable = null, torso = null;
         for (const part of ['head', 'arm_left', 'arm_right', 'body']) {
           if (body.missing.has(part)) continue;
-          const hit = intercept(start, end, HITBOX[part].low, HITBOX[part].high);
-          if (hit && hit.fraction < (best?.fraction ?? 1)) best = { ...(worldHit ?? {}), ...hit, normal: normalToWorld(hit.normal, body), entity: body.id, part, material: 'plastic', surfaceFlags: 0x100, startSolid: false, allSolid: false };
-          if (best?.entity === body.id && part !== 'body') break;
+          const surface = body.surfaces?.[part], padding = surface ? 1.25 : 0;
+          const low = (surface?.low ?? HITBOX[part].low).map(n => n - padding);
+          const high = (surface?.high ?? HITBOX[part].high).map(n => n + padding);
+          const hit = intercept(start, end, low, high);
+          if (!hit) continue;
+          const candidate = { ...hit, part };
+          if (part === 'body') torso = candidate;
+          else if (!detachable || hit.fraction < detachable.fraction) detachable = candidate;
         }
+        const hit = detachable ?? torso;
+        if (hit && hit.fraction < (best?.fraction ?? 1)) best = { ...(worldHit ?? {}), ...hit, normal: normalToWorld(hit.normal, body), entity: body.id, material: 'plastic', surfaceFlags: 0x100, startSolid: false, allSolid: false };
       }
       return best;
     },

@@ -4,7 +4,7 @@ import {playerComponents,playerSurfaceSubset} from './player-geometry.mjs';
 // removable body parts from a skeleton tag alone (j_helmet is often unused).
 const EQUIPMENT = /^s\/mtl_mp_(?:armor_none|body_armor|armor_flak(?:_no_helm)?)$/;
 const STRIDES = { positions: 3, normals: 3, uvs: 2, skinIndex: 4, skinWeight: 4 };
-export const PLAYER_PART_NAMES = Object.freeze({ uniform: 'Jacket & hood', pants:'Pants',boots:'Boots',helmet: 'Headgear', gear: 'Equipment', gloves: 'Gloves' });
+export const PLAYER_PART_NAMES = Object.freeze({ uniform: 'Jacket & hood', bandana:'Bandana', pants:'Pants',boots:'Boots',helmet: 'Headgear', gear: 'Equipment', gloves: 'Gloves' });
 export const FACIAL_BONE=/^j_(head|jaw|eye|brow|lid|cheek|nose|lip|chin|mouth|teeth|tongue)/;
 export const HEAD_PARTS=Object.freeze(['skin','hood','helmet']);
 
@@ -32,9 +32,16 @@ export function splitPlayerParts(bundle) {
       const integratedHeadgear=surface.material==='s/mtl_mp_spetznaz_std'&&island.lo[2]>65&&island.triangles.length>100&&island.weight(/^j_head$/)>.98;
       const eyes=island.weight(/^j_eyeball/)>.95||surface.material==='sc/mtl_mp_usa_cia_camo'&&island.triangles.length===5&&island.lo[2]>65&&island.hi[2]<68&&island.lo[0]>2;
       const hood=bodyMaterial && /camo/.test(surface.material) && !face && z>58 && island.hi[2]>65 && head+neck>.6;
-      const gear=bodyMaterial && island.triangles.length<150 && island.lo[2]>20 && island.hi[2]<57 && island.weight(/^j_(mainroot|spine)/)>.9;
+      const cia=surface.material==='sc/mtl_mp_usa_cia_camo';
+      // The CIA neck scarf is its own 28-triangle island. Keep its palette
+      // independent of the jacket without recoloring the face or hood.
+      const bandana=cia&&island.triangles.length>=20&&island.triangles.length<=40&&island.lo[2]>=56&&island.hi[2]<=63&&island.lo[1]<-2&&island.hi[1]>2;
+      // Flashlight, clips and harness pieces share the jacket atlas. Their
+      // small disconnected islands must not inherit the jacket shader tint.
+      const gear=(bodyMaterial && island.triangles.length<150 && island.lo[2]>20 && island.hi[2]<57 && island.weight(/^j_(mainroot|spine)/)>.9)
+        ||(cia&&island.triangles.length<100&&island.lo[2]>30&&island.hi[2]<58&&island.lo[0]<-3&&island.hi[0]<5&&!bandana);
       const leg=island.weight(/^j_(ankle|ball|knee|hip|mainroot)/)>.5;
-      const part = integratedHeadgear?'helmet':eyes?'eyes':equipment ? (head >= 2.97 ? 'helmet' : 'gear') : face ? 'skin' : hood ? 'hood' : bodyMaterial && hands>1.5 ? 'gloves' : skin>1.5 ? 'skin' : gear ? 'gear' : bodyMaterial&&(leg&&island.hi[2]<15||ankle>2&&z<12) ? 'boots' : bodyMaterial&&leg&&island.hi[2]<44&&island.lo[2]<15 ? 'pants' : 'uniform';
+      const part = integratedHeadgear?'helmet':eyes?'eyes':equipment ? (head >= 2.97 ? 'helmet' : 'gear') : face ? 'skin' : hood ? 'hood' : bodyMaterial && hands>1.5 ? 'gloves' : skin>1.5 ? 'skin' : bandana ? 'bandana' : gear ? 'gear' : bodyMaterial&&(leg&&island.hi[2]<15||ankle>2&&z<12) ? 'boots' : bodyMaterial&&leg&&island.hi[2]<44&&island.lo[2]<15 ? 'pants' : 'uniform';
       if (!groups.has(part)) groups.set(part, { ...surface, part, ...Object.fromEntries(Object.keys(STRIDES).map(key => [key, []])) });
       const out = groups.get(part);
       for (const [key, stride] of Object.entries(STRIDES)) out[key].push(...surface[key].slice(vertex * stride, (vertex + 3) * stride));

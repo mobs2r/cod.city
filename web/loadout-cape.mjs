@@ -90,15 +90,15 @@ export function mountLoadoutCape(THREE, rig, style) {
   const spine = new THREE.Matrix4(),neck=new THREE.Matrix4(), inverse = new THREE.Matrix4(), hips = new THREE.Matrix4(), point = new THREE.Vector3(), hipPoint = new THREE.Vector3(),neckPoint=new THREE.Vector3();
   const rest = fitCapeGrid(rig.capeBody.surfaces);
   const cloth = createCapeCloth(rest,{pinnedRows:2}), anchors = rest.map(p=>p.slice());
-  const collar=new THREE.Group();collar.name='cape-neck-tie';collar.matrixAutoUpdate=false;rig.root.add(collar);
+  const collar=new THREE.Group();collar.name='cape-shoulder-tabs';collar.matrixAutoUpdate=false;rig.root.add(collar);
   const collarMaterial=material.clone();collarMaterial.vertexColors=false;const collarGeometries=[];
   const cord=(points,radius)=>{const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),36,radius,6,false);collarGeometries.push(g);collar.add(new THREE.Mesh(g,collarMaterial));};
   const back=rest[Math.floor(COLUMNS/2)][0];
-  cord([[4.4,2.6,57.2],[1.2,4.9,58.2],[back+2,4.8,59.3],[back,2.7,59.5],[back,0,59.5],[back,-2.7,59.5],[back+2,-4.8,59.3],[1.2,-4.9,58.2],[4.4,-2.6,57.2]],.34);
-  cord([[4.4,2.6,57.2],[6,1.3,56.4],[6.1,0,56.2],[6,-1.3,56.4],[4.4,-2.6,57.2]],.15);
-  cord([[6.1,0,56.2],[6.4,.9,55.8],[6.2,.3,54.2]],.12);cord([[6.1,0,56.2],[6.3,-.8,55.5],[6.1,-.5,53.8]],.12);
+  // The cape fastens to the shoulder yoke. Nothing crosses the throat or
+  // forms a necklace in front of the jacket/bandana.
+  for(const side of [-1,1])cord([[back,side*4.2,59.5],[back+1.1,side*5.4,59.1],[back+1.8,side*5.8,58.1]],.22);
   let last = null,lastAnchor=null;
-  const update = seconds => {
+  const update = (seconds,{staticPose=false}={}) => {
     rig.attachmentMatrix('j_spine4', spine);
     rig.attachmentMatrix('j_neck',neck);collar.matrix.copy(neck);collar.matrixWorldNeedsUpdate=true;
     rig.attachmentMatrix('j_mainroot', hips); inverse.copy(spine).invert();
@@ -118,7 +118,10 @@ export function mountLoadoutCape(THREE, rig, style) {
       const limit=body[0]*(1-blend)+hip.x*blend;
       if(point.x>limit){point.x=limit;point.applyMatrix4(spine);p[0]=point.x;p[1]=point.y;p[2]=point.z;}
     };
-    const simulated = cloth.step(dt,anchors,{time:seconds,collide});
+    // A dead actor's skeleton can rotate to the ground in a single frame.
+    // Continuing the standing cloth simulation leaves the entire cape hanging
+    // in mid-air. Follow the posed back until the ragdoll disappears instead.
+    const simulated = staticPose ? anchors.map(p=>p.slice()) : cloth.step(dt,anchors,{time:seconds,collide});
     for (let i = 0; i < position.count; i++) {
       const row = Math.floor(i / (COLUMNS + 1)) / ROWS;
       point.fromArray(simulated[i]);
@@ -129,5 +132,5 @@ export function mountLoadoutCape(THREE, rig, style) {
     if (spectrum) {geometry.attributes.color.needsUpdate = true;collarMaterial.color.setHSL(spectrumHue(0,seconds),.8,.6);}
   };
   update(0);
-  return { update, dispose() { mesh.removeFromParent();collar.removeFromParent();collarGeometries.forEach(g=>g.dispose());collarMaterial.dispose(); geometry.dispose(); material.dispose(); weave.dispose(); } };
+  return { update, setDissolve(progress) { const fading=progress>0;for(const m of [material,collarMaterial]){if(m.alphaHash!==fading){m.alphaHash=fading;m.needsUpdate=true;}m.opacity=1-Math.max(0,Math.min(1,progress));} }, dispose() { mesh.removeFromParent();collar.removeFromParent();collarGeometries.forEach(g=>g.dispose());collarMaterial.dispose(); geometry.dispose(); material.dispose(); weave.dispose(); } };
 }

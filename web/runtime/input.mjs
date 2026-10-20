@@ -1,6 +1,6 @@
 // Keyboard/mouse -> the browser core's existing pad ABI. The custom C++ bridge
 // translates that ABI into an emulated Wii Classic Controller, not a GC pad.
-const BINDINGS = Object.freeze({Enter:0,Space:0,ControlLeft:1,KeyC:1,KeyR:2,
+const BINDINGS = Object.freeze({Enter:0,Space:0,ControlLeft:1,ControlRight:1,KeyR:2,
   KeyQ:3,Escape:4,KeyV:7,ArrowUp:8,ArrowDown:9,ArrowLeft:10,ArrowRight:11});
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : 0));
 const axis = value => Math.round(128 + clamp(value,-1,1)*127);

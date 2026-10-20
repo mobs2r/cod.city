@@ -153,7 +153,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · Q switch · 3 knife · 4 frag · G cook frag · H Masterkey · T monkey bomb · X Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · C crouch · Z prone · Shift sprint · Sprint + C slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · G cook frag · H Masterkey · T monkey bomb · X Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1 + D-pad down Claymore · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -642,7 +642,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       for (const id of ['knife_zm', 'frag_grenade_zm']) void rigs.load(id).catch(error => console.warn(`${id} viewmodel unavailable:`, error.message));
       setLoading('Building original map renderer…', .95);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
-      void createOperatorBodies({THREE,scene:renderer.scene,appearance:config.player.appearance,onEmoteState:hidden=>renderer.setWeaponHidden(hidden),onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
+      void createOperatorBodies({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>clip.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden),onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
         await placeNativeStaticModels({ renderer, session, world });
       effects = createKinoEffects({ THREE, scene: renderer.scene }); shock = createShellshock(await loadKinoShocks());
@@ -859,7 +859,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       trapFire?.setActive(traps?.view().some(t => t.type === 'fire' && t.phase === 'active'));
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       coop?.render(dt);
-      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},coop?.visualPlayers()??[]);
+      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},coop?.visualPlayers()??[]);
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance.setPose(p.pose.origin, p.pose.angles, true);
@@ -914,6 +914,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       }
     },
     playEmote(id) { return !!operatorBodies?.playEmote?.(id); },
+    toggleFlashlight() { return operatorBodies?.toggleFlashlight(); },
     hudSnapshot() {
       const local = pmove?.getState?.();
       const me = identity ?? {};

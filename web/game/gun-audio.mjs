@@ -214,7 +214,7 @@ export function createGunAudio({ AudioContextImpl = globalThis.AudioContext ?? g
       if (now - (last.get(key) ?? -1) < (ladder ? 0.11 : 0.14)) return null;
       last.set(key, now);
       const sample = synthesizeStep(kind, { sprint, seed: hash(key) });
-      playBuffer(bufferFor(`step:${key}`, sample), { position: null, gain: ladder ? 0.7 : sprint ? 0.55 : 0.48 });
+      playBuffer(bufferFor(`step:${key}`, sample), { position: null, gain: ladder ? 0.35 : sprint ? 0.29 : 0.25 });
       return { played: true, kind: ladder ? 'ladder' : 'foot' };
     },
     dispose() { disposed = true; for (const src of voices) try { src.stop(); } catch {} voices.clear(); try { ctx.close(); } catch {} },
@@ -240,7 +240,7 @@ export function bindGunAudio() {
 // Retail gear alias when that bank is loaded. Otherwise the synthesized step.
 // Ladder rungs have no retail alias here, so they always take the synth path.
 export function cueStep({ retailAudio, alias, gunAudio, kind = 'foot', sprint = false } = {}) {
-  if (kind !== 'ladder' && alias && retailAudio?.has?.(alias)) { retailAudio.play(alias, { volume: sprint ? 0.5 : 0.45 }); return 'retail'; }
+  if (kind !== 'ladder' && alias && retailAudio?.has?.(alias)) { retailAudio.play(alias, { volume: sprint ? 0.32 : 0.26 }); return 'retail'; }
   if (gunAudio?.step) { gunAudio.step({ kind, sprint }); return 'synth'; }
   return 'silent';
 }

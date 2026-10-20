@@ -6,7 +6,7 @@ const STAND = Object.freeze({ mins: [-15, -15, 0], maxs: [15, 15, 70] });
 const CROUCH = Object.freeze({ mins: [-15, -15, 0], maxs: [15, 15, 50] });
 // Narrower and shorter than crouch so the body clears the frame on the way through.
 export const WINDOW_HULL = Object.freeze({ mins: [-12, -12, 0], maxs: [12, 12, 42] });
-const WINDOW_RISES = Object.freeze([0, 16, 24, 32, 36, 40, 46]);
+const WINDOW_RISES = Object.freeze([0, 16, 24, 32, 40, 48, 54, 60, 66]);
 
 const clear = t => !t.startSolid && !t.allSolid && t.fraction >= .999;
 const lerp = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
@@ -30,7 +30,7 @@ function probeLedge({ origin, forward, trace, mask, hull, height, reach, minRise
 
 // A hole the standing hull cannot walk through, but the shrunk hull can, with
 // floor on the far side. Floor-level gaps and raised sills both count.
-function probeWindow({ origin, forward, trace, mask, reach = 84 }) {
+function probeWindow({ origin, forward, trace, mask, reach = 120 }) {
   const flat = Math.hypot(forward[0], forward[1]) || 1;
   const fx = forward[0] / flat, fy = forward[1] / flat;
   const hull = (start, end) => trace({ start, end, mins: WINDOW_HULL.mins, maxs: WINDOW_HULL.maxs, mask });
@@ -46,7 +46,7 @@ function probeWindow({ origin, forward, trace, mask, reach = 84 }) {
     const face = blocked.fraction * reach;
     if (face < 12 || face > reach - 24) continue;
     let exitDist = 0;
-    for (let dist = face + 4; dist <= Math.min(reach - 2, face + 64); dist += 4) {
+    for (let dist = face + 4; dist <= Math.min(reach - 2, face + 96); dist += 4) {
       const solid = stand(at(dist, z), at(dist, z));
       if (!solid.startSolid && !solid.allSolid) { exitDist = dist; break; }
     }
@@ -68,14 +68,14 @@ function probeWindow({ origin, forward, trace, mask, reach = 84 }) {
   return null;
 }
 
-export function findMantle({ origin, forward, trace, mask, height = 60, reach = 48 }) {
+export function findMantle({ origin, forward, trace, mask, height = 78, reach = 68 }) {
   // Prefer a passable window over climbing onto its header.
   const opening = probeWindow({ origin, forward, trace, mask });
   if (opening) return opening;
   const ledge = probeLedge({ origin, forward, trace, mask, hull: STAND, height, reach, minRise: 19 });
   if (ledge) return ledge;
   // Sills and headers a crouch fits, where the standing headroom check fails.
-  const crouched = probeLedge({ origin, forward, trace, mask, hull: CROUCH, height: Math.min(height, 54), reach, minRise: 12 });
+  const crouched = probeLedge({ origin, forward, trace, mask, hull: CROUCH, height: Math.min(height, 70), reach, minRise: 12 });
   if (!crouched) return null;
   return { ...crouched, hull: WINDOW_HULL.maxs, hullMins: WINDOW_HULL.mins };
 }

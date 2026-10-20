@@ -49,6 +49,17 @@ export function layerBlend(base, layers, g, b) {
 }
 export const VIEWMODEL_OFFSET = Object.freeze([10, -3.4, -3.9]);
 
+export function bakedLightmapOptions(material) {
+  return { map: material.map, vertexColors: material.vertexColors, side: material.side,
+    alphaTest: material.alphaTest, transparent: material.transparent,
+    opacity: material.opacity, depthWrite: material.depthWrite,
+    blending: material.blending, blendSrc: material.blendSrc,
+    blendDst: material.blendDst, blendEquation: material.blendEquation,
+    polygonOffset: material.polygonOffset,
+    polygonOffsetFactor: material.polygonOffsetFactor,
+    polygonOffsetUnits: material.polygonOffsetUnits };
+}
+
 // GfxStaticModelDrawInst carries scaled axes, not a unit rotation plus scale.
 // Multiplying by its redundant scale field again turns a 5x prop into 25x.
 export function staticPlacementMatrix(origin, axis) {
@@ -263,9 +274,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   };
   function bake(m, batch) {
     if (batch.lightmap === null || batch.lightmap === undefined || !m.isMeshLambertMaterial) return m;
-    const b = new THREE.MeshBasicMaterial({ map: m.map, side: m.side, alphaTest: m.alphaTest, transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite,
-      blending: m.blending, blendSrc: m.blendSrc, blendDst: m.blendDst, blendEquation: m.blendEquation,
-      polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits,
+    const b = new THREE.MeshBasicMaterial({ ...bakedLightmapOptions(m),
       lightMap: lightmapTexture(batch.lightmap), lightMapIntensity: Math.PI * LIGHTMAP_SCALE });
     m.dispose(); stats.lightmappedBatches = (stats.lightmappedBatches ?? 0) + 1; return b;
   }

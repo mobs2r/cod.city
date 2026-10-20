@@ -45,3 +45,44 @@ test('Nuketown mannequin head and arms detach independently while body and legs 
   assert.equal(torso.visible, true);
   instance.dispose();
 });
+
+test('female mannequin head uses its original low head surface, not the male hitbox', () => {
+  const entity = { classname: 'script_model', model: 'dest_mp_nuked_female_02_d0', origin: '0 0 0', angles: '0 0 0' };
+  const surface = (low, high) => ({ visible: true, geometry: { attributes: { position: {} }, computeBoundingBox() {}, boundingBox: {
+    min: { x: low[0], y: low[1], z: low[2] }, max: { x: high[0], y: high[1], z: high[2] },
+  } } });
+  const [body, left, right, head] = [surface([-9, -7, 0], [5, 6, 59]), surface([-3, 4, 40], [15, 8, 57]),
+    surface([-4, -9, 34], [6, -4, 56]), surface([-4, -4, 58], [6, 4, 68])];
+  const system = createNuketownMannequins({ entities: [entity], placed: new Map([[entity, { group: { children: [body, left, right, head] } }]]),
+    session: { loadProp: async () => ({ name: 'head', surfaces: [], images: new Map() }) },
+    renderer: { addProp: () => ({ setPose() {}, remove() {} }) } });
+  const shot = system.trace({ start: [-100, 0, 59], end: [100, 0, 59] }, { fraction: 1, startSolid: false });
+  assert.equal(shot.part, 'head');
+  assert.equal(system.hit({ ...shot, point: [-5, 0, 59] }), true);
+  assert.equal(head.visible, false);
+  assert.equal(body.visible, true);
+  system.dispose();
+});
+
+test('crouched mannequin variants detach a low head and arm while retaining their body', () => {
+  const entity = { classname: 'script_model', model: 'dest_mp_nuked_male_02_d0', origin: '0 0 0', angles: '0 0 0' };
+  const surface = (low, high) => ({ visible: true, geometry: { attributes: { position: {} }, computeBoundingBox() {}, boundingBox: {
+    min: { x: low[0], y: low[1], z: low[2] }, max: { x: high[0], y: high[1], z: high[2] },
+  } } });
+  const [body, head, left, right] = [surface([-13, -9, 0], [16, 9, 47]), surface([-11, -3, 45], [-3, 3, 55]),
+    surface([-11, 5, 20], [7, 10, 43]), surface([-11, -10, 23], [10, -4, 43])];
+  const system = createNuketownMannequins({ entities: [entity], placed: new Map([[entity, { group: { children: [body, head, left, right] } }]]),
+    session: { loadProp: async () => ({ name: 'part', surfaces: [], images: new Map() }) },
+    renderer: { addProp: () => ({ setPose() {}, remove() {} }) } });
+  const headHit = system.trace({ start: [-100, 0, 50], end: [100, 0, 50] }, { fraction: 1, startSolid: false });
+  assert.equal(headHit.part, 'head');
+  assert.equal(system.hit(headHit), true);
+  const armHit = system.trace({ start: [0, 100, 38], end: [0, -100, 38] }, { fraction: 1, startSolid: false });
+  assert.equal(armHit.part, 'arm_left');
+  assert.equal(system.hit(armHit), true);
+  assert.equal(head.visible, false);
+  assert.equal(left.visible, false);
+  assert.equal(body.visible, true);
+  assert.equal(right.visible, true);
+  system.dispose();
+});

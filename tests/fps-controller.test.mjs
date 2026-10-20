@@ -25,7 +25,7 @@ test('PC Shift + Control holds crouch and does not dolphin dive',()=>{
   assert.equal(movement.calls[1].command.slideRequested,false);
   assert.equal(movement.calls[1].command.stance,'crouch');
 });
-test('sprint + C requests one slide and stays crouched; sprint + Z still dives',()=>{
+test('sprint + Ctrl requests one slide and stays crouched; sprint + Z still dives',()=>{
   const movement=adapter((command,state)=>command.slideRequested?{stance:'crouch',slide:'slide',sprint:false,dive:'none'}:command.diveRequested?{stance:'prone',dive:'start',slide:'none',sprint:false}:{stance:command.stance,slide:state.slide??'none',dive:state.dive,sprint:command.sprint}),controller=new FPSController({movement});
   controller.advance({moveY:1,sprint:true},1/120);
   let frame=controller.advance({moveY:1,sprint:true,crouch:true,pressed:{crouch:true}},1/120);
@@ -39,6 +39,36 @@ test('sprint + C requests one slide and stays crouched; sprint + Z still dives',
   dive.advance({moveY:1,sprint:true},1/120);
   dive.advance({moveY:1,sprint:true,prone:true,pressed:{prone:true}},1/120);
   assert.equal(dive.state.dive,'start');
+});
+
+test('a jump out of a slide restores standing intent for the next command', () => {
+  const movement = adapter((command, state) => command.slideRequested ? { stance: 'crouch', slide: 'slide', sprint: false }
+    : state.slide === 'slide' && command.jumpRequested ? { stance: 'stand', slide: 'none', grounded: false, sprint: false }
+      : { stance: command.stance, slide: state.slide ?? 'none', sprint: command.sprint });
+  const controller = new FPSController({ movement });
+  controller.advance({ moveY: 1, sprint: true }, 1 / 120);
+  controller.advance({ moveY: 1, sprint: true, crouch: true, pressed: { crouch: true } }, 1 / 120);
+  const jumped = controller.advance({ moveY: 1, jump: true, pressed: { jump: true } }, 1 / 120);
+  assert.equal(jumped.state.stance, 'stand');
+  assert.equal(jumped.state.slide, 'none');
+  assert.equal(controller.desiredStance, 'stand');
+  controller.advance({ moveY: 1 }, 1 / 120);
+  assert.equal(movement.calls.at(-1).command.stance, 'stand');
+});
+
+test('Ctrl crouches without sliding at rest; crouched jump is allowed and prone jump stands first',()=>{
+  const movement=adapter(command=>({stance:command.stance})),controller=new FPSController({movement});
+  controller.advance({crouch:true,crouchHold:true,pressed:{crouch:true,crouchHold:true}},1/120);
+  assert.equal(movement.calls.at(-1).command.slideRequested,false);
+  assert.equal(controller.state.stance,'crouch');
+  controller.advance({crouch:true,crouchHold:true,jump:true,pressed:{jump:true}},1/120);
+  assert.equal(movement.calls.at(-1).command.jump,true);
+  assert.equal(movement.calls.at(-1).command.stance,'crouch');
+  controller.advance({crouchHold:false,prone:true,pressed:{prone:true}},1/120);
+  assert.equal(controller.state.stance,'prone');
+  controller.advance({jump:true,pressed:{jump:true}},1/120);
+  assert.equal(controller.state.stance,'stand');
+  assert.equal(movement.calls.at(-1).command.jump,false);
 });
 
 test('an actual movement adapter is mandatory; input never integrates free-flight position', () => {

@@ -4,7 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as THREE from '../web/vendor/three/three.module.js';
 import { createRigLibrary } from '../web/game/kino-adapter.mjs';
+import { isUsableRetailViewhands } from '../web/game/viewmodel-hands.mjs';
 import { VIEWMODEL_OFFSET } from '../web/game/kino-renderer.mjs';
+
+test('a two-triangle retail viewhands proxy cannot hide the selected soldier gloves', () => {
+  assert.equal(isUsableRetailViewhands({ model: { surfaces: [{}] }, flat: { surfaces: [{ triangles: 2 }] } }), false);
+  assert.equal(isUsableRetailViewhands({ model: { surfaces: [{}] }, flat: { surfaces: [{ triangles: 420 }] } }), true);
+});
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
 async function localFetch(route) {
@@ -28,14 +34,15 @@ test('authored hand poses keep first-person geometry clear of the camera', async
       catch (error) { if (error.message.includes('unavailable')) return t.skip('Local native asset pack unavailable'); throw error; }
       const mount = new THREE.Group(); mount.position.set(...VIEWMODEL_OFFSET); mount.add(entry.rig.root);
       for (const ads of [false, true]) {
-      entry.viewmodel.play('idle'); entry.viewmodel.ads = ads; entry.viewmodel.adsBlend = Number(ads);
-      entry.viewmodel.update(0);
+      entry.viewmodel.ads = ads; entry.viewmodel.adsBlend = Number(ads); entry.viewmodel.resting();
+      entry.viewmodel.update(.01);
       mount.updateMatrixWorld(true);
       for (const mesh of entry.hands.meshes) {
-        const position = mesh.geometry.attributes.position, point = new THREE.Vector3();
-        let behind = 0, near = 0, minimum = Infinity, center = 0, triangle = [];
-        for (let i = 0; i < position.count; i++) {
-          point.fromBufferAttribute(position, i); mesh.applyBoneTransform(i, point); point.applyMatrix4(mesh.matrixWorld);
+        const position = mesh.geometry.attributes.position, indices=mesh.geometry.index, point = new THREE.Vector3();
+        let behind = 0, near = 0, minimum = Infinity, center = 0, maximumArea = 0, triangle = [];
+        for (let i = 0; i < (indices?.count??position.count); i++) {
+          const vertex=indices?indices.getX(i):i;
+          point.fromBufferAttribute(position, vertex); mesh.applyBoneTransform(vertex, point); point.applyMatrix4(mesh.matrixWorld);
           minimum = Math.min(minimum, point.x);
           if (point.x < .5) behind++;
           if (point.x < 4 && Math.hypot(point.y, point.z) < 8) near++;
@@ -43,6 +50,8 @@ test('authored hand poses keep first-person geometry clear of the camera', async
           if (triangle.length === 3) {
             if (triangle.every(p => p[0] > .5)) {
               const projected = triangle.map(p => [p[1] / p[0], p[2] / p[0]]);
+              const area = Math.abs((projected[1][0]-projected[0][0])*(projected[2][1]-projected[0][1])-(projected[2][0]-projected[0][0])*(projected[1][1]-projected[0][1])) / 2;
+              maximumArea = Math.max(maximumArea, area);
               const sign = (a, b) => a[0] * b[1] - a[1] * b[0];
               const sides = [sign(projected[0], projected[1]), sign(projected[1], projected[2]), sign(projected[2], projected[0])];
               if (sides.every(v => v >= 0) || sides.every(v => v <= 0)) center++;
@@ -51,10 +60,11 @@ test('authored hand poses keep first-person geometry clear of the camera', async
           }
         }
         const label = `${id} ${ads ? 'ADS' : 'hip'} ${mesh.userData.viewmodelPart}`;
-        assert.ok(position.count > 0, `${label} must still render`);
-        assert.equal(behind, 0, `${label} must not cross behind the view camera`);
-        assert.equal(center, 0, `${label} must not cover the sight picture`);
-        assert.ok(minimum > 3, `${label} must clear the world camera near plane (minimum X ${minimum.toFixed(2)})`);
+        assert.ok((indices?.count??position.count)>0, `${label} must still render`);
+        assert.equal(behind,0,`${label} must not pass behind the camera`);
+        assert.equal(center,0,`${label} must not cover the sight picture`);
+        assert.ok(minimum>=(ads?4.25:3),`${label} near-plane intrusion: ${minimum}`);
+        assert.ok(maximumArea<=(ads?.086:.161),`${label} oversized projected triangle: ${maximumArea}`);
       }
       }
     }

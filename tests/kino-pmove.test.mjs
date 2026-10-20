@@ -239,6 +239,25 @@ test('holding jump auto-hops but never starts a new mantle until released and pr
   assert.equal(pm.step(packet({ moveY: 1, jump: true, jumpRequested: true }), 1 / 60).mantling, true);
 });
 
+test('holding space auto-hops from crouch without forcing stand or mantling',()=>{
+  const pm=arcade([FLOOR],[0,0,0]);let s,peaks=0,wasGrounded=true;
+  for(let i=0;i<150;i++){
+    s=pm.step(packet({stance:'crouch',jump:true,jumpRequested:false}),1/60);
+    if(wasGrounded&&!s.grounded)peaks++;
+    wasGrounded=s.grounded;
+    assert.equal(s.mantling,false);
+    assert.equal(s.stance,'crouch');
+  }
+  assert.ok(peaks>=2,`expected repeat crouched hops, got ${peaks}`);
+});
+
+test('arcade mantle reaches a head-height ledge and a raised window sill',()=>{
+  const ledge=arcade([FLOOR,{min:[42,-100,0],max:[220,100,70]}],[0,0,0]);
+  assert.equal(ledge.step(packet({moveY:1,jumpRequested:true}),1/60).mantling,true);
+  const window=arcade(windowFrame({sill:54,header:106}),[0,0,0]);
+  assert.equal(window.step(packet({moveY:1,jumpRequested:true}),1/60).mantling,true);
+});
+
 test('arcade dive launches faster, slides on landing, and sprints out into another dive', () => {
   const pm = arcade([FLOOR]); let s = sprintUp(pm); const sprint = hspeed(s);
   s = pm.step(packet({ moveY: 1, stance: 'prone', diveRequested: true }), 1 / 60);
@@ -304,6 +323,19 @@ test('a grounded sprint slide boosts along the view and finishes crouched', () =
   assert.ok(s.grounded);
   const idle = arcade([FLOOR]);
   assert.equal(idle.step(packet({ moveY: 1, slideRequested: true }), 1 / 60).slide, 'none');
+});
+
+test('G-slide jumps out of a slide without deleting its horizontal momentum', () => {
+  const pm = arcade([FLOOR]);
+  sprintUp(pm);
+  const sliding = pm.step(packet({ moveY: 1, slideRequested: true, stance: 'crouch' }), 1 / 60);
+  assert.equal(sliding.slide, 'slide');
+  const jumped = pm.step(packet({ moveY: 1, stance: 'crouch', jump: true, jumpRequested: true }), 1 / 60);
+  assert.equal(jumped.slide, 'none');
+  assert.equal(jumped.stance, 'stand');
+  assert.equal(jumped.grounded, false);
+  assert.ok(jumped.velocity[2] > 0);
+  assert.ok(hspeed(jumped) >= hspeed(sliding) * .85, 'the slide should carry into the jump');
 });
 
 function ladderWorld(solid, volumes) {

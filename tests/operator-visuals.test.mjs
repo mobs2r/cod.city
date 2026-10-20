@@ -90,5 +90,5 @@ test('actual Omerta weapon: slots get real gun thumbnails including finishes wit
 });
 test('all playable adapters mount local body presentation; co-op belt is cosmetic-only',async()=>{
  for(const file of ['kino-adapter','asylum-adapter','mp-adapter','campaign-adapter','dedicated-adapter']){const source=await readFile(new URL('../web/game/'+file+'.mjs',import.meta.url),'utf8');assert.match(source,/operator-bodies\.mjs/);assert.match(source,/operatorBod(?:y|ies)\?\.step/);}
- const source=await readFile(new URL('../web/game/operator-bodies.mjs',import.meta.url),'utf8');assert.doesNotMatch(source,/\.give\(|\.spend\(|account\/equip|sessionStorage/);assert.match(source,/readEmoteWheel/);assert.match(source,/loadPlayerWeapon/);assert.match(source,/FIRST_PERSON_LEG_SETBACK = 18/);assert.match(source,/local-ragdoll/);assert.match(source,/!state\.out&&!dead/);
+ const source=await readFile(new URL('../web/game/operator-bodies.mjs',import.meta.url),'utf8');assert.doesNotMatch(source,/\.give\(|\.spend\(|account\/equip|sessionStorage/);assert.match(source,/readEmoteWheel/);assert.match(source,/loadPlayerWeapon/);assert.match(source,/FIRST_PERSON_LEG_SETBACK = 18/);assert.match(source,/local-ragdoll/);assert.match(source,/createOperatorDeath/);assert.match(source,/!local\|\|!dead/);
 });
