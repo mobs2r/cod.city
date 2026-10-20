@@ -486,7 +486,8 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const viewmodelMount = new THREE.Group(); viewmodelMount.position.set(...VIEWMODEL_OFFSET); viewScene.add(viewmodelMount);
   const pillMount=new THREE.Group();viewScene.add(pillMount);let pillAmount=0;
   if (viewmodel?.root) viewmodelMount.add(viewmodel.root);
-  let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now();
+  let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now(), emoteCameraActive = false, emoteBlend = 0, lastEmoteCamera = null, emoteOperator = null, firstPersonOperator = null;
+  const emotePosition = new THREE.Vector3(), emoteDirection = new THREE.Vector3();
   const muzzleGlow=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xffd887,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
   viewScene.add(muzzleGlow);resources.push(muzzleGlow.geometry,muzzleGlow.material);muzzleGlow.visible=false;
   const flashPoint=new THREE.Vector3();
@@ -503,7 +504,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i]-(i===2?pillAmount*13:0))); viewmodelMount.rotation.set(...angles, 'ZYX'); },
     setPillPresentation(palm,amount,color){pillAmount=amount;const root=palm?.root;if(pillMount.children[0]!==root){pillMount.clear();if(root)pillMount.add(root);}palm?.update(amount,color);},
     setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
-    setWeaponHidden(hidden){viewmodelMount.visible=!hidden;},
+    setWeaponHidden(hidden){viewmodelMount.visible=!hidden;emoteCameraActive=!!hidden;},
     muzzleFlash(weapon='') { flashLife = .04;flashWeapon=weapon; },
     render(cameraFrame) {
       const now = performance.now(), elapsed = now - last, dt = Math.min(.1, elapsed / 1000); last = now;
@@ -529,12 +530,25 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
         for (const [object,visible] of skyBrushes) object.visible = visible;
         if (skybox) skybox.visible = true; return;
       }
-      camera.fov = verticalFov(cameraFrame.fov, camera.aspect); camera.updateProjectionMatrix();
       viewCamera.fov = verticalFov(cameraFrame.viewmodelFov ?? 65, camera.aspect); viewCamera.updateProjectionMatrix();
       const [x, y, z] = cameraFrame.position, f = cameraFrame.forward;
       camera.up.set(...(cameraFrame.up ?? UP));
-      camera.position.set(x, y, z); camera.lookAt(x + f[0], y + f[1], z + f[2]);
-      if (skybox) skybox.position.set(x, y, z);
+      if (!emoteOperator?.parent) emoteOperator = scene.getObjectByName('cod-city-operator:local-emote');
+      if (!firstPersonOperator?.parent) firstPersonOperator = scene.getObjectByName('cod-city-operator:local');
+      const operator = emoteOperator;
+      const emote = emoteCameraActive && operator?.visible ? operator.userData.emoteCamera : null;
+      if (emote) lastEmoteCamera = emote;
+      const goal = emote ? 1 : 0;
+      emoteBlend += (goal - emoteBlend) * Math.min(1, dt * 8);
+      camera.fov = verticalFov(cameraFrame.fov * (1 - emoteBlend) + 50 * emoteBlend, camera.aspect);
+      camera.updateProjectionMatrix();
+      const pose = lastEmoteCamera;
+      camera.position.set(x, y, z);
+      if (pose && emoteBlend > .001) camera.position.lerp(emotePosition.fromArray(pose.position), emoteBlend);
+      const direction = emoteDirection.fromArray(f);
+      if (pose && emoteBlend > .001) direction.lerp(emotePosition.fromArray(pose.forward), emoteBlend).normalize();
+      camera.lookAt(camera.position.clone().add(direction));
+      if (skybox) skybox.position.copy(camera.position);
       for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.material.opacity = Math.max(0, s.userData.life / .09); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); sparks.splice(i, 1); } }
       flashLife = Math.max(0, flashLife - dt); flash.intensity = flashLife > 0 ? 900 : 0;
       viewmodelMount.updateMatrixWorld(true);
@@ -543,7 +557,11 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       flash.position.copy(flashPoint);muzzleGlow.position.copy(flashPoint);muzzleGlow.visible=flashLife>0;
       const energy=/^ray_gun/.test(flashWeapon),shotgun=/ithaca|rottweil|spas|hs10/.test(flashWeapon),color=energy?(/upgraded/.test(flashWeapon)?0xff6644:0x84ff66):0xffbf69;
       flash.color.setHex(color);muzzleGlow.material.color.setHex(color);muzzleGlow.scale.set(energy?2:shotgun?5:3,energy?1.5:2,energy?1.5:2);
+      const transition = !!pose && emoteBlend > .25 && !!operator?.parent;
+      const originalFull = operator?.visible, originalLegs = firstPersonOperator?.visible;
+      if (transition) { operator.visible = true; if (firstPersonOperator) firstPersonOperator.visible = false; }
       renderer.clear(); renderer.render(scene, camera); if(!cameraFrame.hideViewmodel){renderer.clearDepth(); renderer.render(viewScene, viewCamera);}
+      if (transition) { operator.visible = originalFull; if (firstPersonOperator) firstPersonOperator.visible = originalLegs; }
       stats.performance = { ...budget.state, drawCalls: renderer.info.render.calls, submittedTriangles: renderer.info.render.triangles, renderCpuMs: performance.now() - now };
     },
     dispose() { for (const s of sparks) s.material.dispose(); resources.forEach(r => r.dispose()); renderer.dispose(); },

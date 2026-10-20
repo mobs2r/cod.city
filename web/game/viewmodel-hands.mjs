@@ -550,7 +550,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       bones.forEach((b, i) => { const at = i * 8; b.matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); b.matrixWorldNeedsUpdate = true; });
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;
       root.updateMatrixWorld(true);
-      grip?.setAim(aim,meshes,root,VIEWMODEL_OFFSET);
+      grip?.setAim(aim,meshes,root,VIEWMODEL_OFFSET,rig.meshes);
     };
     root.userData = { ...weaponRoot.userData, hands: true, gloveStyle: source.gloves.id, gloveColor: source.appearance.accessoryColors.gloves };
     rig.root = root;

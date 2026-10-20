@@ -15,7 +15,7 @@ export default async function ({evaluate,screenshot,log}) {
   })()`);
   for (const id of ['m1911_zm','m14_zm','ak74u_zm','mp5k_zm','galil_zm']) {
     for (const ads of [false,true]) {
-      const result=await evaluate(`(async()=>{const id=${JSON.stringify(id)},ads=${ads};const q=adsQa,e=await q.library.load(id);q.mount.clear();q.mount.add(e.rig.root);e.viewmodel.ads=ads;e.viewmodel.adsBlend=Number(ads);e.viewmodel.resting();e.viewmodel.update(.01);q.camera.fov=ads?65:72;q.camera.updateProjectionMatrix();q.renderer.render(q.scene,q.camera);return {id,ads,draws:q.renderer.info.render.calls,nativeHands:e.hands.nativeHands,sight:e.hands.sightMeasurement};})()`);
+      const result=await evaluate(`(async()=>{const id=${JSON.stringify(id)},ads=${ads};const q=adsQa,e=await q.library.load(id);q.mount.clear();q.mount.add(e.rig.root);e.viewmodel.ads=ads;e.viewmodel.adsBlend=Number(ads);e.viewmodel.resting();e.viewmodel.update(.01);q.camera.fov=ads?65:72;q.camera.updateProjectionMatrix();q.mount.updateMatrixWorld(true);const weapon=new q.THREE.Box3();for(const mesh of e.rig.meshes){mesh.geometry.computeBoundingBox();weapon.expandByPoint(mesh.geometry.boundingBox.min.clone().applyMatrix4(mesh.matrixWorld));weapon.expandByPoint(mesh.geometry.boundingBox.max.clone().applyMatrix4(mesh.matrixWorld));}const grip=q.mount.getObjectByName('cod-city-fallback-grip');q.renderer.render(q.scene,q.camera);return {id,ads,draws:q.renderer.info.render.calls,nativeHands:e.hands.nativeHands,weaponBounds:[weapon.min.toArray(),weapon.max.toArray()],gripPosition:grip?.getWorldPosition(new q.THREE.Vector3()).toArray(),sight:e.hands.sightMeasurement};})()`);
       log(JSON.stringify(result));await screenshot(`${id}-${ads?'ads':'hip'}`);
     }
   }
