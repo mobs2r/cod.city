@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { WEAPONS, makeWeapon, beginReload, updateWeapon, consumeShot, zombieWave, canOccupy, findPath } from './rules.mjs';
+import { playKenney } from '../kenney-audio.mjs';
 
 const clamp = THREE.MathUtils.clamp;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -156,11 +157,13 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
   const wallBuy = new THREE.Vector3(zombies ? 6 : -6, 0, 17.5);
   if (waves) label(survival ? 'MP5K / $500' : 'MP5K / 500', wallBuy.x, 1.7, 18.94, 3.7, .8, '#9bc6a0', Math.PI);
 
+  // Procedural prototype only. Retail gun, kino, and cue banks are separate.
   function sound(kind, volume = .08) {
     if (!audio || audio.state !== 'running') return;
+    if (playKenney(audio, kind)) return;
     const osc = audio.createOscillator(), gain = audio.createGain();
     osc.connect(gain); gain.connect(audio.destination);
-    const frequencies = { shot: [100, 35], ray: [700, 140], thunder: [65, 15], reload: [440, 170], hit: [1100, 380], hurt: [90, 30], buy: [420, 840], round: [160, 400] };
+    const frequencies = { shot: [100, 35], ray: [700, 140], thunder: [65, 15], reload: [440, 170], hit: [1100, 380], hurt: [90, 30], melee: [90, 30], buy: [420, 840], round: [160, 400] };
     const [a, b] = frequencies[kind] || frequencies.shot;
     osc.type = kind === 'buy' || kind === 'round' ? 'sine' : 'sawtooth';
     osc.frequency.setValueAtTime(a, audio.currentTime); osc.frequency.exponentialRampToValueAtTime(b, audio.currentTime + .13);
@@ -291,7 +294,7 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
   }
   function melee() {
     if (!running || meleeTimer > 0) return;
-    meleeTimer = .65; camera.getWorldDirection(shotDirection);
+    meleeTimer = .65; sound('melee', .05); camera.getWorldDirection(shotDirection);
     const origin = camera.position.clone();
     for (const actor of actors.filter(actor => actor.alive)) {
       const target = new THREE.Vector3(actor.x, 1, actor.z), delta = target.clone().sub(origin);

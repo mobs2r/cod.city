@@ -15,6 +15,7 @@ import { mpMap } from '../runtime/native-mp-maps.mjs';
 import { createKinoPmove } from './kino-pmove.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath, viewForward } from './kino-weapon.mjs';
 import { bindGunAudio, cueGunshot, cueReload, cueStep } from './gun-audio.mjs';
+import { playKenney } from '../kenney-audio.mjs';
 import { LADDER_MAPS, ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
 import { grenadeChoice } from './class-grenades.mjs';
 import { attachCombatSlice } from './combat-slice.mjs';
@@ -489,8 +490,17 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         fire('map_target_hit', hit);
         if (!hit.remote) net?.relay('map_prop', { type: 'target', id: hit.id });
         try {
-          const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-          if (Audio) { targetAudio ??= new Audio(); const tone = targetAudio.createOscillator(), gain = targetAudio.createGain(), now = targetAudio.currentTime; tone.type = 'triangle'; tone.frequency.setValueAtTime(920, now); tone.frequency.exponentialRampToValueAtTime(420, now + .13); gain.gain.setValueAtTime(.075, now); gain.gain.exponentialRampToValueAtTime(.001, now + .18); tone.connect(gain).connect(targetAudio.destination); tone.start(now); tone.stop(now + .18); }
+          const AudioCtor = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+          if (AudioCtor) {
+            targetAudio ??= new AudioCtor();
+            void targetAudio.resume?.().catch(() => {});
+            if (!playKenney(targetAudio, 'target')) {
+              const tone = targetAudio.createOscillator(), gain = targetAudio.createGain(), now = targetAudio.currentTime;
+              tone.type = 'triangle'; tone.frequency.setValueAtTime(920, now); tone.frequency.exponentialRampToValueAtTime(420, now + .13);
+              gain.gain.setValueAtTime(.075, now); gain.gain.exponentialRampToValueAtTime(.001, now + .18);
+              tone.connect(gain).connect(targetAudio.destination); tone.start(now); tone.stop(now + .18);
+            }
+          }
         } catch { /* Audio is optional; hit animation and spark still run. */ }
       } });
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
