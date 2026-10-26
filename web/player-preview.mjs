@@ -178,18 +178,32 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
       const neck=data.bones.indexOf('j_neck');
       if(neck>=0){point.setFromMatrixPosition(bones[neck].matrix);rotate(new THREE.Vector3(1,0,0),-.14*motion+.1*Math.sin(age*7)*swing,point,name=>/^(j_(head|jaw|eye|brow|lip|mouth)|j_helmet)/.test(name));}
     }
+    const lobbyPoses = ['folded', 'at-ease'];
+    function applyLobbyPose(now) {
+      // Unarmed menu previews cycle two Quaternius idles. A held weapon keeps
+      // the alert pose so the grip stays on the gun.
+      if (heldWeapon || !emoteMotion) return false;
+      const emote = OPERATOR_EMOTES.find(item => item.id === lobbyPoses[Math.floor((now - start) / 7000) % lobbyPoses.length]);
+      const pose = emote && emoteMotion.sample(emote.id, ((now - start) / 1000) % emote.seconds);
+      if (!pose) return false;
+      pose.forEach((matrix, i) => { matrix.decompose(pos, q, scale); bones[i].matrix.compose(pos, q, scale); bones[i].matrixWorldNeedsUpdate = true; });
+      const headBone = data.bones.indexOf('j_head');
+      if (eyeGlow && headBone >= 0) { eyeGlow.root.matrix.multiplyMatrices(bones[headBone].matrix, skeleton.boneInverses[headBone]); eyeGlow.root.matrixWorldNeedsUpdate = true; }
+      if (canvas) canvas.dataset.previewPhase = 'lobby-pose';
+      return true;
+    }
     function render(now) {
       if (!alive) return;
       const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
       if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-      updatePose(now);
+      if (!applyLobbyPose(now)) updatePose(now);
       updateHem(1/60);
       focusTarget.set(0, 0, 36);
       if (focusGloves && wristBone >= 0) { focusTarget.setFromMatrixPosition(bones[wristBone].matrix); if (leftWristBone >= 0) focusTarget.add(leftWrist.setFromMatrixPosition(bones[leftWristBone].matrix)).multiplyScalar(.5); }
       const d = (focusGloves ? distance * .4 : distance) * Math.max(1, .8 / camera.aspect); camera.position.set(focusTarget.x + Math.cos(yaw) * d, focusTarget.y + Math.sin(yaw) * d, focusTarget.z + (focusGloves ? 5 : 12)); camera.lookAt(focusTarget); renderer.render(scene, camera); frame = requestAnimationFrame(render);
     }
     status.textContent = [gloveError, weaponError].filter(Boolean).join(' · '); status.hidden = !status.textContent; if (canvas) { canvas.dataset.previewPhase = 'player-idle';canvas.dataset.previewHead=head?.id??entry.id; canvas.dataset.heldWeapon = heldWeapon ? weapon.id : ''; canvas.dataset.gloveStyle = gloveStyle; }
-    updatePose(start); if (!worldScene) render(start);
+    if (worldScene || !applyLobbyPose(start)) updatePose(start); if (!worldScene) render(start);
     return { root,setWeapon,setDissolve,emoteReady:!!emoteMotion,poseEmote:applyEmote, update: seconds => updatePose(start + seconds * 1000), animate(state,dt){const pick=state.ragdoll?{clip:'pb_stand_alert',loop:true}:selectPlayerClip(state);if(pick.clip!==activeClip){activeClip=pick.clip;animationTime=0;}const speed=Math.hypot(state.vel?.[0]??0,state.vel?.[1]??0),nativeSpeed=motion?.clips.get(activeClip)?.speed,rate=nativeSpeed>1&&speed>20?Math.min(2,Math.max(.5,speed/nativeSpeed)):1;animationTime+=Math.max(0,Math.min(.1,dt))*rate;updatePose(start+animationTime*1000,motion?.clips.has(activeClip)?activeClip:'pb_stand_alert',pick.loop);if(state.ragdoll)applyRagdoll(state.ragdoll);applyEmote(state.emote);updateHem(dt,state);},dispose, setAppearance, setFocus,hasHood:originalHasHood,parts: [...new Set(parts.map(p => p.part))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon, backpackTrianglesRemoved:backpack.removedTriangles, capeBody,
       attachmentMatrix(name, target) { const i = data.bones.indexOf(name); return i < 0 ? target.identity() : target.multiplyMatrices(bones[i].matrix, skeleton.boneInverses[i]); } };
   } catch (error) { dispose(); throw error; }

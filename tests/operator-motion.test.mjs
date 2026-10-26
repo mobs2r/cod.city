@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as THREE from '../web/vendor/three/three.module.js';
-import {createEmotePlayback,readOperatorEmote,createEmoteRetargeter,validateOperatorEmotes,OPERATOR_EMOTES} from '../web/operator-emotes.mjs';
+import {createEmotePlayback,readOperatorEmote,createEmoteRetargeter,validateOperatorEmotes,combineOperatorEmoteLibraries,OPERATOR_EMOTES} from '../web/operator-emotes.mjs';
 import {weaponGripTransform} from '../web/weapon-grip.mjs';
 import {createEyeGlow,eyeSurfaceCenters} from '../web/game/eye-glow.mjs';
 import {npcAppearance,jacketBone,configureNpcJacket} from '../web/game/npc-appearance.mjs';
@@ -11,14 +11,18 @@ import {createActorService} from '../web/game/kino-actors.mjs';
 import {stateMessage,readState} from '../web/game/match-net.mjs';
 import {coopStateMessage,readCoopState} from '../web/game/coop-session.mjs';
 const json=async path=>JSON.parse(await readFile(new URL(path,import.meta.url),'utf8'));
-test('seven CC0 Mesh2Motion clips validate; playback cancels on aim, fire, movement or death',async()=>{
- const library=validateOperatorEmotes(await json('../web/motion/mesh2motion-emotes.json'));assert.equal(library.license,'CC0-1.0');assert.deepEqual(library.clips.map(c=>c.id).sort(),OPERATOR_EMOTES.map(c=>c.id).sort());
+test('CC0 operator emotes validate; playback cancels on aim, fire, movement or death',async()=>{
+ const mesh=await json('../web/motion/mesh2motion-emotes.json'),quaternius=await json('../web/motion/quaternius-emotes.json');
+ const library=combineOperatorEmoteLibraries([mesh,quaternius]);assert.equal(library.license,'CC0-1.0');assert.equal(library.clips.length,OPERATOR_EMOTES.length);assert.deepEqual(library.clips.map(c=>c.id).sort(),OPERATOR_EMOTES.map(c=>c.id).sort());
+ for(const id of ['greeting','salute','bow','pushup','jumping-jacks','victory','dance-simple'])assert.ok(mesh.clips.some(c=>c.id===id));
+ assert.equal(quaternius.credit,'Quaternius');assert.equal(quaternius.project,'Illicit / cod.city');assert.ok(quaternius.sources.every(s=>/^[a-f0-9]{64}$/.test(s.sha256)));
+ for(const clip of quaternius.clips){const emote=OPERATOR_EMOTES.find(e=>e.id===clip.id);assert.equal(emote.name,clip.name);assert.equal(emote.seconds,clip.playback);}
  const bad=structuredClone(library);bad.clips[0].nodes[0].parent=0;assert.throws(()=>validateOperatorEmotes(bad),/Cyclic/);bad.clips[0].nodes[0].parent=-1;bad.clips[0].tracks[0].times[1]=-5;assert.throws(()=>validateOperatorEmotes(bad),/Invalid emote track/);
  const p=createEmotePlayback();assert.equal(p.play('missing'),false);for(const state of [{ads:true},{firing:true},{vel:[100,0,0]},{downed:true},{out:true}]){assert.ok(p.play('pushup'));assert.equal(p.step(.016,state),null);}p.play('salute');assert.equal(p.step(.016,{}).id,'salute');assert.equal(p.state.seq,6);assert.equal(readOperatorEmote({id:'salute',elapsed:Infinity,seq:1}),null);assert.equal(readOperatorEmote({id:'pushup',elapsed:1,seq:-1}),null);
  for(let i=0;i<300;i++)p.step(.016);assert.equal(p.state,null);
 });
 test('retargeting corrects a bent target bind toward sampled source directions without changing limb lengths',async()=>{
- const library=await json('../web/motion/mesh2motion-emotes.json'),target={bones:['j_mainroot','j_spinelower','j_spineupper','j_spine4','j_neck','j_head','j_clavicle_ri','j_shoulder_ri','j_elbow_ri','j_wrist_ri'],bind:[[0,0,0,1,0,0,37],[0,0,0,1,0,0,41],[0,0,0,1,0,0,47],[0,0,0,1,0,0,53],[0,0,0,1,0,0,58],[0,0,0,1,0,0,63],[0,0,0,1,0,-3,55],[0,0,0,1,0,-8,56],[0,0,0,1,3,-16,48],[0,0,0,1,11,-19,44]]},before=JSON.stringify(target),retarget=createEmoteRetargeter(THREE,library,target),pose=retarget.sample('salute',1.4),point=i=>new THREE.Vector3().setFromMatrixPosition(pose[i]);
+ const library=combineOperatorEmoteLibraries([await json('../web/motion/mesh2motion-emotes.json'),await json('../web/motion/quaternius-emotes.json')]),target={bones:['j_mainroot','j_spinelower','j_spineupper','j_spine4','j_neck','j_head','j_clavicle_ri','j_shoulder_ri','j_elbow_ri','j_wrist_ri'],bind:[[0,0,0,1,0,0,37],[0,0,0,1,0,0,41],[0,0,0,1,0,0,47],[0,0,0,1,0,0,53],[0,0,0,1,0,0,58],[0,0,0,1,0,0,63],[0,0,0,1,0,-3,55],[0,0,0,1,0,-8,56],[0,0,0,1,3,-16,48],[0,0,0,1,11,-19,44]]},before=JSON.stringify(target),retarget=createEmoteRetargeter(THREE,library,target),pose=retarget.sample('salute',1.4),point=i=>new THREE.Vector3().setFromMatrixPosition(pose[i]);
  assert.equal(JSON.stringify(target),before);assert.ok(point(9).z>point(5).z-3,'salute hand must reach forehead, not chest');
  for(const [a,b]of [[7,8],[8,9]])assert.ok(Math.abs(point(a).distanceTo(point(b))-Math.hypot(...target.bind[a].slice(4).map((n,i)=>n-target.bind[b][4+i])))<1e-5);
  for(const c of OPERATOR_EMOTES)for(const t of [.2,.8,1.3])assert.ok(retarget.sample(c.id,t).flatMap(m=>m.elements).every(Number.isFinite));assert.equal(retarget.sample('absent',1),null);
