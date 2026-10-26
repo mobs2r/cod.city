@@ -47,6 +47,7 @@ import { challengeRows, prestigeReady, weaponRank } from './game/progression.mjs
 import { playerUnlocks } from './player-unlocks.mjs';
 import { mountLockerMenu } from './locker-menu.mjs';
 import { playKenney } from './kenney-audio.mjs';
+import { createVoiceBoard } from './kenney-voice.mjs';
 
 const $ = selector => document.querySelector(selector);
 const LAUNCH_TIMEOUT_MS = 180000; // native loads take ~10-40 s; past this the launch is reported as stalled
@@ -81,7 +82,20 @@ const initialMaps = {
   survival: [{ id: 'SM8E52:mp_underground', mapId: 'mp_underground', source: 'SM8E52', name: 'Underground (coming soon)' }],
   coop: SOURCES.map(source => ({ id: source.discId + ':campaign', mapId: 'campaign', source: source.discId, name: source.title })),
 };
-let audio, lastClickSound = -Infinity, uiPointer = null, swallowClicksUntil = 0;
+let audio, lastClickSound = -Infinity, uiPointer = null, swallowClicksUntil = 0, countdownCue = null;
+function menuContext() {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume().catch(() => {});
+    return audio;
+  } catch { return null; }
+}
+const menuVoice = createVoiceBoard(menuContext);
+function syncHomeBed() {
+  const body = document.body.classList;
+  menuVoice.bed(state.entered && !body.contains('in-match') && !body.contains('match-loading') && !body.contains('in-game'));
+}
+new MutationObserver(syncHomeBed).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 const uiClipAt = new Map();
 const MENU_SFX = new Set(['hover', 'click', 'back', 'maximize', 'error', 'confirm', 'glitch', 'scroll', 'drop']);
 function menuSfxKind(explicit) {
@@ -134,6 +148,7 @@ const bootPortal = mountBootPortal({
   onStart: clickSound,
   onEntered() {
     state.entered = true;
+    syncHomeBed();
     $('#mode-list').querySelector('[data-mode]')?.focus({ preventScroll: true });
   },
 });
@@ -152,11 +167,13 @@ document.addEventListener('error', event => {
 function showDialog(id, trigger) {
   clickSound();
   const dialog = document.getElementById(id);
+  const opening = !dialog.open;
   dialog.returnFocus = trigger ?? document.activeElement;
   dialog.returnFocusID = dialog.returnFocus?.id;
   dialog.returnChannel = dialog.returnFocus?.dataset?.mode;
   if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); uiClip('glitch'); }
   if (!dialog.open) dialog.showModal();
+  if (opening) menuVoice.door(true);
   dialog.style.setProperty('--dialog-height', dialog.clientHeight + 'px');
   if (document.activeElement === dialog || !dialog.contains(document.activeElement)) dialog.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled)')?.focus({ preventScroll: true });
 }
@@ -184,6 +201,7 @@ const dialogSizing = new ResizeObserver(entries => { for (const { target } of en
 dialogs.forEach(dialog => dialogSizing.observe(dialog));
 for (const dialog of dialogs) {
   dialog.addEventListener('close', () => {
+    menuVoice.door(false);
     const trigger = dialog.returnFocus?.isConnected ? dialog.returnFocus : dialog.returnChannel ? $('#mode-list').querySelector('[data-mode="' + dialog.returnChannel + '"]') : document.getElementById(dialog.returnFocusID);
     trigger?.focus({ preventScroll: true });
   });
@@ -280,8 +298,11 @@ function careerMarkup() {
   return '<section class="career-panel"><h2>Career</h2>' + prestige + (weapons ? '<ul>' + weapons + '</ul>' : '<p>Weapon levels start with your first elimination.</p>') + (done.length ? '<p>Unlocked: ' + done.join(', ') + '</p>' : '') + (open.length ? '<p>' + open.join(' · ') + '</p>' : '') + button + '</section>';
 }
 function settleAndReport(result) {
+  const same = result?.mode === 'zombies' ? (state.profile?.zombieRecords ?? []).filter(row => row.map === result.map && row.partySize === (result.partySize || 1)) : [];
+  const prior = same.reduce((best, row) => Math.max(best, row.rounds || 0), 0);
   const settled = settleMatch(state.profile, result);
   state.profile = settled.profile;
+  if (result?.mode === 'zombies' && result.completed && !settled.receipt.duplicate && !settled.receipt.assisted && result.rounds > prior) menuVoice.line('record');
   channels.render(HOME_CHANNELS);
   const receipt = { ...settled.receipt, saved: persistProfile() };
   if (state.account?.verified) { receipt.account = 'saving'; void saveAccountResult(result); }
@@ -601,6 +622,12 @@ matchmaking.subscribe(mm => {
     if (mm.matchId === state.netMatch) { const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host})=>({id,name,team,role,host}))); }
   }
   const inMenu = $('#mode-dialog').open && ['lobby', 'reserved'].includes(state.modePage);
+  if (mm.phase === 'lobby' && mm.countdown != null && mm.countdown !== countdownCue) {
+    countdownCue = mm.countdown;
+    if (mm.countdown === 3) menuVoice.line('ready');
+    else if (mm.countdown === 2) menuVoice.line('set');
+    else if (mm.countdown === 1) menuVoice.line('go');
+  } else if (mm.phase !== 'lobby') countdownCue = null;
   if ((mm.signInRequired || mm.unavailable) && state.menuScreen === 'searching') { if (mm.signInRequired) uiClip('error'); state.menuScreen = 'notice'; }
   if (mm.phase === 'lobby' && state.menuScreen === 'searching') state.menuScreen = 'lobby';
   if (mm.phase === 'starting' && !state.launching && !state.session && !state.netMatch) {
@@ -960,6 +987,6 @@ async function connectOmertaAccount() {
     }
   } catch { /* Omerta being unavailable leaves the local shell usable. */ }
 }
-mountXpFeedback({ xp: () => state.profile.xp });
+mountXpFeedback({ xp: () => state.profile.xp, onLevel: () => menuVoice.line('level') });
 await connectOmertaAccount();
 await loadCatalog();

@@ -43,23 +43,31 @@ function warm(context) {
   return bag;
 }
 
-// Returns true when a decoded clip started. False means the caller should
-// play its own synth (the buffer is still loading, or the file failed).
-export function playKenney(context, id, volume) {
+// Starts a decoded clip. Null means it is still loading, failed, or the
+// context is blocked — callers keep their synth or stay silent.
+export function startKenney(context, id, { volume, destination, loop = false, playbackRate } = {}) {
   const clip = ALIAS[id] || id;
-  if (!context || context.state === 'closed' || failed.has(clip)) return false;
+  if (!context || context.state === 'closed' || failed.has(clip)) return null;
   try {
     const bag = warm(context);
     const ready = bag.get(clip);
-    if (!ready || typeof ready.then === 'function') return false;
+    if (!ready || typeof ready.then === 'function') return null;
     const source = context.createBufferSource(), gain = context.createGain();
     const level = Number.isFinite(volume) ? volume : (GAIN[clip] ?? .45);
     gain.gain.setValueAtTime(Math.min(1, Math.max(0, level)), context.currentTime);
     source.buffer = ready;
-    source.connect(gain).connect(context.destination);
+    source.loop = loop === true;
+    if (Number.isFinite(playbackRate) && playbackRate > 0) source.playbackRate.setValueAtTime(playbackRate, context.currentTime);
+    source.connect(gain).connect(destination || context.destination);
     source.start();
-    return true;
+    return source;
   } catch {
-    return false;
+    return null;
   }
+}
+
+// Returns true when a decoded clip started. False means the caller should
+// play its own synth (the buffer is still loading, or the file failed).
+export function playKenney(context, id, volume) {
+  return !!startKenney(context, id, { volume });
 }

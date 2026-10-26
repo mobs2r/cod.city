@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { WEAPONS, makeWeapon, beginReload, updateWeapon, consumeShot, zombieWave, canOccupy, findPath } from './rules.mjs';
 import { playKenney } from '../kenney-audio.mjs';
+import { createVoiceBoard } from '../kenney-voice.mjs';
 
 const clamp = THREE.MathUtils.clamp;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -57,7 +58,8 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
   const obstacles = [], solids = [], actors = [], effects = [], pickups = [];
   const keys = new Set();
   const listeners = new AbortController();
-  let audio, running = false, started = false, ended = false, disposed = false;
+  let audio, running = false, started = false, ended = false, disposed = false, hurried = false, countdownMark = '';
+  const voice = createVoiceBoard(() => audio);
   let elapsed = 0, yaw = 0, pitch = 0, ads = false, adsBlend = 0, trigger = false, recoil = 0, hitTimer = 0, damageFlash = 0;
   let verticalSpeed = 0, jumpHeight = 0, bob = 0, lastHurt = -100, meleeTimer = 0, deathTimer = 0, botRespawns = [];
   let kills = 0, deaths = 0, points = waves ? (zombies ? 500 : 0) : 0, round = 0, waveRemaining = 0, spawnTimer = 0, intermission = 3;
@@ -158,6 +160,11 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
   if (waves) label(survival ? 'MP5K / $500' : 'MP5K / 500', wallBuy.x, 1.7, 18.94, 3.7, .8, '#9bc6a0', Math.PI);
 
   // Procedural prototype only. Retail gun, kino, and cue banks are separate.
+  function footMaterial() {
+    if (zombies) return player.z > 12 ? 'carpet' : 'wood';
+    if (survival) return Math.abs(player.x) > 9 ? 'wood' : 'concrete';
+    return Math.abs(player.x) > 16 ? 'grass' : 'concrete';
+  }
   function sound(kind, volume = .08) {
     if (!audio || audio.state !== 'running') return;
     if (playKenney(audio, kind)) return;
@@ -394,6 +401,7 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
     const speed = crouched ? 2 : ads ? 2.5 : sprint ? 7 : 4.6;
     const length = Math.hypot(forward, strafe) || 1;
     move(player, (-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) / length * speed * dt, (-Math.cos(yaw) * forward - Math.sin(yaw) * strafe) / length * speed * dt, .36);
+    if ((forward || strafe) && jumpHeight === 0 && player.health > 0) voice.step(footMaterial(), sprint ? 260 : crouched ? 480 : 360);
     if (forward || strafe) bob += dt * (sprint ? 14 : 9);
     if (jumpHeight > 0 || verticalSpeed > 0) { verticalSpeed -= 16 * dt; jumpHeight = Math.max(0, jumpHeight + verticalSpeed * dt); if (jumpHeight === 0) verticalSpeed = 0; }
     if (elapsed - lastHurt > 4 && player.health < 100) player.health = Math.min(100, player.health + dt * 22);
@@ -413,13 +421,18 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
   function updateRound(dt) {
     if (!waves) {
       botRespawns = botRespawns.map(time => time - dt).filter(time => { if (time <= 0) { spawnEnemy(); return false; } return true; });
+      if (!hurried && elapsed >= 270 && elapsed < 300) { hurried = true; voice.line('hurry'); }
       if (elapsed > 300) endMatch('TIME LIMIT', `${kills} eliminations · ${deaths} deaths`);
       return;
     }
+    if (round === 0 && intermission > 0) {
+      const mark = intermission > 2 ? 'ready' : intermission > 1 ? 'set' : 'go';
+      if (mark !== countdownMark) { countdownMark = mark; voice.line(mark); }
+    }
     if (waveRemaining === 0 && actors.every(actor => !actor.alive)) {
-      if (intermission < 0) { intermission = 7; points += 100; notice(`ROUND ${round} COMPLETE\n+100 POINTS`, 3); }
+      if (intermission < 0) { intermission = 7; points += 100; notice(`ROUND ${round} COMPLETE\n+100 POINTS`, 3); voice.jingle('clear'); }
       intermission -= dt;
-      if (intermission <= 0) { round++; waveRemaining = zombieWave(round).count; spawnTimer = 0; intermission = -1; notice(`ROUND ${round}`, 3); sound('round'); }
+      if (intermission <= 0) { round++; waveRemaining = zombieWave(round).count; spawnTimer = 0; intermission = -1; notice(`ROUND ${round}`, 3); sound('round'); voice.round(round); }
     }
     if (waveRemaining > 0) {
       spawnTimer -= dt;
@@ -487,7 +500,14 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
     $('#fps-start').textContent = 'RESUME'; $('#fps-restart').hidden = false;
   }
   function endMatch(title, copy) {
+    if (ended) return;
     ended = true; running = false; resetInputs();
+    const ids = [];
+    if (/TIME/i.test(title)) ids.push('time');
+    if (/VICTORY/i.test(title)) ids.push('win');
+    else if (waves) ids.push('lose');
+    ids.push('over');
+    voice.speak(ids).then(() => voice.jingle('over'));
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     overlay.hidden = false; overlay.querySelector('h1').textContent = title; overlay.querySelector('p').textContent = copy;
     $('#fps-start').hidden = true; $('#fps-restart').hidden = false;
@@ -496,6 +516,7 @@ export function launchPrototype(mode, onExit, { boot = null } = {}) {
     if (disposed) return;
     disposed = true; running = false; listeners.abort();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
+    voice.cancel();
     renderer.setAnimationLoop(null);
     const textures = new Set(), materials = new Set(), geometries = new Set();
     scene.traverse(object => { if (object.geometry) geometries.add(object.geometry); for (const mat of Array.isArray(object.material) ? object.material : object.material ? [object.material] : []) { materials.add(mat); if (mat.map) textures.add(mat.map); } });

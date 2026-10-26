@@ -29,7 +29,7 @@ export const OPEN_SOURCE_LICENSES = Object.freeze([
   Object.freeze({ name: 'three.js', license: 'MIT', path: 'web/vendor/three/LICENSE', note: 'Browser rendering library.' }),
   Object.freeze({ name: 'KisakBlack movement adaptation', license: 'GPL-3.0-only', path: 'web/vendor/kisakblack/LICENSE', note: 'Source-level movement mechanics adapted in web/game/cod-mechanics.mjs. Not a game client and not retail assets.' }),
   Object.freeze({ name: 'Mesh2Motion emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-Mesh2Motion.txt', note: 'Operator emote animation data.' }),
-  Object.freeze({ name: 'Kenney UI and game audio', license: 'CC0-1.0', path: 'web/audio/kenney/LICENSE-Kenney.txt', note: 'Menu clicks and placeholder game effects by Kenney (kenney.nl).' }),
+  Object.freeze({ name: 'Kenney UI and game audio', license: 'CC0-1.0', path: 'web/audio/kenney/LICENSE-Kenney.txt', note: 'Menu clicks, placeholder effects, announcer, jingles, and prototype footsteps by Kenney (kenney.nl).' }),
 ]);
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));

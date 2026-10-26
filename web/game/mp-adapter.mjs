@@ -16,6 +16,9 @@ import { createKinoPmove } from './kino-pmove.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath, viewForward } from './kino-weapon.mjs';
 import { bindGunAudio, cueGunshot, cueReload, cueStep } from './gun-audio.mjs';
 import { playKenney } from '../kenney-audio.mjs';
+import { createVoiceBoard } from '../kenney-voice.mjs';
+import { createDirectorStingers } from './director-stingers.mjs';
+import { createBotCallouts } from './bot-callouts.mjs';
 import { LADDER_MAPS, ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
 import { grenadeChoice } from './class-grenades.mjs';
 import { attachCombatSlice } from './combat-slice.mjs';
@@ -170,6 +173,25 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let directorNet = null, directorUI = null, sectorWorld = null, sectorMenu = null, paVoice = null, isDirector = false, directorMode = false, directorRound = 1, sectorHudKey = '', sectorBundles = null, zombieActors = null, offDirectorEvents = null;
   let survivalSectors = null, drink = null, previousPerks = [], sectorSequence = 0;
   let botMatch = null, botSw = null, botLooks = null, looseProps = null, mapHazards = null, rangeTargets = null, mannequins = null, mapSnow = null, targetAudio = null, offBotRelay = null, offStreak = null, streakRelay = 0, offMapPropRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
+  let voiceContext = null, hurried = false, timeSpoken = false, heardWave = 0, clearedWave = 0;
+  const matchVoice = createVoiceBoard(() => {
+    if (voiceContext && voiceContext.state !== 'closed') return voiceContext;
+    try { voiceContext = new (window.AudioContext || window.webkitAudioContext)(); voiceContext.resume().catch(() => {}); } catch { return null; }
+    return voiceContext;
+  });
+  const directorStingers = createDirectorStingers(matchVoice);
+  const botCallouts = createBotCallouts(matchVoice);
+  const ear = () => ({ listener: pmove?.getState?.().position, scale: 1 / 40 });
+  function announceWave(wave) {
+    const n = Number(wave);
+    if (!survival || directorMode || !Number.isFinite(n) || n < 1 || n === heardWave) return;
+    heardWave = n; matchVoice.round(n);
+  }
+  function announceClear(wave) {
+    const n = Number(wave);
+    if (!survival || directorMode || !Number.isFinite(n) || n < 1 || n === clearedWave) return;
+    clearedWave = n; matchVoice.jingle('clear');
+  }
   let combat = null; const guns = bindGunAudio();
   const navigationGraphs = new Set(), soloFriendlies = new Map(), supportTimers = new Map();
   const pendingDirectorDamage = new Map(); let directorDamageTimer = 0;
@@ -193,12 +215,13 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   }
   function updateDirectorHud() {
     const c = campaignState(); if (!c || !hud) return;
+    directorStingers.sync(c);
     sectorWorld?.update(isDirector ? { ...c, traps: [] } : c);
     if (c.round > directorRound) { directorRound = c.round; netMatch?.roundRespawn(); inventory.refillAll(); recorder?.round(c.round - 1); }
     if (c.phase === 'recovery' || c.phase === 'over' && c.winner === 'survivors' || c.phase === 'over' && isDirector) recorder?.round(c.round);
     const wallet = c.survivors.find(p => p.id === localId), perks = wallet?.perks ?? [];
     const newPerk = perks.find(p => !previousPerks.includes(p)); previousPerks = [...perks];
-    if (!isDirector && newPerk) recorder?.activity('sodasDrank');
+    if (!isDirector && newPerk) { recorder?.activity('sodasDrank'); matchVoice.jingle('perk'); }
     if (!isDirector && newPerk && sectorWorld) { inventory.drink(2); drink = { mesh: sectorWorld.bottle(newPerk), t: 0 }; drink.mesh.position.set(10, 1, -4); renderer.setViewmodel(drink.mesh); }
     netMatch?.setMaxHealth(perks.includes('juggernog') ? JUGGERNAUT_HEALTH : 100);
     inventory.setPerkScales({ reload: perks.includes('speedcola') ? PERK_RELOAD_MULTIPLIER : 1, rate: perks.includes('doubletap') ? PERK_RATE_MULTIPLIER : 1 });
@@ -221,6 +244,10 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     const parent = hud.parentElement, canvasEl = parent.querySelector('canvas');
     const player = rules?.players.get(localId);
     const c = campaignState(), outcome = directorMode ? ((c?.winner === 'director') === isDirector ? 'victory' : 'defeat') : survival ? 'defeat' : multiplayerOutcome(rules, localId);
+    if (!directorMode) {
+      const ids = survival || outcome === 'defeat' ? ['lose', 'over'] : outcome === 'victory' ? ['win', 'over'] : ['over'];
+      matchVoice.speak(ids).then(() => matchVoice.jingle('over'));
+    }
     const result = recorder?.finish({ reached: wave, outcome, player: survival || directorMode ? null : player }), receipt = result ? finishResult(result) : null;
     if (directorMode) {
       paVoice?.stop(); sectorMenu?.dispose(); sectorMenu = null;
@@ -408,6 +435,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   const publishFeed = f => {
     if (!f) return;
     pushFeed(f);
+    if (botMatch && f.killer && f.killer !== f.victim) botCallouts.killed(f, botMatch.snapshot, ear());
     if (!f.killer || f.killer === f.victim) return;
     combat?.noteKill?.(f.killer);
     if (f.killer === localId && /rcxd|predator/i.test(String(f.weapon ?? ''))) feedback?.hit(true);
@@ -640,8 +668,8 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
             onRevived: by => { inventory.endLastStand(); surv.downed = false; surv.health = SURVIVAL_PLAYER.maxHealth; fire('player_revived', { by }); },
             onBleedOut: () => fire('player_bled_out', {}),
             onRespawn: () => { inventory.endLastStand(); surv.downed = false; surv.health = SURVIVAL_PLAYER.maxHealth; try { pmove.teleport(spawn.origin); } catch (error) { console.error(error); } fire('player_respawned', {}); },
-            waveStart: wave => sw?.onEvent('wave_start', { wave }),
-            waveComplete: wave => recorder?.round(wave),
+            waveStart: wave => { sw?.onEvent('wave_start', { wave }); announceWave(wave); },
+            waveComplete: wave => { recorder?.round(wave); announceClear(wave); },
             onHitResult: hit => { feedback?.hit(hit.killed, hit.hitLocation); if (hit.killed) recorder?.kill(hit); },
             gameOver: wave => { sw?.onEvent('game_over', { wave }); showSurvivalEnd(wave); },
             restart: () => resetSurvival?.(),
@@ -672,7 +700,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
                 if (directorMode) { hit.damage = Math.min(1000, hit.damage + (pendingDirectorDamage.get(id)?.damage ?? 0)); pendingDirectorDamage.set(id, hit); } else net?.relay('hit', hit);
               },
               ...(survCoop ? survCoop.aiWorld : {}),
-              on, emit: (event, data) => {if(event==='ai_weapon_drop')weaponDrops?.add(data.origin,data.cosmetic); sw.onEvent(event, data); fire('hud_' + event, data); if (event === 'wave_end') recorder?.round(data.wave); if (event === 'game_over' && survival) showSurvivalEnd(data?.wave ?? data?.round ?? 0); }, random: Math.random,
+              on, emit: (event, data) => {if(event==='ai_weapon_drop')weaponDrops?.add(data.origin,data.cosmetic); sw.onEvent(event, data); fire('hud_' + event, data); if (event === 'wave_start') announceWave(data?.wave); if (event === 'wave_end') { recorder?.round(data.wave); announceClear(data?.wave); } if (event === 'game_over' && survival) showSurvivalEnd(data?.wave ?? data?.round ?? 0); }, random: Math.random,
             };
             ai = validateAIInstance(await mod.createAI(world, directorMode ? { campaign: true } : {}));
           }
@@ -697,6 +725,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         }
         // Survival restart in place (co-op: the host's Restart, relayed to the other player).
         resetSurvival = async () => {
+          heardWave = 0; clearedWave = 0; directorStingers.reset(); matchVoice.cancel();
           recorder = newRecorder(); hud?.parentElement?.classList.remove('is-ended');
           weaponDrops?.reset();matchFinishes.clear();
           try { ai?.dispose(); } catch (error) { console.error(error); } ai = null;
@@ -794,7 +823,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (surv.reviveAt && surv.t >= surv.reviveAt) { surv.reviveAt = null; surv.health = 100; pmove.teleport(spawn.origin); }
       if (!surv.downed && surv.health < SURVIVAL_PLAYER.maxHealth && surv.t - surv.lastDamage > SURVIVAL_PLAYER.regenDelay) surv.health = SURVIVAL_PLAYER.maxHealth;
       if (ai) try { ai.step(dt); } catch (error) { console.error(error); }
-      if (botMatch) try { botMatch.step(dt); } catch (error) { console.error(error); }
+      if (botMatch) try { botMatch.step(dt); botCallouts.sync(botMatch.snapshot, ear()); } catch (error) { console.error(error); }
       if (combat && net) { streakRelay -= dt; if (streakRelay <= 0) { streakRelay = 0.1; try { net.relay('mpstreak', { vehicles: combat.ownedSnapshot() }); } catch {} } }
       try {
         const shoves = [{ position: p.position }];
@@ -807,7 +836,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (survivalSectors) {
         survivalSectors.setPoints('local', economy.points); sectorWorld.update(survivalSectors.state);
         const c = survivalSectors.state, perks = c.survivors[0].perks, newPerk = perks.find(p => !previousPerks.includes(p)); previousPerks = [...perks];
-        if (newPerk) { recorder?.activity('sodasDrank'); inventory.drink(2); drink = { mesh: sectorWorld.bottle(newPerk), t: 0 }; drink.mesh.position.set(10, 1, -4); renderer.setViewmodel(drink.mesh); }
+        if (newPerk) { recorder?.activity('sodasDrank'); matchVoice.jingle('perk'); inventory.drink(2); drink = { mesh: sectorWorld.bottle(newPerk), t: 0 }; drink.mesh.position.set(10, 1, -4); renderer.setViewmodel(drink.mesh); }
         const max = perks.includes('juggernog') ? JUGGERNAUT_HEALTH : 100;
         if (!surv.reviveAt && surv.t - surv.lastDamage > 2.5 && !surv.downed) surv.health = max;
         inventory.setPerkScales({ reload: perks.includes('speedcola') ? PERK_RELOAD_MULTIPLIER : 1, rate: perks.includes('doubletap') ? PERK_RATE_MULTIPLIER : 1 });
@@ -838,6 +867,11 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     },
     render(frame) {
       if (!renderer) return;
+      const clockRemaining = botMatch ? botMatch.remaining : rules?.remaining;
+      if (!survival && !directorMode && clockRemaining != null) {
+        if (!hurried && clockRemaining > 0 && clockRemaining <= 30) { hurried = true; matchVoice.line('hurry'); }
+        if (!timeSpoken && clockRemaining <= 0) { timeSpoken = true; matchVoice.line('time'); }
+      }
       if (!survival && rules?.phase === 'ended' && !survEnd) showSurvivalEnd(0);
       const now = performance.now(), dt = lastRender === null ? 0 : Math.min(.25, Math.max(0, (now - lastRender) / 1000)); lastRender = now;
       try { netMatch?.render(dt); survCoop?.render(dt); } catch (error) { console.error(error); }
@@ -935,7 +969,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     dispose() {
       presentation?.dispose();
       if (disposed) return; disposed = true; loading?.done(); loading = null;
-      try { combat?.dispose(); guns.dispose(); targetAudio?.close(); } catch (error) { console.error(error); }
+      try { matchVoice.cancel(); voiceContext?.close(); combat?.dispose(); guns.dispose(); targetAudio?.close(); } catch (error) { console.error(error); }
       try { ai?.dispose(); } catch (error) { console.error(error); }
       try { offStreak?.(); offBotRelay?.(); offMapPropRelay?.(); botMatch?.dispose(); botLooks?.dispose(); botSw?.dispose(); } catch (error) { console.error(error); }
       weaponDrops?.dispose();dropView?.dispose();operatorBody?.dispose();hitFeedback?.dispose();directorUI?.dispose(); directorNet?.dispose(); sectorMenu?.dispose(); sectorWorld?.dispose(); paVoice?.dispose(); hud?.parentElement?.querySelector('.director-pa-listen')?.remove();
