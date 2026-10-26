@@ -23,6 +23,6 @@ export function channelPreview(mode, available) {
     '<button class="tap-arrow previous" data-channel-step="-1" aria-label="Previous channel">‹</button>' +
     '<div class="tap-in-art">' + channelArtwork(mode, available) + '</div>' +
     '<button class="tap-arrow next" data-channel-step="1" aria-label="Next channel">›</button>' +
-    '</div><div class="tap-in-actions"><button id="channel-back" class="city-button">Back</button>' +
+    '</div><div class="tap-in-actions"><button id="channel-back" class="city-button" data-sfx="back">Back</button>' +
     '<button id="channel-start" class="city-button primary">Start</button></div>';
 }

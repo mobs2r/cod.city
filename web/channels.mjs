@@ -54,7 +54,7 @@ export function channelFocusSlot(slots, slot, id = null) {
   return moved >= 0 ? moved : slot;
 }
 
-export function mountChannels(container, { open, art, announce, accessible = () => true, lockedLabel = () => 'Sign in to unlock' }) {
+export function mountChannels(container, { open, art, announce, accessible = () => true, lockedLabel = () => 'Sign in to unlock', onSfx = () => {}, swallowClick = () => {} }) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch {}
   let slots = normalizeLayout(saved,Math.max(72,Array.isArray(saved)?saved.length:0));
@@ -93,28 +93,29 @@ export function mountChannels(container, { open, art, announce, accessible = () 
     container.innerHTML = slots.slice(start,start+geometry.capacity).map((id, offset) => {
       const slot = start+offset;
       const mode = modes.find(item => item.id === id);
-      if (!mode) return `<button class="channel channel-empty" data-slot="${slot}" aria-label="Empty channel slot ${slot + 1}${keyboardSource !== null ? '. Press Enter or Space to place the picked-up channel.' : ''}" aria-describedby="channel-help"><span class="empty-screen" aria-hidden="true"></span></button>`;
+      if (!mode) return `<button class="channel channel-empty" data-slot="${slot}"${keyboardSource !== null ? ' data-sfx="drop"' : ''} aria-label="Empty channel slot ${slot + 1}${keyboardSource !== null ? '. Press Enter or Space to place the picked-up channel.' : ''}" aria-describedby="channel-help"><span class="empty-screen" aria-hidden="true"></span></button>`;
       const locked = !accessible(id);
-      return `<button class="channel${keyboardSource === slot ? ' is-picked-up' : ''}${locked ? ' is-locked' : ''}" data-slot="${slot}" data-mode="${id}" data-tone="${mode.tone}" aria-label="${locked ? lockedLabel(id) : 'Open'} ${mode.title}" aria-describedby="channel-help"><span class="channel-art">${art(mode)}</span>${locked ? '<span class="channel-lock" aria-hidden="true"><svg viewBox="0 0 24 28"><path d="M6 11V7a6 6 0 0 1 12 0v4"/><rect x="3" y="11" width="18" height="15" rx="3"/><path d="M12 16v5"/></svg></span>' : ''}</button>`;
+      return `<button class="channel${keyboardSource === slot ? ' is-picked-up' : ''}${locked ? ' is-locked' : ''}" data-slot="${slot}" data-mode="${id}" data-tone="${mode.tone}" data-sfx="${locked ? 'error' : 'maximize'}" aria-label="${locked ? lockedLabel(id) : 'Open'} ${mode.title}" aria-describedby="channel-help"><span class="channel-art">${art(mode)}</span>${locked ? '<span class="channel-lock" aria-hidden="true"><svg viewBox="0 0 24 28"><path d="M6 11V7a6 6 0 0 1 12 0v4"/><rect x="3" y="11" width="18" height="15" rx="3"/><path d="M12 16v5"/></svg></span>' : ''}</button>`;
     }).join('');
     const pages = Math.ceil(slots.length/geometry.capacity);
     const chevron = direction => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${direction==='left'?'M14 6l-6 6 6 6':'M10 6l6 6-6 6'}"/></svg>`;
-    pager.innerHTML = `<button data-channel-page="${page-1}" aria-label="Previous channel page" ${page===0?'disabled':''}>${chevron('left')}</button><div class="channel-page-dots">`+
-      Array.from({length:pages},(_,index)=>`<button data-channel-page="${index}" aria-label="Channel page ${index+1}" ${index===page?'aria-current="page"':''}><span aria-hidden="true"></span></button>`).join('')+
-      `</div><button data-channel-page="${page+1}" aria-label="Next channel page" ${page===pages-1?'disabled':''}>${chevron('right')}</button>`;
+    pager.innerHTML = `<button data-channel-page="${page-1}" data-sfx="scroll" aria-label="Previous channel page" ${page===0?'disabled':''}>${chevron('left')}</button><div class="channel-page-dots">`+
+      Array.from({length:pages},(_,index)=>`<button data-channel-page="${index}" data-sfx="scroll" aria-label="Channel page ${index+1}" ${index===page?'aria-current="page"':''}><span aria-hidden="true"></span></button>`).join('')+
+      `</div><button data-channel-page="${page+1}" data-sfx="scroll" aria-label="Next channel page" ${page===pages-1?'disabled':''}>${chevron('right')}</button>`;
     if (focusSlot !== null) container.querySelector(`[data-slot="${focusSlot}"]`)?.focus({ preventScroll: true });
     else if(focusedPage!==null)(pager.querySelector(`[data-channel-page="${focusedPage}"]:not(:disabled)`)??pager.querySelector('[aria-current]'))?.focus({preventScroll:true});
   }
 
-  function goPage(next,focusGrid=false) {
+  function goPage(next,focusGrid=false,silent=false) {
     if(!Number.isInteger(next)||next<0||next>=Math.ceil(slots.length/geometry.capacity)||next===page)return;
     page=next;render();announce(`Channel page ${page+1}.`);
+    if(!silent)onSfx('scroll');
     if(focusGrid)container.querySelector('[data-slot]')?.focus({preventScroll:true});
     else pager.querySelector(`[data-channel-page="${page}"][aria-current]`)?.focus({preventScroll:true});
   }
   pager.addEventListener('click',event=>{
     const button=event.target.closest('[data-channel-page]');
-    if(button&&!button.disabled)goPage(Number(button.dataset.channelPage));
+    if(button&&!button.disabled)goPage(Number(button.dataset.channelPage),false,true);
   });
   pager.addEventListener('keydown',event=>{
     if(event.key==='PageDown'||event.key==='PageUp'){event.preventDefault();goPage(page+(event.key==='PageDown'?1:-1));event.stopPropagation();}
@@ -167,6 +168,8 @@ export function mountChannels(container, { open, art, announce, accessible = () 
       document.body.append(drag.ghost);
       drag.button.classList.add('is-dragging');
       document.body.classList.add('moving-channel');
+      drag.soundPage = null;
+      onSfx('scroll');
     }
     Object.assign(drag.ghost.style, { left: `${event.clientX}px`, top: `${event.clientY}px` });
     container.querySelectorAll('.drop-target').forEach(el => el.classList.remove('drop-target'));
@@ -174,6 +177,7 @@ export function mountChannels(container, { open, art, announce, accessible = () 
     const target = hit?.closest('[data-slot]');
     const pageButton=hit?.closest('[data-channel-page]');
     drag.pageTarget=pageButton&&!pageButton.disabled?Number(pageButton.dataset.channelPage):null;
+    if (drag.ghost && drag.pageTarget !== drag.soundPage) { drag.soundPage = drag.pageTarget ?? null; if (Number.isInteger(drag.pageTarget)) onSfx('scroll'); }
     drag.to = target && container.contains(target) ? Number(target.dataset.slot) : -1;
     if (drag.to >= 0 && !slots[drag.to]) target.classList.add('drop-target');
   });
@@ -181,6 +185,7 @@ export function mountChannels(container, { open, art, announce, accessible = () 
   container.addEventListener('pointerup', event => {
     if (!drag || event.pointerId !== drag.pointerId) return;
     if (!drag.ghost) { clearDrag(); return; }
+    swallowClick();
     const { from, pageTarget } = drag;
     let to=drag.to;
     if(pageTarget!==null&&Number.isInteger(pageTarget)&&pageTarget>=0&&pageTarget<Math.ceil(slots.length/geometry.capacity)){
@@ -192,6 +197,7 @@ export function mountChannels(container, { open, art, announce, accessible = () 
     setTimeout(() => { suppressClick = false; }, 0);
     clearDrag();
     const moved = finishMove(from, to);
+    if (moved) onSfx('drop');
     render();
     container.querySelector(`[data-slot="${moved ? to : from}"]`)?.focus();
   });
@@ -206,6 +212,7 @@ export function mountChannels(container, { open, art, announce, accessible = () 
       const target = Number(button.dataset.slot);
       if (finishMove(keyboardSource, target)) {
         keyboardSource = null;
+        onSfx('drop');
         render();
         container.querySelector(`[data-slot="${target}"]`).focus();
       } else announce('Choose an empty channel slot, or press Escape to cancel.');
@@ -230,11 +237,12 @@ export function mountChannels(container, { open, art, announce, accessible = () 
     } else if ((event.key === 'Enter' || event.key === ' ') && keyboardSource !== null) {
       event.preventDefault();
       if (finishMove(keyboardSource, slot)) {
-        keyboardSource = null; render(); container.querySelector(`[data-slot="${slot}"]`).focus();
+        keyboardSource = null; onSfx('drop'); render(); container.querySelector(`[data-slot="${slot}"]`).focus();
       } else announce('Choose an empty channel slot, or press Escape to cancel.');
     } else if (event.key === ' ' && keyboardSource === null && button.dataset.mode) {
       event.preventDefault();
       keyboardSource = slot;
+      onSfx('scroll');
       render(); container.querySelector(`[data-slot="${slot}"]`).focus();
       announce('Channel picked up. Use arrows to select a slot, Page Up or Page Down to change pages, then Enter or Space to place. Escape cancels.');
     } else if(event.key==='PageDown'||event.key==='PageUp'){

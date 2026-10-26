@@ -18,7 +18,7 @@ const button = name => '<i class="cod-btn cod-btn-' + ({ '+': 'plus', '−': 'mi
 const item = (key, label, desc, attrs = '') => '<button class="cod-item" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"' + attrs + '><span>' + escapeHTML(menuCaps(label)) + '</span>' + button('A') + '</button>';
 const option = (key, label, desc, id, entries, current) => '<label class="cod-item cod-option" data-key="' + key + '" data-desc="' + escapeHTML(desc) + '"><span>' + escapeHTML(menuCaps(label)) + ':</span><select id="' + id + '">' +
   entries.map(entry => '<option value="' + escapeHTML(entry.id) + '"' + (String(entry.id) === String(current) ? ' selected' : '') + '>' + escapeHTML(menuCaps(entry.name)) + '</option>').join('') + '</select>' + button('A') + '</label>';
-const back = (label = 'Back', desc = 'Return to the previous menu.') => item('back', label, desc, ' id="back-button"');
+const back = (label = 'Back', desc = 'Return to the previous menu.') => item('back', label, desc, ' id="back-button" data-sfx="back"');
 
 export function verifiedBoards(data, zombies) {
   if (!data || data.loading) return '<div class="cod-records" role="status">Loading verified standings…</div>';
@@ -200,7 +200,7 @@ export function renderCodMenu(root, view, actions) {
     '<p class="cod-desc" data-desc-target>' + escapeHTML(blurb ?? '') + '</p>' + extra + '</section>' +
     '<aside class="cod-party" aria-label="Party">' + partyMarkup(view) + (!view.overlay && ['private','local'].includes(view.screen) || !view.overlay && view.screen === 'main' && ['zombies','survival'].includes(view.mode.id) ? '<figure class="selected-map-preview">' + mapPreviewMarkup(view.map) + '<figcaption>' + escapeHTML(view.map.name) + '</figcaption></figure>' : '') + '</aside>' +
     '<footer class="cod-foot"><div class="cod-ticker" aria-label="Ticker"><div class="cod-ticker-track">' + ticker + '</div></div>' +
-    '<nav class="cod-prompts" aria-label="Buttons"><button type="button" data-menu-back>' + button('B') + 'Back</button>' +
+    '<nav class="cod-prompts" aria-label="Buttons"><button type="button" data-menu-back data-sfx="back">' + button('B') + 'Back</button>' +
     '<button type="button" data-menu-stats data-pad-plus aria-pressed="' + (view.overlay === 'stats') + '">' + button('+') + 'STATS</button>' +
     '<button type="button" data-menu-social data-pad-minus aria-pressed="' + (view.overlay === 'social' || view.overlay === 'clan') + '">' + button('−') + 'SOCiAL</button></nav></footer></div>';
   const on = (selector, event, fn) => root.querySelectorAll(selector).forEach(node => node.addEventListener(event, fn));
