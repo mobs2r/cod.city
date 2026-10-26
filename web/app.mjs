@@ -344,7 +344,7 @@ function openMode(index) {
   if (!channel) return;
   const trigger = $('#mode-list').querySelector('[data-mode="' + channel.id + '"]');
   if (channel.id === 'info' || channel.id === 'licenses') { openPublicChannel(channel.id, trigger); return; }
-  if (!modeOpen(channel.id)) { uiClip('error'); openProfile(trigger); return; }
+  if (!modeOpen(channel.id)) { openProfile(trigger); return; }
   if (channel.id === 'customize') { openCustomize(); return; }
   if (channel.id === 'director') {
     state.modePage = 'reserved'; state.menuScreen = 'main'; state.menuOverlay = null; renderModeView();
