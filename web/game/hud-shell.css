@@ -64,6 +64,22 @@
 .emote-wheel-pages{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:6px;align-items:center;z-index:2}
 .emote-wheel-pages button{position:static;transform:none;min-width:32px;min-height:32px;padding:4px 6px}
 .emote-wheel-pages span{min-width:2.6em;text-align:center;color:#e9fff4;font:700 12px/1 Arial,sans-serif}
+.hold-menu{position:absolute;inset:0;pointer-events:auto;z-index:36;background:#03110ccc}
+.hold-menu[hidden]{display:none}
+.hold-menu-panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);display:flex;gap:22px;align-items:center;padding:18px;background:#07140ef2;border:1px solid #9dffa866;border-radius:18px;box-shadow:0 18px 60px #000a;color:#e9fff4}
+.hold-radial{position:relative;width:min(280px,42vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#10241ccc 0 34%,#07140fcc 35% 100%);border:1px solid #9dffa866}
+.hold-emote,.hold-actions button{border:1px solid #b7ffd655;background:#123228dd;color:#e9fff4;font:700 11px/1.2 Arial,sans-serif;letter-spacing:.04em;cursor:pointer}
+.hold-emote{position:absolute;transform:translate(-50%,-50%);min-width:78px;min-height:32px;padding:6px 8px}
+.hold-emote[aria-current=true],.hold-actions button[aria-current=true]{background:#2f6a52;border-color:#e7ffe2;color:#fff}
+.hold-pages{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:6px;align-items:center;z-index:2}
+.hold-page{position:static;min-width:32px;min-height:32px;padding:4px 6px;border:1px solid #b7ffd655;background:#123228dd;color:#e9fff4;font:700 14px/1 Arial,sans-serif;cursor:pointer}
+.hold-pages span{min-width:2.6em;text-align:center;font:700 12px/1 Arial,sans-serif}
+.hold-actions{display:flex;flex-direction:column;gap:4px;min-width:220px;max-height:min(420px,68vh);overflow:auto;padding-right:4px}
+.hold-actions button{text-align:left;padding:7px 10px}
+.hold-group{margin:8px 0 2px;color:#9dffb0;font:700 10px/1 Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+.hold-group:first-child{margin-top:0}
+.hold-hint{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;color:#d7c49a;font:700 12px/1 Arial,sans-serif;letter-spacing:.08em;text-shadow:0 1px 2px #000}
+@media(max-width:700px){.hold-menu-panel{flex-direction:column;width:min(92vw,420px);gap:12px}.hold-radial{width:min(240px,70vw)}.hold-actions{width:100%;min-width:0}}
 .emote-wheel-setup{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 0;padding:10px;border:1px solid #78988166}
 .emote-wheel-setup legend{padding:0 6px;letter-spacing:.12em;font-size:11px;color:#d5e6cf}
 .emote-wheel-setup p{grid-column:1/-1;margin:0 0 4px;color:#9bb4a4;font-size:11px}

@@ -4,14 +4,47 @@ import { boundingBoxTurn, pointerAimOffset, createPointerFilter, WII_POINTER_DEF
 // stick move, pointer aim/turn, B fire, Z aim, A use (hold to rebuild),
 // C tap jump / hold crouch (longer hold prone), Minus reload, shake melee,
 // D-pad left/right switch weapon, D-pad down throws the lethal grenade, D-pad
-// up the tactical (cymbal monkey), Plus/Home pause.
-export const WII_LAYOUT = Object.freeze({ fire: 'b', use: 'a', reload: 'minus', pause: ['plus', 'home'], switchWeapon: ['left', 'right'], throwLethal: 'down', throwTactical: 'up' });
+// up the tactical (cymbal monkey), Plus pauses. Home holds +menu (the context
+// menu). C and G stay lethal and drop on the keyboard; Q stays weapon switch.
+export const WII_LAYOUT = Object.freeze({ fire: 'b', use: 'a', reload: 'minus', pause: 'plus', switchWeapon: ['left', 'right'], throwLethal: 'down', throwTactical: 'up' });
 export const WII_SHAKE_THRESHOLD = 220; // accelerometer jolt per report (raw units), borrowed tuning
-export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: Object.freeze(['ControlLeft', 'ControlRight']), crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', flashlight:'KeyF', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), readyKnife: 'Digit3', readyGrenade: 'Digit4', drop: 'KeyG', throwLethal: 'KeyC', throwTactical: 'KeyT', placeEquipment: 'KeyX',usePill:'Digit5',underbarrel:'KeyH' });
+export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: Object.freeze(['ControlLeft', 'ControlRight']), crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', flashlight:'KeyF', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), readyKnife: 'Digit3', readyGrenade: 'Digit4', drop: 'KeyG', throwLethal: 'KeyC', throwTactical: 'KeyT', placeEquipment: 'KeyX',usePill:'Digit5',underbarrel:'KeyH', menu: 'KeyM' });
 // CoD pad layout: X reloads and uses (held), Y switches weapons, RB lethal / LB tactical grenade.
 export const STANDARD_PAD = Object.freeze({ moveX: 0, moveY: 1, lookX: 2, lookY: 3, jump: 0, crouch: 1, reload: 2, use: 2, switchWeapon: 3, throwTactical: 4, throwLethal: 5, ads: 6, fire: 7, drop: 8, pause: 9, sprint: 10, melee: 11, flashlight:12, placeEquipment: 13 });
 const ACTIONS = Object.freeze(['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'flashlight', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'readyKnife', 'readyGrenade', 'drop', 'throwLethal', 'throwTactical', 'placeEquipment','usePill','underbarrel']);
+const MOVE_ACTIONS = Object.freeze(['forward', 'back', 'left', 'right']);
 const axisValue = value => Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
+
+// The console action is +menu / -menu. Greywater binds that name; the hold
+// slot on this client is `menu`. A one-letter bind (`bind m +menu`) is a key code.
+export function normalizeBindAction(action) {
+  const name = String(action ?? '');
+  const lower = name.toLowerCase();
+  if (lower === '+menu' || lower === '-menu' || lower === 'menu') return 'menu';
+  return name;
+}
+
+export function normalizeBindKey(key) {
+  const text = String(key ?? '');
+  if (/^[a-z]$/i.test(text)) return `Key${text.toUpperCase()}`;
+  if (/^[0-9]$/.test(text)) return `Digit${text}`;
+  if (/^[A-Za-z0-9]{1,40}$/.test(text)) return text;
+  return '';
+}
+
+export function menuKeyCodes(bindings) {
+  const raw = bindings?.menu;
+  return [raw == null ? DEFAULT_BINDINGS.menu : raw].flat().filter(code => typeof code === 'string' && code);
+}
+
+// Guide / touchpad buttons past the standard 0–15 set. Gameplay buttons stay put.
+export function padMenuHeld(pad) {
+  if (!pad || pad.connected === false || !pad.buttons) return false;
+  return [16, 17].some(index => {
+    const button = pad.buttons[index];
+    return !!button && (button.pressed === true || Number(button.value) > 0.5);
+  });
+}
 
 export function stickVector(x = 0, y = 0, deadzone = .18) {
   if (!Number.isFinite(deadzone) || deadzone < 0 || deadzone >= 1) throw new Error('Gamepad deadzone must be between zero and one.');
@@ -71,22 +104,25 @@ export class FPSInput {
     this.lookSuppressed = false; this.commandHolds = new Set();
   }
   bind(key, action) {
-    if (!ACTIONS.includes(action) && !['forward', 'back', 'left', 'right'].includes(action)) return false;
-    if (typeof key !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(key)) return false;
-    for (const name of Object.keys(this.bindings)) {
-      const codes = [this.bindings[name]].flat().filter(code => code !== key);
-      this.bindings[name] = codes.length === 1 ? codes[0] : codes.length ? codes : [];
+    const name = normalizeBindAction(action);
+    const code = normalizeBindKey(key);
+    if (!code || (!ACTIONS.includes(name) && name !== 'menu' && !MOVE_ACTIONS.includes(name))) return false;
+    for (const bound of Object.keys(this.bindings)) {
+      const codes = [this.bindings[bound]].flat().filter(item => item !== code);
+      this.bindings[bound] = codes.length === 1 ? codes[0] : codes.length ? codes : [];
     }
-    this.bindings[action] = key;
+    this.bindings[name] = code;
     return true;
   }
   unbind(action) {
-    if (!(action in this.bindings)) return false;
-    this.bindings[action] = [];
+    const name = normalizeBindAction(action);
+    if (!(name in this.bindings)) return false;
+    this.bindings[name] = [];
     return true;
   }
   setCommand(action, down) {
-    if (down) this.commandHolds.add(action); else this.commandHolds.delete(action);
+    const name = normalizeBindAction(action);
+    if (down) this.commandHolds.add(name); else this.commandHolds.delete(name);
   }
   resetWii() { this.wiiSprint = false; this.wiiOne = false; this.wiiTwo = false; this.wiiEquipmentChord = false; this.wiiPillChord = false; this.wiiUnderbarrelChord = false; this.wiiFlashlightChord=false; this.cHeld = 0; this.shakeCooldown = 0; this.pointerFilter.reset(); }
   setWiimote(driver) { if (driver !== this.wiimote) this.resetWii(); this.wiimote = driver; }
@@ -139,6 +175,7 @@ export class FPSInput {
       } else { this.cHeld = 0; this.wiiSprint = false; }
       this.shakeCooldown = Math.max(0, this.shakeCooldown - dt);
       if (wii.shake > WII_SHAKE_THRESHOLD && this.shakeCooldown === 0) { out.melee = true; this.shakeCooldown = .6; }
+      if (b.home) out.menu = true;
       if (wii.ir) pointer = wii.ir;
       // IR supplies the absolute aim reference; gyro bridges short IR losses.
       // Never integrate an old rate after a radio disconnect.
@@ -155,7 +192,7 @@ export class FPSInput {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Invalid FPS input timestep.');
     if (!this.active) {
       if (this.keys.size || this.buttons.size || this.mouse.some(Boolean) || Object.keys(this.previous).length) this.clear();
-      return { active: false, resetSerial: this.resetSerial, moveX: 0, moveY: 0, yawDelta: 0, pitchDelta: 0, needsMapping: false, pressed: {}, released: {}, ...Object.fromEntries(ACTIONS.map(action => [action, false])) };
+      return { active: false, resetSerial: this.resetSerial, moveX: 0, moveY: 0, yawDelta: 0, pitchDelta: 0, needsMapping: false, pressed: {}, released: {}, menu: false, ...Object.fromEntries(ACTIONS.map(action => [action, false])) };
     }
     const state = readFPSGamepad(pad, this.padProfile, this.deadzone), wii = this.wiiActions(Math.min(dt, .05));
     const axis = (a, b) => Number(this.held(a)) - Number(this.held(b));
@@ -178,6 +215,8 @@ export class FPSInput {
       result.pressed[action] = result[action] && !this.previous[action];
       result.released[action] = !result[action] && !!this.previous[action];
     }
+    const menuKey = [this.bindings.menu].flat().some(code => this.keys.has(code) || this.taps.has(code));
+    result.menu = menuKey || this.commandHolds.has('menu') || this.buttons.has(1) || this.tapButtons.has(1) || padMenuHeld(pad) || !!wii.out.menu;
     // Pointer aiming: free reticle inside the bounding box, turning past it;
     // shots and the crosshair follow the pointer.
     if (wii.pointer && !this.lookSuppressed) {

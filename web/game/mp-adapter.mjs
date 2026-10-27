@@ -149,8 +149,8 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive${survival ? ' · G drop gun' : ' · G drop gun · C lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Esc pause</span>
-      <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive${survival ? ' · G drop gun' : ' · G drop gun · C lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Hold M menu · Esc pause</span>
+      <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · Home menu · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
 }

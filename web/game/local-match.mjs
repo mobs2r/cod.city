@@ -64,7 +64,7 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
       if (player.kind === 'kbm') {
         // Keyboard + mouse (or a DolphinBar in modes 1-3, as the mouse pointer):
         // the only player that captures the pointer.
-        seat.controls = seat.input.attach(canvas, { unlockedFallback: true, onLockChange: locked => adapter.setCaptured?.(locked) });
+        seat.controls = seat.input.attach(canvas, { unlockedFallback: true, onLockChange: locked => { if (seat.shell?.menuOpen) return; adapter.setCaptured?.(locked); } });
         adapter.attachInput?.(seat.input);
         canvas.addEventListener('click', () => seat.controls.capture());
       } else {
@@ -83,7 +83,7 @@ export async function launchLocalMatch(config, { players, slices = [], createAda
         for (const seat of seats) {
           const { input, player } = seat;
           // The match never pauses for one player: an uncaptured keyboard player stands still.
-          const blocked = player.kind === 'kbm' && (!input.active || seat.shell?.blocking);
+          const blocked = seat.shell?.menuOpen || (player.kind === 'kbm' && (!input.active || seat.shell?.blocking));
           const command = blocked ? { active: true, resetSerial: input.resetSerial, moveX: 0, moveY: 0, yawDelta: 0, pitchDelta: 0, pressed: {} } : input.sample(dt, player.kind === 'pad' ? pads.get(player.key) ?? null : null);
           const playerFrame = seat.controller.advance(command, dt);
           seat.adapter.step(command, dt, seat.rules, playerFrame);
