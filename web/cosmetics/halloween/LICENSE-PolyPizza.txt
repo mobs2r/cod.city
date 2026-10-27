@@ -1,0 +1,11 @@
+CC0 1.0 Universal
+
+By marking the work with a CC0 public domain dedication, the creator is giving up their copyright and allowing reusers to distribute, remix, adapt, and build upon the material in any medium or format, even for commercial purposes.
+
+Project: Illicit / cod.city
+Credit: Poly Pizza, CC0 1.0.
+ghost-TX8r9WBXpe.glb d1e2268fe9621583ff879d6e6e3ace80b0a6a2373ec0139a8139c88fe6e4d942 https://poly.pizza/m/TX8r9WBXpe
+gravestone-znGrV0V80y.glb 6eb0be0e71d3823796e1c5da3a21c90dc6dcf2af3a0df4a75f283313e6cb08dd https://poly.pizza/m/znGrV0V80y
+coffin-ySERERWPgE.glb c41600115ead356f5e303f1d9111c56f069324a66081f4fdff569762fd3db59d https://poly.pizza/m/ySERERWPgE
+lantern-CtHBJ1ufeW.glb 24ee9e4b9e280023cbbaf9ff6284e7ba51a07753f8d5ec8690ecc61dd156981d https://poly.pizza/m/CtHBJ1ufeW
+skeleton-wODZYCgX5Z.glb ccdc14bb5ebe996fff407081af7f13466e874c14498a6281a775382c5e55cc59 https://poly.pizza/m/wODZYCgX5Z

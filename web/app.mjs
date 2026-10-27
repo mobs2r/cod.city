@@ -2,6 +2,7 @@ import { MODES, SOURCES } from './model.mjs';
 import { mountChannels } from './channels.mjs';
 import { mountBootPortal } from './boot-portal.mjs';
 import { mountMenuGamepad } from './menu-gamepad.mjs';
+import { applyCrosshair } from './crosshairs.mjs';
 import { PRODUCT, CODCITY_VERSION } from './product.mjs';
 import { icon } from './icons.mjs';
 import { channelArtwork, channelPreview } from './channel-art.mjs';
@@ -861,6 +862,7 @@ addEventListener('focus', refreshAccountAccess);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAccountAccess(); });
 // The local-play join screen reads every pad itself (A joins, B leaves).
 mountMenuGamepad({ entered: () => state.entered, enter: () => bootPortal.enter(), enabled: () => !state.launching && !state.session && !state.localJoin });
+applyCrosshair(document);
 let catalogLoading = false;
 async function loadCatalog() {
   if (catalogLoading) return;

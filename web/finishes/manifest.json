@@ -1,0 +1,475 @@
+{
+  "schema": 1,
+  "license": "CC0-1.0",
+  "project": "Illicit / cod.city",
+  "generator": "tools/build-cc0-cosmetics.mjs",
+  "archive": {
+    "file": "textures-512_b50a.zip",
+    "sha256": "1ec224e9766c250fad5fd53bf9eac29b7f1c56a33a7fb271cb7b13448f1d88bc"
+  },
+  "stagingSources": [
+    {
+      "library": "ambientcg",
+      "set": "Rust004",
+      "zip": "Rust004_2K-JPG.zip",
+      "sha256": "ace5db0dfa826ff22ae2c35d735bfd78620c4773f5d92bebb6f2ecf6f81486e3",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "Metal032",
+      "zip": "Metal032_2K-JPG.zip",
+      "sha256": "4b8884843c490963d5734be036c35639d064e7a817eb61145322f69c6c19895a",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "MetalPlates006",
+      "zip": "MetalPlates006_2K-JPG.zip",
+      "sha256": "18dc289f6212817c51fcbcd74ea55ebf9d76cd89b85ad44978be72b1458d9124",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "Leather037",
+      "zip": "Leather037_2K-JPG.zip",
+      "sha256": "edfefef45891df244eee88d392e30bf70e797b77898926f00ea7cde7b88e1c14",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "Fabric026",
+      "zip": "Fabric026_2K-JPG.zip",
+      "sha256": "d25e9cdd1727d0343375f46bf6307d2c06fe35f4eae7697f73c4c724bf5950d4",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "WoodFloor041",
+      "zip": "WoodFloor041_2K-JPG.zip",
+      "sha256": "f80d5875cfd72a2607d1fc2b8a8dc1272f22d4ef1d1111758b2a0727cc58cdae",
+      "vt": "clean"
+    },
+    {
+      "library": "cgbookcase",
+      "set": "battered-metal-01",
+      "zip": "BatteredMetal01_MR_2K.zip",
+      "sha256": "2801d153ad46767f86194800074b9b2a08bb09358abadcf6d521c189441437d3",
+      "vt": "clean"
+    },
+    {
+      "library": "cgbookcase",
+      "set": "rusty-metal-panel-01",
+      "zip": "RustyMetalPanel01_MR_2K.zip",
+      "sha256": "bb8cb51336028d7aa428728607fb9b47885aff0697fc9e25ad965ecb39741580",
+      "vt": "clean"
+    },
+    {
+      "library": "polyhaven",
+      "set": "rusty_metal_02",
+      "file": "rusty_metal_02_diff_2k.jpg",
+      "sha256": "4c887dd400ed8a5964377c65e20654262307d6888443eae85feb80cc6e72287a",
+      "vt": "clean"
+    },
+    {
+      "library": "polyhaven",
+      "set": "rusty_metal_02",
+      "file": "rusty_metal_02_nor_gl_2k.jpg",
+      "sha256": "a7aa9c3e4b6859c723c8e9dc5b96d7ed6eed863271358a91641c727555da75ce",
+      "vt": "clean"
+    },
+    {
+      "library": "polyhaven",
+      "set": "rusty_metal_02",
+      "file": "rusty_metal_02_rough_2k.jpg",
+      "sha256": "1d0748dfe7754d8b18c1dea5a2dff2da30848787d35abeb916c34b804decca3a",
+      "vt": "clean"
+    }
+  ],
+  "files": [
+    {
+      "role": "color",
+      "file": "Rust004_color.webp",
+      "route": "/web/finishes/maps/Rust004_color.webp",
+      "sha256": "957b45d50c360f627b7db37a0b34b58c630207c0d102dba6bb979f95dad7278a",
+      "bytes": 16966,
+      "from": "Rust004_2K-JPG.zip:Rust004_2K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Rust004",
+      "library": "ambientCG",
+      "set": "Rust004"
+    },
+    {
+      "role": "normal",
+      "file": "Rust004_normal.webp",
+      "route": "/web/finishes/maps/Rust004_normal.webp",
+      "sha256": "db773128c5fd0c848fd2f001669d1e75f2d2b56a6e34d4c44d61378103120009",
+      "bytes": 39910,
+      "from": "Rust004_2K-JPG.zip:Rust004_2K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Rust004",
+      "library": "ambientCG",
+      "set": "Rust004"
+    },
+    {
+      "role": "roughness",
+      "file": "Rust004_roughness.webp",
+      "route": "/web/finishes/maps/Rust004_roughness.webp",
+      "sha256": "b795e27da44fb2962729a93a25058e37db314a666c6e7b59b74fec4e4c982d43",
+      "bytes": 42784,
+      "from": "Rust004_2K-JPG.zip:Rust004_2K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Rust004",
+      "library": "ambientCG",
+      "set": "Rust004"
+    },
+    {
+      "role": "metalness",
+      "file": "Rust004_metalness.webp",
+      "route": "/web/finishes/maps/Rust004_metalness.webp",
+      "sha256": "ad8d5fcdacefbdcd1081b5f68f3ac54bfeb36169ad73f5d74255399f20e4df89",
+      "bytes": 14196,
+      "from": "Rust004_2K-JPG.zip:Rust004_2K-JPG_Metalness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Rust004",
+      "library": "ambientCG",
+      "set": "Rust004"
+    },
+    {
+      "role": "color",
+      "file": "MetalPlates006_color.webp",
+      "route": "/web/finishes/maps/MetalPlates006_color.webp",
+      "sha256": "2cb6fe8ffee422b1ebceb01eb8d3b91d81848f191860663c0815dd4223f34c52",
+      "bytes": 15418,
+      "from": "MetalPlates006_2K-JPG.zip:MetalPlates006_2K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=MetalPlates006",
+      "library": "ambientCG",
+      "set": "MetalPlates006"
+    },
+    {
+      "role": "normal",
+      "file": "MetalPlates006_normal.webp",
+      "route": "/web/finishes/maps/MetalPlates006_normal.webp",
+      "sha256": "7a17ac28d7a7a68fb337a9b9ae936e861cf83b53da7ec7017d0981c687f07fe5",
+      "bytes": 34454,
+      "from": "MetalPlates006_2K-JPG.zip:MetalPlates006_2K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=MetalPlates006",
+      "library": "ambientCG",
+      "set": "MetalPlates006"
+    },
+    {
+      "role": "roughness",
+      "file": "MetalPlates006_roughness.webp",
+      "route": "/web/finishes/maps/MetalPlates006_roughness.webp",
+      "sha256": "f9ad04ba41cb5602aa54c0b044f4459b0ed7827733db57711fa16f765abeaeb0",
+      "bytes": 19018,
+      "from": "MetalPlates006_2K-JPG.zip:MetalPlates006_2K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=MetalPlates006",
+      "library": "ambientCG",
+      "set": "MetalPlates006"
+    },
+    {
+      "role": "metalness",
+      "file": "MetalPlates006_metalness.webp",
+      "route": "/web/finishes/maps/MetalPlates006_metalness.webp",
+      "sha256": "f89d1db917063b74c8e92ffc6bf1a179c5f949fdc92c86269d9a542374b16533",
+      "bytes": 6298,
+      "from": "MetalPlates006_2K-JPG.zip:MetalPlates006_2K-JPG_Metalness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=MetalPlates006",
+      "library": "ambientCG",
+      "set": "MetalPlates006"
+    },
+    {
+      "role": "color",
+      "file": "Metal032_color.webp",
+      "route": "/web/finishes/maps/Metal032_color.webp",
+      "sha256": "b2db2d854b4ca2800ce17dba37d0ed28f48752c18a2fde53613946cc80810e32",
+      "bytes": 1186,
+      "from": "Metal032_2K-JPG.zip:Metal032_2K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Metal032",
+      "library": "ambientCG",
+      "set": "Metal032"
+    },
+    {
+      "role": "normal",
+      "file": "Metal032_normal.webp",
+      "route": "/web/finishes/maps/Metal032_normal.webp",
+      "sha256": "ec09ef93afcb6eab129c8bbcc53e9be72d6dc471512563f89c3d1bd513c76632",
+      "bytes": 546,
+      "from": "Metal032_2K-JPG.zip:Metal032_2K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Metal032",
+      "library": "ambientCG",
+      "set": "Metal032"
+    },
+    {
+      "role": "roughness",
+      "file": "Metal032_roughness.webp",
+      "route": "/web/finishes/maps/Metal032_roughness.webp",
+      "sha256": "a7d8feb6d60aac372da983ba795987e144f9f752c3b80935c3d2e4eae9d26dff",
+      "bytes": 1422,
+      "from": "Metal032_2K-JPG.zip:Metal032_2K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Metal032",
+      "library": "ambientCG",
+      "set": "Metal032"
+    },
+    {
+      "role": "metalness",
+      "file": "Metal032_metalness.webp",
+      "route": "/web/finishes/maps/Metal032_metalness.webp",
+      "sha256": "de8b8733d947f6379c76cde492e22c582f4c4d45632445ddcf3b66c032703853",
+      "bytes": 528,
+      "from": "Metal032_2K-JPG.zip:Metal032_2K-JPG_Metalness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Metal032",
+      "library": "ambientCG",
+      "set": "Metal032"
+    },
+    {
+      "role": "color",
+      "file": "Leather037_color.webp",
+      "route": "/web/finishes/maps/Leather037_color.webp",
+      "sha256": "128a8495cb3be16d18a9da0a468fd1a687b9eefd294d03342c20f260e05ff22d",
+      "bytes": 1012,
+      "from": "Leather037_2K-JPG.zip:Leather037_2K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather037",
+      "library": "ambientCG",
+      "set": "Leather037"
+    },
+    {
+      "role": "normal",
+      "file": "Leather037_normal.webp",
+      "route": "/web/finishes/maps/Leather037_normal.webp",
+      "sha256": "474660ca1af9d8d7ed91de7e0d742f283ecfcf957674ee98dae146babaa0b3ea",
+      "bytes": 47728,
+      "from": "Leather037_2K-JPG.zip:Leather037_2K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather037",
+      "library": "ambientCG",
+      "set": "Leather037"
+    },
+    {
+      "role": "roughness",
+      "file": "Leather037_roughness.webp",
+      "route": "/web/finishes/maps/Leather037_roughness.webp",
+      "sha256": "e9f5904c7ad1fc0f97598c925c7ecbfa3cef14c67b8b835c34c5647b0c7cf5e6",
+      "bytes": 82972,
+      "from": "Leather037_2K-JPG.zip:Leather037_2K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather037",
+      "library": "ambientCG",
+      "set": "Leather037"
+    },
+    {
+      "role": "color",
+      "file": "Fabric026_color.webp",
+      "route": "/web/finishes/maps/Fabric026_color.webp",
+      "sha256": "6474b77584e840e549e9542615558698851923ea6d251fb80f81ef6cfa88b191",
+      "bytes": 55574,
+      "from": "Fabric026_2K-JPG.zip:Fabric026_2K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Fabric026",
+      "library": "ambientCG",
+      "set": "Fabric026"
+    },
+    {
+      "role": "normal",
+      "file": "Fabric026_normal.webp",
+      "route": "/web/finishes/maps/Fabric026_normal.webp",
+      "sha256": "b1cda3bb0cba3672f54b56acd6dbb1d83bf0c8c216c4f6281c6153ec03ea599d",
+      "bytes": 38588,
+      "from": "Fabric026_2K-JPG.zip:Fabric026_2K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Fabric026",
+      "library": "ambientCG",
+      "set": "Fabric026"
+    },
+    {
+      "role": "roughness",
+      "file": "Fabric026_roughness.webp",
+      "route": "/web/finishes/maps/Fabric026_roughness.webp",
+      "sha256": "e3614f8783ee3c269aef0723f62df5c9f7e9cb838ea4b9ad6b9d54cea77c990e",
+      "bytes": 37792,
+      "from": "Fabric026_2K-JPG.zip:Fabric026_2K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Fabric026",
+      "library": "ambientCG",
+      "set": "Fabric026"
+    },
+    {
+      "role": "color",
+      "file": "WoodFloor041_color.webp",
+      "route": "/web/finishes/maps/WoodFloor041_color.webp",
+      "sha256": "f19c089a38b40b63048038f7cd13a09e18328f7e7aaf54e2812e3e2c1167ac91",
+      "bytes": 39978,
+      "from": "WoodFloor041_2K-JPG.zip:WoodFloor041_2K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=WoodFloor041",
+      "library": "ambientCG",
+      "set": "WoodFloor041"
+    },
+    {
+      "role": "normal",
+      "file": "WoodFloor041_normal.webp",
+      "route": "/web/finishes/maps/WoodFloor041_normal.webp",
+      "sha256": "8c8da98ea4d6927d7f0cc512cd2a644b6c4492a62282d2d45413f419767de7e9",
+      "bytes": 3960,
+      "from": "WoodFloor041_2K-JPG.zip:WoodFloor041_2K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=WoodFloor041",
+      "library": "ambientCG",
+      "set": "WoodFloor041"
+    },
+    {
+      "role": "roughness",
+      "file": "WoodFloor041_roughness.webp",
+      "route": "/web/finishes/maps/WoodFloor041_roughness.webp",
+      "sha256": "3155ced5d2a7d5480c5d0a17f103de8d4e16249e71a903988069e7ea7bab184f",
+      "bytes": 5058,
+      "from": "WoodFloor041_2K-JPG.zip:WoodFloor041_2K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=WoodFloor041",
+      "library": "ambientCG",
+      "set": "WoodFloor041"
+    },
+    {
+      "role": "color",
+      "file": "battered-metal-01_color.webp",
+      "route": "/web/finishes/maps/battered-metal-01_color.webp",
+      "sha256": "d31e6af762b39a36972f3ad1ba487d66c734151840675ad7c9fb6a4efc0b2585",
+      "bytes": 8216,
+      "from": "BatteredMetal01_MR_2K.zip:BatteredMetal01_2K_BaseColor.png",
+      "license": "CC0-1.0",
+      "source": "https://www.cgbookcase.com/textures/battered-metal-01",
+      "library": "cgbookcase",
+      "set": "battered-metal-01"
+    },
+    {
+      "role": "normal",
+      "file": "battered-metal-01_normal.webp",
+      "route": "/web/finishes/maps/battered-metal-01_normal.webp",
+      "sha256": "6375eb64e4dbac80264b251220730ffcb0698c62b4d0f673ca3f9630b8cb1c45",
+      "bytes": 3072,
+      "from": "BatteredMetal01_MR_2K.zip:BatteredMetal01_2K_Normal.png",
+      "license": "CC0-1.0",
+      "source": "https://www.cgbookcase.com/textures/battered-metal-01",
+      "library": "cgbookcase",
+      "set": "battered-metal-01"
+    },
+    {
+      "role": "roughness",
+      "file": "battered-metal-01_roughness.webp",
+      "route": "/web/finishes/maps/battered-metal-01_roughness.webp",
+      "sha256": "d894358d450d6cf92db83e8799fdad4da76f9ebf513472f4715db15ae683c87c",
+      "bytes": 26508,
+      "from": "BatteredMetal01_MR_2K.zip:BatteredMetal01_2K_Roughness.png",
+      "license": "CC0-1.0",
+      "source": "https://www.cgbookcase.com/textures/battered-metal-01",
+      "library": "cgbookcase",
+      "set": "battered-metal-01"
+    },
+    {
+      "role": "metalness",
+      "file": "battered-metal-01_metalness.webp",
+      "route": "/web/finishes/maps/battered-metal-01_metalness.webp",
+      "sha256": "a3a789ceb53129caaf2f7870dc4d06f0e0a85f7f069cb80710a963e8cceb0740",
+      "bytes": 10570,
+      "from": "BatteredMetal01_MR_2K.zip:BatteredMetal01_2K_Metallic.png",
+      "license": "CC0-1.0",
+      "source": "https://www.cgbookcase.com/textures/battered-metal-01",
+      "library": "cgbookcase",
+      "set": "battered-metal-01"
+    },
+    {
+      "role": "color",
+      "file": "rusty-metal-panel-01_color.webp",
+      "route": "/web/finishes/maps/rusty-metal-panel-01_color.webp",
+      "sha256": "7c8343559768a176583e23cc1864f9b8bf448135535790bde13f34c9eaf2512d",
+      "bytes": 70894,
+      "from": "RustyMetalPanel01_MR_2K.zip:RustyMetalPanel01_2K_BaseColor.png",
+      "license": "CC0-1.0",
+      "source": "https://www.cgbookcase.com/textures/rusty-metal-panel-01",
+      "library": "cgbookcase",
+      "set": "rusty-metal-panel-01"
+    },
+    {
+      "role": "normal",
+      "file": "rusty-metal-panel-01_normal.webp",
+      "route": "/web/finishes/maps/rusty-metal-panel-01_normal.webp",
+      "sha256": "9446a7d0431af1fa323e17f2bf45de65d3c69025e85707ea24430a066bbe63bf",
+      "bytes": 3708,
+      "from": "RustyMetalPanel01_MR_2K.zip:RustyMetalPanel01_2K_Normal.png",
+      "license": "CC0-1.0",
+      "source": "https://www.cgbookcase.com/textures/rusty-metal-panel-01",
+      "library": "cgbookcase",
+      "set": "rusty-metal-panel-01"
+    },
+    {
+      "role": "roughness",
+      "file": "rusty-metal-panel-01_roughness.webp",
+      "route": "/web/finishes/maps/rusty-metal-panel-01_roughness.webp",
+      "sha256": "d72bf16888d86489f5b7e9aab8f90985aeeea00279486db7f7648d0ef109611d",
+      "bytes": 59208,
+      "from": "RustyMetalPanel01_MR_2K.zip:RustyMetalPanel01_2K_Roughness.png",
+      "license": "CC0-1.0",
+      "source": "https://www.cgbookcase.com/textures/rusty-metal-panel-01",
+      "library": "cgbookcase",
+      "set": "rusty-metal-panel-01"
+    },
+    {
+      "role": "metalness",
+      "file": "rusty-metal-panel-01_metalness.webp",
+      "route": "/web/finishes/maps/rusty-metal-panel-01_metalness.webp",
+      "sha256": "b99cefd0048150eca30e4f30e8c5c38cf965888f3754201ba74afc8878cfceca",
+      "bytes": 99670,
+      "from": "RustyMetalPanel01_MR_2K.zip:RustyMetalPanel01_2K_Metallic.png",
+      "license": "CC0-1.0",
+      "source": "https://www.cgbookcase.com/textures/rusty-metal-panel-01",
+      "library": "cgbookcase",
+      "set": "rusty-metal-panel-01"
+    },
+    {
+      "role": "color",
+      "file": "rusty_metal_02_color.webp",
+      "route": "/web/finishes/maps/rusty_metal_02_color.webp",
+      "sha256": "130faf55e7d6e15cf5d2615bf6b005b03f9fb459f91c87acb8a8b295d5463fce",
+      "bytes": 51062,
+      "from": "rusty_metal_02_diff_2k.jpg",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/rusty_metal_02",
+      "library": "polyhaven",
+      "set": "rusty_metal_02"
+    },
+    {
+      "role": "normal",
+      "file": "rusty_metal_02_normal.webp",
+      "route": "/web/finishes/maps/rusty_metal_02_normal.webp",
+      "sha256": "da772ddb253dc52038d785da035880d9f582d4692394334b292955292661ca76",
+      "bytes": 7024,
+      "from": "rusty_metal_02_nor_gl_2k.jpg",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/rusty_metal_02",
+      "library": "polyhaven",
+      "set": "rusty_metal_02"
+    },
+    {
+      "role": "roughness",
+      "file": "rusty_metal_02_roughness.webp",
+      "route": "/web/finishes/maps/rusty_metal_02_roughness.webp",
+      "sha256": "68c335e9bd09cebfe43618929ecba96003bfdb05068093fb78f195ad044a04f6",
+      "bytes": 14584,
+      "from": "rusty_metal_02_rough_2k.jpg",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/rusty_metal_02",
+      "library": "polyhaven",
+      "set": "rusty_metal_02"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+/* Device glyphs for the menu hints. Wiimote keeps the existing text + and −. */
+body[data-pad-family="xbox"] .cod-btn,
+body[data-pad-family="playstation"] .cod-btn,
+body[data-pad-family="playstation4"] .cod-btn,
+body[data-pad-family="switch"] .cod-btn,
+body[data-pad-family="keyboard"] .cod-btn{color:transparent;background-color:transparent;box-shadow:none;border-radius:3px;background-repeat:no-repeat;background-position:center;background-size:contain;width:28px;height:20px}
+body[data-pad-family="xbox"] .cod-btn-a,
+body[data-pad-family="playstation"] .cod-btn-a,
+body[data-pad-family="playstation4"] .cod-btn-a,
+body[data-pad-family="switch"] .cod-btn-a,
+body[data-pad-family="keyboard"] .cod-btn-a{background-image:var(--pad-glyph-a)}
+body[data-pad-family="xbox"] .cod-btn-b,
+body[data-pad-family="playstation"] .cod-btn-b,
+body[data-pad-family="playstation4"] .cod-btn-b,
+body[data-pad-family="switch"] .cod-btn-b,
+body[data-pad-family="keyboard"] .cod-btn-b{background-image:var(--pad-glyph-b)}
+body[data-pad-family="xbox"] .cod-btn-plus,
+body[data-pad-family="playstation"] .cod-btn-plus,
+body[data-pad-family="playstation4"] .cod-btn-plus,
+body[data-pad-family="switch"] .cod-btn-plus,
+body[data-pad-family="keyboard"] .cod-btn-plus{background-image:var(--pad-glyph-plus);width:32px}
+body[data-pad-family="xbox"] .cod-btn-minus,
+body[data-pad-family="playstation"] .cod-btn-minus,
+body[data-pad-family="playstation4"] .cod-btn-minus,
+body[data-pad-family="switch"] .cod-btn-minus,
+body[data-pad-family="keyboard"] .cod-btn-minus{background-image:var(--pad-glyph-minus);width:32px}

@@ -4,6 +4,7 @@ import { mountScoreboard } from './scoreboard.mjs';
 import { mountTeammateMarkers } from './teammate-markers.mjs';
 import { mountEmoteWheel, readEmoteWheel } from './emote-wheel.mjs';
 import { renderKillFeed } from './kill-feed.mjs';
+import { applyCrosshair } from '../crosshairs.mjs';
 
 function formatPos(frame) {
   const p = frame?.camera?.position ?? frame?.state?.position ?? [0, 0, 0];
@@ -37,6 +38,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     if (hud) hud.hidden = cvars.get('cl_drawhud') === 0;
     root.classList.toggle('hud-hidden', cvars.get('cl_drawhud') === 0);
     for (const cross of parent.querySelectorAll('.kino-crosshair, .dedicated-reticle')) cross.style.visibility = cvars.get('cl_crosshair') === 0 ? 'hidden' : '';
+    applyCrosshair(doc);
   };
   cvars.subscribe(apply); apply();
   const wheel = keyboard ? mountEmoteWheel(root, { play: id => adapter?.playEmote?.(id), slots: () => readEmoteWheel(globalThis.localStorage) }) : null;
