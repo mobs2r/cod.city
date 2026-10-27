@@ -12,7 +12,7 @@ export function dedicatedCommand(command, seq) {
 export function createDedicatedClient({ initial, send, subscribe, now = () => performance.now() }) {
   if (initial?.type !== 'dedicated_ready' || !initial.you || !validSnapshot(initial.snapshot, initial.matchId, initial.you)) throw Error('Invalid dedicated welcome.');
   const id = initial.matchId, you = initial.you, listeners = new Set();
-  let snapshot = clone(initial.snapshot), seq = 0, started = false, ended = false, disposed = false, readied = false, received = now(), result = null;
+  let snapshot = clone(initial.snapshot), seq = 0, started = false, ended = false, disposed = false, readied = false, received = now(), result = null, viewTick = null;
   const stop = subscribe(message => {
     if (disposed) return;
     if (message.type === 'dedicated_start' && message.matchId === id && !ended) { started = true; received = now(); }
@@ -28,11 +28,17 @@ export function createDedicatedClient({ initial, send, subscribe, now = () => pe
   return {
     id, you,
     ready() { if (disposed || ended || readied) return; readied = true; send({ type: 'ready', matchId: id }); },
+    setViewTick(tick) {
+      if (Number.isFinite(tick) && tick >= 0 && tick <= 1e9) viewTick = Math.round(tick * 1000) / 1000;
+    },
     input(command) {
       if (disposed || !started || ended || now() - received > 2000) return false;
-      send({ type: 'input', matchId: id, input: dedicatedCommand(command, seq++) }); return true;
+      const packet = dedicatedCommand(command, seq++);
+      if (viewTick !== null) packet.viewTick = viewTick;
+      send({ type: 'input', matchId: id, input: packet });
+      return packet.seq;
     },
-    resetInput() { this.input({ yaw: snapshot.players.find(p => p.id === you).yaw }); },
+    resetInput() { return this.input({ yaw: snapshot.players.find(p => p.id === you)?.yaw ?? 0 }); },
     get snapshot() { return clone(snapshot); },
     get player() { return clone(snapshot.players.find(p => p.id === you)); },
     get result() { return result && clone(result); },

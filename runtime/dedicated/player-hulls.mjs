@@ -1,6 +1,7 @@
-// Provisional dedicated player hulls. Not animated bone hitboxes; ranked stays
-// disabled until animation parity/rewind is in place. Stance changes are owned
-// by Pmove and affect the hull, never by a client-provided hit location.
+// Axis-aligned dedicated hulls: 30 units wide, and 30 / 50 / 70 tall for prone,
+// crouch and stand. Not animated bone hitboxes. Hitscan may rewind these hulls
+// (see hull-history.mjs, capped at 200 ms). Ranked stays off until the posed
+// body and this hull agree. Stance comes from Pmove, never from a client hit location.
 export function hitPlayerHulls({ start, end }, players) {
   let best = null;
   for (const p of players) {

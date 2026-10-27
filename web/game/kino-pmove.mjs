@@ -570,6 +570,41 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       const eyeHeight = diveAir ? STANCE_HULL.prone.view + (STANCE_HULL.stand.view - STANCE_HULL.prone.view) * Math.max(0, 1 - (ps.time - diveAt) / 420) : STANCE_HULL[ps.stance].view;
       return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, slide, ladder: onLadder, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && slide === 'none' && !mantle, eyeHeight };
     },
+    // JSON-safe resume blob. Dedicated snapshots carry it so a client can
+    // drop acknowledged inputs and replay the rest from the server pose.
+    checkpoint() {
+      const num = n => Number.isFinite(n) ? n : null;
+      return {
+        origin: ps.origin.slice(), velocity: ps.velocity.slice(), stance: ps.stance, groundEntity: !!ps.groundEntity,
+        jumping: !!ps.jumping, pmTime: ps.pmTime, jumpOriginZ: ps.jumpOriginZ, jumpTime: num(ps.jumpTime), sprint: !!ps.sprint, time: ps.time, maxsZ,
+        dive, diveAt, landedAt, lastDiveEnd: num(lastDiveEnd), sprintMs, lastJumpPress: num(lastJumpPress), slide, slideAt, ladderGrace,
+        onLadder: !!onLadder, ladderNormal: ladderNormal ? ladderNormal.slice() : null, mantleLock, squeeze: !!squeeze,
+        mantle: mantle ? JSON.parse(JSON.stringify(mantle)) : null,
+      };
+    },
+    restore(state = {}) {
+      const origin = state.origin ?? state.position;
+      if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(Number.isFinite)) throw new Error('Movement checkpoint is missing a position.');
+      const velocity = Array.isArray(state.velocity) && state.velocity.length === 3 && state.velocity.every(Number.isFinite) ? state.velocity : [0, 0, 0];
+      ps.origin = origin.slice(); ps.velocity = velocity.slice();
+      ps.stance = STANCE_HULL[state.stance] ? state.stance : 'stand';
+      ps.groundEntity = !!state.groundEntity; ps.jumping = !!state.jumping; ps.pmTime = Number.isFinite(state.pmTime) ? state.pmTime : 0;
+      ps.jumpOriginZ = Number.isFinite(state.jumpOriginZ) ? state.jumpOriginZ : 0;
+      ps.jumpTime = Number.isFinite(state.jumpTime) ? state.jumpTime : -1e9;
+      ps.sprint = !!state.sprint; ps.time = Number.isFinite(state.time) ? state.time : 0;
+      maxsZ = Number.isFinite(state.maxsZ) ? state.maxsZ : STANCE_HULL[ps.stance].maxsZ;
+      dive = ['none', 'start', 'airborne', 'recover'].includes(state.dive) ? state.dive : 'none';
+      diveAt = Number.isFinite(state.diveAt) ? state.diveAt : 0; landedAt = Number.isFinite(state.landedAt) ? state.landedAt : 0;
+      lastDiveEnd = Number.isFinite(state.lastDiveEnd) ? state.lastDiveEnd : -Infinity;
+      sprintMs = Number.isFinite(state.sprintMs) ? state.sprintMs : 0;
+      lastJumpPress = Number.isFinite(state.lastJumpPress) ? state.lastJumpPress : -Infinity;
+      slide = state.slide === 'slide' ? 'slide' : 'none'; slideAt = Number.isFinite(state.slideAt) ? state.slideAt : 0;
+      ladderGrace = Number.isFinite(state.ladderGrace) ? state.ladderGrace : 0; onLadder = !!state.onLadder;
+      ladderNormal = Array.isArray(state.ladderNormal) && state.ladderNormal.length === 3 ? state.ladderNormal.slice() : null;
+      mantleLock = Number.isFinite(state.mantleLock) ? state.mantleLock : 0; squeeze = !!state.squeeze;
+      mantle = state.mantle ? JSON.parse(JSON.stringify(state.mantle)) : null;
+      pml = { walking: ps.groundEntity, groundPlane: ps.groundEntity };
+    },
     resetInput() { ps.sprint = false; sprintMs = 0; },
     // Test/debug only (loopback preview hook): drop the hull at an origin.
     // Drops to the first floor below the spot, starting the trace as low as

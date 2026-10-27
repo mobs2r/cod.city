@@ -12,6 +12,7 @@ import { validateNativeMpManifest } from '../../web/runtime/native-mp-session.mj
 import { parseEntityString, originalZombiesSpawns, readNativeMapEntsHeader, readNativeStringTable, zombieStartingPoints } from '../../web/runtime/native-map-ents.mjs';
 import { originalMultiplayerSpawns } from '../../web/runtime/native-mp-ents.mjs';
 import { createKinoPmove } from '../../web/game/kino-pmove.mjs';
+import { weaponMoveScale } from '../../web/game/weapon-speed.mjs';
 import { ladderVolumesFromSession, withLadderVolumes } from '../../web/game/map-ladders.mjs';
 import { readNativeStaticModels } from '../../web/runtime/native-world.mjs';
 import { createEntityCollision } from '../../web/game/kino-entity-collision.mjs';
@@ -111,9 +112,8 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
       aiData = { sources, blockers, paths, motion: zombieMotion, dogMotion, quadMotion };
     }
     const arena = {
-      // Deliberate fail-closed gate: these are real server simulations, but
-      // animated player hitboxes, network smoothing and full competitive
-      // acceptance are not complete. No switch turns partial coverage ranked.
+      // Deliberate fail-closed gate. Snapshot interpolation and hitscan rewind
+      // are in place; animated bone hitboxes are not. No switch turns this ranked.
       competitiveReady: false,
       coverage: { nativeCollision: true, nativeMovement: true, weaponTiming: true, zombiesAI: zombies,
         interactions: zombies, animatedPlayerHitboxes: false, browserTransport: true },
@@ -125,7 +125,7 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
         if (!choices?.length) throw new Error('Dedicated spawn points are absent.');
         const spawn = choices[index % choices.length];
         return createKinoPmove({ trace: withLadderVolumes(r => arena.trace(r), ladders.volumes), accelerate: r => movement.accelerate(r), clipVelocity: (v, n) => movement.clipVelocity(v, n), spawn,
-          weaponSpeedScale: ads => { const s = player.inventory?.current?.stats; return ads && s?.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s?.moveSpeedScale > 0 ? s.moveSpeedScale : 1; } });
+          weaponSpeedScale: ads => weaponMoveScale(player.inventory?.current?.stats, ads) });
       },
       async createZombies(host) {
         if (!zombies) throw new Error('No Zombies rules on this map.');
