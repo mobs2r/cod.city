@@ -5,6 +5,7 @@ import { connectMatchServer, listMatchServers } from './server-directory.mjs';
 import { requestMatchAdmin } from './match-admin-client.mjs';
 import { EXTRA_CVARS, handleConsoleCommand, splitConsoleLines, findCommands, describeGate, cheatsOpen, serverOpen } from './console-commands.mjs';
 import { customizationColor as storedCustomizationColor, mirrorPlayerColor, parsePlayerColorCvar } from './player-color.mjs';
+import { applyLookCvars, registerCvarState } from './look-sync.mjs';
 
 const KEY = 'cod.city.cvars.v1';
 const num = (value, min, max, fallback) => {
@@ -55,6 +56,7 @@ function assignCvar(state, name, value) {
 export function clampCvar(name, value) {
   const def = BY_NAME.get(name);
   if (!def) return undefined;
+  if (def.kind === 'text') return typeof def.normalize === 'function' ? def.normalize(value) : String(value ?? '').slice(0, 64);
   if (def.kind === 'bool') return flag(value, def.fallback);
   if (def.kind === 'color') {
     const parsed = parsePlayerColorCvar(value ?? '');
@@ -73,7 +75,10 @@ export function readCvars(storage) {
   try {
     const saved = JSON.parse(storage?.getItem(KEY) ?? 'null');
     const bag = saved?.cvars && typeof saved.cvars === 'object' ? saved.cvars : saved;
-    if (bag && typeof bag === 'object') for (const def of CVAR_DEFS) if (def.name in bag) values[def.name] = clampCvar(def.name, bag[def.name]);
+    if (bag && typeof bag === 'object') for (const def of CVAR_DEFS) if (def.name in bag) {
+      const next = clampCvar(def.name, bag[def.name]);
+      if (next !== undefined) values[def.name] = next;
+    }
   } catch { /* keep defaults */ }
   const savedColor = values.cl_playercolor || values.cl_color || storedCustomizationColor(storage) || '';
   values.cl_playercolor = values.cl_color = savedColor;
@@ -81,6 +86,7 @@ export function readCvars(storage) {
 }
 
 function formatValue(def, value) {
+  if (def.kind === 'text') return value == null || value === '' ? '' : String(value);
   return def.kind === 'float' ? String(Math.round(value * 1000) / 1000) : String(value);
 }
 
@@ -179,6 +185,13 @@ function oneLine(state, line, context) {
   const def = BY_NAME.get(command);
   if (!def) return { lines: [{ cls: 'error', text: `Unknown command: ${head}. Type help.` }], changed: false };
   if (!rest.length) return { lines: [{ cls: 'echo', text: `"${def.name}" = "${formatValue(def, state[def.name])}" ( def. "${def.fallback}" ) — ${def.help}` }], changed: false };
+  if (def.kind === 'text') {
+    if (!gateAllows(def, state, context.gate)) return { lines: [{ cls: 'error', text: `${def.name} is locked (${describeGate(def.gate ?? 'cheats-switch')}).` }], changed: false };
+    const text = clampCvar(def.name, rest[0]);
+    if (text === undefined) return { lines: [{ cls: 'error', text: `${def.name} was not accepted.` }], changed: false };
+    state[def.name] = text;
+    return { lines: [{ cls: 'echo', text: `${def.name} ${formatValue(def, text)}` }], changed: true };
+  }
   if (!gateAllows(def, state, context.gate)) return { lines: [{ cls: 'error', text: `${def.name} is locked (${describeGate(def.gate ?? 'cheats-switch')}).` }], changed: false };
   if (def.kind === 'color') {
     const parsed = parsePlayerColorCvar(arg);
@@ -231,6 +244,7 @@ export function createClientCvars(storage, { onEffect } = {}) {
     try { storage?.setItem(KEY, JSON.stringify(next)); } catch { /* private mode */ }
     mirrorPlayerColor(storage, state.cl_playercolor);
   };
+  const dropCvars = registerCvarState(storage, state, persist);
   const context = () => ({ gate, aliases, defaults: defaultCvars() });
   return {
     get: name => state[name],
@@ -254,8 +268,14 @@ export function createClientCvars(storage, { onEffect } = {}) {
       if (changed) { persist(); for (const fn of listeners) fn(state); }
       return changed;
     },
+    dispose: dropCvars,
     exec(line) {
+      const beforeSkin = state.cl_skintone, beforeHead = state.cl_head;
       const result = execCvarLine(state, line, context());
+      const touched = new Set();
+      if (state.cl_skintone !== beforeSkin) touched.add('cl_skintone');
+      if (state.cl_head !== beforeHead) touched.add('cl_head');
+      if (touched.size) applyLookCvars(storage, state, touched);
       if (result.changed || result.persistAliases) { persist(); for (const fn of listeners) fn(state); }
       const effects = result.effects ?? (result.effect ? [result.effect] : []);
       for (const effect of effects) {

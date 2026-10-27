@@ -9,6 +9,7 @@ import { createPillPalm, appendPillPalm } from './pill-palm.mjs';
 import { applyQuat, measurePosedSights, weaponAdsProfile, applyAdsProfile, pitchQuat } from './sight-alignment.mjs';
 import { createViewmodelGrip } from './viewmodel-grip.mjs';
 import { resolveAttachBone, VIEW_HAND_MODELS } from '../runtime/wii-viewmodel.mjs';
+import { configureSkinTone, isSkinSurface, registerSkinTarget } from './skin-tone.mjs';
 
 export function handAimBlend({ action, ads, clipTime }, duration) {
   const fraction = duration > 0 ? Math.max(0, Math.min(1, clipTime / duration)) : Number(ads);
@@ -310,7 +311,9 @@ function retailHandParts(THREE, character, boneNames, modelBind, idle, resources
         map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
         resources.push(map); maps.set(link.imageId, map);
       }
-      parts.push({ part: 'skin', retailHand: true, positions, normals, uvs, skinIndex, skinWeight, map: maps.get(link.imageId) });
+      const materialName = s.material?.name ?? '';
+      const textureName = (s.material?.textures ?? []).map(t => t.name).filter(Boolean).join(' ');
+      parts.push({ part: 'skin', retailHand: true, material: materialName, texture: textureName, positions, normals, uvs, skinIndex, skinWeight, map: maps.get(link.imageId) });
     }
     return parts;
   } catch { return []; }
@@ -346,13 +349,14 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   // Rebind in the authored grip, not the very different retail T-pose. Using
   // the T-pose here double-deforms weighted elbow/wrist vertices at rest.
   const target = { bones: pack.boneNames, bind: pack.boneNames.map((_, i) => [...idle.slice(i * 8, i * 8 + 7)]) };
-  const root = new THREE.Group(), resources = [], bitmaps = [], meshes = [];
+  const root = new THREE.Group(), resources = [], bitmaps = [], meshes = [], skinFns = [];
+  let dropSkin = () => {};
   const palm=createPillPalm(THREE,resources);
   const matrix = b => new THREE.Matrix4().compose(new THREE.Vector3(...b.slice(4, 7)), new THREE.Quaternion(...b.slice(0, 4)).normalize(), new THREE.Vector3(1, 1, 1));
   const bones = pack.boneNames.map((name, i) => { const b = new THREE.Bone(); b.name = name; b.matrixAutoUpdate = false; b.matrix.copy(matrix(target.bind[i])); root.add(b); return b; });
   const skeleton = new THREE.Skeleton(bones, target.bind.map(b => matrix(b).invert()));
   let grip=null;
-  const dispose = () => { grip?.dispose();root.removeFromParent();palm.root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
+  const dispose = () => { dropSkin(); grip?.dispose();root.removeFromParent();palm.root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
   try {
     const retailName = retailHands?.model?.name || retailHands?.name;
     const retailNamed = VIEW_HAND_MODELS.includes(retailName);
@@ -433,7 +437,10 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       }
       prepared.push({ parts, maps });
       appendPillPalm({THREE,group:palm.root,parts:openParts,bundle,maps,resources,
-        tint:(material,part)=>{if(part!=='skin')configurePlayerColor(THREE,material)(source.appearance.accessoryColors[part]??source.appearance);}});
+        tint:(material,part)=>{
+          if (isSkinSurface({ part, material: material.name })) skinFns.push(configureSkinTone(THREE, material));
+          else if (part !== 'skin') configurePlayerColor(THREE, material)(source.appearance.accessoryColors[part] ?? source.appearance);
+        }});
     }
     const weaponTag = weaponTagIndex(pack.boneNames);
     const weaponRoot = rig.root;
@@ -449,20 +456,28 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       for (const [name, values, size, Type] of [['position', s.positions, 3, Float32Array], ['normal', s.normals, 3, Float32Array], ['uv', s.uvs, 2, Float32Array], ['skinIndex', s.skinIndex, 4, Uint16Array], ['skinWeight', s.skinWeight, 4, Float32Array]]) geometry.setAttribute(name, new THREE.BufferAttribute(new Type(values), size));
       const material = new THREE.MeshLambertMaterial({ map: map ?? null, color: 0xffffff, side: THREE.DoubleSide, alphaTest: .15, depthTest: true, depthWrite: true }); resources.push(material);
       if (s.part === 'gloves') { material.polygonOffset = true; material.polygonOffsetFactor = -1; material.polygonOffsetUnits = -1; }
-      if (s.part !== 'skin') configurePlayerColor(THREE, material)(source.appearance.accessoryColors[s.part] ?? source.appearance);
+      if (isSkinSurface(s)) skinFns.push(configureSkinTone(THREE, material));
+      else if (s.part !== 'skin') configurePlayerColor(THREE, material)(source.appearance.accessoryColors[s.part] ?? source.appearance);
       const mesh = new THREE.SkinnedMesh(geometry, material); mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.renderOrder = s.part === 'gloves' ? 2 : 1; mesh.userData.viewmodelPart = s.part; mesh.userData.retailHand = !!s.retailHand; root.add(mesh); meshes.push(mesh);
     };
     for (const group of prepared) for (const s of group.parts) addMesh(s, s.map ?? group.maps.get(s.textureIndex));
     for (const s of retail) addMesh(s, s.map);
+    const applyTone = tone => { for (const fn of skinFns) fn(tone); };
     if (!meshes.length) throw Error('Selected soldier has no decoded arms');
     if(!retail.length){
       const mapped=part=>{
         for(const group of prepared){const s=group.parts.find(candidate=>candidate.part===part);if(s)return s.map??group.maps.get(s.textureIndex)??null;}
         return null;
       };
-      grip=createViewmodelGrip(THREE,{gloveMap:mapped('gloves'),sleeveMap:mapped('uniform'),gloveColor:source.appearance.accessoryColors.gloves,sleeveColor:source.appearance,tint:(material,color)=>configurePlayerColor(THREE,material)(color)});
+      grip=createViewmodelGrip(THREE,{gloveMap:mapped('gloves'),sleeveMap:mapped('uniform'),gloveColor:source.appearance.accessoryColors.gloves,sleeveColor:source.appearance,tint:(material,color)=>{
+        const surface = { part: material.userData.viewmodelPart, material: material.name };
+        if (isSkinSurface(surface)) skinFns.push(configureSkinTone(THREE, material));
+        else if (surface.part !== 'skin') configurePlayerColor(THREE, material)(color);
+      }});
       root.add(grip.root);
     }
+    applyTone(source.appearance.skinTone);
+    dropSkin = registerSkinTarget(applyTone);
     // Preserve the established gameplay framing while retaining the original
     // attachment's animated motion. Native weapons have different idle origins.
     root.position.fromArray(idle, weaponTag * 8 + 4).negate();
@@ -559,7 +574,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       root.updateMatrixWorld(true);
       grip?.setAim(aim,meshes,root,VIEWMODEL_OFFSET,rig.meshes,frame);
     };
-    root.userData = { ...weaponRoot.userData, hands: true, gloveStyle: source.gloves.id, gloveColor: source.appearance.accessoryColors.gloves };
+    root.userData = { ...weaponRoot.userData, hands: true, gloveStyle: source.gloves.id, gloveColor: source.appearance.accessoryColors.gloves, setSkinTone: applyTone };
     rig.root = root;
     return { update, dispose, meshes, palm, gloveStyle: source.gloves.id, sightMeasurement, nativeHands: retail.length > 0 };
   } catch (error) { dispose(); throw error; }

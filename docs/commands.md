@@ -45,7 +45,9 @@ Gates:
 `cl_righthand`, `r_drawviewmodel`, `cl_crosshair`, `cl_crosshairsize`, `cl_crosshairgap`,
 `cl_crosshairthickness`, `cl_crosshairalpha`, `cl_crosshairdot`, `cl_crosshairstyle`,
 `cl_crosshaircolor_r`, `cl_crosshaircolor_g`, `cl_crosshaircolor_b`,
-`cl_draw_only_deathnotices`, `cl_hud_color`, `cl_playercolor` / `cl_color`.
+`cl_draw_only_deathnotices`, `cl_hud_color`, `cl_playercolor` / `cl_color`, `cl_skintone`, `cl_head`.
+
+`cl_skintone` tints bare skin (a hex colour, a preset name, or a 24-bit integer). Empty or `default` restores the texture. `0` is black. `cl_head` selects a loaded head model id. `outfit` restores the operative.
 
 `cl_playercolor` (alias `cl_color`) is the player colour: `#rrggbb` or three 0–1 channels, the same shape as GMod's `cl_playercolor`. Empty clears it. The match sends it on join and when it changes.
 

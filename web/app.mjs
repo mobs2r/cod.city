@@ -26,6 +26,7 @@ import { accountRequest, resumeIllicitAccount, mountAccountConnections } from '.
 import { mountCustomizationMenu } from './customization-menu.mjs';
 import { mountCustomizeTile } from './customize-scene.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
+import { bindLook, installLookRelay, publishPlayerLook, seedLooks } from './game/look-sync.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, CLASS_STREAKS, streakLabel, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode, enterLocalPrestige, MAX_RANK } from './profile.mjs';
 import { readOmertaChatStyle } from './game/chat-protocol.mjs';
@@ -645,6 +646,8 @@ attachCrosshairPublisher(code => {
   if (matchmaking.state.phase === 'idle' && !state.netMatch) return false;
   matchmaking.send({ type: 'player_info', crosshair: code });
 });
+bindLook(storage, message => matchmaking.send(message));
+installLookRelay(matchmaking.onRelay);
 let joinedServer = '';
 function noteConsole(cls, text) {
   for (const line of String(text ?? '').split('\n')) document.dispatchEvent(new CustomEvent('codcity:console', { detail: { cls, text: line } }));
@@ -702,6 +705,7 @@ matchmaking.onDedicated(message => {
   state.maps[mode] = map.id; if (mode === 'multiplayer') state.playlist = s.mode;
   setMatchNet({ matchId: client.id, you: client.you, players: s.players, map: { id: s.mapId }, playlist: s.mode, dedicated: client, relay: matchmaking.relay, onRelay: matchmaking.onRelay });
   publishStoredCrosshair(storage, { immediate: true });
+  seedLooks(s.players); publishPlayerLook({ force: true });
   state.netMatch = client.id;
   if (!availability(mode).available) { state.launchError = 'Dedicated presentation is not available in this build.'; client.dispose(); endNetMatch(); return; }
   launchMode(mode);
@@ -711,7 +715,8 @@ matchmaking.subscribe(mm => {
     if (mm.phase === 'idle') { document.querySelector('.city-match')?.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action: 'leave' } })); return; }
     if (mm.matchId === state.netMatch) {
       for (const player of mm.players) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
-      const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host,crosshair,pc})=>({id,name,team,role,host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {})})));
+      seedLooks(mm.players);
+      const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host,crosshair,pc,st,hd})=>({id,name,team,role,host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {}), ...(st != null ? { st } : {}), ...(hd ? { hd } : {})})));
     }
   }
   const inMenu = $('#mode-dialog').open && ['lobby', 'reserved'].includes(state.modePage);
@@ -745,8 +750,9 @@ function startNetMatch(mm, mode = 'multiplayer') {
   const you = mm.players.find(player => player.you)?.id;
   if (!mm.matchId || !you) return;
   setMatchNet({ matchId: mm.matchId, you, map: mm.map, playlist: mm.playlist?.id ?? null,
-    players: mm.players.map(({ id, name, team, role, host, crosshair, pc }) => ({ id, name, team, role, host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {}) })), relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+    players: mm.players.map(({ id, name, team, role, host, crosshair, pc, st, hd }) => ({ id, name, team, role, host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {}), ...(st != null ? { st } : {}), ...(hd ? { hd } : {}) })), relay: matchmaking.relay, onRelay: matchmaking.onRelay });
   for (const player of mm.players) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
+  seedLooks(mm.players); publishPlayerLook({ force: true });
   state.netMatch = mm.matchId;
   publishStoredCrosshair(storage, { immediate: true });
 }

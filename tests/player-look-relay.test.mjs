@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { createMatchmaking } from '../runtime/matchmaking.mjs';
+import { createDedicatedService } from '../runtime/dedicated/service.mjs';
+
+const conn = () => { const sent = []; return { sent, closed: false, send(m) { sent.push(m); }, last() { return sent[sent.length - 1]; } }; };
+const profile = name => ({ name, clan: 'CC', level: 4 });
+
+test('peer player_info relays on change inside a match, drops junk, and never lands on a bot', () => {
+  let t = 0;
+  const mm = createMatchmaking({ now: () => t, readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }], testFill: () => false });
+  const a = conn(), b = conn();
+  mm.connect(a); mm.connect(b);
+  mm.message(a, { type: 'search', playlist: { id: 'ffa' }, profile: profile('A') });
+  mm.message(b, { type: 'search', playlist: { id: 'ffa' }, profile: profile('B') });
+  mm.message(a, { type: 'player_info', st: 0xc68642, hd: 'c_jap_takeo_fb' });
+  assert.equal(b.sent.some(m => m.kind === 'player_info'), false);
+  assert.equal(b.last().players.find(p => !p.you).st, 0xc68642);
+  assert.equal(b.last().players.find(p => !p.you).hd, 'c_jap_takeo_fb');
+  t = 16000; mm.tick();
+  const before = b.sent.filter(m => m.kind === 'player_info').length;
+  mm.message(a, { type: 'player_info', st: 0xc68642, hd: 'c_jap_takeo_fb' });
+  assert.equal(b.sent.filter(m => m.kind === 'player_info').length, before, 'duplicate look is not relayed');
+  mm.message(a, { type: 'player_info', st: 0x8d5524, hd: 'c_rus_nikolai_fb' });
+  const relay = b.sent.filter(m => m.kind === 'player_info');
+  assert.equal(relay.length, before + 1);
+  assert.deepEqual(relay.at(-1).data, { st: 0x8d5524, hd: 'c_rus_nikolai_fb' });
+  assert.equal(relay.at(-1).from, b.last().players.find(p => !p.you).id);
+  mm.message(a, { type: 'player_info', st: 'red', hd: 'c_usa_dempsey_fb' });
+  mm.message(a, { type: 'player_info', st: 1, hd: 'c_ger_richtofen_head', admin: true });
+  mm.message(a, { type: 'relay', kind: 'player_info', data: { st: 1, hd: 'c_usa_dempsey_fb' } });
+  assert.equal(b.sent.filter(m => m.kind === 'player_info').length, before + 1);
+  t += 10;
+  mm.message(a, { type: 'player_info', st: 0, hd: 'c_ger_richtofen_head' });
+  assert.equal(b.sent.filter(m => m.kind === 'player_info').length, before + 1, 'a burst waits');
+  t += 40; mm.tick();
+  assert.deepEqual(b.sent.filter(m => m.kind === 'player_info').at(-1).data, { st: 0, hd: 'c_ger_richtofen_head' });
+
+  const bots = createMatchmaking({ now: () => t, readyMaps: () => [{ id: 'mp_nuked', name: 'Nuketown' }], testFill: c => c.local });
+  const host = conn();
+  bots.connect(host, { local: true });
+  bots.message(host, { type: 'search', playlist: { id: 'tdm' }, profile: profile('Host') });
+  t += 6000; bots.tick();
+  bots.message(host, { type: 'player_info', st: 3, hd: 'c_usa_dempsey_fb' });
+  const row = host.last();
+  assert.ok(row.players.some(p => p.you && p.st === 3));
+  assert.ok(row.players.filter(p => !p.you).every(p => p.st == null && p.hd == null));
+});
+
+test('dedicated player_info stays off the worker, relays after ready, and rejects a bad look', () => {
+  let t = 1000;
+  const worker = new EventEmitter(); worker.sent = []; worker.postMessage = m => worker.sent.push(m);
+  const service = createDedicatedService({ root: 'D:/private-qa', development: true, now: () => t, workerFactory: () => worker });
+  worker.emit('message', { type: 'online' });
+  const connection = () => ({ closed: false, sent: [], send(m) { this.sent.push(m); } });
+  const account = i => ({ verified: true, linkId: `12345678-1234-4234-8234-12345678900${i}`, name: 'Verified ' + i });
+  const a = connection(), b = connection();
+  service.message(a, { type: 'search', dedicated: true, playlist: { id: 'tdm' } }, account(0));
+  service.message(a, { type: 'player_info', st: 0xc68642, hd: 'c_jap_takeo_fb' }, account(0));
+  service.message(b, { type: 'search', dedicated: true, playlist: { id: 'tdm' } }, account(1));
+  const start = worker.sent.find(m => m.type === 'start');
+  const posts = worker.sent.length;
+  service.message(a, { type: 'player_info', st: 1, hd: '../etc/passwd' }, account(0));
+  service.message(a, { type: 'player_info', st: 1, hd: 'c_usa_dempsey_fb', pc: 1 }, account(0));
+  assert.equal(worker.sent.length, posts);
+  const players = [{ id: 'p1', team: 'allies' }, { id: 'p2', team: 'axis' }];
+  worker.emit('message', { type: 'send', id: start.roster[0].id, data: { type: 'dedicated_ready', you: 'p1', matchId: 'match', snapshot: { players } } });
+  worker.emit('message', { type: 'send', id: start.roster[1].id, data: { type: 'dedicated_ready', you: 'p2', matchId: 'match', snapshot: { players } } });
+  assert.ok(b.sent.some(m => m.kind === 'player_info' && m.from === 'p1' && m.data.hd === 'c_jap_takeo_fb' && m.data.st === 0xc68642));
+  const seen = b.sent.filter(m => m.kind === 'player_info').length;
+  service.message(a, { type: 'player_info', st: 0xc68642, hd: 'c_jap_takeo_fb' }, account(0));
+  assert.equal(b.sent.filter(m => m.kind === 'player_info').length, seen);
+  t += 50;
+  service.message(a, { type: 'player_info', st: null, hd: 'c_ger_richtofen_head' }, account(0));
+  assert.deepEqual(b.sent.filter(m => m.kind === 'player_info').at(-1).data, { st: null, hd: 'c_ger_richtofen_head' });
+  assert.equal(worker.sent.some(m => m.data?.type === 'player_info' || m.data?.kind === 'player_info'), false);
+});

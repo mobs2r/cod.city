@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual, randomBytes, randomUUID } from 'node:crypto';
 import { emoteLibrary, readOmertaChatStyle } from '../web/game/chat-protocol.mjs';
+import { skinToneHex } from '../web/game/skin-tone.mjs';
+import { acceptHeadId } from '../web/game/head-models.mjs';
 import { normalizeXboxLicenses } from './license-status.mjs';
 import { normalizeDeveloperAccess } from './developer-access.mjs';
 import { createAccessRole, steamIdFromPayload, steamIdOf } from './access-role.mjs';
@@ -47,6 +49,8 @@ function normalizeLocker(value) {
     .filter(([weapon, finish]) => /^[a-z0-9_]{1,48}$/i.test(weapon) && /^[a-z0-9_-]{1,64}$/i.test(String(finish)))
     .slice(0, 128));
   const chat = readOmertaChatStyle(source);
+  const tone = skinToneHex(customization.skinTone);
+  const head = acceptHeadId(customization.head);
   return {
     ...(chat ? { chat } : {}),
     progress: {
@@ -65,6 +69,8 @@ function normalizeLocker(value) {
         style: /^[a-z0-9_-]{1,40}$/i.test(customization.cape?.style || '') ? customization.cape.style : 'none',
         emblem: customization.cape?.emblem === true,
       },
+      ...(tone ? { skinTone: tone } : {}),
+      ...(head && head !== 'outfit' ? { head } : {}),
     },
     items: Array.isArray(source.items) ? source.items.slice(0, 4096).map(item => ({
       instance_id: UUID.test(item?.instance_id || '') ? item.instance_id : null,
