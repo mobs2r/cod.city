@@ -23,6 +23,7 @@ export function normalizeCustomization(value) {
     accessories: {helmet:false,gear:value?.accessories?.gear!==false},
     gloves: itemId(value?.gloves) ? value.gloves : 'outfit',
     head: itemId(value?.head) ? value.head : itemId(value?.model)&&value.model!=='c_usa_cia_mp_body_camo'?value.model:'outfit', hood: true,
+    skinTone: color(value?.skinTone, null),
     zombieEyeColor:color(value?.zombieEyeColor,'#8fffd2'),
     cape: { style: itemId(value?.cape?.style) ? value.cape.style : 'none', emblem: value?.cape?.emblem === true },
     charm: itemId(value?.charm) ? value.charm : 'none',

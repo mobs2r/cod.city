@@ -24,6 +24,7 @@ import { ZOMBIES_MAPS, zombiesAdapterFor } from './game/zombies-maps.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
 import { accountRequest, resumeIllicitAccount, mountAccountConnections } from './illicit-account.mjs';
 import { mountCustomizationMenu } from './customization-menu.mjs';
+import { mountCustomizeTile } from './customize-scene.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, CLASS_STREAKS, streakLabel, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode, enterLocalPrestige, MAX_RANK } from './profile.mjs';
@@ -222,11 +223,11 @@ for (const dialog of dialogs) {
   dialog.addEventListener('click', event => { if (outsidePress && event.target === dialog && outside(event)) dialog.close(); outsidePress = false; });
 }
 $('#mode-dialog').addEventListener('cancel', event => {
-  if (!['lobby', 'reserved'].includes(state.modePage)) return;
+  if (!['lobby', 'reserved', 'customize-menu'].includes(state.modePage)) return;
   event.preventDefault(); menuBack();
 });
 $('#mode-dialog').addEventListener('contextmenu', event => {
-  if (!['lobby', 'reserved'].includes(state.modePage) || event.target.closest('select')) return;
+  if (!['lobby', 'reserved', 'customize-menu'].includes(state.modePage) || event.target.closest('select')) return;
   event.preventDefault(); menuBack();
 });
 document.addEventListener('keydown', event => {
@@ -363,6 +364,7 @@ function seedLocalDevProfile(status) {
 function availability(mode) { return launchAvailability(matchConfig(mode), { slices: state.slices, adapter: adapterFor(mode), preview: previewFor(mode) }); }
 // Closing the menu leaves the lobby, except when the menu closes because the match it found is starting.
 $('#mode-dialog').addEventListener('close', () => {
+  dropCustomize();
   // Launch closes the modal before streaming begins. Do not treat that close
   // as a player leaving the lobby or reset the screen we may need on failure.
   if (state.launching) { syncLocalJoin(null); return; }
@@ -475,7 +477,7 @@ function menuProfile() {
   return { name: state.profile.name, clan: state.profile.clan, level: rank.level, xp: rank.xp, next: rank.next, kills, deaths, wins, matches, stats: state.profile.stats, zombieRecords: state.profile.zombieRecords, emblem: menuEmblem() };
 }
 function renderDirectorView() {
-  $('#mode-dialog').classList.remove('channel-preview-dialog'); $('#mode-dialog').classList.add('cod-menu-dialog');
+  $('#mode-dialog').classList.remove('channel-preview-dialog', 'customize-tile-dialog', 'customize-menu-dialog'); $('#mode-dialog').classList.add('cod-menu-dialog');
   $('#mode-dialog').setAttribute('aria-label', 'DiRECTOR');
   renderCodMenu($('#mode-view'), {
     mode: { id: 'director', title: 'DiRECTOR', tone: 'red' }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
@@ -494,16 +496,81 @@ function openPublicChannel(id, trigger) {
 }
 function renderPublicChannel() {
   $('#mode-dialog').classList.add('channel-preview-dialog');
-  $('#mode-dialog').classList.remove('cod-menu-dialog');
+  $('#mode-dialog').classList.remove('cod-menu-dialog', 'customize-tile-dialog', 'customize-menu-dialog');
   $('#mode-dialog').setAttribute('aria-label', state.publicChannel === 'licenses' ? 'LiCENSES channel' : 'iNFO channel');
   $('#mode-view').innerHTML = publicChannelMarkup(state.publicChannel);
   const back = $('#channel-back');
   if (back) back.onclick = () => $('#mode-dialog').close();
 }
+let releaseCustomize = null;
+function dropCustomize() { const release = releaseCustomize; releaseCustomize = null; release?.(); }
+function customizeMaps() {
+  return [...mapChoices('multiplayer'), ...mapChoices('zombies'), ...mapChoices('survival')];
+}
+function renderCustomizeTile() {
+  const dialog = $('#mode-dialog');
+  dialog.classList.add('channel-preview-dialog', 'customize-tile-dialog');
+  dialog.classList.remove('cod-menu-dialog', 'customize-menu-dialog');
+  dialog.setAttribute('aria-label', 'CUSTOMiZE channel');
+  $('#mode-view').innerHTML = channelPreview('customize', state.channelArt);
+  const caption = $('#customize-tile-caption');
+  const preview = mountCustomizeTile($('#customize-tile-preview'), {
+    storage, profile: state.profile, maps: customizeMaps(),
+    onCaption(text) { if (caption && !caption.dataset.locked) caption.textContent = text; },
+  });
+  releaseCustomize = () => preview.dispose();
+  $('#channel-back').onclick = () => dialog.close();
+  $('#channel-start').onclick = () => {
+    if (!unlocks().customization) {
+      if (caption) { caption.dataset.locked = '1'; caption.textContent = 'Player customization unlocks at level ' + unlocks().requiredLevel + '. Current level: ' + unlocks().level + '.'; }
+      return;
+    }
+    state.modePage = 'customize-menu';
+    clickSound();
+    renderModeView();
+    document.querySelector('.customize-cats button')?.focus({ preventScroll: true });
+  };
+  const ring = [...MODES.map(mode => mode.id), 'customize'];
+  $('#mode-view').querySelectorAll('[data-channel-step]').forEach(button => {
+    button.onclick = () => {
+      const step = Number(button.dataset.channelStep);
+      let index = ring.indexOf('customize');
+      for (let n = 0; n < ring.length; n++) {
+        index = (index + step + ring.length) % ring.length;
+        const id = ring[index];
+        if (id === 'customize') { state.modePage = 'customize-tile'; clickSound(); renderModeView(); $('#mode-view').querySelector('[data-channel-step="' + step + '"]')?.focus(); return; }
+        if (!modeOpen(id)) continue;
+        state.selected = MODES.findIndex(mode => mode.id === id);
+        state.modePage = 'preview';
+        clickSound();
+        renderModeView();
+        $('#mode-view').querySelector('[data-channel-step="' + step + '"]')?.focus();
+        return;
+      }
+    };
+  });
+}
+function renderCustomizeMenu() {
+  const dialog = $('#mode-dialog');
+  dialog.classList.add('cod-menu-dialog', 'customize-menu-dialog');
+  dialog.classList.remove('channel-preview-dialog', 'customize-tile-dialog');
+  dialog.setAttribute('aria-label', 'Customize');
+  const host = $('#mode-view');
+  host.innerHTML = '';
+  releaseCustomize = mountCustomizationMenu(host, storage, () => {
+    state.modePage = 'customize-tile';
+    renderModeView();
+    $('#channel-start')?.focus({ preventScroll: true });
+  }, { profile: state.profile, maps: customizeMaps() });
+}
 function renderModeView() {
+  dropCustomize();
   if (state.modePage === 'public') { renderPublicChannel(); return; }
   if (state.modePage === 'reserved') { renderDirectorView(); return; }
+  if (state.modePage === 'customize-tile') { renderCustomizeTile(); return; }
+  if (state.modePage === 'customize-menu') { renderCustomizeMenu(); return; }
   if (!modeOpen(MODES[state.selected].id)) { $('#mode-dialog').close(); return; }
+  $('#mode-dialog').classList.remove('customize-tile-dialog', 'customize-menu-dialog');
   $('#mode-dialog').classList.toggle('channel-preview-dialog', state.modePage === 'preview');
   $('#mode-dialog').classList.toggle('cod-menu-dialog', state.modePage === 'lobby');
   $('#mode-dialog').setAttribute('aria-label', MODES[state.selected].title + ' channel');
@@ -553,6 +620,12 @@ function renderModeView() {
 // main screen closes the menu).
 function menuBack() {
   clickSound('back');
+  if (state.modePage === 'customize-menu') {
+    state.modePage = 'customize-tile';
+    renderModeView();
+    $('#channel-start')?.focus({ preventScroll: true });
+    return;
+  }
   if (state.menuOverlay) {
     state.menuOverlay = state.menuOverlay === 'clan' ? 'social' : null; state.socialNote = '';
     renderModeView(); focusCodMenu($('#mode-view')); return;
@@ -826,19 +899,15 @@ async function openProfile(trigger = $('#profile-button'), destination = 'profil
   }
   else { setSignIns(); $('#signin-feedback').textContent = 'Game channels stay locked until CoD 3, CoD 4, World at War, Black Ops and MW3 entitlements are verified. iNFO and LiCENSES stay open.'; }
 }
-let disposeCustomization;
-async function openCustomize() {
-  if (!unlocks().customization) {
-    state.profileTab = 'overview'; await openProfile($('#mode-list').querySelector('[data-mode="customize"]'));
-    const feedback = $('#profile-feedback'); if (feedback) feedback.textContent = 'Player customization unlocks at level 4. Current level: ' + unlocks().level + '.';
-    return;
-  }
-  disposeCustomization?.();
-  disposeCustomization = mountCustomizationMenu($('#customize-view'), storage, () => $('#customize-dialog').close());
-  showDialog('customize-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
+function openCustomize() {
+  state.modePage = 'customize-tile';
+  state.menuScreen = 'main';
+  state.menuOverlay = null;
+  renderModeView();
+  showDialog('mode-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
+  $('#channel-start')?.focus({ preventScroll: true });
 }
 $('#customize-dialog').addEventListener('close', () => {
-  disposeCustomization?.(); disposeCustomization = null;
   if (state.launching) return;
   $('#game-shell').classList.remove('is-covered');
 });

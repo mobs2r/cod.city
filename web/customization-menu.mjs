@@ -1,1 +1,1 @@
-export { mountCustomizationMenu } from './playercard-menu.mjs';
+export { mountCustomizationMenu } from './customize-menu.mjs';

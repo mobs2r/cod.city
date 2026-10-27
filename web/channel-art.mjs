@@ -19,13 +19,21 @@ export function channelArtwork(mode, available = new Set()) {
     `<span class="channel-title">${CHANNEL_TITLES[mode]}</span></span>`;
 }
 
+function previewArt(mode, available) {
+  const artwork = channelArtwork(mode, available);
+  if (mode !== 'customize') return '<div class="tap-in-art">' + artwork + '</div>';
+  return '<div class="tap-in-art customize-tile-art">' + artwork +
+    '<canvas id="customize-tile-preview" aria-label="Your operator in a favorite map"></canvas>' +
+    '<p id="customize-tile-caption" class="customize-tile-caption" role="status"></p></div>';
+}
+
 export function channelPreview(mode, available) {
   if (!CHANNEL_TITLES[mode]) throw new Error('Unknown channel preview.');
   const mark = HALLOWEEN_HOME ? `<img class="channel-halloween" src="${HALLOWEEN_MARK.route}" alt="" draggable="false" decoding="async"/>` : '';
   return '<div class="tap-in-screen' + (HALLOWEEN_HOME ? ' is-halloween' : '') + '">' + mark +
     '<span class="tap-in-tab">' + cityWordmark() + '</span>' +
     '<button class="tap-arrow previous" data-channel-step="-1" aria-label="Previous channel">‹</button>' +
-    '<div class="tap-in-art">' + channelArtwork(mode, available) + '</div>' +
+    previewArt(mode, available) +
     '<button class="tap-arrow next" data-channel-step="1" aria-label="Next channel">›</button>' +
     '</div><div class="tap-in-actions"><button id="channel-back" class="city-button" data-sfx="back">Back</button>' +
     '<button id="channel-start" class="city-button primary">Start</button></div>';
