@@ -11,10 +11,11 @@ import { createGrenadeActions } from '../../web/game/kino-grenades.mjs';
 import { viewForward } from '../../web/game/kino-weapon.mjs';
 import { createTraps } from '../../web/game/kino-traps.mjs';
 import { createTeleporter } from '../../web/game/kino-teleporter.mjs';
+import { createTheaterCurtain } from '../../web/game/kino-curtain.mjs';
 
 // Authoritative Kino world. Network requests contain held buttons only; the
 // server selects reachable interactables and owns points, RNG and purchases.
-export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, host, traceWorld = request => clip.trace(request), brushModels = [], startingPoints = 500, aiFactory = createAI }) {
+export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, host, traceWorld = request => clip.trace(request), brushModels = [], startingPoints = 500, aiFactory = createAI, entities = [], mapId = 'zombie_theater' }) {
   const players = host.combatants(), random = host.random, contexts = new Map();
   const power = createKinoPower(map), doors = createDoors({ doors: map.doors ?? [], power });
   const traps = createTraps({ map, power, brushModels }), teleporter = createTeleporter({ map, power, random });
@@ -34,7 +35,13 @@ export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, 
     for (const g of doors.groups) if (g.open) for (const p of g.pieces) clip.set('brush:' + p.model, { origin: p.pose.origin, angles: p.pose.angles, solid: p.solid });
     if (players.length === 1 && contexts.get(players[0].id)?.perks.reviveMachineGone) for (const e of map.brushEntities ?? []) if (e.targetname === 'vending_revive' && e.noteworthy === 'clip') clip.set('brush:' + e.model, { solid: false });
   };
-  power.onPower(() => { for (const e of map.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false }); emit('power_on', {}); });
+  const scriptCurtains = (entities ?? []).filter(e => e.classname === 'script_model' || e.classname === 'misc_model');
+  const curtain = createTheaterCurtain({ entities: [...(map.brushEntities ?? []), ...scriptCurtains], brushModels, map: mapId });
+  power.onPower(() => {
+    curtain.powerOn();
+    for (const e of map.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false });
+    emit('power_on', {});
+  });
   doors.onOpen(g => { emit('door_open', { target: g.target }); for (const flag of doors.flags) fire('zone_flag', { flag }); });
   const common = [...createWallBuys(map, { equippable: id => id === 'bowie_knife_zm' && !!stats[id] || equippable(id) }), ...doors.interactables, ...box.interactables, ...traps.interactables, ...teleporter.interactables, power.interactable, pap.interactable];
   const awardAll = amount => { for (const c of contexts.values()) c.economy.add(amount); };
@@ -138,7 +145,7 @@ export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, 
       return command;
     },
     step(dt) {
-      time += dt; power.step(dt); pap.step(dt);
+      time += dt; power.step(dt); curtain.step(dt); pap.step(dt);
       box.step(dt, context(players.find(p => p.id === boxOwner) ?? players[0]));
       throwables.step(dt);
       traps.step(dt, { players: players.map(p => ({ player: { ...position(p), id: p.id, health: p.health, downed: p.health <= 0 }, perks: contexts.get(p.id).perks, damagePlayer: amount => host.damagePlayer(p.id, amount) })) });
@@ -169,7 +176,7 @@ export async function createDedicatedZombiesSystems({ map, stats, aiData, clip, 
       syncSolids(); ai.step(dt);
     },
     playerSnapshot(id) { const c = contexts.get(id); return { points: c.economy.points, perks: c.perks.owned, offhand: c.offhand.all, hint: c.hint, reviveProgress: c.reviveProgress, reviveDuration: c.reviveDuration ?? 5, grenade: c.grenades.state }; },
-    snapshot() { return { ...ai.snapshot(), power: power.on, doors: doors.groups.flatMap(g => g.pieces.map(p => ({ model: p.model, ...p.pose, solid: p.solid }))), boards: barriers.windows.flatMap(w => w.chunks.map(c => ({ model: c.model, ...c.pose, state: c.state }))), box: box.view(), pap: pap.view(), perks: contexts.get(players[0].id).perks.view(), traps: traps.view(), teleporter: teleporter.state, powerups: ai.state.powerups, throwables: throwables.live }; },
+    snapshot() { return { ...ai.snapshot(), power: power.on, curtain: curtain.state, curtainPoses: curtain.poses(), doors: doors.groups.flatMap(g => g.pieces.map(p => ({ model: p.model, ...p.pose, solid: p.solid }))), boards: barriers.windows.flatMap(w => w.chunks.map(c => ({ model: c.model, ...c.pose, state: c.state }))), box: box.view(), pap: pap.view(), perks: contexts.get(players[0].id).perks.view(), traps: traps.view(), teleporter: teleporter.state, powerups: ai.state.powerups, throwables: throwables.live }; },
     dispose() { ai.dispose(); },
   };
 }

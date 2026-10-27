@@ -176,7 +176,7 @@ export function createCampaignAdapter() {
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       operatorBody=mountLocalOperator({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>clip.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
       effects = createKinoEffects({THREE, scene: renderer.scene});
-      brushes = createCampaignBrushes({ entities: entities.entities, brushModels: world.brushModels, clip, renderer, level: CAMPAIGN_LEVEL });
+      brushes = createCampaignBrushes({ entities: entities.entities, brushModels: world.brushModels, clip, renderer, level: CAMPAIGN_LEVEL, world, traceModel: request => session.traceModel(request), map: CAMPAIGN_LEVEL });
       pmove = createKinoPmove({ trace: r => clip.trace(r), accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,
         weaponSpeedScale: ads => { const s = inventory.current?.stats; if (!s) return 1; return ads && s.adsMoveSpeedScale > 0 ? s.adsMoveSpeedScale : s.moveSpeedScale > 0 ? s.moveSpeedScale : 1; } });
       shown = first; shownWeapon = CAMPAIGN_LOADOUT.primary;

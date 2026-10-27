@@ -13,6 +13,7 @@ import { impactStyle } from './feel-presentation.mjs';
 import { createFeelLayer } from './feel-layer.mjs';
 import { createFeelPost } from './feel-post.mjs';
 import { feelListen, noteImpact } from './feel-audio.mjs';
+import { drawableSurface, isToolMaterial, occlusionCullsWorld } from './tool-brushes.mjs';
 
 const COLOR_MAP = 2695565377; // nameHash of the color map sampler in Wii T5 materials
 // Wii T5 splits blended color maps in two: "~name_c-rgb" (CMPR, alpha 255) on
@@ -88,16 +89,19 @@ function anglesForward([pitch, yaw]) {
 }
 
 // Tool surfaces the retail renderer never shows as color (shadow casters,
-// HDR portals, the extra-camera render target) are skipped. Decal and glass
-// layers get approximate blending until Wii TEV/techset translation exists.
-// Sky portal brushes only select the sky pass. Drawing their colour map as
-// ordinary geometry creates the opaque white slabs around window openings.
-const HIDDEN_MATERIAL = /^wc?\/(shadowcaster|caulk_shadow|hdrportal_(darken|lighten)|extracam_|sky(?:_|\/|$)|global_black$)/;
+// clip, portal, occluder, hint, caulk, nodraw, triggers, HDR portals, the
+// extra-camera render target, sky and the void mask) are skipped. Decal and
+// glass layers get approximate blending until Wii TEV/techset translation
+// exists. Sky portal brushes only select the sky pass. Drawing their colour
+// map as ordinary geometry creates the opaque white slabs around openings.
+// Tool volumes are not visibility gates: occlusionCullsWorld() stays false,
+// so a real wall inside an occluder or portal box still draws. Pop-in was
+// those boxes sitting in the depth buffer.
 const DECAL_MATERIAL = /decal|_dec_|chalk|scrawl|blood|stain|poster|signs|fence|trashpile_blend/;
 const GLASS_MATERIAL = /global_glass/;
 const CHALK_MATERIAL = /chalk|scrawl/;
 export function materialPresentation(name, hasAlpha) {
-  if (HIDDEN_MATERIAL.test(name)) return { hidden: true };
+  if (isToolMaterial(name)) return { hidden: true };
   if (GLASS_MATERIAL.test(name)) return { transparent: true, opacity: .35, depthWrite: false };
   // Chalk/scrawl art is light-on-black without alpha: additive approximates it.
   if (CHALK_MATERIAL.test(name) && !hasAlpha) return { transparent: true, additive: true, depthWrite: false, decal: true };
@@ -223,8 +227,10 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   scene.background = new THREE.Color(clear); scene.fog = new THREE.Fog(clear, outdoor ? 2600 : 1800, outdoor ? 8500 : 6000);
   const ambient = worldspawn?.ambientColor ?? [.57, .61, .65], sun = worldspawn?.sunColor ?? [.82, .76, .67];
   const toSun = worldspawn?.sunDirection ? anglesForward(worldspawn.sunDirection) : [.3, .4, .86];
+  const materialNameOf = new Map((world.materials ?? []).map(material => [material.id, material.name ?? '']));
+  const keepSurface = surface => drawableSurface(surface, materialNameOf.get(surface.materialId) ?? surface.material ?? '');
   const worldBounds = { mins: [Infinity, Infinity, Infinity], maxs: [-Infinity, -Infinity, -Infinity] };
-  for (const surface of world.surfaces) if (surface.bounds?.length === 6) for (let i = 0; i < 3; i++) {
+  for (const surface of world.surfaces) if (keepSurface(surface) && surface.bounds?.length === 6) for (let i = 0; i < 3; i++) {
     worldBounds.mins[i] = Math.min(worldBounds.mins[i], surface.bounds[i]);
     worldBounds.maxs[i] = Math.max(worldBounds.maxs[i], surface.bounds[i + 3]);
   }
@@ -240,7 +246,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   if (outdoor) scene.background.copy(scene.fog.color);
   renderer.toneMappingExposure = look.exposure;
   sunLight.position.set(toSun[0] * 1000, toSun[1] * 1000, toSun[2] * 1000); scene.add(sunLight, sunLight.target);
-  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0, bounds: worldBounds, atmosphere: look.kind, performance: budget.state };
+  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0, bounds: worldBounds, atmosphere: look.kind, performance: budget.state, occlusionCulled: occlusionCullsWorld() };
   const sideOf = look => {
     const side = authoredSide(look?.state?.cull);
     return side === 'back-side' ? THREE.BackSide : side === 'front-side' ? THREE.FrontSide : THREE.DoubleSide;
@@ -291,7 +297,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   for (const m of world.brushModels ?? []) if (m.index > 0) for (let s = m.surfaceStart; s < m.surfaceStart + m.surfaceCount; s++) localSurface.add(s);
   const hiddenLods = hiddenWorldLodSurfaces(world.lodChains);
   stats.hiddenLodSurfaces = hiddenLods.size;
-  const staticWorld = { ...world, surfaces: world.surfaces.filter(s => !localSurface.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)) };
+  const staticWorld = { ...world, surfaces: world.surfaces.filter(s => !localSurface.has(s.surfaceId) && !hiddenLods.has(s.surfaceId) && keepSurface(s)) };
   function batchMesh(batch) {
     const map = batch.image ? texture(batch.image, batch.samplerState) : null, hasAlpha = !!map?.userData.alpha;
     // Tool surfaces stay hidden by name; everything else uses the original
@@ -368,7 +374,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     if (!model || index === 0) throw new Error(`Unknown original brush model *${index}.`);
     if (!brushSets.has(index)) {
       const ids = new Set(Array.from({ length: model.surfaceCount }, (_, k) => model.surfaceStart + k));
-      const meshes = buildWorldBatches({ ...world, surfaces: world.surfaces.filter(s => ids.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)) }).map(batchMesh).filter(Boolean);
+      const meshes = buildWorldBatches({ ...world, surfaces: world.surfaces.filter(s => ids.has(s.surfaceId) && !hiddenLods.has(s.surfaceId) && keepSurface(s)) }).map(batchMesh).filter(Boolean);
       brushSets.set(index, meshes);
     }
     const group = new THREE.Group(); group.matrixAutoUpdate = false;

@@ -5,6 +5,8 @@ import { createKinoRenderer } from './kino-renderer.mjs';
 import {createOperatorBodies} from './operator-bodies.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
 import { partitionSndBrushes } from './snd-brushes.mjs';
+import { isToolModelName, keepBrushVisible } from './tool-brushes.mjs';
+import { createTheaterCurtain, isCurtainStatic } from './kino-curtain.mjs';
 import { integrateGrenade } from './grenade-physics.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { gunAimPrompt, lookAtGun, viewForward } from './gun-drops.mjs';
@@ -48,6 +50,7 @@ export function createDedicatedAdapter() {
   let hudView, weaponEvents, unsubscribe, THREE = null;
   const grenadeMeshes = new Map(), predictedGrenades = [];
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
+  let curtain = null;
   const interpolation = createRemoteInterpolation();
   let movementSim = null, predictor = null, previousWire = idleInput();
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
@@ -154,6 +157,11 @@ export function createDedicatedAdapter() {
       trap.lights.forEach((p, i) => prop(trap.name + ':l' + i, 'zombie_zapper_cagelight_' + trap.light, p.origin, p.angles));
     }
     for (const p of z.throwables) prop('thrown:' + p.id, p.name === 'zombie_cymbal_monkey' ? 'weapon_zombie_monkey_bomb' : p.name === 'claymore_zm' ? 'weapon_claymore_no_legs_zm' : 'weapon_m67_grenade', p.origin, p.angles);
+    if (curtain) {
+      if (z.curtain) curtain.apply(z.curtain);
+      else if (z.power) curtain.catchUp();
+      curtain.present();
+    }
     // Transient thrown instances must not accumulate over a long run.
     const live = new Set(z.throwables.map(p => 'thrown:' + p.id + ':'));
     for (const [id, instance] of props) if (id.startsWith('thrown:') && ![...live].some(prefix => id.startsWith(prefix))) { instance?.remove(); props.delete(id); }
@@ -256,15 +264,31 @@ export function createDedicatedAdapter() {
         } });
       void createOperatorBodies({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>session.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator visual unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
-      await placeNativeStaticModels({ renderer, session, world });
+      const statics = await placeNativeStaticModels({ renderer, session, world, skip: p => zombies && isToolModelName(p.name) && !isCurtainStatic(p), loose: p => zombies && isCurtainStatic(p) });
       checkOpen();
       const vec = text => String(text ?? '0 0 0').split(/\s+/).map(Number);
       const map = zombies ? await get('/build/kino-map.json') : null;
       const rawPlacements = map?.brushEntities ?? entities.entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? ''));
       const sndSplit = partitionSndBrushes(rawPlacements, { map: snapshot.mapId, gametype: snapshot.mode });
       const kept = new Set(sndSplit.kept);
-      const placements = rawPlacements.filter(e => kept.has(e)).map(e => ({ model: Number(String(e.model).replace('*', '')), origin: Array.isArray(e.origin) ? e.origin : vec(e.origin), angles: Array.isArray(e.angles) ? e.angles : vec(e.angles) }));
-      for (const p of placements) { const brush = renderer.addBrushModel(p.model); brush.setPose(p.origin, p.angles, !p.hidden); brushes.set(p.model, brush); }
+      const placements = rawPlacements.filter(e => kept.has(e)).map(e => ({
+        classname: e.classname ?? 'script_brushmodel', targetname: e.targetname ?? null, noteworthy: e.noteworthy ?? e.script_noteworthy ?? null, script_noteworthy: e.script_noteworthy ?? e.noteworthy ?? null, hidden: !!e.hidden,
+        model: Number(String(e.model).replace('*', '')), origin: Array.isArray(e.origin) ? e.origin.map(Number) : vec(e.origin), angles: Array.isArray(e.angles) ? e.angles.map(Number) : vec(e.angles),
+      }));
+      for (const p of placements) {
+        if (!(p.model > 0 && p.model < world.brushModels.length)) continue;
+        if (!keepBrushVisible(p, { world, map: snapshot.mapId, traceModel: request => session.traceModel(request) })) continue;
+        const brush = renderer.addBrushModel(p.model); brush.setPose(p.origin, p.angles, !p.hidden); brushes.set(p.model, brush);
+      }
+      if (zombies) {
+        const scriptCurtains = entities.entities.filter(e => e.classname === 'script_model' || e.classname === 'misc_model');
+        curtain = createTheaterCurtain({
+          entities: [...placements, ...scriptCurtains], statics: statics.loose ?? [], brushModels: world.brushModels,
+          poseBrush: (model, origin, angles, visible) => brushes.get(model)?.setPose(origin, angles, visible),
+          poseProp: (piece, origin, angles, visible) => prop('curtain:' + piece.key, piece.prop, origin, angles, visible),
+        });
+        curtain.present();
+      }
       const me = client.player;
       movementSim = await startDedicatedMovement({
         zombies, manifest, session, world, entities: entities.entities, mapId: snapshot.mapId, brushEntities: placements,
@@ -354,6 +378,7 @@ export function createDedicatedAdapter() {
       interpolation.observe(snapshot, now);
       client.setViewTick?.(interpolation.renderTick);
       if (snapshot.tick !== lastTick) { lastTick = snapshot.tick; if (snapshot.zombies) applyWorld(snapshot.zombies); }
+      curtain?.step(dt); curtain?.present();
       zombieView?.render(dt); animatePlayers(snapshot, dt); weapon(w.weapon);
       if (shown && shownName === w.weapon && dt > 0) {
         const cues = weaponEvents.consume();
