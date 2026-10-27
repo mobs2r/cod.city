@@ -514,6 +514,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     n.normalize();
     const p = new THREE.Vector3(...hit.point).addScaledVector(n, .35);
     if (style.decal) addDecal(style, p, n);
+    const lifeScale = presentation.impactLife > 0.2 ? presentation.impactLife / 0.12 : 1;
     if (feel.particles && particles) {
       const tangent = new THREE.Vector3(n.z, n.x, n.y).cross(n);
       if (tangent.lengthSq() < 1e-6) tangent.set(1, 0, 0);
@@ -528,7 +529,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
         sprite.userData.velocity = n.clone().multiplyScalar(outward).addScaledVector(tangent, side * outward);
         sprite.userData.velocity.z += style.particle === 'spark' ? 30 : 50;
         sprite.userData.gravity = style.gravity;
-        sprite.userData.life = style.particle === 'spark' ? .14 : .32;
+        sprite.userData.life = (style.particle === 'spark' ? .14 : .32) * lifeScale;
         sprite.userData.span = sprite.userData.life;
         scene.add(sprite);
         sparks.push(sprite);
@@ -538,8 +539,8 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       spark.position.copy(p).addScaledVector(n, .2);
       spark.lookAt(p.clone().add(n));
       spark.scale.setScalar(2.2);
-      spark.userData.life = .09;
-      spark.userData.span = .09;
+      spark.userData.life = .09 * lifeScale;
+      spark.userData.span = spark.userData.life;
       scene.add(spark);
       sparks.push(spark);
     }
@@ -560,6 +561,8 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now(), emoteCameraActive = false, emoteBlend = 0, lastEmoteCamera = null, emoteOperator = null, firstPersonOperator = null;
   const cameraFrameBasis = { position: null, forward: null };
   let viewPitch = null;
+  const presentation = { viewmodelFov: null, offset: [0, 0, 0], rightHand: true, hidden: false, wireframe: false, fullbright: false, impactLife: 0.09 };
+  let appliedWire = false, appliedBright = false, baseExposure = null;
   const emotePosition = new THREE.Vector3(), emoteDirection = new THREE.Vector3();
   const muzzleGlow=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xffd887,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
   viewScene.add(muzzleGlow);resources.push(muzzleGlow.geometry,muzzleGlow.material);muzzleGlow.visible=false;
@@ -574,7 +577,15 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     // cache and the material presentation rules.
     scene, THREE, makeTexture: texture, materialPresentation,
     setViewmodelOffset(x, y, z) { viewmodelMount.position.set(x, y, z); },
-    setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i]-(i===2?pillAmount*13:0))); viewmodelMount.rotation.set(...angles, 'ZYX'); viewPitch = viewmodelMount.rotation.y; },
+    setPresentation(next = {}) { Object.assign(presentation, next); if (next.offset) presentation.offset = next.offset.slice(); },
+    setViewmodelMotion({ offset, angles }) {
+      const extra = presentation.offset ?? [0, 0, 0];
+      const placed = VIEWMODEL_OFFSET.map((n, i) => n + offset[i] + (extra[i] ?? 0) - (i === 2 ? pillAmount * 13 : 0));
+      if (!presentation.rightHand) placed[1] *= -1;
+      viewmodelMount.position.set(...placed);
+      viewmodelMount.rotation.set(...angles, 'ZYX');
+      viewPitch = viewmodelMount.rotation.y;
+    },
     setPillPresentation(palm,amount,color){pillAmount=amount;const root=palm?.root;if(pillMount.children[0]!==root){pillMount.clear();if(root)pillMount.add(root);}palm?.update(amount,color);},
     setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
     setWeaponHidden(hidden){viewmodelMount.visible=!hidden;emoteCameraActive=!!hidden;},
@@ -615,7 +626,19 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
         for (const [object,visible] of skyBrushes) object.visible = visible;
         if (skybox) skybox.visible = true; return;
       }
-      viewCamera.fov = verticalFov(cameraFrame.viewmodelFov ?? 65, camera.aspect); viewCamera.updateProjectionMatrix();
+      if (baseExposure === null) baseExposure = renderer.toneMappingExposure;
+      if (presentation.wireframe !== appliedWire || presentation.fullbright !== appliedBright) {
+        appliedWire = presentation.wireframe; appliedBright = presentation.fullbright;
+        scene.traverse(object => {
+          const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+          for (const material of materials) {
+            if (material.userData._wire == null) material.userData._wire = !!material.wireframe;
+            material.wireframe = appliedWire ? true : material.userData._wire;
+          }
+        });
+        renderer.toneMappingExposure = appliedBright ? Math.max(2.4, (baseExposure ?? 1) * 2.5) : (baseExposure ?? 1);
+      }
+      viewCamera.fov = verticalFov(presentation.viewmodelFov ?? cameraFrame.viewmodelFov ?? 65, camera.aspect); viewCamera.updateProjectionMatrix();
       const [x, y, z] = cameraFrame.position, f = cameraFrame.forward;
       camera.up.set(...(cameraFrame.up ?? UP));
       if (!emoteOperator?.parent) emoteOperator = scene.getObjectByName('cod-city-operator:local-emote');
@@ -678,7 +701,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       const transition = !!pose && emoteBlend > .25 && !!operator?.parent;
       const originalFull = operator?.visible, originalLegs = firstPersonOperator?.visible;
       if (transition) { operator.visible = true; if (firstPersonOperator) firstPersonOperator.visible = false; }
-      const drawWorld = () => { renderer.clear(); renderer.render(scene, camera); if (!cameraFrame.hideViewmodel) { renderer.clearDepth(); renderer.render(viewScene, viewCamera); } };
+      const drawWorld = () => { renderer.clear(); renderer.render(scene, camera); if (!cameraFrame.hideViewmodel && !presentation.hidden) { renderer.clearDepth(); renderer.render(viewScene, viewCamera); } };
       if (!feelPost.present(drawWorld, { feel, elapsed })) { feelPost.direct(); drawWorld(); }
       if (transition) { operator.visible = originalFull; if (firstPersonOperator) firstPersonOperator.visible = originalLegs; }
       stats.feel = { tier: feel.tier, post: feel.post, bloom: feel.bloom, aa: feel.aa, fallback: feelPost.fallback };

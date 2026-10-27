@@ -68,7 +68,25 @@ export class FPSInput {
     // pointer drives the absolute mouse cursor; B/A arrive as right/left click).
     this.wiimote = null; this.pointerMode = false; this.rawPointer = null; this.wiiSettings = { ...WII_POINTER_DEFAULTS };
     this.pointerFilter = createPointerFilter(this.wiiSettings); this.aimGeometry = null; this.cHeld = 0; this.shakeCooldown = 0;
-    this.lookSuppressed = false;
+    this.lookSuppressed = false; this.commandHolds = new Set();
+  }
+  bind(key, action) {
+    if (!ACTIONS.includes(action) && !['forward', 'back', 'left', 'right'].includes(action)) return false;
+    if (typeof key !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(key)) return false;
+    for (const name of Object.keys(this.bindings)) {
+      const codes = [this.bindings[name]].flat().filter(code => code !== key);
+      this.bindings[name] = codes.length === 1 ? codes[0] : codes.length ? codes : [];
+    }
+    this.bindings[action] = key;
+    return true;
+  }
+  unbind(action) {
+    if (!(action in this.bindings)) return false;
+    this.bindings[action] = [];
+    return true;
+  }
+  setCommand(action, down) {
+    if (down) this.commandHolds.add(action); else this.commandHolds.delete(action);
   }
   resetWii() { this.wiiSprint = false; this.wiiOne = false; this.wiiTwo = false; this.wiiEquipmentChord = false; this.wiiPillChord = false; this.wiiUnderbarrelChord = false; this.wiiFlashlightChord=false; this.cHeld = 0; this.shakeCooldown = 0; this.pointerFilter.reset(); }
   setWiimote(driver) { if (driver !== this.wiimote) this.resetWii(); this.wiimote = driver; }
@@ -131,8 +149,8 @@ export class FPSInput {
     } else if (this.wiimote) this.resetWii();
     return { out, move, pointer: this.pointerFilter.update(pointer, dt) };
   }
-  clear() { this.keys.clear(); this.taps.clear(); this.buttons.clear(); this.tapButtons.clear(); this.mouse[0] = this.mouse[1] = 0; this.wheel = 0; this.previous = {}; this.resetWii(); this.resetSerial++; }
-  held(action) { return [this.bindings[action]].flat().some(code => this.keys.has(code) || this.taps.has(code)); }
+  clear() { this.keys.clear(); this.taps.clear(); this.buttons.clear(); this.tapButtons.clear(); this.commandHolds?.clear(); this.mouse[0] = this.mouse[1] = 0; this.wheel = 0; this.previous = {}; this.resetWii(); this.resetSerial++; }
+  held(action) { return this.commandHolds.has(action) || [this.bindings[action]].flat().some(code => this.keys.has(code) || this.taps.has(code)); }
   sample(dt, pad = null) {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Invalid FPS input timestep.');
     if (!this.active) {

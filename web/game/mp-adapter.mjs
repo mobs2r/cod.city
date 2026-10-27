@@ -26,6 +26,10 @@ import { createDirectorStingers } from './director-stingers.mjs';
 import { createBotCallouts } from './bot-callouts.mjs';
 import { LADDER_MAPS, ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
 import { grenadeChoice } from './class-grenades.mjs';
+import { grenadeRelease, throwMode } from './grenade-physics.mjs';
+import { partitionSndBrushes, isSndOnlyBrush, keepsBombSites, rejectSndVolumes } from './snd-brushes.mjs';
+import { clipOverlayBoxes } from './clip-brushes.mjs';
+import { createDebugDraw } from './debug-draw.mjs';
 import { attachCombatSlice } from './combat-slice.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
@@ -178,6 +182,8 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let directorNet = null, directorUI = null, sectorWorld = null, sectorMenu = null, paVoice = null, isDirector = false, directorMode = false, directorRound = 1, sectorHudKey = '', sectorBundles = null, zombieActors = null, offDirectorEvents = null;
   let survivalSectors = null, drink = null, previousPerks = [], sectorSequence = 0;
   let botMatch = null, botSw = null, botLooks = null, looseProps = null, mapHazards = null, rangeTargets = null, mannequins = null, mapSnow = null, targetAudio = null, offBotRelay = null, offStreak = null, streakRelay = 0, offMapPropRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
+  let mapTriggerApi = null, clipBoxes = [], debugDraw = null, consoleView = null;
+  const practiceFlags = { god: false, buddha: false, noclip: false, notarget: false, infiniteAmmo: false, third: false };
   let voiceContext = null, hurried = false, timeSpoken = false, heardWave = 0, clearedWave = 0;
   const matchVoice = createVoiceBoard(() => {
     if (voiceContext && voiceContext.state !== 'closed') return voiceContext;
@@ -340,9 +346,41 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   // Loopback test hook (fire()): see debug-fire.mjs.
   const debugFire = createDebugFire();
   const listeners = new Map(), on = (event, fn) => { if (!listeners.has(event)) listeners.set(event, []); listeners.get(event).push(fn); }, fire = (event, data) => { for (const fn of listeners.get(event) ?? []) try { fn(data); } catch (error) { console.error(error); } };
+  let appliedRound = null, appliedBots = null;
+  function grenadeFlight(packet, eye, velocity) {
+    return grenadeRelease({ eye, yaw: packet.yaw ?? 0, pitch: packet.pitch ?? 0, playerVelocity: velocity ?? [0, 0, 0], primary: !!packet.fire, secondary: !!packet.ads, mode: packet.throwStyle || null });
+  }
+  function paintPractice(frame) {
+    if (!debugDraw) return;
+    debugDraw.clear();
+    const cheats = !!consoleView && !!frame;
+    const mode = cheats ? (consoleView.r_drawclipbrushes || consoleView.cl_draw_clipbrushes || 0) : 0;
+    if (mode) for (const box of clipBoxes) debugDraw.box(box.mins, box.maxs, { color: box.color, mode });
+    if (consoleView?.sv_grenade_trajectory) {
+      const life = consoleView.sv_grenade_trajectory_time ?? 20;
+      for (const trail of combat?.grenadeTrails?.() ?? []) if (trail.until <= life) debugDraw.path(trail.path, { color: 0xffb15a, dashed: consoleView.sv_grenade_trajectory_dash === 1 });
+    }
+    if (consoleView?.cl_grenadepreview) {
+      const preview = thisGrenadePreview(frame?.camera);
+      if (preview?.points) debugDraw.path(preview.points, { color: 0x9fd0ff, dashed: false });
+      if (preview?.landing) debugDraw.marker(preview.landing, 0x9fd0ff);
+    }
+  }
+  function thisGrenadePreview(camera) {
+    if (!lastPacket || !pmove) return null;
+    const holding = selectedOffhand === 'frag_grenade_zm' || lastPacket.throwLethal || lastPacket.throwTactical;
+    if (!holding) return null;
+    const player = pmove.getState();
+    const eye = camera?.position ?? [player.position[0], player.position[1], player.position[2] + (player.eyeHeight ?? 60)];
+    const released = grenadeFlight(lastPacket, eye, player.velocity);
+    return combat?.grenadePreview?.({ origin: released.origin, velocity: released.velocity, slot: lastPacket.throwTactical && !lastPacket.throwLethal ? 'tactical' : 'lethal' });
+  }
   function damageSurvivor(amount, info = {}) {
     if (surv.downed || surv.reviveAt) return { health: surv.health, downed: surv.downed };
-    surv.health = Math.max(0, surv.health - Math.max(0, Number(amount) || 0)); surv.lastDamage = surv.t;
+    if (practiceFlags.god) return { health: surv.health, downed: false };
+    let hit = Math.max(0, Number(amount) || 0);
+    if (practiceFlags.buddha) hit = Math.min(hit, Math.max(0, surv.health - 1));
+    surv.health = Math.max(0, surv.health - hit); surv.lastDamage = surv.t;
     const p = pmove.getState(), angle = damageIndicatorAngle(p.position, (lastCamera?.yaw ?? 0) * 180 / Math.PI, { point: info.point ?? info.attackerOrigin ?? null, direction: info.direction ?? null });
     if (angle !== null) surv.indicator = { angle, until: surv.t + 1.2 };
     hitFeedback?.hit({ amount, health: surv.health, maxHealth: SURVIVAL_PLAYER.maxHealth, angle });
@@ -369,7 +407,11 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (packet.pressed?.readyGrenade && combat?.grenadeState().lethal === 'frag' && combat.grenadeState().stock > 0) selectedOffhand = selectedOffhand === 'frag_grenade_zm' ? null : 'frag_grenade_zm';
       if (packet.pressed?.switchWeapon || surv.downed || selectedOffhand === 'frag_grenade_zm' && combat?.grenadeState().stock === 0 && grenadeRecover === 0) selectedOffhand = null;
       if (selectedOffhand === 'knife_zm') packet = { ...packet, fire: false, ads: false, melee: packet.fire || packet.melee, pressed: { ...packet.pressed, fire: false, melee: !!packet.pressed?.fire || !!packet.pressed?.melee } };
-      else if (selectedOffhand === 'frag_grenade_zm') packet = { ...packet, fire: false, ads: false, throwLethal: packet.fire || packet.throwLethal, pressed: { ...packet.pressed, fire: false, throwLethal: !!packet.pressed?.fire || !!packet.pressed?.throwLethal } };
+      else if (selectedOffhand === 'frag_grenade_zm') {
+        const style = packet.throwStyle || throwMode({ primary: !!packet.fire, secondary: !!packet.ads });
+        packet = { ...packet, fire: false, ads: false, throwStyle: style, throwLethal: packet.fire || packet.throwLethal, pressed: { ...packet.pressed, fire: false, throwLethal: !!packet.pressed?.fire || !!packet.pressed?.throwLethal } };
+      }
+      if (practiceFlags.infiniteAmmo) inventory?.refillAll?.();
       const player = pmove.step(packet, dt), w = inventory.step(packet, dt, player); debugFire.settle(w);
       try { combat?.step(dt, packet, player); } catch (error) { console.error(error); }
       const serial = combat?.grenadeState().serial ?? 0;
@@ -484,8 +526,14 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       nativeMovement = createNativeMovement(runtime, session.executables.dol, movementRel);
       // script_brushmodel entities at their MapEnts placement, clipped with
       // the original CM_TransformedBoxTrace.
-      clip = createEntityCollision({ traceWorld: r => session.trace(r), traceModel: r => session.traceModel(r), brushModels: world.brushModels, anglesToAxis });
-      const brushEntities = entities.entities.filter(e => /^\*\d+$/.test(e.model ?? '') && e.classname === 'script_brushmodel').map(e => ({ model: Number(e.model.slice(1)), origin: (e.origin ?? '0 0 0').split(/\s+/).map(Number), angles: (e.angles ?? '0 0 0').split(/\s+/).map(Number) }));
+      let sndWorldTrace = r => session.trace(r);
+      clip = createEntityCollision({ traceWorld: r => sndWorldTrace(r), traceModel: r => session.traceModel(r), brushModels: world.brushModels, anglesToAxis });
+      const rawBrushes = entities.entities.filter(e => /^\*\d+$/.test(e.model ?? '') && e.classname === 'script_brushmodel');
+      const sndSplit = partitionSndBrushes(rawBrushes, { map: entry.map, gametype: config.playlist });
+      const keptBrushes = new Set(sndSplit.kept);
+      const brushEntities = rawBrushes.filter(e => keptBrushes.has(e)).map(e => ({ ...e, model: Number(e.model.slice(1)), origin: (e.origin ?? '0 0 0').split(/\s+/).map(Number), angles: (e.angles ?? '0 0 0').split(/\s+/).map(Number) }));
+      clipBoxes = clipOverlayBoxes({ brushModels: world.brushModels, entities: brushEntities });
+      if (sndSplit.volumes.length) sndWorldTrace = rejectSndVolumes(r => session.trace(r), sndSplit.volumes);
       for (const e of brushEntities) if (e.model > 0 && e.model < world.brushModels.length) clip.add('brush:' + e.model, e);
       const lands = hullLands(r => clip.trace(r));
       const spawn = chooseMpSpawn(spawns, { playlist: survival ? 'tdm' : config.playlist, team: 0, lands });endSpawn=spawn;
@@ -518,6 +566,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       for (const id of ['knife_zm', 'frag_grenade_zm']) void rigs.load(id).catch(error => console.warn(`${id} viewmodel unavailable:`, error.message));
       setLoading('Building original map renderer…', .96);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
+      debugDraw = createDebugDraw(THREE, renderer.scene);
       operatorBody=mountLocalOperator({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:sectorTrace,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
       const brushVisuals = new Map();
       for (const e of brushEntities) if (e.model > 0 && e.model < world.brushModels.length) { const visual = renderer.addBrushModel(e.model); visual.setPose(e.origin, e.angles, true); brushVisuals.set(e.model, visual); }
@@ -542,7 +591,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
       const statics = await placeNativeStaticModels({ renderer, session, world, loose: isLooseProp });
       const mannequinVisuals = new Map();
-      const decorations = await placeNativeDecorations({ renderer, session, entities: entities.entities, loose: isLooseProp, onPlaced: (e, instance) => mannequinVisuals.set(e, instance) });
+      const decorations = await placeNativeDecorations({ renderer, session, entities: entities.entities, loose: isLooseProp, skip: e => !keepsBombSites(config.playlist) && isSndOnlyBrush(e, { map: entry.map, entities: entities.entities }), onPlaced: (e, instance) => mannequinVisuals.set(e, instance) });
       if (entry.map === 'mp_nuked') mannequins = createNuketownMannequins({ entities: entities.entities, placed: mannequinVisuals, session, renderer, onBreak: event => { fire('mannequin_break', event); if (!event.remote) net?.relay('map_prop', { type: 'mannequin', id: event.id, part: event.part }); } });
       if (['mp_array', 'mp_mountain'].includes(entry.map)) mapSnow = createMapSnow({ THREE, scene: renderer.scene, trace: sectorTrace, ceiling: renderer.stats.bounds?.maxs?.[2], ...snowProfile(entry.map) });
       looseProps = createLooseProps({ trace: sectorTrace, placements: [...(statics.loose ?? []), ...(decorations.loose ?? [])] });
@@ -641,7 +690,8 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       // Survival co-op (2 players, the lobby's survival_coop match): the host runs the AI.
       const coopNet = survival && isSurvivalCoopNet(netLink) ? netLink : null;
       const isHost = coopNet ? coopNet.players.find(p => p.id === coopNet.you)?.host !== false : !net || net.players.find(p => p.id === net.you)?.host !== false;
-      const mapTriggers = createMapTriggers({ entities: entities.entities, brushModels: world.brushModels });
+      mapTriggerApi = createMapTriggers({ entities: entities.entities, brushModels: world.brushModels });
+      const mapTriggers = mapTriggerApi;
       // The authored fall volumes on Array and Summit are verified; leave
       // other maps' script-controlled hurt triggers to their game-mode logic.
       mapHazards = ['mp_array', 'mp_mountain'].includes(entry.map) ? createMapHazards({ triggers: mapTriggers, entities: entities.entities, onHurt: hit => {
@@ -692,7 +742,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
               version: AI_HOOK_VERSION, mode: aiMode, THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, actors: actorService, session,
               mapId: entry.map, map: { id: entry.map, name: entry.map, standIn: survival, title: entry.title },
               trace: sectorTrace, traceWorld: request => session.trace(request), registerNavigation, entities: entities.entities, spawns, triggers: mapTriggers,
-              player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: surv.health, maxHealth: SURVIVAL_PLAYER.maxHealth, downed: surv.downed, role: roleOf(localId), targetable: roleOf(localId) !== 'director' && !surv.reviveAt }; },
+              player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: surv.health, maxHealth: SURVIVAL_PLAYER.maxHealth, downed: surv.downed, role: roleOf(localId), targetable: roleOf(localId) !== 'director' && !surv.reviveAt && !practiceFlags.notarget }; },
                 damage: (amount, info) => roleOf(localId) === 'director' ? { health: surv.health, downed: false } : damageSurvivor(amount, info), shellshock: (seconds, name) => shock.start(seconds, name) },
               economy: { add: (points, reason) => economy.add(points, reason), spend: points => economy.spend(points), get points() { return economy.points; } },
               infantry: sw.infantry, shop: sw.shop, waves: sw.waves,
@@ -761,7 +811,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         botLooks = createBotOperators({ THREE, scene: renderer.scene, onError: error => console.warn('Bot customizer body unavailable:', error.message) });
         const hostId = net?.players.find(p => p.host)?.id ?? localId;
         const local = {
-          state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: netMatch.health, alive: netMatch.alive, targetable: !combat?.blocksPlayer }; },
+          state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: netMatch.health, alive: netMatch.alive, targetable: !practiceFlags.notarget && !combat?.blocksPlayer }; },
           damage: (amount, killer, weapon, info = {}) => netMatch.damageLocal(amount, killer, weapon, info.hitLocation ?? 'torso_upper', info.cam),
           respawn: spawn => netMatch.forceRespawn(spawn),
         };
@@ -887,6 +937,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       netMatch?.step(dt, { pos: p.position, vel: p.velocity, yaw: (frame.camera?.yaw ?? 0) * 180 / Math.PI, pitch: (frame.camera?.pitch ?? 0) * 180 / Math.PI, stance: p.stance, weapon: inventory.current?.name, ads: !!command?.ads, firing: !!command?.fire, sprint: !!p.sprint,appearance:config.player.appearance,weaponFinish:shown?.finishId,emote:operatorBody?.emote });
       if (!isDirector && netMatch?.alive && !shown && inventory.current && !presenting) presentWeapon(inventory.current.name);
       lastCamera = frame.camera;
+      paintPractice(frame);
     },
     render(frame) {
       if (!renderer) return;
@@ -982,6 +1033,65 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       return { playlist: config?.playlist ?? (survival ? 'survival' : 'tdm'), ffa: !!ffa, clock, scores: shownScores, feed: feed.filter(entry => entry.until > now), players: [...rows.values()] };
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || !!survEnd); },
+    consoleGate() {
+      const dedicated = !!netMatch && !botMatch;
+      const remotes = (net?.players?.length ?? 0) > 1;
+      const host = !dedicated && botMatch?.role !== 'view';
+      return { publicMatch: dedicated || (remotes && botMatch?.role !== 'host' && !survival && !directorMode), admin: false, host: host || !!survival || !!directorMode };
+    },
+    liveGrenades() {
+      const local = combat?.liveGrenades?.() ?? [];
+      const remote = netMatch?.grenades?.() ?? [];
+      return [...local, ...remote];
+    },
+    grenadePreview(camera) { return consoleView?.cl_grenadepreview ? thisGrenadePreview(camera) : null; },
+    grenadeTrails() { return combat?.grenadeTrails?.() ?? []; },
+    applyConsole(values, flags) {
+      consoleView = values;
+      const local = !netMatch;
+      practiceFlags.infiniteAmmo = !!flags?.cheats && values.sv_infinite_ammo === 1;
+      if (local && flags?.server) pmove?.setTuning?.({ gravity: values.sv_gravity, accelerate: values.sv_accelerate, airAccelerate: values.sv_airaccelerate, friction: values.sv_friction, jumpStepSize: values.sv_stepsize });
+      if (appliedRound === null) appliedRound = values.mp_roundtime;
+      else if (flags?.server && rules && values.mp_roundtime !== appliedRound) { appliedRound = values.mp_roundtime; rules.remaining = appliedRound * 60; }
+      if (flags?.server && values.bot_difficulty !== appliedBots) { appliedBots = values.bot_difficulty; botMatch?.bots?.setDifficultyIndex?.(values.bot_difficulty); }
+      if (local && flags?.cheats) pmove?.setNoclip?.(practiceFlags.noclip);
+      else pmove?.setNoclip?.(false);
+      const hand = values.cl_righthand === 0 ? -1 : 1;
+      renderer?.setPresentation?.({
+        viewmodelFov: values.viewmodel_fov, hidden: values.r_drawviewmodel === 0,
+        offset: [(values.viewmodel_offset_x ?? 0), (values.viewmodel_offset_y ?? 0) * hand, values.viewmodel_offset_z ?? 0],
+        rightHand: values.cl_righthand !== 0, wireframe: !!flags?.cheats && values.mat_wireframe === 1, fullbright: !!flags?.cheats && values.mat_fullbright === 1,
+        impactLife: flags?.cheats && values.sv_showimpacts === 1 ? 1.6 : 0.12,
+      });
+    },
+    practice(effect, gate) {
+      const cheat = !!gate?.cheats, server = !!gate?.server, local = !netMatch;
+      const name = effect?.name;
+      if (name === 'thirdperson' || name === 'firstperson') { practiceFlags.third = name === 'thirdperson'; return { text: name }; }
+      if (!local && (name === 'noclip' || name === 'god' || name === 'buddha' || name === 'kill' || name === 'explode' || name === 'give' || name === 'impulse')) return { text: 'The dedicated server did not grant that.' };
+      if (name === 'noclip') { practiceFlags.noclip = !practiceFlags.noclip; return { text: practiceFlags.noclip ? 'noclip ON' : 'noclip OFF' }; }
+      if (name === 'god') { practiceFlags.god = !practiceFlags.god; return { text: practiceFlags.god ? 'god ON' : 'god OFF' }; }
+      if (name === 'buddha') { practiceFlags.buddha = !practiceFlags.buddha; return { text: practiceFlags.buddha ? 'buddha ON' : 'buddha OFF' }; }
+      if (name === 'notarget') { practiceFlags.notarget = !practiceFlags.notarget; return { text: practiceFlags.notarget ? 'notarget ON' : 'notarget OFF' }; }
+      if (name === 'give') { const given = inventory?.give?.(effect.arg); return { text: given ? `gave ${effect.arg}` : `No weapon ${effect.arg}.` }; }
+      if (name === 'impulse') { inventory?.refillAll?.(); return { text: 'impulse 101' }; }
+      if (name === 'sv_infinite_ammo') { practiceFlags.infiniteAmmo = !practiceFlags.infiniteAmmo; return { text: 'sv_infinite_ammo toggled' }; }
+      if (name === 'kill' || name === 'explode') { damageSurvivor(10000, { weapon: name }); return { text: name }; }
+      if (name === 'mp_restartgame' && server && rules) { rules.remaining = rules.definition?.seconds ?? rules.remaining; return { text: 'Round clock reset.' }; }
+      if (name === 'mp_roundtime' && server && rules && Number.isFinite(Number(effect.arg))) { rules.remaining = Number(effect.arg) * 60; return { text: `mp_roundtime ${effect.arg}` }; }
+      if (name === 'bot_add' && server) { botMatch?.bots?.addOne?.(); return { text: 'bot_add' }; }
+      if (name === 'bot_kick' && server) { botMatch?.bots?.kickOne?.(effect.arg); return { text: 'bot_kick' }; }
+      if (name === 'bot_stop' && server) { botMatch?.bots?.stopBots?.(); return { text: 'bot_stop' }; }
+      if (name === 'ent_text' && cheat) {
+        const here = pmove?.getState?.().position ?? [0, 0, 0];
+        const rows = (mapTriggerApi?.all?.() ?? []).filter(t => Math.hypot(t.origin[0] - here[0], t.origin[1] - here[1]) < 800).slice(0, 12);
+        return { text: rows.length ? rows.map(t => `${t.targetname ?? t.classname} @ ${t.origin.map(n => Math.round(n)).join(' ')}`).join(' | ') : 'No named triggers near you.' };
+      }
+      if (name === 'ent_fire' && cheat) return { text: mapTriggerApi?.get?.(effect.arg?.split(/\s+/)[0]) ? `ent_fire ${effect.arg} (trigger noted; this map has no script VM).` : 'No entity with that targetname.' };
+      if (name === 'mp_warmup_end') return { text: 'No warmup phase is running.' };
+      if (name === 'mp_buy_anywhere') return { text: 'Stored. This ruleset has no buy menu.' };
+      return { text: name ?? '' };
+    },
     attachInput(input) {
       inputRef = input;
       if (isDirector) return;

@@ -1,15 +1,19 @@
-// Source-style client variables. Values are presentation and input only:
-// they never grant weapons, score, or an account identity.
+// Source-style client variables and the console. Values are presentation,
+// input, and practice tools. Cheat and server commands are gated. They never
+// grant a public-match player a weapon, a score, or an identity.
 import { connectMatchServer, listMatchServers } from './server-directory.mjs';
 import { requestMatchAdmin } from './match-admin-client.mjs';
+import { EXTRA_CVARS, handleConsoleCommand, splitConsoleLines, findCommands, describeGate, cheatsOpen, serverOpen } from './console-commands.mjs';
+
 const KEY = 'cod.city.cvars.v1';
 const num = (value, min, max, fallback) => {
   const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 const flag = (value, fallback) => value === 0 || value === 1 ? value : value === '0' || value === '1' ? Number(value) : fallback;
+const integer = (value, min, max, fallback) => Math.round(num(value, min, max, fallback));
 
-export const CVAR_DEFS = Object.freeze([
+const BASE_CVARS = Object.freeze([
   { name: 'fov', kind: 'float', min: 50, max: 130, fallback: 65, help: 'Hip field of view (CoD 4:3 horizontal degrees).' },
   { name: 'sensitivity', kind: 'float', min: 0.05, max: 20, fallback: 1, help: 'Mouse look scale. 1 is the default.' },
   { name: 'cl_showpos', kind: 'bool', fallback: 0, help: 'Draw origin, view angles, and speed.' },
@@ -35,12 +39,17 @@ export const CVAR_DEFS = Object.freeze([
   { name: 'snd_feel', kind: 'bool', fallback: 1, help: 'Extra impact, hit marker, footstep, and gun-tail layer.' },
   { name: 'snd_reverb', kind: 'bool', fallback: 1, help: 'Distance reverb on the gun tail. Off while quality is low.' },
 ]);
+
+export const CVAR_DEFS = Object.freeze([...BASE_CVARS, ...EXTRA_CVARS]);
 const BY_NAME = new Map(CVAR_DEFS.map(def => [def.name, def]));
+const CLIP_PAIR = ['cl_draw_clipbrushes', 'r_drawclipbrushes'];
 
 export function clampCvar(name, value) {
   const def = BY_NAME.get(name);
   if (!def) return undefined;
-  return def.kind === 'bool' ? flag(value, def.fallback) : num(value, def.min, def.max, def.fallback);
+  if (def.kind === 'bool') return flag(value, def.fallback);
+  if (def.kind === 'int') return integer(value, def.min, def.max, def.fallback);
+  return num(value, def.min, def.max, def.fallback);
 }
 
 export function defaultCvars() {
@@ -51,7 +60,8 @@ export function readCvars(storage) {
   const values = defaultCvars();
   try {
     const saved = JSON.parse(storage?.getItem(KEY) ?? 'null');
-    if (saved && typeof saved === 'object') for (const def of CVAR_DEFS) if (def.name in saved) values[def.name] = clampCvar(def.name, saved[def.name]);
+    const bag = saved?.cvars && typeof saved.cvars === 'object' ? saved.cvars : saved;
+    if (bag && typeof bag === 'object') for (const def of CVAR_DEFS) if (def.name in bag) values[def.name] = clampCvar(def.name, bag[def.name]);
   } catch { /* keep defaults */ }
   return values;
 }
@@ -60,23 +70,63 @@ function formatValue(def, value) {
   return def.kind === 'float' ? String(Math.round(value * 1000) / 1000) : String(value);
 }
 
-// One command line. Returns { lines, changed }.
-export function execCvarLine(state, line) {
+function gateAllows(def, state, gate) {
+  if (def.gate === 'cheat') return cheatsOpen(gate, state);
+  if (def.gate === 'server') return serverOpen(gate);
+  if (def.name === 'sv_cheats') return !(gate?.publicMatch && !gate?.admin);
+  return true;
+}
+
+function oneLine(state, line, context) {
   const text = String(line ?? '').replace(/[\u0000-\u001f]/g, '').trim();
   if (!text) return { lines: [], changed: false };
+  const handled = handleConsoleCommand(state, text, context);
+  if (handled?.expand) {
+    if ((context.depth ?? 0) > 8) return { lines: [{ cls: 'error', text: 'Alias nested too deep.' }], changed: false };
+    context.depth = (context.depth ?? 0) + 1;
+    const lines = handled.lines.slice();
+    let changed = false;
+    for (const part of splitConsoleLines(handled.expand)) {
+      const next = oneLine(state, part, context);
+      lines.push(...next.lines);
+      changed = changed || next.changed;
+      if (next.effect) (handled.effects ??= []).push(next.effect);
+    }
+    return { ...handled, lines, changed };
+  }
+  if (handled?.increment) {
+    const spec = handled.increment;
+    const def = BY_NAME.get(spec.name);
+    if (!def || ![spec.min, spec.max, spec.delta].every(Number.isFinite)) return { lines: [{ cls: 'error', text: 'incrementvar <cvar> <min> <max> <delta>' }], changed: false };
+    if (!gateAllows(def, state, context.gate)) return { lines: [{ cls: 'error', text: `${def.name} is ${describeGate(def.gate ?? 'cheat')}.` }], changed: false };
+    let value = Number(state[def.name]);
+    value += spec.delta;
+    if (value > spec.max) value = spec.min;
+    if (value < spec.min) value = spec.max;
+    state[def.name] = clampCvar(def.name, value);
+    return { lines: [{ cls: 'echo', text: `${def.name} ${formatValue(def, state[def.name])}` }], changed: true };
+  }
+  if (handled) return handled;
   const [head, ...rest] = text.split(/\s+/);
   const command = head.toLowerCase();
   const arg = rest.join(' ');
   if (command === 'clear') return { lines: [{ cls: 'echo', text: '' }], changed: false, clear: true };
   if (command === 'echo') return { lines: [{ cls: 'echo', text: arg }], changed: false };
+  if (command === 'help' && arg) {
+    const named = BY_NAME.get(arg.toLowerCase());
+    if (named) return { lines: [{ cls: 'echo', text: `${named.name} — ${named.help} Default ${named.fallback}. Gate: ${describeGate(named.gate ?? 'any')}.` }], changed: false };
+  }
   if (command === 'help' || command === 'cvarlist' || command === 'list') {
-    const lines = [{ cls: 'echo', text: 'Client commands — help, connect <host>, servers, players, kick, ban, end, announce, find <text>, toggle <cvar>, clear, echo <text>' }];
-    for (const def of CVAR_DEFS) lines.push({ cls: 'echo', text: `${def.name.padEnd(16)} ${formatValue(def, state[def.name])}   default ${def.fallback}   ${def.help}` });
+    const lines = [{ cls: 'echo', text: 'Commands — help <command> for one. Cheat commands need sv_cheats or an admin. Server commands need the host or an admin.' }];
+    if (command !== 'cvarlist') for (const row of findCommands('')) lines.push({ cls: 'echo', text: `${row[0].padEnd(28)} ${row[2]}` });
+    for (const def of CVAR_DEFS) lines.push({ cls: 'echo', text: `${def.name.padEnd(28)} ${formatValue(def, state[def.name])}   default ${def.fallback}   ${def.help}` });
     return { lines, changed: false };
   }
   if (command === 'find') {
     const q = arg.toLowerCase();
-    const lines = CVAR_DEFS.filter(def => !q || def.name.includes(q) || def.help.toLowerCase().includes(q)).map(def => ({ cls: 'echo', text: `${def.name} = ${formatValue(def, state[def.name])}  (${def.help})` }));
+    const lines = [];
+    for (const row of findCommands(q)) lines.push({ cls: 'echo', text: `${row[0]} — ${row[2]}` });
+    for (const def of CVAR_DEFS) if (!q || def.name.includes(q) || def.help.toLowerCase().includes(q)) lines.push({ cls: 'echo', text: `${def.name} = ${formatValue(def, state[def.name])}  (${def.help})` });
     return { lines: lines.length ? lines : [{ cls: 'error', text: `No cvar matches "${arg}".` }], changed: false };
   }
   if (command === 'servers') {
@@ -95,32 +145,85 @@ export function execCvarLine(state, line) {
     return { lines: [{ cls: 'echo', text: result.text }], changed: false };
   }
   if (command === 'toggle') {
-    const def = BY_NAME.get(arg.toLowerCase());
-    if (!def || def.kind !== 'bool') return { lines: [{ cls: 'error', text: `toggle needs a bool cvar. Try: ${CVAR_DEFS.filter(d => d.kind === 'bool').map(d => d.name).join(', ')}` }], changed: false };
+    const name = rest[0]?.toLowerCase();
+    const def = BY_NAME.get(name);
+    if (!def) return { lines: [{ cls: 'error', text: `toggle needs a cvar. Try help.` }], changed: false };
+    if (!gateAllows(def, state, context.gate)) return { lines: [{ cls: 'error', text: `${def.name} is ${describeGate(def.gate ?? 'cheat')}.` }], changed: false };
+    if (rest.length > 1) {
+      const options = rest.slice(1);
+      const current = formatValue(def, state[def.name]);
+      const index = options.findIndex(option => option === current);
+      const next = options[(index + 1) % options.length];
+      state[def.name] = clampCvar(def.name, next);
+      return { lines: [{ cls: 'echo', text: `${def.name} ${formatValue(def, state[def.name])}` }], changed: true };
+    }
+    if (def.kind !== 'bool') return { lines: [{ cls: 'error', text: `toggle ${def.name} needs values to cycle, or a bool cvar.` }], changed: false };
     state[def.name] = state[def.name] ? 0 : 1;
     return { lines: [{ cls: 'echo', text: `${def.name} ${state[def.name]}` }], changed: true };
   }
   const def = BY_NAME.get(command);
   if (!def) return { lines: [{ cls: 'error', text: `Unknown command: ${head}. Type help.` }], changed: false };
   if (!rest.length) return { lines: [{ cls: 'echo', text: `"${def.name}" = "${formatValue(def, state[def.name])}" ( def. "${def.fallback}" ) — ${def.help}` }], changed: false };
+  if (!gateAllows(def, state, context.gate)) return { lines: [{ cls: 'error', text: `${def.name} is locked (${describeGate(def.gate ?? 'cheats-switch')}).` }], changed: false };
   const next = clampCvar(def.name, rest[0]);
-  if (next === undefined || (def.kind === 'float' && !Number.isFinite(Number(rest[0])))) return { lines: [{ cls: 'error', text: `${def.name} is out of range (${def.min}–${def.max}).` }], changed: false };
+  if (next === undefined || ((def.kind === 'float' || def.kind === 'int') && !Number.isFinite(Number(rest[0])))) return { lines: [{ cls: 'error', text: `${def.name} is out of range (${def.min}–${def.max}).` }], changed: false };
   if (def.kind === 'bool' && flag(rest[0], null) === null) return { lines: [{ cls: 'error', text: `${def.name} is 0 or 1.` }], changed: false };
   state[def.name] = next;
+  if (CLIP_PAIR.includes(def.name)) state[CLIP_PAIR[0]] = state[CLIP_PAIR[1]] = next;
   return { lines: [{ cls: 'echo', text: `${def.name} ${formatValue(def, next)}` }], changed: true };
 }
 
-export function createClientCvars(storage) {
+// One command line, or several separated by semicolons. Returns { lines, changed }.
+export function execCvarLine(state, line, context = {}) {
+  const parts = splitConsoleLines(line);
+  if (!parts.length) return { lines: [], changed: false };
+  if (!context.aliases) context.aliases = {};
+  if (!context.defaults) context.defaults = defaultCvars();
+  if (parts.length === 1) return oneLine(state, parts[0], context);
+  const lines = [], effects = [];
+  let changed = false, clear = false;
+  for (const part of parts) {
+    const result = oneLine(state, part, context);
+    if (result.clear) clear = true;
+    lines.push(...result.lines);
+    changed = changed || !!result.changed;
+    if (result.effect) effects.push(result.effect);
+    if (result.effects) effects.push(...result.effects);
+  }
+  return { lines, changed, clear, ...(effects.length ? { effect: effects[0], effects } : {}) };
+}
+
+export function createClientCvars(storage, { onEffect } = {}) {
   const state = readCvars(storage);
+  const aliases = {};
   const listeners = new Set();
-  const persist = () => { try { storage?.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
+  let gate = { publicMatch: false, admin: false, host: true };
+  try {
+    const saved = JSON.parse(storage?.getItem(KEY) ?? 'null');
+    if (saved?.aliases && typeof saved.aliases === 'object') Object.assign(aliases, saved.aliases);
+  } catch { /* keep empty aliases */ }
+  const persist = () => {
+    try { storage?.setItem(KEY, JSON.stringify({ cvars: state, aliases })); } catch { /* private mode */ }
+  };
+  const context = () => ({ gate, aliases, defaults: defaultCvars() });
   return {
     get: name => state[name],
     values: () => ({ ...state }),
+    gate: () => ({ ...gate }),
+    setGate(next = {}) {
+      gate = { publicMatch: !!next.publicMatch, admin: !!next.admin, host: next.host !== false };
+      if (gate.publicMatch && !gate.admin && state.sv_cheats) { state.sv_cheats = 0; persist(); }
+    },
+    cheats: () => cheatsOpen(gate, state),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     exec(line) {
-      const result = execCvarLine(state, line);
-      if (result.changed) { persist(); for (const fn of listeners) fn(state); }
+      const result = execCvarLine(state, line, context());
+      if (result.changed || result.persistAliases) { persist(); for (const fn of listeners) fn(state); }
+      const effects = result.effects ?? (result.effect ? [result.effect] : []);
+      for (const effect of effects) {
+        const note = onEffect?.(effect, state);
+        if (note?.text) result.lines.push({ cls: 'echo', text: note.text });
+      }
       return result;
     },
   };

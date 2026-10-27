@@ -1,0 +1,229 @@
+// Console commands and the extra cvars. Cheat commands need sv_cheats or an
+// admin. Server and match commands need the host or an admin. A public match
+// never grants either to a normal player. Nothing here copies Source.
+
+export const EXTRA_CVARS = Object.freeze([
+  { name: 'fps_max', kind: 'float', min: 0, max: 300, fallback: 0, help: 'Cap client frames. 0 is uncapped. Values from 30 to 300 limit the loop.' },
+  { name: 'net_graph', kind: 'int', min: 0, max: 3, fallback: 0, help: 'Draw a small net and frame readout. 0 is off.' },
+  { name: 'viewmodel_fov', kind: 'float', min: 40, max: 90, fallback: 68, help: 'Viewmodel field of view.' },
+  { name: 'viewmodel_offset_x', kind: 'float', min: -10, max: 10, fallback: 0, help: 'Viewmodel forward offset.' },
+  { name: 'viewmodel_offset_y', kind: 'float', min: -10, max: 10, fallback: 0, help: 'Viewmodel right offset.' },
+  { name: 'viewmodel_offset_z', kind: 'float', min: -10, max: 10, fallback: 0, help: 'Viewmodel up offset.' },
+  { name: 'cl_righthand', kind: 'bool', fallback: 1, help: 'Viewmodel on the right. 0 mirrors it to the left.' },
+  { name: 'r_drawviewmodel', kind: 'bool', fallback: 1, help: 'Draw the viewmodel.' },
+  { name: 'cl_crosshairsize', kind: 'float', min: 0, max: 20, fallback: 5, help: 'Crosshair length.' },
+  { name: 'cl_crosshairgap', kind: 'float', min: -10, max: 20, fallback: 1, help: 'Crosshair gap.' },
+  { name: 'cl_crosshairthickness', kind: 'float', min: 0.5, max: 6, fallback: 1, help: 'Crosshair thickness.' },
+  { name: 'cl_crosshairalpha', kind: 'float', min: 0, max: 1, fallback: 0.9, help: 'Crosshair opacity.' },
+  { name: 'cl_crosshairdot', kind: 'bool', fallback: 0, help: 'Draw a center dot.' },
+  { name: 'cl_crosshairstyle', kind: 'int', min: 0, max: 4, fallback: 0, help: 'Crosshair style. 0 is the default dynamic-off classic.' },
+  { name: 'cl_crosshaircolor_r', kind: 'int', min: 0, max: 255, fallback: 245, help: 'Crosshair red.' },
+  { name: 'cl_crosshaircolor_g', kind: 'int', min: 0, max: 255, fallback: 240, help: 'Crosshair green.' },
+  { name: 'cl_crosshaircolor_b', kind: 'int', min: 0, max: 255, fallback: 228, help: 'Crosshair blue.' },
+  { name: 'cl_draw_only_deathnotices', kind: 'bool', fallback: 0, help: 'Hide the HUD except the kill feed.' },
+  { name: 'cl_hud_color', kind: 'int', min: 0, max: 10, fallback: 0, help: 'HUD tint index. 0 is the default green.' },
+  { name: 'sv_cheats', kind: 'bool', fallback: 0, gate: 'cheats-switch', help: 'Allow cheat commands. Forced off for normal players in a public match.' },
+  { name: 'sv_gravity', kind: 'float', min: 100, max: 2000, fallback: 800, gate: 'server', help: 'Gravity in units per second squared. Local and host matches.' },
+  { name: 'sv_accelerate', kind: 'float', min: 1, max: 50, fallback: 15, gate: 'server', help: 'Ground acceleration. Local and host matches.' },
+  { name: 'sv_airaccelerate', kind: 'float', min: 0, max: 50, fallback: 12, gate: 'server', help: 'Air acceleration. Local and host matches.' },
+  { name: 'sv_friction', kind: 'float', min: 0, max: 20, fallback: 6, gate: 'server', help: 'Ground friction. Local and host matches.' },
+  { name: 'sv_stepsize', kind: 'float', min: 0, max: 64, fallback: 18, gate: 'server', help: 'Maximum step height, in units.' },
+  { name: 'sv_infinite_ammo', kind: 'bool', fallback: 0, gate: 'cheat', help: 'Refill the held weapon. Cheat.' },
+  { name: 'sv_grenade_trajectory', kind: 'bool', fallback: 0, gate: 'cheat', help: 'Draw a grenade path after it is thrown. Cheat.' },
+  { name: 'sv_grenade_trajectory_time', kind: 'float', min: 0.1, max: 60, fallback: 20, gate: 'cheat', help: 'Seconds a grenade path stays on screen. Cheat.' },
+  { name: 'sv_grenade_trajectory_thickness', kind: 'float', min: 0.05, max: 8, fallback: 0.2, gate: 'cheat', help: 'Grenade path thickness. Cheat.' },
+  { name: 'sv_grenade_trajectory_dash', kind: 'bool', fallback: 0, gate: 'cheat', help: 'Draw the grenade path as dashes. Cheat.' },
+  { name: 'cl_grenadepreview', kind: 'bool', fallback: 0, gate: 'cheat', help: 'Draw the grenade arc and landing mark while one is held. Cheat.' },
+  { name: 'cl_draw_clipbrushes', kind: 'int', min: 0, max: 2, fallback: 0, gate: 'cheat', help: 'Draw clip brushes. 0 off, 1 translucent, 2 wire. Cheat. Alias of r_drawclipbrushes.' },
+  { name: 'r_drawclipbrushes', kind: 'int', min: 0, max: 2, fallback: 0, gate: 'cheat', help: 'Draw clip brushes. 0 off, 1 translucent, 2 wire. Cheat.' },
+  { name: 'sv_showimpacts', kind: 'bool', fallback: 0, gate: 'cheat', help: 'Keep bullet impacts visible longer. Cheat.' },
+  { name: 'mat_fullbright', kind: 'bool', fallback: 0, gate: 'cheat', help: 'Unlit world. Cheat.' },
+  { name: 'mat_wireframe', kind: 'bool', fallback: 0, gate: 'cheat', help: 'Wireframe world. Cheat.' },
+  { name: 'host_timescale', kind: 'float', min: 0.1, max: 5, fallback: 1, gate: 'cheat', help: 'Scale local simulation time. Cheat. Ignored on a public server.' },
+  { name: 'mp_roundtime', kind: 'float', min: 0.5, max: 60, fallback: 10, gate: 'server', help: 'Round length in minutes where the mode uses a round clock.' },
+  { name: 'mp_freezetime', kind: 'float', min: 0, max: 30, fallback: 0, help: 'Freeze at round start, in seconds. Stored for modes that read it.' },
+  { name: 'mp_buy_anywhere', kind: 'bool', fallback: 0, gate: 'server', help: 'Buy-anywhere flag. This ruleset has no buy menu, so the value is stored only.' },
+  { name: 'bot_difficulty', kind: 'int', min: 0, max: 3, fallback: 1, gate: 'server', help: 'Bot difficulty index: 0 recruit, 1 regular, 2 hardened, 3 mixed.' },
+  { name: 'bot_quota', kind: 'int', min: 0, max: 18, fallback: 0, gate: 'server', help: 'Bot fill count for a host that is running bots. 0 leaves the lobby size.' },
+]);
+
+const COMMANDS = Object.freeze([
+  ['bind', 'any', 'bind <key> <action> — bind a keyboard code to a player action.'],
+  ['unbind', 'any', 'unbind <action> — clear the keyboard bind for an action.'],
+  ['alias', 'any', 'alias <name> <commands> — name a script. exec <name> runs it. No files.'],
+  ['exec', 'any', 'exec <alias> — run a named alias. Browser consoles have no cfg files.'],
+  ['echo', 'any', 'echo <text> — print text.'],
+  ['toggle', 'any', 'toggle <cvar> [a b ...] — flip a bool, or cycle the listed values.'],
+  ['incrementvar', 'any', 'incrementvar <cvar> <min> <max> <delta> — add delta and wrap inside the range.'],
+  ['find', 'any', 'find <text> — list cvars and commands whose name or help matches.'],
+  ['cvarlist', 'any', 'cvarlist — list cvars and their values.'],
+  ['help', 'any', 'help [command] — list commands, or one command.'],
+  ['differences', 'any', 'differences — cvars that are not at their default.'],
+  ['clear', 'any', 'clear — clear the console.'],
+  ['status', 'any', 'status — match, map, and player count if the match reports them.'],
+  ['ping', 'any', 'ping — last known round-trip, or local when there is no server.'],
+  ['retry', 'any', 'retry — reconnect to the current match server.'],
+  ['disconnect', 'any', 'disconnect — leave the match and return to the menu.'],
+  ['kill', 'any', 'kill — suicide. On a dedicated server the server has to allow it.'],
+  ['explode', 'any', 'explode — suicide as an explosion. Same gate as kill.'],
+  ['thirdperson', 'cheat', 'thirdperson — camera behind the player. Cheat.'],
+  ['firstperson', 'cheat', 'firstperson — camera back to the eyes. Cheat.'],
+  ['noclip', 'cheat', 'noclip — fly through the world. Cheat. Local matches only.'],
+  ['god', 'cheat', 'god — toggle invulnerability. Cheat. Local matches only.'],
+  ['buddha', 'cheat', 'buddha — health cannot fall below 1. Cheat. Local matches only.'],
+  ['notarget', 'cheat', 'notarget — bots ignore you. Cheat.'],
+  ['give', 'cheat', 'give <weapon> — give a weapon by id. Cheat.'],
+  ['impulse', 'cheat', 'impulse 101 — refill weapons and ammo. Cheat. Other impulses are refused.'],
+  ['mp_restartgame', 'server', 'mp_restartgame [seconds] — ask the host to restart the match.'],
+  ['mp_warmup_end', 'server', 'mp_warmup_end — end warmup when the mode has one.'],
+  ['bot_add', 'server', 'bot_add — ask the host to add one bot.'],
+  ['bot_kick', 'server', 'bot_kick [id] — remove one bot, or the named id.'],
+  ['bot_stop', 'server', 'bot_stop — remove the bots.'],
+  ['ent_fire', 'cheat', 'ent_fire <target> [action] — debug-fire a named map entity. Cheat.'],
+  ['ent_text', 'cheat', 'ent_text — list named entities near you. Cheat.'],
+]);
+
+const BY_COMMAND = new Map(COMMANDS.map(row => [row[0], { name: row[0], gate: row[1], help: row[2] }]));
+const BOT_NAMES = ['recruit', 'regular', 'hardened', 'mixed'];
+
+export function commandCatalog() { return COMMANDS.map(row => ({ name: row[0], gate: row[1], help: row[2] })); }
+
+export function cheatsOpen(gate, state) {
+  if (gate?.publicMatch && !gate?.admin) return false;
+  if (gate?.admin) return true;
+  return Number(state?.sv_cheats) === 1;
+}
+
+export function serverOpen(gate) {
+  if (gate?.publicMatch && !gate?.admin) return false;
+  if (gate?.admin || gate?.host) return true;
+  return !gate?.publicMatch;
+}
+
+export function splitConsoleLines(line) {
+  const text = String(line ?? '');
+  const parts = [];
+  let current = '', quote = false;
+  for (const ch of text) {
+    if (ch === '"') { quote = !quote; current += ch; continue; }
+    if (ch === ';' && !quote) { if (current.trim()) parts.push(current.trim()); current = ''; continue; }
+    current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+function unquote(text) {
+  const body = String(text ?? '').trim();
+  if (body.length >= 2 && body.startsWith('"') && body.endsWith('"')) return body.slice(1, -1);
+  return body;
+}
+
+export function describeGate(gateName) {
+  if (gateName === 'cheat') return 'cheat (sv_cheats or admin)';
+  if (gateName === 'server') return 'host or admin';
+  if (gateName === 'cheats-switch') return 'off in public matches';
+  return 'everyone';
+}
+
+function refused(kind) {
+  if (kind === 'cheat') return { lines: [{ cls: 'error', text: 'Cheat command refused. sv_cheats is 0, and this is not an admin.' }], changed: false };
+  return { lines: [{ cls: 'error', text: 'Server command refused. Public matches accept that from an admin or the host only.' }], changed: false };
+}
+
+export function handleConsoleCommand(state, line, context = {}) {
+  const text = String(line ?? '').replace(/[\u0000-\u001f]/g, '').trim();
+  if (!text) return { lines: [], changed: false };
+  const plus = /^([+-])([A-Za-z_][A-Za-z0-9_]*)$/.exec(text.split(/\s+/)[0]);
+  if (plus && text.split(/\s+/).length === 1) {
+    const action = plus[2].toLowerCase();
+    return { lines: [{ cls: 'echo', text: `${plus[1]}${action}` }], changed: false, effect: { type: 'hold', action, down: plus[1] === '+' } };
+  }
+  const [head, ...rest] = text.split(/\s+/);
+  const command = head.toLowerCase();
+  const spec = BY_COMMAND.get(command);
+  if (!spec) return null;
+  if (['toggle', 'find', 'cvarlist', 'list', 'servers', 'connect', 'players', 'kick', 'ban', 'end', 'announce'].includes(command)) return null;
+  const arg = rest.join(' ');
+  if (spec.gate === 'cheat' && !cheatsOpen(context.gate, state)) return refused('cheat');
+  if (spec.gate === 'server' && !serverOpen(context.gate)) return refused('server');
+  if (command === 'echo') return { lines: [{ cls: 'echo', text: arg }], changed: false };
+  if (command === 'clear') return { lines: [{ cls: 'echo', text: '' }], changed: false, clear: true };
+  if (command === 'help') {
+    if (!arg) return null;
+    const name = arg.toLowerCase();
+    const hit = BY_COMMAND.get(name);
+    if (hit) return { lines: [{ cls: 'echo', text: `${hit.name} — ${hit.help} Gate: ${describeGate(hit.gate)}.` }], changed: false };
+    return null;
+  }
+  if (command === 'alias') {
+    const name = rest[0]?.toLowerCase();
+    if (!name || !/^[a-z_][a-z0-9_]*$/.test(name)) return { lines: [{ cls: 'error', text: 'alias <name> <commands>' }], changed: false };
+    const body = unquote(rest.slice(1).join(' '));
+    if (!body) {
+      const have = context.aliases?.[name];
+      return { lines: [{ cls: 'echo', text: have ? `${name}: ${have}` : `No alias named ${name}.` }], changed: false };
+    }
+    context.aliases[name] = body;
+    return { lines: [{ cls: 'echo', text: `alias ${name}` }], changed: true, persistAliases: true };
+  }
+  if (command === 'exec') {
+    const name = rest[0]?.toLowerCase();
+    const body = name ? context.aliases?.[name] : '';
+    if (!body) return { lines: [{ cls: 'error', text: 'exec <alias>. There is no cfg folder in the browser.' }], changed: false };
+    return { lines: [], changed: false, expand: body };
+  }
+  if (command === 'bind') {
+    const key = rest[0], action = rest[1]?.toLowerCase();
+    if (!key || !action) return { lines: [{ cls: 'error', text: 'bind <key> <action>' }], changed: false };
+    return { lines: [{ cls: 'echo', text: `bind ${key} ${action}` }], changed: false, effect: { type: 'bind', key, action } };
+  }
+  if (command === 'unbind') {
+    const action = rest[0]?.toLowerCase();
+    if (!action) return { lines: [{ cls: 'error', text: 'unbind <action>' }], changed: false };
+    return { lines: [{ cls: 'echo', text: `unbind ${action}` }], changed: false, effect: { type: 'unbind', action } };
+  }
+  if (command === 'differences') {
+    const lines = [];
+    for (const [name, value] of Object.entries(state)) {
+      const fallback = context.defaults?.[name];
+      if (fallback === undefined || value === fallback) continue;
+      lines.push({ cls: 'echo', text: `${name} ${value} (def. ${fallback})` });
+    }
+    return { lines: lines.length ? lines : [{ cls: 'echo', text: 'No cvars differ from their defaults.' }], changed: false };
+  }
+  if (command === 'status' || command === 'ping' || command === 'retry' || command === 'disconnect') {
+    return { lines: [{ cls: 'echo', text: command === 'status' ? 'Asking the match.' : command }], changed: false, effect: { type: command } };
+  }
+  if (command === 'kill' || command === 'explode' || command === 'thirdperson' || command === 'firstperson' || command === 'noclip' || command === 'god' || command === 'buddha' || command === 'notarget') {
+    return { lines: [{ cls: 'echo', text: command }], changed: false, effect: { type: 'practice', name: command } };
+  }
+  if (command === 'give') {
+    if (!arg) return { lines: [{ cls: 'error', text: 'give <weapon id>' }], changed: false };
+    return { lines: [{ cls: 'echo', text: `give ${arg}` }], changed: false, effect: { type: 'practice', name: 'give', arg } };
+  }
+  if (command === 'impulse') {
+    if (rest[0] !== '101') return { lines: [{ cls: 'error', text: 'impulse 101 refills ammo. Other impulses are not used.' }], changed: false };
+    return { lines: [{ cls: 'echo', text: 'impulse 101' }], changed: false, effect: { type: 'practice', name: 'impulse', arg: '101' } };
+  }
+  if (command === 'mp_restartgame' || command === 'mp_warmup_end' || command === 'bot_add' || command === 'bot_kick' || command === 'bot_stop') {
+    return { lines: [{ cls: 'echo', text: command }], changed: false, effect: { type: 'practice', name: command, arg } };
+  }
+  if (command === 'ent_fire' || command === 'ent_text') {
+    if (command === 'ent_fire' && !rest[0]) return { lines: [{ cls: 'error', text: 'ent_fire <target> [action]' }], changed: false };
+    return { lines: [{ cls: 'echo', text: command }], changed: false, effect: { type: 'practice', name: command, arg } };
+  }
+  if (command === 'incrementvar') {
+    return { lines: [], changed: false, increment: { name: rest[0]?.toLowerCase(), min: Number(rest[1]), max: Number(rest[2]), delta: Number(rest[3]) } };
+  }
+  return { lines: [{ cls: 'echo', text: spec.help }], changed: false };
+}
+
+export function botDifficultyName(index) {
+  return BOT_NAMES[index] ?? 'regular';
+}
+
+export function findCommands(query) {
+  const q = String(query ?? '').toLowerCase();
+  return COMMANDS.filter(row => !q || row[0].includes(q) || row[2].toLowerCase().includes(q));
+}

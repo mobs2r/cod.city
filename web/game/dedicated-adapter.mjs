@@ -4,6 +4,8 @@ import { loadNativeMpSession } from '../runtime/native-mp-session.mjs';
 import { createKinoRenderer } from './kino-renderer.mjs';
 import {createOperatorBodies} from './operator-bodies.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
+import { partitionSndBrushes } from './snd-brushes.mjs';
+import { integrateGrenade } from './grenade-physics.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { gunAimPrompt, lookAtGun, viewForward } from './gun-drops.mjs';
 import { createGunDropView } from './gun-drop-view.mjs';
@@ -43,14 +45,32 @@ export function createDedicatedAdapter() {
   const guns = bindGunAudio();
   let operatorBodies=null, identity=null, killFeed=[];
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null, swayBlend = 0;
-  let hudView, weaponEvents, unsubscribe;
+  let hudView, weaponEvents, unsubscribe, THREE = null;
+  const grenadeMeshes = new Map(), predictedGrenades = [];
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
   const interpolation = createRemoteInterpolation();
   let movementSim = null, predictor = null, previousWire = idleInput();
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
   const checkOpen = () => { if (disposed) throw Error('Dedicated launch cancelled.'); };
+  function syncPredictedGrenades(serverList = [], dt, trace) {
+    if (!THREE || !renderer) return;
+    const live = new Map((serverList ?? []).map(row => [row.id, row]));
+    for (const [id, mesh] of grenadeMeshes) if (!live.has(id)) {
+      mesh.removeFromParent(); mesh.geometry?.dispose(); mesh.material?.dispose(); grenadeMeshes.delete(id);
+      const index = predictedGrenades.findIndex(g => g.id === id); if (index >= 0) predictedGrenades.splice(index, 1);
+    }
+    for (const row of live.values()) {
+      let body = predictedGrenades.find(g => g.id === row.id);
+      if (!body) { body = { ...row, pos: row.pos.slice(), vel: row.vel.slice(), stuck: !!row.stuck, alive: true, normal: [0, 0, 1] }; predictedGrenades.push(body); }
+      else if (dt > 0 && !row.stuck) { integrateGrenade(body, dt, trace); for (let i = 0; i < 3; i++) body.pos[i] += (row.pos[i] - body.pos[i]) * 0.4; body.vel = row.vel.slice(); }
+      let mesh = grenadeMeshes.get(row.id);
+      if (!mesh) { mesh = new THREE.Mesh(new THREE.SphereGeometry(6, 8, 6), new THREE.MeshStandardMaterial({ color: row.slot === 'tactical' ? 0xd2c078 : 0x6d8a3c })); renderer.scene.add(mesh); grenadeMeshes.set(row.id, mesh); }
+      mesh.position.set(body.pos[0], body.pos[1], body.pos[2]);
+    }
+  }
   function releaseGraphics() {
     gunView?.dispose(); zombieView?.dispose(); for (const r of remotes.values()) r.handle?.remove();
+    for (const mesh of grenadeMeshes.values()) { mesh.removeFromParent(); mesh.geometry?.dispose(); mesh.material?.dispose(); } grenadeMeshes.clear();
     movementSim?.dispose(); movementSim = null;
     operatorBodies?.dispose();actors?.dispose(); audio?.dispose(); rigs?.dispose(); renderer?.dispose(); session?.dispose();
   }
@@ -215,7 +235,7 @@ export function createDedicatedAdapter() {
       const snapshot = client.snapshot, zombies = snapshot.mode === 'zombies';
       if (snapshot.mapId !== config.mapId) throw Error('Dedicated map differs from the selected map.');
       loading = showLoadingScreen({ title: zombies ? 'Kino der Toten' : 'Nuketown', mode: 'DEDICATED · UNRANKED TEST' });
-      const THREE = await import('../vendor/three/three.module.js');
+      THREE = await import('../vendor/three/three.module.js');
       const manifest = await get(zombies ? '/api/native-kino' : '/api/native-mp');
       session = zombies ? await loadNativeKinoSession(manifest, { retainExecutables: true }) : await loadNativeMpSession(manifest, snapshot.mapId);
       checkOpen();
@@ -240,7 +260,10 @@ export function createDedicatedAdapter() {
       checkOpen();
       const vec = text => String(text ?? '0 0 0').split(/\s+/).map(Number);
       const map = zombies ? await get('/build/kino-map.json') : null;
-      const placements = map?.brushEntities ?? entities.entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? '')).map(e => ({ model: Number(e.model.slice(1)), origin: vec(e.origin), angles: vec(e.angles) }));
+      const rawPlacements = map?.brushEntities ?? entities.entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? ''));
+      const sndSplit = partitionSndBrushes(rawPlacements, { map: snapshot.mapId, gametype: snapshot.mode });
+      const kept = new Set(sndSplit.kept);
+      const placements = rawPlacements.filter(e => kept.has(e)).map(e => ({ model: Number(String(e.model).replace('*', '')), origin: Array.isArray(e.origin) ? e.origin : vec(e.origin), angles: Array.isArray(e.angles) ? e.angles : vec(e.angles) }));
       for (const p of placements) { const brush = renderer.addBrushModel(p.model); brush.setPose(p.origin, p.angles, !p.hidden); brushes.set(p.model, brush); }
       const me = client.player;
       movementSim = await startDedicatedMovement({
@@ -362,6 +385,7 @@ export function createDedicatedAdapter() {
       operatorBodies?.step(dt,{...visual(local),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>visual(shownPlayer(other))));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       try { gunView?.sync(snapshot.gunDrops ?? [], camera); } catch (error) { console.error(error); }
+      syncPredictedGrenades(snapshot.grenades, dt, request => session?.trace?.(request));
       renderer.render(camera); audio?.listen(camera.position, camera.forward); guns.listen(camera.position, camera.forward);
       const prompt = gunAimPrompt(snapshot.gunDrops, camera.position, camera.forward, p.weapon?.slots);
       hudView.render(snapshot, prompt ? { ...p, hint: prompt } : p, frame, { status: client.status, result: client.result });
