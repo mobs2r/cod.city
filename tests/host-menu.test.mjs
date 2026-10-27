@@ -18,7 +18,7 @@ test('front tiles route by identity, including moved tiles and special menus', a
   const channels=['coop','customize','survival','director','zombies','multiplayer'];
   const calls=[], state={};let locked=false;
   const context=vm.createContext({HOME_CHANNELS:channels.map(id=>({id})),MODES:ids.map(id=>({id})),state,
-    $:()=>({querySelector:selector=>selector}),
+    $:()=>({querySelector:selector=>selector}), clickSound(){},
     modeOpen:()=>!locked, openCustomize:()=>calls.push('customize'),openProfile:()=>calls.push('signin'),
     renderModeView:()=>calls.push('render'),showDialog:(_,trigger)=>calls.push(trigger),focusCodMenu:()=>{},
   });

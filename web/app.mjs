@@ -96,8 +96,16 @@ function menuContext() {
 const menuVoice = createVoiceBoard(menuContext);
 const uiClipAt = new Map();
 const MENU_SFX = new Set(['hover', 'click', 'back', 'maximize', 'error', 'confirm', 'glitch', 'scroll', 'drop']);
-const MENU_LEVEL = { hover: .12, click: .16, back: .13, maximize: .16, error: .14, confirm: .16, glitch: .08, scroll: .08, drop: .12 };
-function sfxGap(kind) { return kind === 'hover' ? 80 : kind === 'scroll' ? 160 : 50; }
+// About −12 dB from the previous menu levels. In-game banks are untouched.
+const MENU_QUIET = 10 ** (-12 / 20);
+const MENU_LEVEL = { hover: .12 * MENU_QUIET, click: .16 * MENU_QUIET, back: .13 * MENU_QUIET, maximize: .16 * MENU_QUIET, error: .14 * MENU_QUIET, confirm: .16 * MENU_QUIET, glitch: .08 * MENU_QUIET, scroll: .08 * MENU_QUIET, drop: .12 * MENU_QUIET };
+function sfxGap(kind) { return kind === 'scroll' ? 180 : 120; }
+function menuCanPlay() {
+  // Boot, the portal open, and match loading stay silent. A later button press still plays.
+  if (!state.entered || state.launching) return false;
+  const body = document.body.classList;
+  return !body.contains('match-loading') && !body.contains('in-match') && !body.contains('in-game');
+}
 function menuSfxKind(explicit) {
   const marked = uiPointer?.target?.closest?.('[data-sfx]')?.dataset.sfx;
   uiPointer = null;
@@ -112,14 +120,15 @@ function playOrSynth(kind) {
     const oscillator = audio.createOscillator(), volume = audio.createGain();
     oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(720, audio.currentTime);
     oscillator.frequency.exponentialRampToValueAtTime(360, audio.currentTime + .045);
-    volume.gain.setValueAtTime(.025, audio.currentTime); volume.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .06);
+    volume.gain.setValueAtTime(.025 * MENU_QUIET, audio.currentTime); volume.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .06);
     oscillator.connect(volume).connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + .07);
   } catch { /* A blocked sound device must never block navigation. */ }
 }
 function clickSound() {
   const now = performance.now();
   if (!arguments[0] && now < swallowClicksUntil) { uiPointer = null; return; }
-  if (now - lastClickSound < 50) { uiPointer = null; return; } // One sound per action, including programmatic menu handlers.
+  if (!menuCanPlay()) { uiPointer = null; return; }
+  if (now - lastClickSound < 120) { uiPointer = null; return; } // One sound per deliberate press, never a burst.
   lastClickSound = now;
   const kind = menuSfxKind(arguments[0]);
   if (now - (uiClipAt.get(kind) ?? -Infinity) < sfxGap(kind)) return;
@@ -127,9 +136,11 @@ function clickSound() {
   playOrSynth(kind);
 }
 function uiClip(kind) {
-  if (!MENU_SFX.has(kind)) return;
+  if (!MENU_SFX.has(kind) || !menuCanPlay()) return;
   const now = performance.now();
+  if (now - lastClickSound < 120) return;
   if (now - (uiClipAt.get(kind) ?? -Infinity) < sfxGap(kind)) return;
+  lastClickSound = now;
   uiClipAt.set(kind, now);
   playOrSynth(kind);
 }
@@ -137,15 +148,8 @@ function swallowClick() { swallowClicksUntil = performance.now() + 120; }
 document.addEventListener('click', event => {
   if (event.target.closest?.('button:not(:disabled),a[href],[data-sfx]')) { uiPointer = event; clickSound(); }
 }, { capture: true });
-document.addEventListener('pointerover', event => {
-  if (event.pointerType === 'touch' || document.body.classList.contains('moving-channel')) return;
-  const el = event.target.closest?.('button:not(:disabled),a[href],[role="button"]');
-  if (!el || el.contains(event.relatedTarget)) return;
-  uiClip('hover');
-});
 const bootPortal = mountBootPortal({
   splash: $('#boot-screen'), shell: $('#game-shell'), button: $('#enter-city'), signal: $('#boot-signal'),
-  onStart: clickSound,
   onEntered() {
     state.entered = true;
     menuLife.enter();
@@ -161,25 +165,18 @@ const channels = mountChannels($('#mode-list'), {
   onSfx: uiClip, swallowClick,
 });
 channels.render(HOME_CHANNELS);
-const menuLife = mountMenuLife(document, { getContext: menuContext });
-let menuMotionKey = '';
-function noteMenuScreen(key) {
-  if (!key || key === menuMotionKey) return;
-  menuMotionKey = key;
-  uiClip('scroll');
-}
+const menuLife = mountMenuLife(document);
 document.addEventListener('error', event => {
   if (event.target?.matches?.('img.channel-scene')) { const fallback = document.createElement('span'); fallback.className = 'channel-placeholder'; event.target.replaceWith(fallback); }
 }, true);
 
 function showDialog(id, trigger) {
-  clickSound();
   const dialog = document.getElementById(id);
   const opening = !dialog.open;
   dialog.returnFocus = trigger ?? document.activeElement;
   dialog.returnFocusID = dialog.returnFocus?.id;
   dialog.returnChannel = dialog.returnFocus?.dataset?.mode;
-  if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); uiClip('glitch'); }
+  if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); }
   if (!dialog.open) dialog.showModal();
   if (opening && (id === 'mode-dialog' || id === 'customize-dialog')) $('#game-shell').classList.add('is-covered');
   if (opening) menuVoice.door(true);
@@ -210,7 +207,7 @@ const dialogSizing = new ResizeObserver(entries => { for (const { target } of en
 dialogs.forEach(dialog => dialogSizing.observe(dialog));
 for (const dialog of dialogs) {
   dialog.addEventListener('close', () => {
-    if (dialog.id === 'mode-dialog') { $('#game-shell').classList.remove('is-covered'); if (!state.launching) noteMenuScreen('grid'); }
+    if (dialog.id === 'mode-dialog') $('#game-shell').classList.remove('is-covered');
     menuVoice.door(false);
     const trigger = dialog.returnFocus?.isConnected ? dialog.returnFocus : dialog.returnChannel ? $('#mode-list').querySelector('[data-mode="' + dialog.returnChannel + '"]') : document.getElementById(dialog.returnFocusID);
     trigger?.focus({ preventScroll: true });
@@ -373,6 +370,7 @@ $('#mode-dialog').addEventListener('close', () => {
 function openMode(index) {
   const channel = HOME_CHANNELS[index];
   if (!channel) return;
+  clickSound();
   const trigger = $('#mode-list').querySelector('[data-mode="' + channel.id + '"]');
   if (channel.id === 'info' || channel.id === 'licenses') { openPublicChannel(channel.id, trigger); return; }
   if (!modeOpen(channel.id)) { openProfile(trigger); return; }
@@ -488,7 +486,6 @@ function renderDirectorView() {
 function openPublicChannel(id, trigger) {
   state.modePage = 'public';
   state.publicChannel = id;
-  noteMenuScreen('public:' + id);
   renderPublicChannel();
   showDialog('mode-dialog', trigger);
   $('#channel-back')?.focus({ preventScroll: true });
@@ -502,7 +499,6 @@ function renderPublicChannel() {
   if (back) back.onclick = () => $('#mode-dialog').close();
 }
 function renderModeView() {
-  noteMenuScreen([state.modePage, MODES[state.selected]?.id || '', state.menuScreen, state.menuOverlay || ''].join(':'));
   if (state.modePage === 'public') { renderPublicChannel(); return; }
   if (state.modePage === 'reserved') { renderDirectorView(); return; }
   if (!modeOpen(MODES[state.selected].id)) { $('#mode-dialog').close(); return; }
@@ -828,13 +824,11 @@ async function openCustomize() {
   disposeCustomization?.();
   disposeCustomization = mountCustomizationMenu($('#customize-view'), storage, () => $('#customize-dialog').close());
   showDialog('customize-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
-  noteMenuScreen('customize');
 }
 $('#customize-dialog').addEventListener('close', () => {
   disposeCustomization?.(); disposeCustomization = null;
   if (state.launching) return;
   $('#game-shell').classList.remove('is-covered');
-  noteMenuScreen('grid');
 });
 let disposeLocker;
 $('#profile-dialog').addEventListener('close', () => { disposeLocker?.(); disposeLocker = null; });

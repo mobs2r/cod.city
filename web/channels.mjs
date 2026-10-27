@@ -89,6 +89,10 @@ export function mountChannels(container, { open, art, announce, accessible = () 
     const focusSlot = channelFocusSlot(slots, Number(focused?.dataset.slot), focused?.dataset.mode);
     clearDrag();
     modeData = modes;
+    const playArrive = arrive;
+    // A status or resize refresh must not replay the intro under the pointer.
+    container.classList.remove('is-arriving');
+    clearTimeout(arriveTimer);
     const start = page*geometry.capacity;
     container.innerHTML = slots.slice(start,start+geometry.capacity).map((id, offset) => {
       const slot = start+offset;
@@ -103,12 +107,12 @@ export function mountChannels(container, { open, art, announce, accessible = () 
       Array.from({length:pages},(_,index)=>`<button data-channel-page="${index}" data-sfx="scroll" aria-label="Channel page ${index+1}" ${index===page?'aria-current="page"':''}><span aria-hidden="true"></span></button>`).join('')+
       `</div><button data-channel-page="${page+1}" data-sfx="scroll" aria-label="Next channel page" ${page===pages-1?'disabled':''}>${chevron('right')}</button>`;
     container.querySelectorAll(':scope > .channel').forEach((node, index) => node.style.setProperty('--tile-i', String(index)));
-    if (arrive) {
-      container.classList.remove('is-arriving');
+    if (playArrive) {
+      const count = container.querySelectorAll(':scope > .channel').length;
       void container.offsetWidth;
       container.classList.add('is-arriving');
-      clearTimeout(arriveTimer);
-      arriveTimer = setTimeout(() => { if (container.isConnected) container.classList.remove('is-arriving'); }, 980);
+      // Last staggered tile (520ms intro + 46ms step) has to finish before the class drops.
+      arriveTimer = setTimeout(() => { if (container.isConnected) container.classList.remove('is-arriving'); }, 560 + Math.max(0, count - 1) * 46);
       arrive = false;
     }
     if (focusSlot !== null) container.querySelector(`[data-slot="${focusSlot}"]`)?.focus({ preventScroll: true });
@@ -159,14 +163,17 @@ export function mountChannels(container, { open, art, announce, accessible = () 
   container.addEventListener('pointerdown', event => {
     const button = event.target.closest('[data-slot]');
     if (event.button !== 0 || !button?.dataset.mode || keyboardSource !== null) return;
-    drag = { from: Number(button.dataset.slot), pointerId: event.pointerId, x: event.clientX, y: event.clientY, button, ghost: null, to: -1 };
-    button.setPointerCapture(event.pointerId);
+    drag = { from: Number(button.dataset.slot), pointerId: event.pointerId, x: event.clientX, y: event.clientY, button, ghost: null, to: -1, captured: false };
   });
 
   container.addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.pointerId) return;
     if (!drag.ghost && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 9) return;
     if (!drag.ghost) {
+      if (!drag.captured) {
+        drag.captured = true;
+        try { drag.button.setPointerCapture(event.pointerId); } catch { /* the move still ends on pointerup */ }
+      }
       const rect = drag.button.getBoundingClientRect();
       drag.ghost = drag.button.cloneNode(true);
       drag.ghost.removeAttribute('aria-describedby');
@@ -212,6 +219,15 @@ export function mountChannels(container, { open, art, announce, accessible = () 
   });
   container.addEventListener('pointercancel', clearDrag);
   container.addEventListener('lostpointercapture', clearDrag);
+  // A click never captures the pointer, so a release outside the tile still clears the press.
+  addEventListener('pointerup', event => {
+    if (!drag || drag.captured || event.pointerId !== drag.pointerId || drag.ghost) return;
+    clearDrag();
+  });
+  addEventListener('pointercancel', event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    clearDrag();
+  });
   addEventListener('blur', clearDrag);
 
   container.addEventListener('click', event => {
