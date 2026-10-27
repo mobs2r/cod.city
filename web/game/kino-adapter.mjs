@@ -119,7 +119,7 @@ export function createRigLibrary(THREE, appearance = {}, { session = null, stats
       materials.push(m); resources.push(m);
     }
     const {finish,finishId}=resolveWeaponCosmetic(catalog,id,finishOverride===null?appearance:{...appearance,weaponSkins:{[id]:finishOverride}});
-    await applyWeaponFinish({THREE,entry,bundle,finish,materials,resources,image:(route,sha256,color,sampler)=>image({route,sha256},sampler,color)});
+    await applyWeaponFinish({THREE,entry,bundle,finish,materials,resources,bitmaps,image:(route,sha256,color,sampler)=>image({route,sha256},sampler,color)});
     const rig = createWeaponRig(THREE, bundle, materials, materials, { hiddenBoneIndices: entry.visibility?.hiddenBoneIndices ?? [] });rig.root.userData.finishId=finishId;
     for (const mesh of rig.meshes) {
       mesh.renderOrder = 5;

@@ -29,7 +29,11 @@ export const OPEN_SOURCE_LICENSES = Object.freeze([
   Object.freeze({ name: 'three.js', license: 'MIT', path: 'web/vendor/three/LICENSE', note: 'Browser rendering library.' }),
   Object.freeze({ name: 'KisakBlack movement adaptation', license: 'GPL-3.0-only', path: 'web/vendor/kisakblack/LICENSE', note: 'Source-level movement mechanics adapted in web/game/cod-mechanics.mjs. Not a game client and not retail assets.' }),
   Object.freeze({ name: 'Mesh2Motion emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-Mesh2Motion.txt', note: 'Operator emote animation data.' }),
+  Object.freeze({ name: 'Kenney game icons, prompts, crosshairs and graveyard kit', license: 'CC0-1.0', path: 'web/emblem/LICENSE-Kenney.txt', note: 'Emblem icons, controller glyphs, crosshairs and backpack charms. Also web/ui/prompts/LICENSE-Kenney.txt, web/ui/crosshairs/LICENSE-Kenney.txt and web/cosmetics/halloween/LICENSE-Kenney.txt.' }),
   Object.freeze({ name: 'Kenney UI and game audio', license: 'CC0-1.0', path: 'web/audio/kenney/LICENSE-Kenney.txt', note: 'Menu clicks, placeholder effects, announcer, jingles, and prototype footsteps by Kenney (kenney.nl).' }),
+  Object.freeze({ name: 'ambientCG, cgbookcase and Poly Haven finishes', license: 'CC0-1.0', path: 'web/finishes/LICENSE-ambientCG.txt', note: 'Weapon finish maps. Also web/finishes/LICENSE-cgbookcase.txt and web/finishes/LICENSE-PolyHaven.txt.' }),
+  Object.freeze({ name: 'Poly Pizza charms', license: 'CC0-1.0', path: 'web/cosmetics/halloween/LICENSE-PolyPizza.txt', note: 'Backpack charms credited per model URL.' }),
+  Object.freeze({ name: 'KayKit Halloween Bits and Skeletons', license: 'CC0-1.0', path: 'web/cosmetics/halloween/LICENSE-KayKit.txt', note: 'Pumpkin, candle, bone and skull charms. KayKit, kaylousberg.com.' }),
 ]);
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));

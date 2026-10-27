@@ -1,4 +1,47 @@
+import { HALLOWEEN_CHARMS } from './cosmetics/halloween/catalog.mjs';
+import { sha256Hex } from './runtime/slice-loader.mjs';
+import { charmMesh } from './charm-mesh.mjs';
+
 const STRIDES = { positions:3, normals:3, uvs:2, skinIndex:4, skinWeight:4 };
+export const BACKPACK_CHARMS = Object.freeze(HALLOWEEN_CHARMS.map(item => Object.freeze({ ...item, kind: 'charm', unlockKind: 'charm', available: true })));
+export const backpackCharm = id => BACKPACK_CHARMS.find(item => item.id === id) || null;
+
+// Negative X is the player's back. Average the upper-back vertices, then hang
+// the charm a little further out so it clears the torso.
+export function backpackHangPoint(bundle) {
+  let count = 0, x = 0, y = 0, z = 0;
+  for (const surface of bundle?.surfaces ?? []) for (let i = 0; i < (surface.positions?.length ?? 0); i += 3) {
+    const px = surface.positions[i], py = surface.positions[i + 1], pz = surface.positions[i + 2];
+    if (px < -4 && pz >= 42 && pz <= 58 && Math.abs(py) < 10) { count++; x += px; y += py; z += pz; }
+  }
+  return count ? [x / count - 2.5, y / count, z / count] : [-9, 0, 48];
+}
+
+export function mountPlayerCharm({ THREE, root, bones, boneNames, boneInverses, bundle, fetchImpl = fetch, firstPerson = false }) {
+  const holder = new THREE.Group(); holder.matrixAutoUpdate = false; holder.visible = !firstPerson; holder.name = 'backpack-charm'; root.add(holder);
+  const hang = backpackHangPoint(bundle), offset = new THREE.Matrix4().makeTranslation(...hang);
+  const spine = boneNames.indexOf('j_spine4');
+  let current = '', mesh = null, generation = 0;
+  const place = () => { if (spine < 0) return; holder.matrix.multiplyMatrices(new THREE.Matrix4().multiplyMatrices(bones[spine].matrix, boneInverses[spine]), offset); holder.matrixWorldNeedsUpdate = true; };
+  async function setId(id) {
+    const next = backpackCharm(id)?.id || 'none';
+    if (next === current) return;
+    current = next; const token = ++generation;
+    mesh?.dispose(); mesh = null;
+    while (holder.children.length) holder.remove(holder.children[0]);
+    if (next === 'none') return;
+    try {
+      const charm = backpackCharm(next), response = await fetchImpl(charm.route);
+      if (!response.ok) throw Error('Charm unavailable');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (await sha256Hex(bytes) !== charm.sha256) throw Error('Charm hash mismatch');
+      if (token !== generation) return;
+      mesh = charmMesh(THREE, bytes); holder.add(mesh.object); place();
+    } catch (error) { if (token === generation) { mesh?.dispose(); mesh = null; console.warn('Back charm unavailable', error.message); } }
+  }
+  return { update: place, setId, dispose() { generation++; mesh?.dispose(); holder.removeFromParent(); } };
+}
+
 const MATERIAL = /^(sc\/mtl_mp_usa_cia_camo|sc\/mtl_mp_cia_std|s\/mtl_mp_spetznaz_std)$/;
 // These decoded outfits have disconnected upper-back bag/radio components.
 // Remove complete components, never clip through the torso or hide all gear.

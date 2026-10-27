@@ -1,0 +1,312 @@
+{
+  "schema": 1,
+  "license": "CC0-1.0",
+  "project": "Illicit / cod.city",
+  "source": "https://kenney.nl/assets/game-icons",
+  "archive": {
+    "file": "kenney_game-icons_ba39.zip",
+    "sha256": "7a86d8d58e0b851e22004b3c70bf90b003632bbf9ac633424daa3bb17d9e7e4e"
+  },
+  "files": [
+    {
+      "file": "PNG/Black/1x/star.png",
+      "sha256": "7cef301325d50f5b30dde827bb11da147753ac93ae2f4b310a5ba1d56217a1dc",
+      "id": "icon-star"
+    },
+    {
+      "file": "PNG/Black/1x/trophy.png",
+      "sha256": "14551c463449f81f5804d4555b90f3323a3c720b0701c285649aca23b490322f",
+      "id": "icon-trophy"
+    },
+    {
+      "file": "PNG/Black/1x/medal1.png",
+      "sha256": "723e546052e2e8fea3b01b5de48aa8a7584b2fb6ade8a3871c54b5ea27efc930",
+      "id": "icon-medal1"
+    },
+    {
+      "file": "PNG/Black/1x/medal2.png",
+      "sha256": "8b8f2f5257f7632f3a06dc1001c6c63fa185d55c5d067441c79822f10aab95f0",
+      "id": "icon-medal2"
+    },
+    {
+      "file": "PNG/Black/1x/target.png",
+      "sha256": "765d47b757effe410186dc71274c459a80f060f8ef1e6d05eddba5d49d50c499",
+      "id": "icon-target"
+    },
+    {
+      "file": "PNG/Black/1x/cross.png",
+      "sha256": "740d2a4a0fce032c869a783841f31f2086820fd91c7b70819dfeb34a6c3f04b8",
+      "id": "icon-cross"
+    },
+    {
+      "file": "PNG/Black/1x/gear.png",
+      "sha256": "dc9430cc5489e1f3afdec2854ebc85c0dd40adb3101c3756914df970eea470b2",
+      "id": "icon-gear"
+    },
+    {
+      "file": "PNG/Black/1x/home.png",
+      "sha256": "b7e8691dd291a3fb4ee426b79423f6c82ee967af1f6f1b9c7ef6f9e7c45cbfa9",
+      "id": "icon-home"
+    },
+    {
+      "file": "PNG/Black/1x/locked.png",
+      "sha256": "59f4ce2585bf081f66dc9a321b767a8a5aa0032d8e2f81e50cde3c8fffd1ba01",
+      "id": "icon-locked"
+    },
+    {
+      "file": "PNG/Black/1x/unlocked.png",
+      "sha256": "e15539e5d9635c703d236190466c60b837a62825719d6329523c34bc1802fc95",
+      "id": "icon-unlocked"
+    },
+    {
+      "file": "PNG/Black/1x/warning.png",
+      "sha256": "edfd397ac5b5f2e2fcf7c2853b6d2b89bb208d85294d200f79abc10d0a919d0f",
+      "id": "icon-warning"
+    },
+    {
+      "file": "PNG/Black/1x/wrench.png",
+      "sha256": "85da523c973425e3ca85fbe02a7e801cb583abd8a2bf9525f392a37f84e0e85e",
+      "id": "icon-wrench"
+    },
+    {
+      "file": "PNG/Black/1x/checkmark.png",
+      "sha256": "1a55af5b70226ce5fdd170ee716bbd4ace727a3edd0e3665f52b9e933b76f68b",
+      "id": "icon-checkmark"
+    },
+    {
+      "file": "PNG/Black/1x/power.png",
+      "sha256": "fbe67b8a1bb3cbb8d71273a4ed65bf048c0031a99cd7390dbd4628e6206e7ccd",
+      "id": "icon-power"
+    },
+    {
+      "file": "PNG/Black/1x/exclamation.png",
+      "sha256": "9435d3a015ccc51397bf9fd1aa51b4a72c0c246303eae46b725334788fdef446",
+      "id": "icon-exclamation"
+    },
+    {
+      "file": "PNG/Black/1x/question.png",
+      "sha256": "6eddb7ac39041eedb24a0d703d99278670541cc288f3b59c5aef433a62650767",
+      "id": "icon-question"
+    },
+    {
+      "file": "PNG/Black/1x/information.png",
+      "sha256": "a788fba18d3159cd4f189b7609b2ff42940d6bda293b9f3662e2a9fc4987abcd",
+      "id": "icon-information"
+    },
+    {
+      "file": "PNG/Black/1x/gamepad.png",
+      "sha256": "738d00190ba3cf99a467da35d626ff53b948ee4e6e7865f0a5711d2e04a25261",
+      "id": "icon-gamepad"
+    },
+    {
+      "file": "PNG/Black/1x/joystick.png",
+      "sha256": "2dedf5500c0c7df104cc7b1e3025ae003b7d6413e7e72b1fb9b610b183f6f525",
+      "id": "icon-joystick"
+    },
+    {
+      "file": "PNG/Black/1x/musicOn.png",
+      "sha256": "96e8739e83f8a339946d7fb69b7900bab6b924a0218f45cec46bb18055f5d1cc",
+      "id": "icon-music-on"
+    },
+    {
+      "file": "PNG/Black/1x/audioOn.png",
+      "sha256": "d0af792fb986f1254bab0e5766c1d1f427b00dd9ca644bf41adc771735ec238e",
+      "id": "icon-audio-on"
+    },
+    {
+      "file": "PNG/Black/1x/video.png",
+      "sha256": "938518b47fe19aed03e2bae7cc90c3819d33d845d30522a9b44c8ccd3ddb0bbe",
+      "id": "icon-video"
+    },
+    {
+      "file": "PNG/Black/1x/film.png",
+      "sha256": "72f150eaa4fd94b4f03a8754295214210e2f0f828a65cea89a89f8063224f0b7",
+      "id": "icon-film"
+    },
+    {
+      "file": "PNG/Black/1x/leaderboardsSimple.png",
+      "sha256": "b133ed55516e8d363a0f46028082cab71089e4fd63630898e2c8e90f81570751",
+      "id": "icon-leaderboards-simple"
+    },
+    {
+      "file": "PNG/Black/1x/leaderboardsComplex.png",
+      "sha256": "65bc0107d9a0c6fd05db25c079eb3f0fac806f9e05c6c5c3691fdeb3effbe412",
+      "id": "icon-leaderboards-complex"
+    },
+    {
+      "file": "PNG/Black/1x/multiplayer.png",
+      "sha256": "e520e1c5618008ee85404942c46132db00e5f1b7a243a332771068ec6c1f3e33",
+      "id": "icon-multiplayer"
+    },
+    {
+      "file": "PNG/Black/1x/singleplayer.png",
+      "sha256": "dc75f161bd04a8610454a138b11942e685a7747a899c1774a56575bcf3f54cfb",
+      "id": "icon-singleplayer"
+    },
+    {
+      "file": "PNG/Black/1x/massiveMultiplayer.png",
+      "sha256": "dfd7162328525ee910a16d2c030d055e8af5539cf2ec34070452dee038a0f789",
+      "id": "icon-massive-multiplayer"
+    },
+    {
+      "file": "PNG/Black/1x/share1.png",
+      "sha256": "952c4a02a660c93890627cd49fc26c75f60526c638f6b7549334006fa59802b2",
+      "id": "icon-share1"
+    },
+    {
+      "file": "PNG/Black/1x/share2.png",
+      "sha256": "ff99066bd55d1a1848e68dff43bed030a6a9833cbf8187d28ee9caf943a0d9ba",
+      "id": "icon-share2"
+    },
+    {
+      "file": "PNG/Black/1x/cart.png",
+      "sha256": "73192aa40da7eeed56ac3adc9617219c37b3a8cb6d9c97030167a91958e0d318",
+      "id": "icon-cart"
+    },
+    {
+      "file": "PNG/Black/1x/basket.png",
+      "sha256": "ed08a4440327de80c42fcf7def2af62e104d4acb9cb63a57cd12dc9d2a1ddccb",
+      "id": "icon-basket"
+    },
+    {
+      "file": "PNG/Black/1x/arrowUp.png",
+      "sha256": "fc99d0d33f6b80c7168bd9e49c8b06eb82da4c2fec07252e485568444220b832",
+      "id": "icon-arrow-up"
+    },
+    {
+      "file": "PNG/Black/1x/arrowDown.png",
+      "sha256": "246e3fcdaeca1461d96754d5258618a33d944485cf0cbfd3748ab605df552153",
+      "id": "icon-arrow-down"
+    },
+    {
+      "file": "PNG/Black/1x/arrowLeft.png",
+      "sha256": "adbe77bb87e98d1e4e56c0463d9589feaf022046711516bf2251db3dfbd64fdb",
+      "id": "icon-arrow-left"
+    },
+    {
+      "file": "PNG/Black/1x/arrowRight.png",
+      "sha256": "94ade1adf9c4383e930ec48e5e1d67cb2b7d36d7afc7ca145f10d877041b8380",
+      "id": "icon-arrow-right"
+    },
+    {
+      "file": "PNG/Black/1x/plus.png",
+      "sha256": "fb6d646f69234c65e73706491d261671024c86816be3d582cb7c00e90da7166d",
+      "id": "icon-plus"
+    },
+    {
+      "file": "PNG/Black/1x/minus.png",
+      "sha256": "56e998c9b4dbfe00e4fca1e6709714762833a16a5add8a87754e457516dc593f",
+      "id": "icon-minus"
+    },
+    {
+      "file": "PNG/Black/1x/up.png",
+      "sha256": "9e163839723c5284acfbceda93e07a29187b1f0785d1188848892d0f7849232c",
+      "id": "icon-up"
+    },
+    {
+      "file": "PNG/Black/1x/down.png",
+      "sha256": "445586e2a6eb1c57bdee3d9c555cd4f638cdf4184e89c9a795f58ea01f04f9be",
+      "id": "icon-down"
+    },
+    {
+      "file": "PNG/Black/1x/signal3.png",
+      "sha256": "a4908bb11633bfe861779ef759215bf3c4ee850b87e2f523b294fd947d52fd04",
+      "id": "icon-signal3"
+    },
+    {
+      "file": "PNG/Black/1x/pause.png",
+      "sha256": "82633f11c9720dbb2350d258c6928a5c5bd50f064e3b70f33271f153b44782e6",
+      "id": "icon-pause"
+    },
+    {
+      "file": "PNG/Black/1x/stop.png",
+      "sha256": "2a3ad25e8fa14ed5ce88ec5f4ccef5590f3061077e40fad0edf9e79f20926d7d",
+      "id": "icon-stop"
+    },
+    {
+      "file": "PNG/Black/1x/mouse.png",
+      "sha256": "3408301f5826f4064839fb61128adbe5e351c9980e7e2f6da50f096c7faad4b3",
+      "id": "icon-mouse"
+    },
+    {
+      "file": "PNG/Black/1x/phone.png",
+      "sha256": "2d8b4a5ab7406e71f3acd9d494fb502e4ba367b2ba4e64fa76ede2bef06cec37",
+      "id": "icon-phone"
+    },
+    {
+      "file": "PNG/Black/1x/door.png",
+      "sha256": "71e9b9a51bbbab229212febd72697ac3f5b82aef4fc63db77e5dc29d6b8c8a79",
+      "id": "icon-door"
+    },
+    {
+      "file": "PNG/Black/1x/open.png",
+      "sha256": "411a9d45601b0032ceec880947f4dc42d04c7122620e98e87b795cda3e437db1",
+      "id": "icon-open"
+    },
+    {
+      "file": "PNG/Black/1x/save.png",
+      "sha256": "c793c273ca549bbc489113971aebd13880b0d50f4688836a3b4c21452b3dcf7d",
+      "id": "icon-save"
+    },
+    {
+      "file": "PNG/Black/1x/joystickUp.png",
+      "sha256": "321379cb56f37dcd9da11a1a078fc9ee40d1b10110de65fdaaf931927432c581",
+      "id": "icon-joystick-up"
+    },
+    {
+      "file": "PNG/Black/1x/joystickLeft.png",
+      "sha256": "db71f78fdeeee586d05af792087cfbf1b9a1b3af2df8fc2eb8563fed19c5812c",
+      "id": "icon-joystick-left"
+    },
+    {
+      "file": "PNG/Black/1x/joystickRight.png",
+      "sha256": "bc1297aac0cbed005cc465ca4eab7abf90daecbd428c0d23344b46b9cd000290",
+      "id": "icon-joystick-right"
+    },
+    {
+      "file": "PNG/Black/1x/larger.png",
+      "sha256": "f86f312353f0b39c837ff368e178c0c008058274d217c792426cdda0e9ffa1ef",
+      "id": "icon-larger"
+    },
+    {
+      "file": "PNG/Black/1x/smaller.png",
+      "sha256": "558af89bc8dcb777a0192717bf4757950d9ee23b584ae9cc364ed6104ead88ec",
+      "id": "icon-smaller"
+    },
+    {
+      "file": "PNG/Black/1x/trashcan.png",
+      "sha256": "df52b058be0a2d501b13ee52b02bba14ecc6a49e8ba86656921b31d7ce8517a4",
+      "id": "icon-trashcan"
+    },
+    {
+      "file": "PNG/Black/1x/return.png",
+      "sha256": "f2a13ce0560553c9684fad174edf28636330696818c82c4ea69ff2357841c016",
+      "id": "icon-return"
+    },
+    {
+      "file": "PNG/Black/1x/next.png",
+      "sha256": "963e96f66a850262c6f8f96a3c80306b2b7273031f5b2daa71d242cfb744d673",
+      "id": "icon-next"
+    },
+    {
+      "file": "PNG/Black/1x/previous.png",
+      "sha256": "61b65972b8bf3b5c0585e569b3247c1424d80786f487437183633e9ec396fded",
+      "id": "icon-previous"
+    },
+    {
+      "file": "PNG/Black/1x/contrast.png",
+      "sha256": "5d8ace1275a4702bde50cd920078317e8b196cfbfdcde77225e29377f0cf9aa6",
+      "id": "icon-contrast"
+    },
+    {
+      "file": "PNG/Black/1x/zoomIn.png",
+      "sha256": "2d96ee6b690fa847288bd8848b1aa05c716396d5ca51c49a4b6339ed5c229a43",
+      "id": "icon-zoom-in"
+    },
+    {
+      "file": "PNG/Black/1x/menuGrid.png",
+      "sha256": "fd596e3a4204c25feac31b218defa00fde57c93a93f8a9c2398967a10aaf5b35",
+      "id": "icon-menu-grid"
+    }
+  ]
+}
