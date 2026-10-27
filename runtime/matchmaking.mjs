@@ -9,6 +9,7 @@ import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
 import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
 import { streakSnapshot, streakHitMessage } from '../web/game/streak-protocol.mjs';
+import { relayPlayerColor } from '../web/game/player-color.mjs';
 
 export const PLAYLISTS = Object.freeze({
   tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
@@ -18,7 +19,7 @@ export const PLAYLISTS = Object.freeze({
   zombies: { id: 'zombies', name: 'Zombies Co-op', teams: false, min: 2, max: 4, coop: 'zombies', map: { id: 'zombie_theater', name: 'Kino der Toten' } },
   survival_coop: { id: 'survival_coop', name: 'Survival Co-op', teams: false, min: 2, max: 2, coop: 'survival' },
 });
-const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit', 'mpstreak', 'mpstreak_hit', 'gun']);
+const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'color', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit', 'mpstreak', 'mpstreak_hit', 'gun']);
 // Co-op channel (co-op playlists only): the host relays AI snapshots (zsnap) and
 // awarded points; clients send their shots on actors to the host (zhit);
 // coop carries world events (doors, box, revives, downs) to everyone.
@@ -154,6 +155,13 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'map_prop', data: type === 'mannequin' ? { type, id, part } : { type, id }, t: now() });
       return;
     }
+    if (message.kind === 'color') {
+      const pc = relayPlayerColor(message.data);
+      if (pc == null || pc === client.pc || now() - (client.pcAt ?? -Infinity) < 40) return;
+      client.pc = pc; client.pcAt = now();
+      for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'color', data: { pc }, t: now() });
+      return;
+    }
     if (message.kind === 'chat') {
       const text = chatText(message.data.text), channel = message.data.channel;
       if (!text || !['all', 'team'].includes(channel) || now() - (client.chatAt ?? -Infinity) < 700 || client.chatPending) return;
@@ -224,6 +232,11 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return;
     }
     const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+    if (message.kind === 'state' && data && Object.prototype.hasOwnProperty.call(data, 'pc')) {
+      const pc = relayPlayerColor({ pc: data.pc });
+      if (pc == null || pc === client.pc || now() - (client.pcAt ?? -Infinity) < 40) delete data.pc;
+      else { client.pc = pc; client.pcAt = now(); data.pc = pc; }
+    }
     // Kill frames are client reports. They are relayed to other players and
     // are not counted toward account XP.
     for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });

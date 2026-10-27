@@ -21,7 +21,7 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  const catalog=await loadCustomizationCatalog(fetchImpl),assetFetch=createEditorAssetFetch({preview:()=>catalog.previewFeed,fetchImpl}),body=catalog.players.find(p=>p.id===OPERATOR_BODY);
  if(!body)throw Error('CIA body is not available');
  const live=new Map(),pending=new Set(),retryAt=new Map(),deaths=new Map();let disposed=false,time=0;
- const playback=createEmotePlayback(),events=new AbortController();let hidden=false,toast=null,toastTimer=null;
+ const playback=createEmotePlayback(),events=new AbortController();let hidden=false,toast=null,toastTimer=null,worn=appearance;
  const flashlight=mountOperatorFlashlight({THREE,scene,canvas});
  if(typeof document!=='undefined')document.addEventListener('keydown',event=>{if(document.documentElement?.dataset?.emoteOwner==='shell'||!document.pointerLockElement||event.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName??'')||event.repeat||!['KeyB','KeyN'].includes(event.code)||!live.get('local-emote')?.rig.emoteReady)return;event.preventDefault();if(event.code==='KeyN'){const wheel=readEmoteWheel(globalThis.localStorage);const at=wheel.indexOf(playback.selected.id);playback.select(wheel[(at+1)%wheel.length])||playback.cycle();}else if(playback.state)playback.cancel();else playback.play();toast??=document.body.appendChild(document.createElement('div'));toast.className='operator-emote-hint';paintEmoteHint(toast,playback.selected.id,`${playback.selected.name} · B play/cancel · N next`);clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast?.remove();toast=null;},2400);},{signal:events.signal});
  const get=async(route,hash)=>{const r=await assetFetch(route),b=new Uint8Array(await r.arrayBuffer());if(await sha256Hex(b)!==hash)throw Error('Belt bottle verification failed');return b;};
@@ -71,7 +71,7 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  function poseRagdoll(dt){
   const rag=live.get('local-ragdoll'),death=deaths.get('local');
   if(!death){if(rag)rag.rig.root.visible=false;return;}
-  if(!rag){void ensure('local-ragdoll',appearance,false);return;}
+  if(!rag){void ensure('local-ragdoll',worn,false);return;}
   const dissolve=deathDissolve(death.age);
   rag.rig.root.visible=dissolve<1;rag.rig.root.position.fromArray(death.pos);rag.rig.root.rotation.z=death.yaw*Math.PI/180;
   rag.rig.animate({vel:death.mode==='animation'?[death.speed,0,0]:death.vel,yaw:death.yaw,stance:death.stance,dead:true,deathIndex:death.deathIndex,ragdoll:death.mode==='ragdoll'?death:null},dt);
@@ -82,8 +82,9 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  // exposing a head inside the first-person camera during normal play.
  void ensure('local-emote',appearance,false);
  return {get emote(){return playback.state;},get flashlightState(){return flashlight.state;},toggleFlashlight:()=>flashlight.toggle(),playEmote:id=>live.get('local-emote')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local),thirdPerson=!!emote&&!!live.get('local-emote')?.rig.emoteReady;
-  update('local',{...local,emote:null},appearance,local.perks,dt,true);
-  update('local-emote',{...local,emote,out:!thirdPerson||local.out},appearance,local.perks,dt,false);
+  worn=local?.appearance??appearance;
+  update('local',{...local,emote:null},worn,local.perks,dt,true);
+  update('local-emote',{...local,emote,out:!thirdPerson||local.out},worn,local.perks,dt,false);
   const first=live.get('local'),full=live.get('local-emote');if(first&&thirdPerson)first.rig.root.visible=false;
   if(full){full.rig.root.userData.emoteCamera=thirdPerson?emoteCameraPose(local.pos??local.position,local.viewForward,groundTrace):null;full.rig.root.visible=thirdPerson&&!local.out&&!local.dead;}
   if(thirdPerson!==hidden){hidden=thirdPerson;onEmoteState(hidden);}flashlight.step({position:local.pos??local.position,viewForward:local.viewForward,dead:local.dead||local.alive===false,paused:local.paused},dt);poseRagdoll(dt);for(const remote of remotes)update(remote.id,remote,remote.appearance??live.get(remote.id)?.appearance??{},remote.perks,dt,false);const ids=new Set(['local','local-emote',...remotes.map(r=>r.id)]);if(live.has('local-ragdoll'))ids.add('local-ragdoll');for(const [id]of live)if(!ids.has(id))remove(id);for(const id of deaths.keys())if(!ids.has(id))deaths.delete(id);},dispose(){disposed=true;events.abort();clearTimeout(toastTimer);toast?.remove();onEmoteState(false);flashlight.dispose();for(const [id]of live)remove(id);deaths.clear();}};

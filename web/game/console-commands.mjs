@@ -22,6 +22,8 @@ export const EXTRA_CVARS = Object.freeze([
   { name: 'cl_crosshaircolor_b', kind: 'int', min: 0, max: 255, fallback: 228, help: 'Crosshair blue.' },
   { name: 'cl_draw_only_deathnotices', kind: 'bool', fallback: 0, help: 'Hide the HUD except the kill feed.' },
   { name: 'cl_hud_color', kind: 'int', min: 0, max: 10, fallback: 0, help: 'HUD tint index. 0 is the default green.' },
+  { name: 'cl_playercolor', kind: 'color', fallback: '', help: 'Player colour. Hex (#rrggbb) or three 0-1 channels, like GMod. Empty clears it. cl_color is the same cvar.' },
+  { name: 'cl_color', kind: 'color', fallback: '', help: 'Player colour. Alias of cl_playercolor. Hex (#rrggbb) or three 0-1 channels.' },
   { name: 'sv_cheats', kind: 'bool', fallback: 0, gate: 'cheats-switch', help: 'Allow cheat commands. Forced off for normal players in a public match.' },
   { name: 'sv_gravity', kind: 'float', min: 100, max: 2000, fallback: 800, gate: 'server', help: 'Gravity in units per second squared. Local and host matches.' },
   { name: 'sv_accelerate', kind: 'float', min: 1, max: 50, fallback: 15, gate: 'server', help: 'Ground acceleration. Local and host matches.' },

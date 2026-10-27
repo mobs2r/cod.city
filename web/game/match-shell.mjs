@@ -91,6 +91,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       values.mat_fullbright = 0; values.mat_wireframe = 0; values.sv_infinite_ammo = 0; values.sv_showimpacts = 0; values.host_timescale = 1;
     }
     adapter?.applyConsole?.(values, { cheats, server });
+    adapter?.setPlayerColor?.(values.cl_playercolor || values.cl_color || '');
     controller?.setTimescale?.(cheats && !gate.publicMatch ? values.host_timescale : 1);
     if (!cheats) controller?.setThirdPerson?.(false);
     const tint = HUD_COLORS[values.cl_hud_color] ?? '';

@@ -1,5 +1,6 @@
 // Input-only client for a dedicated simulation. This deliberately has no
 // damage(), awardPoints(), finish() or result-submission API.
+import { normalizePlayerHex, readStoredPlayerColor } from './player-color.mjs';
 const BUTTONS = ['sprint', 'ads', 'fire', 'reload', 'melee', 'switchWeapon', 'use', 'drop', 'pickup', 'throwLethal', 'throwTactical', 'placeEquipment'];
 const clone = value => structuredClone(value);
 const clamp = (v, max) => Math.max(-max, Math.min(max, Number.isFinite(v) ? v : 0));
@@ -12,10 +13,14 @@ export function dedicatedCommand(command, seq) {
 export function createDedicatedClient({ initial, send, subscribe, now = () => performance.now() }) {
   if (initial?.type !== 'dedicated_ready' || !initial.you || !validSnapshot(initial.snapshot, initial.matchId, initial.you)) throw Error('Invalid dedicated welcome.');
   const id = initial.matchId, you = initial.you, listeners = new Set();
-  let snapshot = clone(initial.snapshot), seq = 0, started = false, ended = false, disposed = false, readied = false, received = now(), result = null, viewTick = null;
+  let snapshot = clone(initial.snapshot), seq = 0, started = false, ended = false, disposed = false, readied = false, received = now(), result = null, viewTick = null, announced = null, pending = null;
   const stop = subscribe(message => {
     if (disposed) return;
-    if (message.type === 'dedicated_start' && message.matchId === id && !ended) { started = true; received = now(); }
+    if (message.type === 'dedicated_start' && message.matchId === id && !ended) {
+      started = true; received = now();
+      if (pending && pending !== announced) { announced = pending; send({ type: 'color', matchId: id, color: announced }); }
+      pending = null;
+    }
     if (['dedicated_snapshot', 'dedicated_end'].includes(message.type)) {
       if (!validSnapshot(message.snapshot, id, you) || message.snapshot.tick < snapshot.tick || ended) return;
       if (message.type === 'dedicated_end' && (message.matchId !== id || message.snapshot.phase === 'active')) return;
@@ -27,7 +32,24 @@ export function createDedicatedClient({ initial, send, subscribe, now = () => pe
   });
   return {
     id, you,
-    ready() { if (disposed || ended || readied) return; readied = true; send({ type: 'ready', matchId: id }); },
+    ready() {
+      if (disposed || ended || readied) return;
+      readied = true;
+      const color = readStoredPlayerColor(globalThis.localStorage);
+      announced = color;
+      const packet = { type: 'ready', matchId: id };
+      if (color) packet.color = color;
+      send(packet);
+    },
+    setPlayerColor(hex) {
+      const next = normalizePlayerHex(hex);
+      if (!next || next === announced || disposed || ended) return false;
+      if (!started) { pending = next; return false; }
+      announced = next;
+      pending = null;
+      send({ type: 'color', matchId: id, color: next });
+      return true;
+    },
     setViewTick(tick) {
       if (Number.isFinite(tick) && tick >= 0 && tick <= 1e9) viewTick = Math.round(tick * 1000) / 1000;
     },

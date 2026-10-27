@@ -16,6 +16,7 @@ import { PLAYER_PART_NAMES } from './player-parts.mjs';
 import { OPERATOR_EMOTES } from './operator-emotes.mjs';
 import { readEmoteWheel, saveEmoteWheel } from './game/emote-wheel.mjs';
 import { playerPaletteMarkup, mountPlayerPalette } from './player-palette.mjs';
+import { paintPlayerColor, writeStoredPlayerColor } from './game/player-color.mjs';
 import { GLOVE_STYLES } from './player-gloves.mjs';
 import { KAYKIT_SKINS } from './cosmetics/kaykit/catalog.mjs';
 import { cityWordmark } from './brand.mjs';
@@ -29,10 +30,10 @@ export function mountCustomizationMenu(parent,storage,onClose){
   let value=readCustomization(storage),tab='player',catalog={images:[],weapons:[],players:[]},rig,disposed=false,generation=0,editor,cape,capeFrame=0,previewFrame=0,locker=null,thumbnails=()=>{};
   const assetFetch=createEditorAssetFetch({preview:()=>catalog.previewFeed===true});
   const artRoute=route=>catalog.previewFeed&&route?.startsWith('/api/customization/files/')?'/api/backpack-preview/file?route='+encodeURIComponent(route):route;
-  const events=new AbortController(),signal=events.signal,$=s=>parent.querySelector(s);let armory=[],colorTarget='uniform';
+  const events=new AbortController(),signal=events.signal,$=s=>parent.querySelector(s);let armory=[],colorTarget='player';
   parent.innerHTML=`<header class="city-dialog-head"><div><small class="custom-brand">${cityWordmark()}</small><h1>MY PLAYERCARD</h1></div><button id="custom-close" aria-label="Back to channels">×</button></header><nav class="profile-tabs custom-tabs" aria-label="Customization sections">${['player','weapon','emblem','playercard'].map(t=>`<button data-tab="${t}" aria-pressed="${t===tab}">${{player:'Player',weapon:'Weapons',emblem:'Emblem',playercard:'Playercard'}[t]}</button>`).join('')}</nav>
   <div class="custom-workspace" data-tab="player"><section class="retail-appearance"><canvas id="appearance-preview" aria-label="Character preview: drag to rotate, scroll to zoom"></canvas><p id="appearance-status" role="status"></p></section>
-  <section data-panel="player"><h2>HOODED OPERATIVE</h2><label>Head<select id="player-head"><option value="outfit">CIA operative</option></select></label><label>Skin<select id="player-skin"><option value="default">CIA operative</option></select></label><label id="player-eye-controls" hidden>Zombie eye glow<input type="color" id="player-eye-color" value="${value.zombieEyeColor}"></label><label>Gloves<select id="player-gloves"><option value="outfit">CIA gloves</option></select></label><label>Equipped weapon<select id="player-weapon"><option>Loading…</option></select></label><label>Cape<select id="player-cape" disabled><option value="none">No cape</option></select></label><label>Back charm<select id="player-charm"><option value="none">No charm</option></select></label><fieldset class="crosshair-picker"><legend>CROSSHAIR</legend><div id="crosshair-library" class="crosshair-grid"></div></fieldset><fieldset class="emote-wheel-setup"><legend>EMOTE WHEEL</legend><p>Hold B in a match. A tap plays slot 1. Scroll the wheel for more emotes.</p>${[0,1,2,3,4,5,6,7].map(i=>`<label>Slot ${i+1}<select data-emote-slot="${i}"></select></label>`).join('')}</fieldset><div class="player-tint"><label>Color area<select id="player-color-target"><option value="uniform">Uniform</option></select></label>${playerPaletteMarkup()}</div><button id="player-original" class="city-button">Reset all colors</button></section>
+  <section data-panel="player"><h2>HOODED OPERATIVE</h2><label>Head<select id="player-head"><option value="outfit">CIA operative</option></select></label><label>Skin<select id="player-skin"><option value="default">CIA operative</option></select></label><label id="player-eye-controls" hidden>Zombie eye glow<input type="color" id="player-eye-color" value="${value.zombieEyeColor}"></label><label>Gloves<select id="player-gloves"><option value="outfit">CIA gloves</option></select></label><label>Equipped weapon<select id="player-weapon"><option>Loading…</option></select></label><label>Cape<select id="player-cape" disabled><option value="none">No cape</option></select></label><label>Back charm<select id="player-charm"><option value="none">No charm</option></select></label><fieldset class="crosshair-picker"><legend>CROSSHAIR</legend><div id="crosshair-library" class="crosshair-grid"></div></fieldset><fieldset class="emote-wheel-setup"><legend>EMOTE WHEEL</legend><p>Hold B in a match. A tap plays slot 1. Scroll the wheel for more emotes.</p>${[0,1,2,3,4,5,6,7].map(i=>`<label>Slot ${i+1}<select data-emote-slot="${i}"></select></label>`).join('')}</fieldset><div class="player-tint"><label>Color area<select id="player-color-target"><option value="player">Player colour</option><option value="uniform">Uniform</option></select></label>${playerPaletteMarkup()}<p class="player-color-note">Free-for-all wears this colour. Team matches keep the team colour and use it on the gloves, boots and scarf.</p></div><button id="player-original" class="city-button">Reset all colors</button></section>
   <section data-panel="weapon" hidden><h2>ARMORY</h2><label>Weapon<select id="custom-weapon"><option value="m1911_zm">M1911</option></select></label><label>Camo<select id="custom-skin" disabled><option>Original</option></select></label><h3>CAMOS</h3><div id="camo-library" class="retail-image-grid"></div><h3>WEAPON LEVEL</h3><ul id="weapon-unlocks"></ul></section>
   <section class="emblem-editor" data-panel="emblem" hidden><div id="emblem-host"></div></section>
   <section data-panel="playercard" hidden><h2>EDIT PLAYERCARD</h2><div class="playercard-fields"><label>Display name<input id="card-name" maxlength="24" value="${escape(value.playercard.name)}"></label><label>Clan tag<input id="card-clan" maxlength="4" value="${escape(value.playercard.clan)}"></label></div><div id="card-library" class="retail-image-grid"></div></section></div><footer class="custom-bottom"><div id="custom-playercard" class="custom-playercard"></div><div><p id="custom-feedback" role="status" aria-live="polite"></p><button id="custom-done" class="city-button">Done</button></div></footer>`;
@@ -42,7 +43,11 @@ export function mountCustomizationMenu(parent,storage,onClose){
   $('#emblem-host .ee-top').insertAdjacentHTML('afterend','<div class="ee-tools ee-project"><button type="button" id="export" class="ee-text">Save project</button><label class="ee-text ee-import">Open project<input id="import" type="file" accept="application/json,.json" aria-label="Open layered emblem project"></label><button type="button" class="ee-text" data-image-export="png">Export PNG</button><button type="button" class="ee-text" data-image-export="svg">Export SVG</button></div>');
   $('#emblem-host [data-side-panel="slots"] .ee-tools').remove();
   $('#emblem-host').addEventListener('emblem-feedback',e=>{$('#custom-feedback').textContent=e.detail;},{signal});
-  const palette=mountPlayerPalette(parent,{signal,onChange:tint=>{Object.assign(currentColor(),{tint,hue:110,saturation:0,lightness:50});rig?.setAppearance?.(value);render();}});
+  const palette=mountPlayerPalette(parent,{signal,onChange:tint=>{
+    if(colorTarget==='player'){value.playerColor=tint;writeStoredPlayerColor(storage,tint);}
+    else Object.assign(currentColor(),{tint,hue:110,saturation:0,lightness:50});
+    rig?.setAppearance?.(previewLook());render();
+  }});
   function finishChoices(){
     $('#custom-weapon').value=value.weapon;
     const entry=catalog.weapons.find(w=>w.id===value.weapon),finishes=orderedFinishes(catalog.finishes??[{id:'standard',name:'Original texture',available:true}]);
@@ -70,14 +75,16 @@ export function mountCustomizationMenu(parent,storage,onClose){
     $('#player-gloves').innerHTML='<option value="outfit">CIA gloves</option>'+choices.map(g=>`<option value="${g.id}">${g.name}</option>`).join('');
     if(value.gloves!=='outfit'&&!choices.some(g=>g.id===value.gloves))value.gloves='outfit';$('#player-gloves').value=value.gloves;
   }
-  function currentColor(){return colorTarget==='uniform'?value:value.accessoryColors[colorTarget];}
+  function currentColor(){return colorTarget==='player'?{tint:value.playerColor,hue:110,saturation:0,lightness:50}:colorTarget==='uniform'?value:value.accessoryColors[colorTarget];}
+  function previewLook(){return colorTarget==='player'&&value.playerColor?paintPlayerColor(value,value.playerColor,{teams:false}):value;}
   function syncColorControls(){palette.sync(currentColor());}
   function partControls(parts=[]){
     if(!parts.length){$('.player-tint').hidden=true;$('#player-gloves').disabled=true;return;}
     $('#player-gloves').disabled=!parts.includes('gloves');
-    const available=parts.filter(p=>PLAYER_PART_NAMES[p]&&p!=='gear'&&p!=='helmet');if(!available.includes(colorTarget))colorTarget=available[0]??'uniform';
-    $('#player-color-target').innerHTML=available.map(p=>`<option value="${p}">${PLAYER_PART_NAMES[p]}</option>`).join('');$('#player-color-target').value=colorTarget;
-    $('.player-tint').hidden=!available.length;syncColorControls();rig?.setFocus?.(colorTarget);
+    const available=['player',...parts.filter(p=>PLAYER_PART_NAMES[p]&&p!=='gear'&&p!=='helmet')];
+    if(!available.includes(colorTarget))colorTarget='player';
+    $('#player-color-target').innerHTML=available.map(p=>`<option value="${p}">${p==='player'?'Player colour':PLAYER_PART_NAMES[p]}</option>`).join('');$('#player-color-target').value=colorTarget;
+    $('.player-tint').hidden=false;syncColorControls();rig?.setFocus?.(colorTarget==='player'?null:colorTarget);
   }
   function preview(options){cancelAnimationFrame(previewFrame);++generation;previewFrame=requestAnimationFrame(()=>performPreview(options));}
   async function performPreview({demo=true}={}){
@@ -90,7 +97,7 @@ export function mountCustomizationMenu(parent,storage,onClose){
     try{
       const current=()=>!disposed&&n===generation;
       const result=player?await mountPlayerPreview(canvas,entry,status,current,value,{weapon:catalog.weapons.find(w=>w.id===value.weapon),finish,head:[...catalog.players,...(catalog.heads??[])].find(h=>h.id===value.head),gloves:catalog.players.find(p=>p.id===value.gloves),hideBackpack:value.cape.style!=='none',fetchImpl:assetFetch,showcase:true}):await mountCustomizationPreview(canvas,entry,status,current,finish,{demo,fetchImpl:assetFetch});
-      if(!current()){result.dispose();return;}rig=result;rig.setAppearance?.(value);
+      if(!current()){result.dispose();return;}rig=result;rig.setAppearance?.(previewLook());
       if(player){partControls(result.parts);if(value.cape.style!=='none'){
         const THREE=await import('./vendor/three/three.module.js');if(!current())return;
         cape=mountLoadoutCape(THREE,rig,value.cape.style);const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -136,11 +143,11 @@ export function mountCustomizationMenu(parent,storage,onClose){
   skinSelect.onchange=e=>selectFinish(e.target.value);
   $('#player-head').onchange=e=>{value.head=e.target.value;eyeControls();render();preview();};
   $('#player-skin').onchange=e=>{value.operatorSkin=e.target.value;render();preview();};
-  $('#player-eye-color').oninput=e=>{value.zombieEyeColor=e.target.value;rig?.setAppearance?.(value);render();};
+  $('#player-eye-color').oninput=e=>{value.zombieEyeColor=e.target.value;rig?.setAppearance?.(previewLook());render();};
   $('#player-weapon').onchange=e=>{value.weapon=e.target.value;value.skin=value.weaponSkins[value.weapon]??'standard';render();preview();};
-  $('#player-color-target').onchange=e=>{colorTarget=e.target.value;syncColorControls();rig?.setFocus?.(colorTarget);};
+  $('#player-color-target').onchange=e=>{colorTarget=e.target.value;syncColorControls();rig?.setFocus?.(colorTarget==='player'?null:colorTarget);rig?.setAppearance?.(previewLook());};
   $('#player-gloves').onchange=e=>{value.gloves=e.target.value;colorTarget='gloves';render();preview();};
-  $('#player-original').onclick=()=>{Object.assign(value,{tint:null,hue:110,saturation:0,lightness:50,zombieEyeColor:'#8fffd2'});for(const c of Object.values(value.accessoryColors))Object.assign(c,{tint:null,hue:110,saturation:0,lightness:50});eyeControls();syncColorControls();rig?.setAppearance?.(value);render();};
+  $('#player-original').onclick=()=>{Object.assign(value,{tint:null,hue:110,saturation:0,lightness:50,zombieEyeColor:'#8fffd2',playerColor:null});writeStoredPlayerColor(storage,'');for(const c of Object.values(value.accessoryColors))Object.assign(c,{tint:null,hue:110,saturation:0,lightness:50});eyeControls();syncColorControls();rig?.setAppearance?.(previewLook());render();};
   $('#export').onclick=()=>downloadEmblemFile(new Blob([exportEmblemProject(value)],{type:'application/json'}),'cod-city-emblem.json');
   parent.querySelectorAll('[data-image-export]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const type=b.dataset.imageExport;downloadEmblemFile(await exportEmblemImage(value,catalog.images,{type}),'cod-city-emblem.'+type);$('#custom-feedback').textContent='Exported '+type.toUpperCase();}catch{$('#custom-feedback').textContent='Export failed: an emblem image is unavailable.';}finally{if(!disposed)b.disabled=false;}});
   $('#import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>EMBLEM_PROJECT_LIMIT)throw Error();const data=importEmblemProject(await file.text());value=normalizeCustomization({...value,emblem:data.emblem,playercard:data.playercard});editor.setEmblem(value.emblem);$('#card-name').value=value.playercard.name;$('#card-clan').value=value.playercard.clan;render();$('#custom-feedback').textContent='Project loaded · '+value.emblem.layers.length+' layers';}catch{$('#custom-feedback').textContent='Invalid emblem project · JSON only, maximum 128 KB';}e.target.value='';};

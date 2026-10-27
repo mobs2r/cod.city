@@ -32,6 +32,7 @@ import { createRemoteInterpolation } from './remote-interpolation.mjs';
 import { createClientPrediction, predictionMovementCommand } from './client-prediction.mjs';
 import { startDedicatedMovement } from './dedicated-predict.mjs';
 import { dedicatedCommand } from './dedicated-client.mjs';
+import { packPlayerColor, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
 import { commandFor, idleInput } from './dedicated-edges.mjs';
 import { DEDICATED_DT } from './net-clock.mjs';
 import { weaponMoveScale } from './weapon-speed.mjs';
@@ -45,7 +46,7 @@ import { weaponMoveScale } from './weapon-speed.mjs';
 export function createDedicatedAdapter() {
   let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii, gunView;
   const guns = bindGunAudio();
-  let operatorBodies=null, identity=null, killFeed=[];
+  let operatorBodies=null, identity=null, killFeed=[], chosen=packPlayerColor(readStoredPlayerColor(globalThis.localStorage));
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null, swayBlend = 0;
   let hudView, weaponEvents, unsubscribe, THREE = null;
   const grenadeMeshes = new Map(), predictedGrenades = [];
@@ -358,7 +359,7 @@ export function createDedicatedAdapter() {
       const players = (snap?.players ?? []).map(p => {
         const drawn = p.id === you ? p : shownPlayer(p);
         return {
-        id: p.id, name: p.name || 'Player', clan: '', team: p.team, side: zombies ? 'allies' : p.team === 1 ? 'axis' : p.team === 0 ? 'allies' : p.id,
+        id: p.id, name: p.name || 'Player', clan: '', color: unpackPlayerColor(p.pc) ?? (p.id === you ? unpackPlayerColor(chosen) : null), team: p.team, side: zombies ? 'allies' : p.team === 1 ? 'axis' : p.team === 0 ? 'allies' : p.id,
         score: (p.kills ?? 0), kills: p.kills ?? 0, deaths: p.deaths ?? 0,
         alive: (p.health ?? 1) > 0 && p.out !== true, downed: !!drawn.downed || (drawn.health ?? p.health ?? 1) <= 0,
         position: drawn.position, you: p.id === you, friendly: p.id !== you && (zombies || (!ffa && p.team != null && p.team === me?.team)),
@@ -369,6 +370,7 @@ export function createDedicatedAdapter() {
       return { playlist: snap?.mode ?? 'tdm', ffa, clock: '', scores: ffa ? null : [allies, axis], feed: killFeed.filter(entry => entry.until > now), players };
     },
     setCaptured(captured) { if (hud) { hud.querySelector('[data-capture]').hidden = captured; hud.parentElement?.classList.toggle('is-captured', captured); } if (!captured) resetInput(); else audio?.resume(); },
+    setPlayerColor(hex) { chosen = packPlayerColor(hex); client?.setPlayerColor?.(hex); },
     step() {},
     render(frame) {
       if (failure) throw failure;
@@ -406,8 +408,10 @@ export function createDedicatedAdapter() {
       const feet = frame.state.position.map((n, i) => n + offset[i]);
       const camera = { ...frame.camera, position: feet.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: viewmodelFov(shownName, swayBlend) };
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
+      const teams = snapshot.mode === 'tdm';
+      const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
       const local={...p,position:feet,velocity:frame.state.velocity,stance:frame.state.stance,sprint:frame.state.sprint,dive:frame.state.dive,yaw:frame.camera.yaw,pitch:frame.camera.pitch};
-      operatorBodies?.step(dt,{...visual(local),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>visual(shownPlayer(other))));
+      operatorBodies?.step(dt,{...visual(local),appearance:wear(identity?.appearance,p.pc??chosen,p.team??0),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>{const shown=visual(shownPlayer(other));return {...shown,appearance:wear(null,other.pc,other.team??0)};}));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       try { gunView?.sync(snapshot.gunDrops ?? [], camera); } catch (error) { console.error(error); }
       syncPredictedGrenades(snapshot.grenades, dt, request => session?.trace?.(request));

@@ -8,6 +8,7 @@
 // this can only launch through the explicitly labelled local-development path.
 import { loadNativeKinoSession, verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createMatchRecorder } from './match-results.mjs';
+import { createPlayerColorSender, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
 import { createMatchPresentation } from './match-presentation.mjs';
 import { postGamePlayers } from './lineup-cosmetics.mjs';
 import { resolveWeaponCosmetic, applyWeaponFinish } from '../weapon-cosmetics.mjs';
@@ -178,6 +179,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null, bottleView=null;
   let operatorBodies=null, identity=null, playerGuns=null, gunView=null, gunRevision=-1;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
+  let colors = createPlayerColorSender(null, readStoredPlayerColor(globalThis.localStorage));
   const guns = bindGunAudio();
   // AI hooks: game events (ai-hooks.mjs) and the player's health.
   // Loopback test hook (fire()): see debug-fire.mjs.
@@ -639,6 +641,8 @@ export function createKinoAdapter({pillApi=null}={}) {
       nativeMovement = createNativeMovement(runtime, session.executables.dol, session.executables.rel);
       // Co-op: the lobby's zombies match (host runs the AI); each player takes the next initial_spawn_points struct.
       const net = netLink, coopNet = isKinoCoopNet(net) ? net : null, coopIndex = coopNet ? Math.max(0, coopNet.players.findIndex(p => p.id === coopNet.you)) : 0;
+      colors = createPlayerColorSender(coopNet ? data => coopNet.relay('color', data) : null, readStoredPlayerColor(globalThis.localStorage));
+      colors.announce();
       const coopHost = !coopNet || coopNet.players.find(p => p.id === coopNet.you)?.host !== false;
       const spawn = entities.spawns[coopIndex % entities.spawns.length]; spawnPoint = spawn;
       // World + script_brushmodel clipping (doors, boards, clips) with the
@@ -785,7 +789,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         setLoading('Joining co-op match…', .98);
         const [playerMotion, zombieMotions] = await Promise.all([loadMpPlayerMotion().catch(error => { console.error(error); return null; }), coopHost ? null : loadKinoCoopMotions().catch(error => { console.error(error); return null; })]);
         coop = createKinoCoop({ net: coopNet, actors: actorService, playerMotion, zombieMotions, game: {emote:()=>operatorBodies?.emote,weaponFinish:()=>shown?.finishId,
-          appearance:config.player.appearance,visualBodyReady:id=>operatorBodies?.ready(id),
+          appearance:config.player.appearance,playerColor:()=>colors.pc,visualBodyReady:id=>operatorBodies?.ready(id),
           interactables, ai: () => ai, box: () => box, barriers: () => barriers, economy: () => economy, inventory: () => inventory, perks: () => perks, ctx,
           damageLocal: (amount, info) => damagePlayer(amount, info),
           receiveGrenade: (request, owner) => { const { name, ...flight } = request; throwables.throw(name, { ...flight, owner }); },
@@ -913,7 +917,8 @@ export function createKinoAdapter({pillApi=null}={}) {
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       try { gunView?.sync(playerGuns?.snapshot() ?? [], frame.camera); } catch (error) { console.error(error); }
       coop?.render(dt);
-      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},coop?.visualPlayers()??[]);
+      const wear = (base, pc) => wornAppearance(base, pc, { teams: false, team: 0 });
+      operatorBodies?.step(dt,{...pmove.getState(),appearance:wear(identity?.appearance,colors.pc),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},(coop?.visualPlayers()??[]).map(r=>({...r,appearance:wear(r.appearance,r.pc)})));
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance?.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance?.setPose(p.pose.origin, p.pose.angles, true);
@@ -974,14 +979,15 @@ export function createKinoAdapter({pillApi=null}={}) {
       const local = pmove?.getState?.();
       const me = identity ?? {};
       const styled = new Map((presentation?.players?.() ?? []).map(p => [p.id, p]));
-      const players = [{ id: coop?.localId ?? 'local', name: me.name ?? 'You', clan: me.clan ?? '', you: true, friendly: false, alive: !gameOver, downed: !!playerHealth.downed, position: local?.position ?? null, score: economy?.points ?? 0, kills: 0, deaths: 0, nameStyle: me.nameStyle ?? null, side: 'allies', team: 0 }];
+      const players = [{ id: coop?.localId ?? 'local', name: me.name ?? 'You', clan: me.clan ?? '', color: unpackPlayerColor(colors.pc), you: true, friendly: false, alive: !gameOver, downed: !!playerHealth.downed, position: local?.position ?? null, score: economy?.points ?? 0, kills: 0, deaths: 0, nameStyle: me.nameStyle ?? null, side: 'allies', team: 0 }];
       for (const mate of coop?.session?.teammates?.() ?? []) {
         const person = styled.get(mate.id);
-        players.push({ id: mate.id, name: mate.name || person?.name || 'Teammate', clan: person?.clan ?? '', you: false, friendly: !mate.out, alive: !mate.out, downed: !!mate.downed, position: mate.pos, score: mate.points ?? 0, kills: 0, deaths: 0, nameStyle: person?.nameStyle ?? null, side: 'allies', team: 0 });
+        players.push({ id: mate.id, name: mate.name || person?.name || 'Teammate', clan: person?.clan ?? '', color: unpackPlayerColor(mate.pc), you: false, friendly: !mate.out, alive: !mate.out, downed: !!mate.downed, position: mate.pos, score: mate.points ?? 0, kills: 0, deaths: 0, nameStyle: person?.nameStyle ?? null, side: 'allies', team: 0 });
       }
       return { playlist: 'zombies', ffa: true, clock: round ? `ROUND ${round}` : '', scores: null, feed: [], players };
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver); if (captured) audio?.resume(); },
+    setPlayerColor(hex) { colors.set(hex); },
     // Wii input options for the shared FPS input (match-runtime calls this).
     attachInput(input) {
       inputRef = input;

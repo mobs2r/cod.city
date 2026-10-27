@@ -15,18 +15,22 @@ import { directorSnapshotParts, createDirectorSnapshotAssembler } from './direct
 
 export const COOP_STATE_HZ = 20, COOP_SNAPSHOT_HZ = 10;
 import {readOperatorEmote} from '../operator-emotes.mjs';
+import { relayPlayerColor } from './player-color.mjs';
 const PART_BYTES = 3200; // well under the 4096-byte relay frame limit
 const finite3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v.map(n => Math.round(n * 10) / 10) : null;
 
+const packedColor = value => relayPlayerColor({ pc: value });
 export function coopStateMessage(s) {
+  const pc = packedColor(s.pc);
   return { pos: finite3(s.pos), vel: finite3(s.vel) ?? [0, 0, 0], yaw: Math.round((s.yaw ?? 0) * 10) / 10, pitch: Math.round((s.pitch ?? 0) * 10) / 10,
     stance: ['stand', 'crouch', 'prone'].includes(s.stance) ? s.stance : 'stand', weapon: String(s.weapon ?? '').slice(0, 32), ads: !!s.ads, firing: !!s.firing, sprint: !!s.sprint,
-    health: Math.max(0, Math.min(1000, Math.round(s.health ?? 0))), downed: !!s.downed, out: !!s.out, points: Math.max(0, Math.min(10000000, Math.round(s.points ?? 0))),...(s.appearance?{appearance:operatorAppearance(s.appearance)}:{}),...visualWeaponFinish(s.weaponFinish),...(readOperatorEmote(s.emote)?{emote:readOperatorEmote(s.emote)}:{}),...(s.perks?{perks:visualPerks(s.perks)}:{}) };
+    health: Math.max(0, Math.min(1000, Math.round(s.health ?? 0))), downed: !!s.downed, out: !!s.out, points: Math.max(0, Math.min(10000000, Math.round(s.points ?? 0))),...(pc == null ? {} : { pc }),...(s.appearance?{appearance:operatorAppearance(s.appearance)}:{}),...visualWeaponFinish(s.weaponFinish),...(readOperatorEmote(s.emote)?{emote:readOperatorEmote(s.emote)}:{}),...(s.perks?{perks:visualPerks(s.perks)}:{}) };
 }
 export function readCoopState(d) {
   const pos = finite3(d?.pos); if (!pos) return null;
+  const pc = packedColor(d?.pc);
   return { pos, vel: finite3(d.vel) ?? [0, 0, 0], yaw: Number.isFinite(d.yaw) ? d.yaw : 0, pitch: Number.isFinite(d.pitch) ? d.pitch : 0, stance: ['stand', 'crouch', 'prone'].includes(d.stance) ? d.stance : 'stand',
-    weapon: typeof d.weapon === 'string' ? d.weapon : '', ads: !!d.ads, firing: !!d.firing, sprint: !!d.sprint, health: Number.isFinite(d.health) ? d.health : 100, downed: !!d.downed, out: !!d.out, points: Number.isFinite(d.points) ? d.points : 0,...(d.appearance?{appearance:operatorAppearance(d.appearance)}:{}),...visualWeaponFinish(d.weaponFinish),...(readOperatorEmote(d.emote)?{emote:readOperatorEmote(d.emote)}:{}),...(d.perks?{perks:visualPerks(d.perks)}:{}) };
+    weapon: typeof d.weapon === 'string' ? d.weapon : '', ads: !!d.ads, firing: !!d.firing, sprint: !!d.sprint, health: Number.isFinite(d.health) ? d.health : 100, downed: !!d.downed, out: !!d.out, points: Number.isFinite(d.points) ? d.points : 0,...(pc == null ? {} : { pc }),...(d.appearance?{appearance:operatorAppearance(d.appearance)}:{}),...visualWeaponFinish(d.weaponFinish),...(readOperatorEmote(d.emote)?{emote:readOperatorEmote(d.emote)}:{}),...(d.perks?{perks:visualPerks(d.perks)}:{}) };
 }
 
 // Split a snapshot into relay parts: shared fields in each, actors divided.
@@ -63,7 +67,7 @@ export function createCoopSession({ net, actors = null, motion = null, bodyFor =
   const remotes = new Map();
   const hostId = net.players.find(p => p.host)?.id, pendingHits = new Map(), lastHitRequest = new Map();
   let hitSequence = 0;
-  let sendTimer = 0, snapTimer = 0, seq = 0, unsubscribe = () => {};
+  let sendTimer = 0, snapTimer = 0, seq = 0, unsubscribe = () => {}, sentPc;
   const assemble = directorSnapshots ? createDirectorSnapshotAssembler() : createSnapshotAssembler();
   function remote(id) {
     if (!remotes.has(id)) remotes.set(id, { id, name: net.players.find(p => p.id === id)?.name ?? 'Player', state: null, handle: null, spawning: false, shown: null, time: 0, remap: null });
@@ -85,7 +89,8 @@ export function createCoopSession({ net, actors = null, motion = null, bodyFor =
   function onRelay(msg) {
     if (!msg || msg.from === localId || !net.players.some(p => p.id === msg.from)) return;
     const d = msg.data ?? {};
-    if (msg.kind === 'state') { const s = readCoopState(d); if (s) { const r = remote(msg.from); r.state = s; ensureBody(r); } }
+    if (msg.kind === 'color') { const pc = relayPlayerColor(d); if (pc != null) remote(msg.from).pc = pc; }
+    else if (msg.kind === 'state') { const s = readCoopState(d); if (s) { const r = remote(msg.from); if (s.pc != null) r.pc = s.pc; r.state = s; ensureBody(r); } }
     else if (msg.kind === 'zsnap' && !isHost && msg.from === hostId) { const snap = assemble(d); if (snap) onSnapshot(snap); }
     else if (msg.kind === 'zhit' && isHost) {
       // Requests travel over an ordered socket. Never apply one twice.
@@ -116,10 +121,16 @@ export function createCoopSession({ net, actors = null, motion = null, bodyFor =
       return [...remotes.values()].filter(r => r.state).map(r => ({ id: r.id, name: r.name, position: r.state.pos, origin: r.state.pos, health: r.state.health, downed: r.state.downed, targetable: !r.state.out, points: r.state.points }));
     },
     // Teammates for revive checks / HUD.
-    teammates() { return [...remotes.values()].filter(r => r.state).map(r => ({ id: r.id, name: r.name, ...r.state })); },
+    teammates() { return [...remotes.values()].filter(r => r.state).map(r => ({ id: r.id, name: r.name, ...r.state, ...(r.pc == null ? {} : { pc: r.pc }) })); },
     step(dt, local, { snapshot = null } = {}) {
       sendTimer -= dt;
-      if (sendState && sendTimer <= 0) { sendTimer = 1 / COOP_STATE_HZ; net.relay('state', coopStateMessage(local)); }
+      if (sendState && sendTimer <= 0) {
+        sendTimer = 1 / COOP_STATE_HZ;
+        const payload = { ...local };
+        if (!(Number.isInteger(payload.pc) && payload.pc !== sentPc)) delete payload.pc;
+        else sentPc = payload.pc;
+        net.relay('state', coopStateMessage(payload));
+      }
       if (isHost && snapshot) {
         snapTimer -= dt;
         if (snapTimer <= 0) { snapTimer = 1 / COOP_SNAPSHOT_HZ; try { publishSnapshot(snapshot()); } catch (error) { console.error(error); } }

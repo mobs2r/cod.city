@@ -6,6 +6,7 @@
 // authoritative (MATCHMAKING.md); a server authority replaces this before
 // public play.
 import { stateMessage, readState } from './match-net.mjs';
+import { relayPlayerColor } from './player-color.mjs';
 import { selectPlayerClip, DEATHS } from './mp-player-anim.mjs';
 import * as THREE from '../vendor/three/three.module.js';
 import {loadOperatorEmotes,createEmoteRetargeter} from '../operator-emotes.mjs';
@@ -39,7 +40,7 @@ function readCam(cam) {
 export const roleFromLobby = net => id => net?.players?.find(p => p.id === id)?.role ?? 'player';
 export function createMpNetMatch({ net, localId, actors = null, motion = null, bodies = TEAM_BODIES, stats, rules, random = Math.random, roleOf = roleFromLobby(net), onLocalDeath = () => {}, onLocalRespawn = () => {}, onFeed = () => {}, onDamage = () => {}, onAssist = () => {}, roundSurvival = false, canRespawn = () => true }) {
   const remotes = new Map(), actorToPlayer = new Map(), isDirector = id => roleOf(id) === 'director';
-  let maxHealth = MP_MAX_HEALTH, health = MP_MAX_HEALTH, alive = true, deadFor = 0, sendTimer = 0, unsubscribe = () => {}, sinceDamage = Infinity;
+  let maxHealth = MP_MAX_HEALTH, health = MP_MAX_HEALTH, alive = true, deadFor = 0, sendTimer = 0, unsubscribe = () => {}, sinceDamage = Infinity, sentPc;
   const damagedBy = new Map();
   const team = id => rules()?.players.get(id)?.team;
   function remote(id) {
@@ -69,7 +70,8 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
   function onRelay(msg) {
     if (!msg || msg.from === localId || (net && !net.players.some(p => p.id === msg.from))) return;
     const r = remote(msg.from), d = msg.data ?? {};
-    if (msg.kind === 'state') { const s = readState(d); if (s) { r.state = s; if (!s.alive) r.alive = false; ensureActor(r); } }
+    if (msg.kind === 'color') { const pc = relayPlayerColor(d); if (pc != null) r.pc = pc; }
+    else if (msg.kind === 'state') { const s = readState(d); if (s) { if (s.pc != null) r.pc = s.pc; r.state = s; if (!s.alive) r.alive = false; ensureActor(r); } }
     else if (msg.kind === 'hit' && d.target === localId && alive && !isDirector(localId)) {
       if (roundSurvival && !isDirector(msg.from)) return;
       // The host runs the multiplayer bots: its hits may name the bot that fired (mp-bot-match.mjs).
@@ -148,7 +150,14 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
         if (!roundSurvival && deadFor >= RESPAWN_SECONDS && canRespawn() && rules()?.respawn(localId) !== false) { alive = true; health = maxHealth; sinceDamage = 0; damagedBy.clear(); const spawn = onLocalRespawn(); net?.relay('respawn', { spawn: spawn?.origin ?? null }); }
       }
       sendTimer -= dt;
-      if (net && sendTimer <= 0) { sendTimer = 1 / STATE_HZ; net.relay('state', stateMessage({ ...local, health, alive })); }
+      if (net && sendTimer <= 0) {
+        sendTimer = 1 / STATE_HZ;
+        const payload = { ...local, health, alive };
+        // The packed colour rides the first state and later states only when it changes.
+        if (!(Number.isInteger(payload.pc) && payload.pc !== sentPc)) delete payload.pc;
+        else sentPc = payload.pc;
+        net.relay('state', stateMessage(payload));
+      }
     },
     // Host-run bots hit the host's own player here (no relay); ignored while dead.
     damageLocal(amount, killer = null, weapon = '', location = 'torso_upper', cam = null) {
