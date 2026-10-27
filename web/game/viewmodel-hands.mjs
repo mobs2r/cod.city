@@ -489,7 +489,23 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       for (let i = 0; i < pack.boneNames.length; i++) { const at = i * 8; bones[i].matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); bones[i].matrixWorldNeedsUpdate = true; }
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;
     };
-    const tagOrigin = () => idle.slice(weaponTag * 8 + 4, weaponTag * 8 + 7);
+    const idleTag = [0, 0, 0], originBuf = [0, 0, 0], spunBuf = [0, 0, 0], quatBuf = [0, 0, 0, 1];
+    const tagOrigin = () => {
+      const at = weaponTag * 8 + 4;
+      idleTag[0] = idle[at]; idleTag[1] = idle[at + 1]; idleTag[2] = idle[at + 2];
+      return idleTag;
+    };
+    const fillOrigin = (weapon, aimBlend) => {
+      if (/^zombie_perk_bottle_/.test(weapon)) {
+        originBuf[0] = -VIEWMODEL_OFFSET[0]; originBuf[1] = -VIEWMODEL_OFFSET[1]; originBuf[2] = -VIEWMODEL_OFFSET[2];
+      } else {
+        const idleAim = 1 - aimBlend;
+        originBuf[0] = -idleTag[0] * idleAim - VIEWMODEL_OFFSET[0] * aimBlend;
+        originBuf[1] = -idleTag[1] * idleAim - VIEWMODEL_OFFSET[1] * aimBlend;
+        originBuf[2] = -idleTag[2] * idleAim - VIEWMODEL_OFFSET[2] * aimBlend;
+      }
+      return originBuf;
+    };
     function measureSights(){
       if(!adsPose)return;
       const profile = weaponAdsProfile(entry.id);
@@ -561,14 +577,15 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       if(adsPose&&aim>0&&frame.action==='fire'&&(!actions.ads_fire||actions.ads_fire===actions.fire)){
         for(let i=0;i<pack.boneNames.length;i++){const at=i*8;adsFrom.fromArray(idle,at).normalize();adsTo.fromArray(adsPose,at).normalize();adsDelta.copy(adsTo).multiply(adsFrom.invert());if(adsDelta.w<0)adsDelta.set(-adsDelta.x,-adsDelta.y,-adsDelta.z,-adsDelta.w);adsTo.copy(adsDelta);adsDelta.copy(identity).slerp(adsTo,aim);adsRotation.fromArray(pose,at).normalize().premultiply(adsDelta).toArray(pose,at);for(let k=4;k<7;k++)pose[at+k]+=(adsPose[at+k]-idle[at+k])*aim;}
       }
-      const origin = handViewOrigin(entry.id, [...tagOrigin()], aim);
+      tagOrigin();
+      const origin = fillOrigin(entry.id, aim);
       if (sightFix && aim > 0) {
         sightQuat.fromArray(sightFix.q);
         blendedQuat.identity().slerp(sightQuat, aim);
-        const spun = applyQuat(blendedQuat.toArray(), origin);
+        const spun = applyQuat(blendedQuat.toArray(quatBuf), origin, spunBuf);
         root.quaternion.copy(blendedQuat);
         root.position.set(spun[0] + sightFix.t[0] * aim, spun[1] + sightFix.t[1] * aim, spun[2] + sightFix.t[2] * aim);
-      } else { root.quaternion.identity(); root.position.set(...origin); }
+      } else { root.quaternion.identity(); root.position.set(origin[0], origin[1], origin[2]); }
       bones.forEach((b, i) => { const at = i * 8; b.matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); b.matrixWorldNeedsUpdate = true; });
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;
       root.updateMatrixWorld(true);

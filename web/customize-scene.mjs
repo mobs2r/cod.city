@@ -45,8 +45,8 @@ function previewAppearance(appearance, plugins) {
 export function mountCustomizeScene(canvas, { storage = null, profile = null, maps = [], appearance = null, mode = 'menu', plugins = null, onCaption = () => {} } = {}) {
   const noop = { dispose() {}, ready: Promise.resolve(null), stage: null, setLook() {}, playEmote() {}, setPlugins() {} };
   if (!canvas) return noop;
-  let disposed = false, running = false, frame = 0, booted = false, queued = null, renderer = null, rig = null, cape = null, skinPiece = null, THREE = null;
-  let scene = null, camera = null, observer = null, catalog = null;
+  let disposed = false, running = false, frame = 0, booted = false, queued = null, renderer = null, rig = null, cape = null, skinPiece = null, THREE = null, skinKey = '';
+  let scene = null, camera = null, observer = null, classWatch = null, catalog = null;
   const disposables = [];
   let generation = 0, bodyKey = '', emote = null, emoteSeq = 0, time = 0, yaw = -0.65, pitch = 0.18, distance = 118, dragging = false;
   let look = appearance || readCustomization(storage);
@@ -58,6 +58,10 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
   const { signal } = events;
   const budget = readCustomizeBudget(storage, mode);
   const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
+  const matchLive = () => {
+    const body = canvas.ownerDocument?.body;
+    return !!body && (body.classList.contains('in-match') || body.classList.contains('in-game') || body.classList.contains('match-loading'));
+  };
   const ready = new Promise(resolve => { signal.addEventListener('abort', () => resolve(stage), { once: true }); canvas.addEventListener('codcity-customize-ready', () => resolve(stage), { once: true }); });
   const handle = {
     get stage() { return stage; },
@@ -100,6 +104,9 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
     if (!rig?.root || !THREE) return;
     const plugin = pluginSet?.skinTone;
     const tone = headAllowsSkinTone(look.head) ? (look.skinTone || null) : null;
+    const key = `${tone || ''}|${plugin?.configureSkinTone ? 1 : 0}|${plugin?.applySkinTone ? 1 : 0}`;
+    if (key === skinKey) return;
+    skinKey = key;
     if (plugin?.configureSkinTone && plugin?.applySkinTone) {
       let hooked = false;
       rig.root.traverse(node => {
@@ -167,6 +174,7 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
     const current = () => !disposed && mine === generation;
     skinPiece?.dispose?.();
     skinPiece = null;
+    skinKey = '';
     cape?.dispose?.();
     cape = null;
     rig?.dispose?.();
@@ -225,6 +233,8 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
     cancelAnimationFrame(frame);
     events.abort();
     observer?.disconnect();
+    classWatch?.disconnect();
+    classWatch = null;
     skinPiece?.dispose?.();
     skinPiece = null;
     cape?.dispose?.();
@@ -260,7 +270,7 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
       pluginSet ??= await detectCustomizePlugins();
       if (disposed) return;
       try { catalog = await loadCustomizationCatalog(); } catch { catalog = null; }
-      if (disposed) return;
+      if (disposed || matchLive()) { if (matchLive() && !disposed) teardown(); return; }
       stage = resolveCustomizeStage({ profile, maps, weapons: catalog?.weapons ?? [], weaponsKnown: true });
       canvas.dataset.map = stage.map.mapId || stage.map.id || '';
       canvas.dataset.weapon = stage.weapon.id || '';
@@ -288,6 +298,7 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
       booted = true;
       if (queued) await applyLook(queued);
       canvas.dispatchEvent(new Event('codcity-customize-ready'));
+      if (matchLive()) { if (!disposed) teardown(); return; }
       if (!disposed) start();
     } catch (error) {
       if (!disposed) {
@@ -394,6 +405,7 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
 
   function loop(now) {
     if (!running || disposed) return;
+    if (matchLive()) { teardown(); return; }
     const dt = Math.min(0.05, (now - (loop.then ?? now)) / 1000) || 0;
     loop.then = now;
     time += dt;
@@ -425,7 +437,10 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
   }
 
   function start() {
-    if (running || disposed || budget.mode === 'still') return;
+    if (running || disposed || budget.mode === 'still' || matchLive()) {
+      if (matchLive() && !disposed) teardown();
+      return;
+    }
     running = true;
     loop.then = performance.now();
     frame = requestAnimationFrame(loop);
@@ -433,18 +448,26 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
   function stop() { running = false; cancelAnimationFrame(frame); }
 
   function observe() {
-    const onVis = () => { if (document.hidden) stop(); else if (canvas.getClientRects().length) start(); };
-    document.addEventListener('visibilitychange', onVis, { signal });
+    const doc = canvas.ownerDocument;
+    const onVis = () => { if (matchLive()) teardown(); else if (doc.hidden) stop(); else if (canvas.getClientRects().length) start(); };
+    doc.addEventListener('visibilitychange', onVis, { signal });
+    doc.addEventListener('codcity:match-start', () => teardown(), { signal });
+    if (doc.body && typeof MutationObserver === 'function') {
+      classWatch = new MutationObserver(() => { if (matchLive()) teardown(); });
+      classWatch.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
+    }
     const dialog = canvas.closest('dialog');
-    dialog?.addEventListener('toggle', () => { if (dialog.open) start(); else stop(); }, { signal });
+    dialog?.addEventListener('toggle', () => { if (matchLive()) teardown(); else if (dialog.open) start(); else stop(); }, { signal });
     if (typeof IntersectionObserver === 'function') {
       observer = new IntersectionObserver(entries => {
-        if (entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0)) start();
+        if (matchLive()) teardown();
+        else if (entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0)) start();
         else stop();
       }, { threshold: [0, 0.01] });
       observer.observe(canvas);
     }
-    if (!document.hidden && canvas.getClientRects().length) start();
+    if (matchLive()) { teardown(); return; }
+    if (!doc.hidden && canvas.getClientRects().length) start();
   }
 }
 

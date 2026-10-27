@@ -98,6 +98,7 @@ export function configureSkinTone(THREE, material) {
 }
 
 export function applySkinTone(root, tone) {
+  if (root?.userData?.zombie === true || root?.userData?.kind === 'zombie') return;
   root?.traverse?.(node => {
     const list = node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
     for (const material of list) material?.userData?.applySkinTone?.(tone);

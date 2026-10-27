@@ -24,7 +24,7 @@ export async function loadKinoActorData(fetcher = fetch) {
 export function createActorService({ THREE, scene, session, actors, makeTexture, materialPresentation, idStart = 1 }) {
   const COLOR_MAP = 2695565377, live = new Map(), meshCache = new Map();
   let nextId = idStart;
-  const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), yawAxis = new THREE.Vector3(0, 0, 1);
 
   // One skinned geometry set per character model (shared by every instance).
   function buildModel(name) {
@@ -89,6 +89,9 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
   // hittable: false (co-op teammates) keeps the body out of bullet tests.
   async function spawn({ model: bodyName, attachments = [], origin = [0, 0, 0], yaw = 0, hittable = true,appearance=null }) {
     const root = new THREE.Group(); root.matrixAutoUpdate = false; scene.add(root);
+    const zombie = /zombie|hellhound|quad/i.test(String(bodyName || '')) || appearance?.kind === 'zombie' || appearance?.zombie === true;
+    root.userData.zombie = zombie;
+    if (zombie) root.userData.kind = 'zombie';
     const body = instantiate(buildModel(bodyName), root,appearance);
     const attached = attachments.map(name => ({ name, part: instantiate(buildModel(name), root,appearance), visible: true }));
     const id = nextId++;
@@ -97,7 +100,7 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
     const handle = {
       id, model: bodyName, hittable, skeleton: { names: body.model.data.bones, parents: body.model.data.parents, bind: body.model.data.bind },
       origin: origin.slice(), yaw,
-      setTransform(o, y) { handle.origin = o.slice(); handle.yaw = y; const r = y * Math.PI / 180; tmpQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), r); root.matrix.compose(tmpP.set(o[0], o[1], o[2]), tmpQ, one); root.matrixWorldNeedsUpdate = true; root.updateMatrixWorld(true); },
+      setTransform(o, y) { const origin = handle.origin; origin[0] = o[0]; origin[1] = o[1]; origin[2] = o[2]; handle.yaw = y; tmpQ.setFromAxisAngle(yawAxis, y * Math.PI / 180); root.matrix.compose(tmpP.set(o[0], o[1], o[2]), tmpQ, one); root.matrixWorldNeedsUpdate = true; root.updateMatrixWorld(true); },
       // Model-space pose for the body skeleton; attachments follow by bone name.
       setPose(pose) {
         if (!(pose instanceof Float32Array) || pose.length !== body.bones.length * 8) throw new Error('Actor pose bone count mismatch.');

@@ -571,7 +571,16 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const flash = new THREE.PointLight(0xffc070, 0, 60, 2); viewScene.add(flash);
   const viewmodelMount = new THREE.Group(); viewmodelMount.position.set(...VIEWMODEL_OFFSET); viewScene.add(viewmodelMount);
   const pillMount=new THREE.Group();viewScene.add(pillMount);let pillAmount=0;
-  const mountViewmodel = root => { viewmodelMount.clear(); if (!root) return; tuneViewmodelTree(root, viewEnvironment); viewmodelMount.add(root); };
+  let mountedViewmodel = undefined;
+  const mountViewmodel = root => {
+    const next = root || null;
+    if (next === mountedViewmodel && (next === null || next.parent === viewmodelMount)) return;
+    viewmodelMount.clear();
+    mountedViewmodel = next;
+    if (!next) return;
+    tuneViewmodelTree(next, viewEnvironment);
+    viewmodelMount.add(next);
+  };
   if (viewmodel?.root) mountViewmodel(viewmodel.root);
   let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now(), emoteCameraActive = false, emoteBlend = 0, lastEmoteCamera = null, emoteOperator = null, firstPersonOperator = null;
   const cameraFrameBasis = { position: null, forward: null };
@@ -581,7 +590,8 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const emotePosition = new THREE.Vector3(), emoteDirection = new THREE.Vector3();
   const muzzleGlow=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xffd887,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
   viewScene.add(muzzleGlow);resources.push(muzzleGlow.geometry,muzzleGlow.material);muzzleGlow.visible=false;
-  const flashPoint=new THREE.Vector3();
+  const flashPoint=new THREE.Vector3(), lookTarget = new THREE.Vector3();
+  const placedMotion = [0, 0, 0], placedOffset = [0, 0, 0];
   const overhead = new THREE.OrthographicCamera(-1000, 1000, 1000, -1000, 1, 20000); overhead.up.set(0, 1, 0);
   const cutaway = new THREE.Plane(new THREE.Vector3(0, 0, -1), 110);
   const verticalFov = (horizontalDeg4x3, aspect) => 2 * Math.atan(Math.tan(horizontalDeg4x3 * Math.PI / 360) / (4 / 3)) * 180 / Math.PI;
@@ -594,10 +604,10 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     setViewmodelOffset(x, y, z) { viewmodelMount.position.set(x, y, z); },
     setPresentation(next = {}) { Object.assign(presentation, next); if (next.offset) presentation.offset = next.offset.slice(); },
     setViewmodelMotion({ offset, angles }) {
-      const extra = presentation.offset ?? [0, 0, 0];
-      const placed = VIEWMODEL_OFFSET.map((n, i) => n + offset[i] + (extra[i] ?? 0) - (i === 2 ? pillAmount * 13 : 0));
-      if (!presentation.rightHand) placed[1] *= -1;
-      viewmodelMount.position.set(...placed);
+      const extra = presentation.offset ?? placedOffset;
+      for (let i = 0; i < 3; i++) placedMotion[i] = VIEWMODEL_OFFSET[i] + offset[i] + (extra[i] ?? 0) - (i === 2 ? pillAmount * 13 : 0);
+      if (!presentation.rightHand) placedMotion[1] *= -1;
+      viewmodelMount.position.set(placedMotion[0], placedMotion[1], placedMotion[2]);
       viewmodelMount.rotation.set(...angles, 'ZYX');
       viewmodelMount.scale.set(1, presentation.rightHand ? 1 : -1, 1);
       viewPitch = viewmodelMount.rotation.y;
@@ -671,7 +681,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       if (pose && emoteBlend > .001) camera.position.lerp(emotePosition.fromArray(pose.position), emoteBlend);
       const direction = emoteDirection.fromArray(f);
       if (pose && emoteBlend > .001) direction.lerp(emotePosition.fromArray(pose.forward), emoteBlend).normalize();
-      camera.lookAt(camera.position.clone().add(direction));
+      camera.lookAt(lookTarget.copy(camera.position).add(direction));
       cameraFrameBasis.position = [x, y, z];
       cameraFrameBasis.forward = [f[0], f[1], f[2]];
       feelLayer.noteBasis(cameraFrameBasis.position, cameraFrameBasis.forward);
