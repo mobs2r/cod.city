@@ -1,5 +1,7 @@
 export const CAPE_COLORS = Object.freeze({ crimson: '#8c1f3f', midnight: '#1f2b4d', neon: '#00e5ff', money: '#2e7d32', gilded: '#d4af37', 'lava-lamp': '#ff2d95', ectoplasm: '#39ff14', 'black-budget': '#0d0d0d', 'developer-spectrum': '#ffffff' });
 import { createCapeCloth } from './cape-cloth.mjs';
+import { CAPE_BONES, poseCapeFrame, settleCapePoints, capeUsesCloth, noteCapeCrowd } from './cape-clearance.mjs';
+import { currentFeel, liveHints } from './game/feel-settings.mjs';
 export const spectrumHue = (row, seconds = 0) => ((row * .8 + seconds / 18) % 1 + 1) % 1;
 const COLUMNS = 24, ROWS = 32;
 function capeShape(column, row) {
@@ -76,6 +78,27 @@ export function fitCapeGrid(surfaces, columns = COLUMNS, rows = ROWS) {
   });
   return rest;
 }
+// Shoulder rows blend toward the neck. The rest of the sheet is skinned to the
+// upper spine (j_spine4), not the hips or the character root.
+export function poseCapeAnchors(THREE, rest, spine, neck, columns = COLUMNS, rows = ROWS) {
+  const point = new THREE.Vector3(), neckPoint = new THREE.Vector3(), width = columns + 1, anchors = new Array(rest.length);
+  for (let i = 0; i < rest.length; i++) {
+    const row = Math.floor(i / width) / rows, blend = Math.max(0, 1 - row / .15);
+    point.fromArray(rest[i]).applyMatrix4(spine);
+    neckPoint.fromArray(rest[i]).applyMatrix4(neck);
+    anchors[i] = point.lerp(neckPoint, blend * blend).toArray();
+  }
+  return anchors;
+}
+function capeJoints(rig, target) {
+  const joints = {};
+  if (typeof rig.posedMatrix !== 'function') return joints;
+  for (const [key, bone] of CAPE_BONES) {
+    const matrix = rig.posedMatrix(bone, target);
+    if (matrix) joints[key] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]];
+  }
+  return joints;
+}
 export function mountLoadoutCape(THREE, rig, style) {
   if (!style || style === 'none') return null;
   if (!CAPE_COLORS[style]) throw Error('Equipped cape is not available for preview');
@@ -87,7 +110,7 @@ export function mountLoadoutCape(THREE, rig, style) {
   const spectrum = style === 'developer-spectrum' ? new Float32Array(position.count * 3) : null;
   const spectrumColor = spectrum ? new THREE.Color() : null;
   if (spectrum) { geometry.setAttribute('color', new THREE.BufferAttribute(spectrum, 3)); material.vertexColors = true; }
-  const spine = new THREE.Matrix4(),neck=new THREE.Matrix4(), inverse = new THREE.Matrix4(), hips = new THREE.Matrix4(), point = new THREE.Vector3(), hipPoint = new THREE.Vector3(),neckPoint=new THREE.Vector3();
+  const spine = new THREE.Matrix4(), neck = new THREE.Matrix4(), posed = new THREE.Matrix4(), point = new THREE.Vector3();
   const rest = fitCapeGrid(rig.capeBody.surfaces);
   const cloth = createCapeCloth(rest,{pinnedRows:2}), anchors = rest.map(p=>p.slice());
   const collar=new THREE.Group();collar.name='cape-shoulder-tabs';collar.matrixAutoUpdate=false;rig.root.add(collar);
@@ -98,30 +121,36 @@ export function mountLoadoutCape(THREE, rig, style) {
   // forms a necklace in front of the jacket/bandana.
   for(const side of [-1,1])cord([[back,side*4.2,59.5],[back+1.1,side*5.4,59.1],[back+1.8,side*5.8,58.1]],.22);
   let last = null,lastAnchor=null;
-  const update = (seconds,{staticPose=false}={}) => {
+  const update = (seconds, { staticPose = false, stiff = false, emote = null, pointer = false, reducedMotion = false, crowd: crowdOption = null } = {}) => {
     rig.attachmentMatrix('j_spine4', spine);
-    rig.attachmentMatrix('j_neck',neck);collar.matrix.copy(neck);collar.matrixWorldNeedsUpdate=true;
-    rig.attachmentMatrix('j_mainroot', hips); inverse.copy(spine).invert();
-    for(let i=0;i<rest.length;i++){const row=Math.floor(i/(COLUMNS+1))/ROWS,blend=Math.max(0,1-row/.15);point.fromArray(rest[i]).applyMatrix4(spine);neckPoint.fromArray(rest[i]).applyMatrix4(neck);anchors[i]=point.lerp(neckPoint,blend*blend).toArray();}
-    const anchor=anchors[Math.floor(COLUMNS/2)],jump=lastAnchor&&Math.hypot(...anchor.map((v,k)=>v-lastAnchor[k]))>6;
-    if(last === null || seconds === 0 || seconds-last > .5 || seconds < last||jump) cloth.reset(anchors);
-    lastAnchor=anchor.slice();
-    const dt = last === null ? 0 : Math.max(0,Math.min(.1,seconds-last)); last = seconds;
-    // Pose-aware back envelope from the stripped body, never the removed gear.
-    // Lower-body clearance follows the pelvis while upper cloth follows spine.
-    const collide = p => {
-      point.fromArray(p).applyMatrix4(inverse);
-      if(point.z<20||point.z>60||Math.abs(point.y)>12.5||point.x>10)return;
-      const row=Math.max(0,Math.min(ROWS,Math.round((59.5-point.z)/38.5*ROWS))), col=Math.max(0,Math.min(COLUMNS,Math.round((point.y/12+1)*.5*COLUMNS)));
-      const body=rest[row*(COLUMNS+1)+col], blend=Math.max(0,Math.min(1,(49-point.z)/12));
-      const hip= hipPoint.fromArray(body).applyMatrix4(hips).applyMatrix4(inverse);
-      const limit=body[0]*(1-blend)+hip.x*blend;
-      if(point.x>limit){point.x=limit;point.applyMatrix4(spine);p[0]=point.x;p[1]=point.y;p[2]=point.z;}
-    };
+    rig.attachmentMatrix('j_neck', neck); collar.matrix.copy(neck); collar.matrixWorldNeedsUpdate = true;
+    const posedAnchors = poseCapeAnchors(THREE, rest, spine, neck);
+    for (let i = 0; i < posedAnchors.length; i++) anchors[i] = posedAnchors[i];
+    const emoteId = emote ?? rig.root?.userData?.emote ?? null;
+    const frame = poseCapeFrame({ anchors, joints: capeJoints(rig, posed), emote: emoteId, staticPose, columns: COLUMNS, rows: ROWS, pinnedRows: 2 });
+    const anchor = anchors[Math.floor(COLUMNS / 2)], jump = lastAnchor && Math.hypot(...anchor.map((v, k) => v - lastAnchor[k])) > 6;
+    const first = last === null;
+    if (first || seconds === 0 || seconds - last > .5 || seconds < last || jump) cloth.reset(anchors);
+    lastAnchor = anchor.slice();
+    const dt = last === null ? 0 : Math.max(0, Math.min(.1, seconds - last)); last = seconds;
+    const hints = liveHints();
+    // The constructor's update(0) is not a drawn crowd. Counting it would
+    // double every cape and flip a normal lineup to the stiff sheet.
+    const crowd = first ? 'full' : (crowdOption ?? noteCapeCrowd());
+    const useCloth = capeUsesCloth({ tier: currentFeel().tier, pointer: pointer || hints.pointer, reducedMotion: reducedMotion || hints.reducedMotion, staticPose, stiff, crowd });
     // A dead actor's skeleton can rotate to the ground in a single frame.
     // Continuing the standing cloth simulation leaves the entire cape hanging
     // in mid-air. Follow the posed back until the ragdoll disappears instead.
-    const simulated = staticPose ? anchors.map(p=>p.slice()) : cloth.step(dt,anchors,{time:seconds,collide});
+    // Low quality, the Wii pointer and a crowd of capes use that stiff sheet too.
+    let simulated;
+    if (!useCloth) {
+      simulated = anchors.map(p => p.slice());
+      settleCapePoints(simulated, frame.collide, { columns: COLUMNS, pinnedRows: 2 });
+      cloth.reset(simulated);
+    } else {
+      simulated = cloth.step(dt, anchors, { time: seconds, collide: frame.collide, iterations: crowd === 'light' ? 3 : 6 });
+      settleCapePoints(simulated, frame.collide, { columns: COLUMNS, pinnedRows: 2 });
+    }
     for (let i = 0; i < position.count; i++) {
       const row = Math.floor(i / (COLUMNS + 1)) / ROWS;
       point.fromArray(simulated[i]);
