@@ -80,15 +80,30 @@ export function fitCapeGrid(surfaces, columns = COLUMNS, rows = ROWS) {
 }
 // Shoulder rows blend toward the neck. The rest of the sheet is skinned to the
 // upper spine (j_spine4), not the hips or the character root.
-export function poseCapeAnchors(THREE, rest, spine, neck, columns = COLUMNS, rows = ROWS) {
-  const point = new THREE.Vector3(), neckPoint = new THREE.Vector3(), width = columns + 1, anchors = new Array(rest.length);
+// Scratch vectors stay for the life of the page. Pass `into` to reuse the
+// anchor rows instead of allocating a new grid every frame.
+let posePoint = null, poseNeck = null, poseLib = null;
+export function poseCapeAnchors(THREE, rest, spine, neck, columns = COLUMNS, rows = ROWS, into = null) {
+  if (poseLib !== THREE) { poseLib = THREE; posePoint = new THREE.Vector3(); poseNeck = new THREE.Vector3(); }
+  const width = columns + 1, anchors = into && into.length === rest.length ? into : new Array(rest.length);
   for (let i = 0; i < rest.length; i++) {
     const row = Math.floor(i / width) / rows, blend = Math.max(0, 1 - row / .15);
-    point.fromArray(rest[i]).applyMatrix4(spine);
-    neckPoint.fromArray(rest[i]).applyMatrix4(neck);
-    anchors[i] = point.lerp(neckPoint, blend * blend).toArray();
+    posePoint.fromArray(rest[i]).applyMatrix4(spine);
+    poseNeck.fromArray(rest[i]).applyMatrix4(neck);
+    posePoint.lerp(poseNeck, blend * blend);
+    const slot = anchors[i]?.length >= 3 ? anchors[i] : (anchors[i] = [0, 0, 0]);
+    slot[0] = posePoint.x; slot[1] = posePoint.y; slot[2] = posePoint.z;
   }
   return anchors;
+}
+export const CAPE_SIM_DISTANCE = 720;
+export function capeIsZombie(rig) {
+  const data = rig?.root?.userData || rig?.userData;
+  return data?.zombie === true || data?.kind === 'zombie' || data?.actor === 'zombie';
+}
+export function capeBranchVisible(root) {
+  for (let node = root; node; node = node.parent) if (node.visible === false) return false;
+  return !!root;
 }
 function capeJoints(rig, target) {
   const joints = {};
@@ -100,7 +115,7 @@ function capeJoints(rig, target) {
   return joints;
 }
 export function mountLoadoutCape(THREE, rig, style) {
-  if (!style || style === 'none') return null;
+  if (!style || style === 'none' || capeIsZombie(rig)) return null;
   if (!CAPE_COLORS[style]) throw Error('Equipped cape is not available for preview');
   const geometry = new THREE.PlaneGeometry(1, 1, COLUMNS, ROWS), position = geometry.attributes.position;
   const weave = new THREE.DataTexture(clothWeaveData(), 64, 64); weave.wrapS = weave.wrapT = THREE.RepeatWrapping; weave.repeat.set(6, 9); weave.magFilter = THREE.LinearFilter; weave.minFilter = THREE.LinearMipmapLinearFilter; weave.generateMipmaps = true; weave.needsUpdate = true;
@@ -110,9 +125,35 @@ export function mountLoadoutCape(THREE, rig, style) {
   const spectrum = style === 'developer-spectrum' ? new Float32Array(position.count * 3) : null;
   const spectrumColor = spectrum ? new THREE.Color() : null;
   if (spectrum) { geometry.setAttribute('color', new THREE.BufferAttribute(spectrum, 3)); material.vertexColors = true; }
-  const spine = new THREE.Matrix4(), neck = new THREE.Matrix4(), posed = new THREE.Matrix4(), point = new THREE.Vector3();
+  const spine = new THREE.Matrix4(), neck = new THREE.Matrix4(), posed = new THREE.Matrix4();
   const rest = fitCapeGrid(rig.capeBody.surfaces);
-  const cloth = createCapeCloth(rest,{pinnedRows:2}), anchors = rest.map(p=>p.slice());
+  const cloth = createCapeCloth(rest,{pinnedRows:2}), anchors = rest.map(p=>p.slice()), stiffPoints = rest.map(p=>p.slice());
+  const viewerPoint = new THREE.Vector3(), anchorSnap = [0, 0, 0];
+  const nA = new THREE.Vector3(), nB = new THREE.Vector3(), nC = new THREE.Vector3();
+  const nD = new THREE.Vector3(), nE = new THREE.Vector3(), nF = new THREE.Vector3(), cb = new THREE.Vector3(), ab = new THREE.Vector3();
+  const nearSq = CAPE_SIM_DISTANCE * CAPE_SIM_DISTANCE;
+  let haveSnap = false;
+  const copy3 = (dst, src) => { dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2]; };
+  const writeNormals = () => {
+    const index = geometry.index, positionAttr = geometry.attributes.position, normalAttr = geometry.attributes.normal;
+    for (let i = 0; i < normalAttr.count; i++) normalAttr.setXYZ(i, 0, 0, 0);
+    if (index) {
+      for (let i = 0; i < index.count; i += 3) {
+        const vA = index.getX(i), vB = index.getX(i + 1), vC = index.getX(i + 2);
+        nA.fromBufferAttribute(positionAttr, vA); nB.fromBufferAttribute(positionAttr, vB); nC.fromBufferAttribute(positionAttr, vC);
+        cb.subVectors(nC, nB); ab.subVectors(nA, nB); cb.cross(ab);
+        nD.fromBufferAttribute(normalAttr, vA); nE.fromBufferAttribute(normalAttr, vB); nF.fromBufferAttribute(normalAttr, vC);
+        nD.add(cb); nE.add(cb); nF.add(cb);
+        normalAttr.setXYZ(vA, nD.x, nD.y, nD.z); normalAttr.setXYZ(vB, nE.x, nE.y, nE.z); normalAttr.setXYZ(vC, nF.x, nF.y, nF.z);
+      }
+    }
+    for (let i = 0; i < normalAttr.count; i++) {
+      nA.fromBufferAttribute(normalAttr, i);
+      const len = nA.length();
+      if (len > 1e-8) normalAttr.setXYZ(i, nA.x / len, nA.y / len, nA.z / len);
+    }
+    normalAttr.needsUpdate = true;
+  };
   const collar=new THREE.Group();collar.name='cape-shoulder-tabs';collar.matrixAutoUpdate=false;rig.root.add(collar);
   const collarMaterial=material.clone();collarMaterial.vertexColors=false;const collarGeometries=[];
   const cord=(points,radius)=>{const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),36,radius,6,false);collarGeometries.push(g);collar.add(new THREE.Mesh(g,collarMaterial));};
@@ -120,18 +161,26 @@ export function mountLoadoutCape(THREE, rig, style) {
   // The cape fastens to the shoulder yoke. Nothing crosses the throat or
   // forms a necklace in front of the jacket/bandana.
   for(const side of [-1,1])cord([[back,side*4.2,59.5],[back+1.1,side*5.4,59.1],[back+1.8,side*5.8,58.1]],.22);
-  let last = null,lastAnchor=null;
-  const update = (seconds, { staticPose = false, stiff = false, emote = null, pointer = false, reducedMotion = false, crowd: crowdOption = null } = {}) => {
+  let last = null;
+  const update = (seconds, { staticPose = false, stiff = false, emote = null, pointer = false, reducedMotion = false, crowd: crowdOption = null, viewer = null, force = false } = {}) => {
+    if (!force) {
+      if (capeIsZombie(rig) || !capeBranchVisible(rig.root)) return;
+      if (viewer && rig.root?.getWorldPosition) {
+        rig.root.getWorldPosition(viewerPoint);
+        const dx = viewerPoint.x - viewer[0], dy = viewerPoint.y - viewer[1], dz = viewerPoint.z - (viewer[2] || 0);
+        if (dx * dx + dy * dy + dz * dz > nearSq) return;
+      }
+    }
     rig.attachmentMatrix('j_spine4', spine);
     rig.attachmentMatrix('j_neck', neck); collar.matrix.copy(neck); collar.matrixWorldNeedsUpdate = true;
-    const posedAnchors = poseCapeAnchors(THREE, rest, spine, neck);
-    for (let i = 0; i < posedAnchors.length; i++) anchors[i] = posedAnchors[i];
+    poseCapeAnchors(THREE, rest, spine, neck, COLUMNS, ROWS, anchors);
     const emoteId = emote ?? rig.root?.userData?.emote ?? null;
     const frame = poseCapeFrame({ anchors, joints: capeJoints(rig, posed), emote: emoteId, staticPose, columns: COLUMNS, rows: ROWS, pinnedRows: 2 });
-    const anchor = anchors[Math.floor(COLUMNS / 2)], jump = lastAnchor && Math.hypot(...anchor.map((v, k) => v - lastAnchor[k])) > 6;
+    const anchor = anchors[Math.floor(COLUMNS / 2)];
+    const jump = haveSnap && Math.hypot(anchor[0] - anchorSnap[0], anchor[1] - anchorSnap[1], anchor[2] - anchorSnap[2]) > 6;
     const first = last === null;
     if (first || seconds === 0 || seconds - last > .5 || seconds < last || jump) cloth.reset(anchors);
-    lastAnchor = anchor.slice();
+    copy3(anchorSnap, anchor); haveSnap = true;
     const dt = last === null ? 0 : Math.max(0, Math.min(.1, seconds - last)); last = seconds;
     const hints = liveHints();
     // The constructor's update(0) is not a drawn crowd. Counting it would
@@ -144,7 +193,8 @@ export function mountLoadoutCape(THREE, rig, style) {
     // Low quality, the Wii pointer and a crowd of capes use that stiff sheet too.
     let simulated;
     if (!useCloth) {
-      simulated = anchors.map(p => p.slice());
+      for (let i = 0; i < anchors.length; i++) copy3(stiffPoints[i], anchors[i]);
+      simulated = stiffPoints;
       settleCapePoints(simulated, frame.collide, { columns: COLUMNS, pinnedRows: 2 });
       cloth.reset(simulated);
     } else {
@@ -153,13 +203,13 @@ export function mountLoadoutCape(THREE, rig, style) {
     }
     for (let i = 0; i < position.count; i++) {
       const row = Math.floor(i / (COLUMNS + 1)) / ROWS;
-      point.fromArray(simulated[i]);
-      position.setXYZ(i, point.x, point.y, point.z);
+      const sample = simulated[i];
+      position.setXYZ(i, sample[0], sample[1], sample[2]);
       if (spectrum) { spectrumColor.setHSL(spectrumHue(row, seconds), .8, .6); spectrumColor.toArray(spectrum, i * 3); }
     }
-    position.needsUpdate = true; geometry.computeVertexNormals();
+    position.needsUpdate = true; writeNormals();
     if (spectrum) {geometry.attributes.color.needsUpdate = true;collarMaterial.color.setHSL(spectrumHue(0,seconds),.8,.6);}
   };
-  update(0);
+  update(0, { force: true });
   return { update, setDissolve(progress) { const fading=progress>0;for(const m of [material,collarMaterial]){if(m.alphaHash!==fading){m.alphaHash=fading;m.needsUpdate=true;}m.opacity=1-Math.max(0,Math.min(1,progress));} }, dispose() { mesh.removeFromParent();collar.removeFromParent();collarGeometries.forEach(g=>g.dispose());collarMaterial.dispose(); geometry.dispose(); material.dispose(); weave.dispose(); } };
 }

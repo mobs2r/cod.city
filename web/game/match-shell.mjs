@@ -163,7 +163,15 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
   const net = matchNet();
   for (const player of net?.players || []) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
   const offRelay = net?.onRelay?.(msg => { if (msg?.kind === 'player_info') noteRemoteCrosshair(msg.from, msg.data?.crosshair); }) ?? null;
-  let seenCrosshair = crosshairRevision();
+  let seenCrosshair = crosshairRevision(), cachedCrosshair = null, cachedCrosshairRev = -1, nadeSig = '';
+  const crosshairLook = () => {
+    const rev = crosshairRevision();
+    if (!cachedCrosshair || rev !== cachedCrosshairRev) {
+      cachedCrosshairRev = rev;
+      cachedCrosshair = loadCrosshairState(storage);
+    }
+    return cachedCrosshair;
+  };
   const wheel = keyboard ? mountEmoteWheel(root, { play: id => adapter?.playEmote?.(id), slots: () => readEmoteWheel(globalThis.localStorage) }) : null;
   const setBlocking = (next, releasePointer = true) => {
     blocking = next;
@@ -333,12 +341,12 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       const box = canvas?.getBoundingClientRect?.();
       markers.render(playerFrame?.camera, snap.players, { enabled: cvars.get('cl_drawnames') !== 0, width: box?.width, height: box?.height });
       renderKillFeed(feed, snap.feed, snap.players);
+      const saved = crosshairLook();
       if (crosshairRevision() !== seenCrosshair) {
         seenCrosshair = crosshairRevision();
-        cvars.replace(cvarBagFromStyle(loadCrosshairState(storage).style));
+        cvars.replace(cvarBagFromStyle(saved.style));
       }
       const values = cvars.values();
-      const saved = loadCrosshairState(storage);
       const weapon = snap.players?.find(player => player.you)?.weapon || '';
       for (const player of snap.players || []) {
         if (player.you || player.bot) player.crosshair = '';
@@ -366,13 +374,21 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       if (graphOn) graph.textContent = `${shownFps} fps\n${(playerFrame?.droppedSeconds ?? 0).toFixed(2)} dropped\nnet local`;
       const lowQuality = (globalThis.devicePixelRatio ?? 1) < 0.85 || !!input?.pointerMode || globalThis.matchMedia?.('(pointer: coarse)')?.matches;
       const marks = layoutGrenadeIndicators({ camera: playerFrame?.camera, grenades: adapter?.liveGrenades?.() ?? [], width: box?.width || 1280, height: box?.height || 720, lowQuality });
-      nades.replaceChildren(...marks.map(mark => {
-        const node = doc.createElement('div');
-        node.className = 'grenade-mark';
-        node.style.left = `${mark.x}px`; node.style.top = `${mark.y}px`; node.style.opacity = String(mark.alpha); node.style.width = `${mark.size}px`; node.style.height = `${mark.size}px`;
-        node.innerHTML = `${GRENADE_ICON}<i style="transform:rotate(${mark.angle}rad)"></i>`;
-        return node;
-      }));
+      if (!marks.length) { if (nadeSig) { nadeSig = ''; nades.replaceChildren(); } }
+      else {
+        let sig = '';
+        for (const mark of marks) sig += `${mark.x.toFixed(1)},${mark.y.toFixed(1)},${mark.size},${mark.alpha.toFixed(2)},${mark.angle.toFixed(2)};`;
+        if (sig !== nadeSig) {
+          nadeSig = sig;
+          nades.replaceChildren(...marks.map(mark => {
+            const node = doc.createElement('div');
+            node.className = 'grenade-mark';
+            node.style.left = `${mark.x}px`; node.style.top = `${mark.y}px`; node.style.opacity = String(mark.alpha); node.style.width = `${mark.size}px`; node.style.height = `${mark.size}px`;
+            node.innerHTML = `${GRENADE_ICON}<i style="transform:rotate(${mark.angle}rad)"></i>`;
+            return node;
+          }));
+        }
+      }
     },
     fpsMax() { return cvars.get('fps_max'); },
     dispose() {

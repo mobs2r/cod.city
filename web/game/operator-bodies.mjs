@@ -43,7 +43,8 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
   try{
    const rig=await mountPlayerPreview(null,body,{textContent:'',hidden:true},()=>!disposed,a,{firstPerson:local,deferVisibility:true,head:local?null:headMesh(a.head),gloves:catalog.players.find(p=>p.id===a.gloves),hideBackpack:true,worldScene:scene,fetchImpl:assetFetch});
    if(disposed){rig.dispose();return;}rig.root.name='cod-city-operator:'+id;const belt=new THREE.Group();belt.name='perk-belt';rig.root.add(belt);belt.matrixAutoUpdate=false;
-   live.set(id,{rig,belt,perks:[],key:'',weaponKey:'',generation:0,appearance:a,appearanceKey:JSON.stringify(a),death:null,cape:!local&&a.cape.style!=='none'?mountLoadoutCape(THREE,rig,a.cape.style):null});
+   if(value?.zombie===true||value?.kind==='zombie')rig.root.userData.zombie=true;
+   live.set(id,{rig,belt,perks:[],key:'',weaponKey:'',generation:0,appearance:a,appearanceKey:JSON.stringify(a),death:null,cape:!local&&!rig.root.userData.zombie&&a.cape.style!=='none'?mountLoadoutCape(THREE,rig,a.cape.style):null});
   }catch(error){retryAt.set(id,performance.now()+5000);if(!disposed)onError(error);}finally{pending.delete(id);}
  }
  async function beltFor(record,perks){
@@ -62,7 +63,7 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  }
  const matrix=new THREE.Matrix4();
  function remove(id){const r=live.get(id);if(!r)return;r.generation++;r.perks.forEach(p=>p.dispose());r.cape?.dispose();r.rig.dispose();live.delete(id);}
- function update(id,state,value,perks,dt,local){
+ function update(id,state,value,perks,dt,local,viewer){
   const dead=state.dead===true||state.alive===false;
   if(!dead)deaths.delete(id);
   else {if(!deaths.has(id))deaths.set(id,createOperatorDeath(state,groundTrace));stepOperatorDeath(deaths.get(id),dt,groundTrace);}
@@ -75,19 +76,19 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
   r.rig.root.rotation.z=((death?.yaw??state.yaw)??0)*Math.PI/180;
   if(local){r.rig.root.position.x-=FIRST_PERSON_LEG_SETBACK*Math.cos(r.rig.root.rotation.z);r.rig.root.position.y-=FIRST_PERSON_LEG_SETBACK*Math.sin(r.rig.root.rotation.z);}
   const pose=death?{...state,vel:death.mode==='animation'?[death.speed,0,0]:death.vel,stance:death.stance,deathIndex:death.deathIndex,ragdoll:death.mode==='ragdoll'?death:null}:state;
-  r.rig.animate({...pose,vel:pose.vel??pose.velocity},dt);r.rig.setDissolve(dissolve);r.cape?.update(time,{staticPose:!!death});r.cape?.setDissolve(dissolve);
+  r.rig.animate({...pose,vel:pose.vel??pose.velocity},dt);r.rig.setDissolve(dissolve);if(r.rig.root.visible)r.cape?.update(time,{staticPose:!!death,viewer});r.cape?.setDissolve(dissolve);
   if(!local){const weapon=catalog.weapons.find(w=>w.id===state.weapon)??catalog.weapons.find(w=>canonicalWeaponId(w)===canonicalWeaponId({id:state.weapon??''})),look=weapon?resolveWeaponCosmetic(catalog,weapon.id,{weaponSkins:{[weapon.id]:state.weaponFinish??'standard'}}):null,key=weapon?weapon.id+':'+look.finishId:'';if(key!==r.weaponKey){r.weaponKey=key;void r.rig.setWeapon(weapon,look?.finish).catch(onError);}}
   r.rig.attachmentMatrix('j_mainroot',matrix);r.belt.matrix.copy(matrix);r.belt.matrixWorldNeedsUpdate=true;
   void beltFor(r,perks);return true;
  }
- function poseRagdoll(dt){
+ function poseRagdoll(dt,viewer){
   const rag=live.get('local-ragdoll'),death=deaths.get('local');
   if(!death){if(rag)rag.rig.root.visible=false;return;}
   if(!rag){void ensure('local-ragdoll',worn,false);return;}
   const dissolve=deathDissolve(death.age);
   rag.rig.root.visible=dissolve<1;rag.rig.root.position.fromArray(death.pos);rag.rig.root.rotation.z=death.yaw*Math.PI/180;
   rag.rig.animate({vel:death.mode==='animation'?[death.speed,0,0]:death.vel,yaw:death.yaw,stance:death.stance,dead:true,deathIndex:death.deathIndex,ragdoll:death.mode==='ragdoll'?death:null},dt);
-  rag.rig.setDissolve(dissolve);rag.cape?.update(time,{staticPose:true});rag.cape?.setDissolve(dissolve);
+  rag.rig.setDissolve(dissolve);if(rag.rig.root.visible)rag.cape?.update(time,{staticPose:true,viewer});rag.cape?.setDissolve(dissolve);
  }
  // The gameplay rig deliberately contains only legs. Preload a second,
  // complete rig so an emote can reveal the selected face/outfit/cape without
@@ -95,11 +96,12 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  void ensure('local-emote',appearance,false);
  return {get emote(){return playback.state;},get flashlightState(){return flashlight.state;},toggleFlashlight:()=>flashlight.toggle(),playEmote:id=>live.get('local-emote')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local),thirdPerson=!!emote&&!!live.get('local-emote')?.rig.emoteReady;
   worn=local?.appearance??appearance;
-  update('local',{...local,emote:null},worn,local.perks,dt,true);
-  update('local-emote',{...local,emote,out:!thirdPerson||local.out},worn,local.perks,dt,false);
+  const viewer=local.pos??local.position;
+  update('local',{...local,emote:null},worn,local.perks,dt,true,viewer);
+  update('local-emote',{...local,emote,out:!thirdPerson||local.out},worn,local.perks,dt,false,viewer);
   const first=live.get('local'),full=live.get('local-emote');if(first&&thirdPerson)first.rig.root.visible=false;
   if(full){full.rig.root.userData.emoteCamera=thirdPerson?emoteCameraPose(local.pos??local.position,local.viewForward,groundTrace):null;full.rig.root.visible=thirdPerson&&!local.out&&!local.dead;}
-  if(thirdPerson!==hidden){hidden=thirdPerson;onEmoteState(hidden);}flashlight.step({position:local.pos??local.position,viewForward:local.viewForward,dead:local.dead||local.alive===false,paused:local.paused},dt);poseRagdoll(dt);for(const remote of remotes)update(remote.id,remote,remote.appearance??live.get(remote.id)?.appearance??{},remote.perks,dt,false);const ids=new Set(['local','local-emote',...remotes.map(r=>r.id)]);if(live.has('local-ragdoll'))ids.add('local-ragdoll');for(const [id]of live)if(!ids.has(id))remove(id);for(const id of deaths.keys())if(!ids.has(id))deaths.delete(id);},dispose(){disposed=true;events.abort();clearTimeout(toastTimer);toast?.remove();onEmoteState(false);flashlight.dispose();for(const [id]of live)remove(id);deaths.clear();}};
+  if(thirdPerson!==hidden){hidden=thirdPerson;onEmoteState(hidden);}flashlight.step({position:local.pos??local.position,viewForward:local.viewForward,dead:local.dead||local.alive===false,paused:local.paused},dt);poseRagdoll(dt,viewer);for(const remote of remotes)update(remote.id,remote,remote.appearance??live.get(remote.id)?.appearance??{},remote.perks,dt,false,viewer);const ids=new Set(['local','local-emote',...remotes.map(r=>r.id)]);if(live.has('local-ragdoll'))ids.add('local-ragdoll');for(const [id]of live)if(!ids.has(id))remove(id);for(const id of deaths.keys())if(!ids.has(id))deaths.delete(id);},dispose(){disposed=true;events.abort();clearTimeout(toastTimer);toast?.remove();onEmoteState(false);flashlight.dispose();for(const [id]of live)remove(id);deaths.clear();}};
 }
 export function mountLocalOperator(options){
  let current=null,disposed=false;

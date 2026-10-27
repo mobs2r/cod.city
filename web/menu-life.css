@@ -70,11 +70,18 @@ body.in-game .menu-sky,body.in-match .menu-sky,body.match-loading .menu-sky{disp
    shrinks to the viewport; a long license list is the one inner scroller. */
 .channel-stage,.cod-menu,.city-dialog.cod-menu-dialog,.city-dialog.channel-preview-dialog{overflow:hidden;scrollbar-width:none}
 .channel-stage::-webkit-scrollbar,.cod-menu::-webkit-scrollbar,.city-dialog.cod-menu-dialog::-webkit-scrollbar,.city-dialog.channel-preview-dialog::-webkit-scrollbar{display:none;width:0;height:0}
-.city-dialog.channel-preview-dialog{display:flex;flex-direction:column;inset:auto;margin:auto;width:min(940px,calc(100vw - 16px));height:fit-content;max-height:calc(100svh - 12px)}
+/* inset:0 plus margin:auto recenters a fixed dialog at every viewport and zoom.
+   inset:auto pinned the card at its static top-left. Do not center with the
+   translate property: menu-dialog-in animates that, and clearing it drops the
+   hand's containing block (~123px fingertip miss). Width uses 100%, not 100vw,
+   so a scrollbar gutter or browser zoom cannot grow a scrollbar. The card
+   shrinks to the viewport instead of scrolling. */
+.city-dialog.channel-preview-dialog{display:flex;flex-direction:column;position:fixed;inset:0;margin:auto;width:min(940px,calc(100% - 16px));max-width:min(940px,calc(100% - 16px));height:fit-content;max-height:calc(100dvh - 12px);overflow:hidden;scrollbar-width:none}
+.city-dialog.channel-preview-dialog::-webkit-scrollbar{display:none;width:0;height:0}
 .channel-preview-dialog>.dialog-crt{flex:none}
-.channel-preview-dialog #mode-view{flex:0 1 auto;min-height:0;max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.channel-preview-dialog #mode-view{flex:0 1 auto;min-height:0;max-height:100%;display:flex;flex-direction:column;overflow:hidden;scrollbar-width:none}
 .channel-preview-dialog .tap-in-screen{flex:0 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:clamp(28px,5vh,70px) clamp(36px,7vw,84px) clamp(6px,1.4vh,20px);overflow:hidden}
-.channel-preview-dialog .tap-in-art{width:min(100%,calc((100svh - 196px) * 1.86));max-height:calc(100svh - 196px);height:auto;aspect-ratio:1.86;min-height:0;flex:0 1 auto}
+.channel-preview-dialog .tap-in-art{width:min(100%,calc((100dvh - 196px) * 1.86));max-height:min(calc(100dvh - 196px),100%);height:auto;aspect-ratio:1.86;min-height:0;flex:0 1 auto}
 .channel-preview-dialog .tap-in-actions{flex:none;padding:clamp(8px,1.5vh,23px) clamp(16px,6vw,9%) clamp(8px,1.8vh,22px)}
 .channel-preview-dialog .public-channel{flex:1 1 auto;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
 .channel-preview-dialog .public-channel .license-list{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-width:thin}

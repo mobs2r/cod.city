@@ -13,7 +13,7 @@ const FINGER_SPREAD = [
 const SEGMENT_LENGTH = [0.64, 0.5, 0.4];
 const SEGMENT_RADIUS = [0.2, 0.168, 0.138];
 
-export function viewmodelGripAnchors(bounds) {
+export function viewmodelGripAnchors(bounds, out = null) {
   const min = bounds?.min ?? { x: 5, y: -1, z: -11 }, max = bounds?.max ?? { x: 19, y: 1, z: 0 };
   const length = Math.max(7, max.x - min.x), depth = Math.max(4, max.z - min.z);
   // The near receiver/grip is frequently below the view frustum in ADS.
@@ -22,10 +22,12 @@ export function viewmodelGripAnchors(bounds) {
   const rear = min.x + length * .58, front = min.x + length * .83;
   const underside = clamp(min.z + depth * .48, -5.5, -3.5);
   const side = max.y - min.y < 1.6 ? 1 : 1.8;
-  return {
-    right: [rear, min.y - side, underside - .35],
-    left: [front, max.y + side, underside + .2],
-  };
+  const right = out?.right ?? [0, 0, 0];
+  const left = out?.left ?? [0, 0, 0];
+  right[0] = rear; right[1] = min.y - side; right[2] = underside - .35;
+  left[0] = front; left[1] = max.y + side; left[2] = underside + .2;
+  if (out) return out;
+  return { right, left };
 }
 
 // Curl in radians. The firing hand closes on the shot; the support hand
@@ -75,19 +77,30 @@ export function createViewmodelGrip(THREE, { gloveMap = null, sleeveMap = null, 
   // `from` and `to` are in grip-root space. The hand group sits at the root
   // origin, so a bone parented to the group uses those numbers directly. A
   // bone parented to another bone converts through that parent's world pose.
+  // Scratch vectors are reused every frame. placeSegment copies its inputs
+  // before writing, so callers may pass these same objects.
+  const start = new THREE.Vector3(), end = new THREE.Vector3(), direction = new THREE.Vector3();
+  const parentQuat = new THREE.Quaternion(), parentPos = new THREE.Vector3();
+  const worldStart = new THREE.Vector3(), worldDir = new THREE.Vector3(), inverse = new THREE.Quaternion();
+  const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wristPoint = new THREE.Vector3();
+  const across = new THREE.Vector3(), bendAxis = new THREE.Vector3(), zAxis = new THREE.Vector3(0, 0, 1);
+  const point = new THREE.Vector3(), next = new THREE.Vector3(), fingerDir = new THREE.Vector3();
+  const thumbPoint = new THREE.Vector3(), thumbDir = new THREE.Vector3(), thumbAxis = new THREE.Vector3();
+  const shifted = [0, 0, 0];
   function placeSegment(bone, from, to, radius) {
-    const start = new THREE.Vector3().copy(from);
-    const end = new THREE.Vector3().copy(to);
-    const direction = end.clone().sub(start);
+    start.copy(from);
+    end.copy(to);
+    direction.copy(end).sub(start);
     const length = Math.max(0.04, direction.length());
     direction.multiplyScalar(1 / length);
     if (bone.parent?.isBone) {
       bone.parent.updateMatrixWorld(true);
-      const parentQuat = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-      const parentPos = bone.parent.getWorldPosition(new THREE.Vector3());
-      const worldStart = root.localToWorld(start.clone());
-      const worldDir = direction.clone().transformDirection(root.matrixWorld);
-      const inverse = parentQuat.clone().invert();
+      bone.parent.getWorldQuaternion(parentQuat);
+      bone.parent.getWorldPosition(parentPos);
+      worldStart.copy(start);
+      root.localToWorld(worldStart);
+      worldDir.copy(direction).transformDirection(root.matrixWorld);
+      inverse.copy(parentQuat).invert();
       bone.position.copy(worldStart.sub(parentPos).applyQuaternion(inverse));
       bone.quaternion.setFromUnitVectors(up, worldDir.applyQuaternion(inverse).normalize());
     } else {
@@ -151,14 +164,13 @@ export function createViewmodelGrip(THREE, { gloveMap = null, sleeveMap = null, 
     const sign = hand.side === 'right' ? -1 : 1;
     const drop = action === 'sprint' || action === 'empty_sprint' ? 2.4 : action === 'pullout' || action === 'putaway' || action === 'first_raise' ? 1.3 : 0;
     const kick = (action === 'fire' || action === 'ads_fire' || action === 'lastshot') ? Math.exp(-Math.max(0, clipTime) * 16) : 0;
-    const shifted = [
-      anchor[0] - kick * 0.7 - (action === 'reload' || action === 'reload_empty' ? (hand.side === 'left' ? 1.1 : 0) : 0),
-      anchor[1],
-      anchor[2] - drop - kick * 0.28 - (action === 'reload' || action === 'reload_empty' ? (hand.side === 'left' ? 1.8 : 0) : 0),
-    ];
-    const shoulder = new THREE.Vector3(clamp(shifted[0] - 8.6, 1.2, 8), shifted[1] + sign * 4.1, shifted[2] - 6.8);
-    const elbow = new THREE.Vector3(shifted[0] - 4.4, shifted[1] + sign * 2.15, shifted[2] - 2.6);
-    const wristPoint = new THREE.Vector3(shifted[0] - 1.15, shifted[1] + sign * 0.42, shifted[2] - 0.72);
+    const reload = action === 'reload' || action === 'reload_empty';
+    shifted[0] = anchor[0] - kick * 0.7 - (reload ? (hand.side === 'left' ? 1.1 : 0) : 0);
+    shifted[1] = anchor[1];
+    shifted[2] = anchor[2] - drop - kick * 0.28 - (reload ? (hand.side === 'left' ? 1.8 : 0) : 0);
+    shoulder.set(clamp(shifted[0] - 8.6, 1.2, 8), shifted[1] + sign * 4.1, shifted[2] - 6.8);
+    elbow.set(shifted[0] - 4.4, shifted[1] + sign * 2.15, shifted[2] - 2.6);
+    wristPoint.set(shifted[0] - 1.15, shifted[1] + sign * 0.42, shifted[2] - 0.72);
     placeSegment(hand.upper, shoulder, elbow, 0.9);
     placeSegment(hand.fore, elbow, wristPoint, 0.66);
     hand.wrist.position.copy(wristPoint);
@@ -168,28 +180,28 @@ export function createViewmodelGrip(THREE, { gloveMap = null, sleeveMap = null, 
     hand.palm.position.set(0.15, sign * -0.05, 0.05);
     hand.palm.scale.set(1.55, 1.05, 0.58);
     hand.palm.rotation.set(0.25 * -sign, 0.35, 0);
-    const across = new THREE.Vector3(0.12, -sign * 0.62, 0.22).normalize();
-    const bendAxis = new THREE.Vector3().crossVectors(across, new THREE.Vector3(0, 0, 1)).normalize();
+    across.set(0.12, -sign * 0.62, 0.22).normalize();
+    bendAxis.crossVectors(across, zAxis).normalize();
     FINGER_SPREAD.forEach(({ spread }, index) => {
-      let point = new THREE.Vector3(shifted[0] + spread * 0.16, shifted[1] + sign * 0.08, shifted[2] + 0.28);
-      let direction = across.clone();
+      point.set(shifted[0] + spread * 0.16, shifted[1] + sign * 0.08, shifted[2] + 0.28);
+      fingerDir.copy(across);
       hand.knuckles[index].position.copy(point).sub(wristPoint);
       hand.knuckles[index].scale.setScalar(0.16);
       for (let segment = 0; segment < 3; segment++) {
-        if (segment) direction.applyAxisAngle(bendAxis, curl * (segment === 1 ? 0.9 : 1.05));
-        const next = point.clone().addScaledVector(direction, SEGMENT_LENGTH[segment]);
+        if (segment) fingerDir.applyAxisAngle(bendAxis, curl * (segment === 1 ? 0.9 : 1.05));
+        next.copy(point).addScaledVector(fingerDir, SEGMENT_LENGTH[segment]);
         placeSegment(hand.fingers[index][segment], point, next, SEGMENT_RADIUS[segment]);
-        point = next;
+        point.copy(next);
       }
     });
-    let thumbPoint = new THREE.Vector3(shifted[0] - 0.55, shifted[1] + sign * 0.15, shifted[2] + 0.18);
-    let thumbDir = new THREE.Vector3(0.35, -sign * 0.55, 0.45).normalize();
-    const thumbAxis = new THREE.Vector3().crossVectors(thumbDir, new THREE.Vector3(0, 0, 1)).normalize();
+    thumbPoint.set(shifted[0] - 0.55, shifted[1] + sign * 0.15, shifted[2] + 0.18);
+    thumbDir.set(0.35, -sign * 0.55, 0.45).normalize();
+    thumbAxis.crossVectors(thumbDir, zAxis).normalize();
     for (let segment = 0; segment < 2; segment++) {
       if (segment) thumbDir.applyAxisAngle(thumbAxis, curl * 0.7);
-      const next = thumbPoint.clone().addScaledVector(thumbDir, segment === 0 ? 0.58 : 0.46);
+      next.copy(thumbPoint).addScaledVector(thumbDir, segment === 0 ? 0.58 : 0.46);
       placeSegment(hand.thumb[segment], thumbPoint, next, segment === 0 ? 0.22 : 0.17);
-      thumbPoint = next;
+      thumbPoint.copy(next);
     }
     const weapon = hand.wrist.getObjectByName('tag_weapon');
     if (weapon) {
@@ -198,13 +210,15 @@ export function createViewmodelGrip(THREE, { gloveMap = null, sleeveMap = null, 
     }
   }
 
-  const box = new THREE.Box3(), corner = new THREE.Vector3();
+  const box = new THREE.Box3(), corner = new THREE.Vector3(), inv = new THREE.Quaternion();
+  const anchors = { right: [0, 0, 0], left: [0, 0, 0] };
+  const curlState = { right: 0, left: 0, action: 'idle' };
   return {
     root,
     setAim(aim, sourceMeshes, viewRoot, viewOffset, weaponMeshes = [], frame = {}) {
       for (const mesh of sourceMeshes) mesh.visible = false;
       const offset = viewRoot.parent?.position ?? { x: viewOffset[0], y: viewOffset[1], z: viewOffset[2] };
-      const inv = viewRoot.quaternion.clone().invert();
+      inv.copy(viewRoot.quaternion).invert();
       root.position.set(-offset.x - viewRoot.position.x, -offset.y - viewRoot.position.y, -offset.z - viewRoot.position.z).applyQuaternion(inv);
       root.quaternion.copy(inv);
       box.makeEmpty();
@@ -216,13 +230,16 @@ export function createViewmodelGrip(THREE, { gloveMap = null, sleeveMap = null, 
           corner.set(x, y, z).applyMatrix4(mesh.matrixWorld); box.expandByPoint(corner);
         }
       }
-      const anchors = viewmodelGripAnchors(box.isEmpty() ? null : box);
+      viewmodelGripAnchors(box.isEmpty() ? null : box, anchors);
       root.updateMatrixWorld(true);
       const action = frame?.action ?? 'idle';
       const clipTime = Number.isFinite(frame?.clipTime) ? frame.clipTime : 0;
-      for (const hand of hands) placeHand(hand, hand.side === 'right' ? anchors.right : anchors.left, fingerCurl(action, aim, clipTime, hand.side), action, clipTime);
+      const rightCurl = fingerCurl(action, aim, clipTime, 'right');
+      const leftCurl = fingerCurl(action, aim, clipTime, 'left');
+      for (const hand of hands) placeHand(hand, hand.side === 'right' ? anchors.right : anchors.left, hand.side === 'right' ? rightCurl : leftCurl, action, clipTime);
       root.userData.anchors = anchors;
-      root.userData.curl = { right: fingerCurl(action, aim, clipTime, 'right'), left: fingerCurl(action, aim, clipTime, 'left'), action };
+      curlState.right = rightCurl; curlState.left = leftCurl; curlState.action = action;
+      root.userData.curl = curlState;
       root.updateMatrixWorld(true);
     },
     dispose() { root.removeFromParent(); for (const item of resources) item.dispose(); },

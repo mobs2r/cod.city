@@ -11,6 +11,7 @@ export const VIEWMODEL_FAR = 800;
 const LIFT = { standard: 3.2, lambert: 0.45 };
 
 export function repairViewmodelNormals(geometry) {
+  if (geometry?.userData?.viewmodelNormalsChecked) return !!geometry.userData.viewmodelNormalsFlipped;
   const position = geometry?.attributes?.position;
   const normal = geometry?.attributes?.normal;
   if (!position || !normal || position.count < 3 || normal.count !== position.count) return false;
@@ -29,9 +30,15 @@ export function repairViewmodelNormals(geometry) {
     facing += (normal.getX(i) + normal.getX(i + 1) + normal.getX(i + 2)) / 3;
     samples++;
   }
-  if (!samples || facing / samples <= 0.2) return false;
+  if (!geometry.userData) geometry.userData = {};
+  geometry.userData.viewmodelNormalsChecked = true;
+  if (!samples || facing / samples <= 0.2) {
+    geometry.userData.viewmodelNormalsFlipped = false;
+    return false;
+  }
   for (let i = 0; i < normal.count; i++) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i));
   normal.needsUpdate = true;
+  geometry.userData.viewmodelNormalsFlipped = true;
   return true;
 }
 

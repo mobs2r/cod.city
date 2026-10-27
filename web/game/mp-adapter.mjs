@@ -956,7 +956,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       try { netMatch?.render(dt); survCoop?.render(dt); } catch (error) { console.error(error); }
       try { gunView?.sync(playerGuns?.snapshot() ?? [], frame.camera); } catch (error) { console.error(error); }
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
-      if (botMatch) try { botMatch.render(dt); botSw?.render(dt); botLooks?.sync(botMatch.bodies?.() ?? [], dt); } catch (error) { console.error(error); }
+      if (botMatch) try { botMatch.render(dt); botSw?.render(dt); botLooks?.sync(botMatch.bodies?.() ?? [], dt, pmove.getState()?.position); } catch (error) { console.error(error); }
       directorNet?.render(dt);
       const teams = !survival && !directorMode && config?.playlist !== 'ffa';
       const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
