@@ -12,6 +12,9 @@ import {eyeSurfaceCenters,createEyeGlow} from './game/eye-glow.mjs';
 import {fitSupportHand,fitGripWrist} from './hand-ik.mjs';
 import {loadOperatorEmotes,createEmoteRetargeter,readOperatorEmote,OPERATOR_EMOTES} from './operator-emotes.mjs';
 import {createJacketHem} from './jacket-hem.mjs';
+import {cosmeticObject} from './cosmetic-glb.mjs';
+import {KAYKIT_SKINS} from './cosmetics/kaykit/catalog.mjs';
+import {createEmoteBubble} from './emote-bubbles.mjs';
 
 export function validatePlayerBundle(b) {
   if (b?.schema !== 1 || !Array.isArray(b.bones) || !b.bones.length || b.bones.length > 160 || b.bind?.length !== b.bones.length || b.bind.some(p => p.length !== 7 || p.some(n => !Number.isFinite(n))) || !Array.isArray(b.surfaces) || !b.surfaces.length || b.surfaces.length > 128) throw Error('Invalid player skeleton');
@@ -27,9 +30,9 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
   const THREE = await import('./vendor/three/three.module.js');
   const get = async (route, hash) => { const r = await fetchImpl(route, { cache: 'no-store' }); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
   const data = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
-  let renderer, frame = 0, alive = true, skeleton, heldWeapon, root,eyeGlow,dust=null, charm=null;
+  let renderer, frame = 0, alive = true, skeleton, heldWeapon, root,eyeGlow,dust=null, charm=null, headPiece=null, skinPiece=null, bubble=null;
   const textures = [], bitmaps = [], geometries = [], materials = [], hemAnimators = [], events = new AbortController();
-  const dispose = () => { alive = false; cancelAnimationFrame(frame); events.abort(); root?.removeFromParent();charm?.dispose();eyeGlow?.dispose();dust?.geometry.dispose();dust?.material.dispose(); heldWeapon?.dispose(); skeleton?.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); bitmaps.forEach(b => b.close()); renderer?.dispose(); };
+  const dispose = () => { alive = false; cancelAnimationFrame(frame); events.abort(); root?.removeFromParent();charm?.dispose();headPiece?.dispose();skinPiece?.dispose();bubble?.dispose();eyeGlow?.dispose();dust?.geometry.dispose();dust?.material.dispose(); heldWeapon?.dispose(); skeleton?.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); bitmaps.forEach(b => b.close()); renderer?.dispose(); };
   try {
     for (const t of entry.textures) { const bitmap = await createImageBitmap(new Blob([await get(t.route, t.sha256)], { type: 'image/png' })); bitmaps.push(bitmap); const texture = new THREE.Texture(bitmap); texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false; texture.needsUpdate = true; textures.push(texture); }
     const scene = worldScene ?? new THREE.Scene(); root = new THREE.Group();root.visible=!deferVisibility; scene.add(root);
@@ -39,7 +42,8 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     const backpack = hideBackpack ? withoutPlayerBackpack(data) : { bundle:data, removedTriangles:0 };
     const partMeshes = []; let parts = splitPlayerParts(backpack.bundle).filter(s=>s.part!=='helmet'), gloveError = '', gloveStyle = entry.id;
     const originalHasHood=parts.some(s=>s.part==='hood')&&parts.some(s=>s.part==='skin');
-    if(head&&head.id!==entry.id){
+    const cosmeticHead=head&&(head.kind==='hat'||head.kind==='hair')?head:null;
+    if(head&&!cosmeticHead&&head.id!==entry.id){
       const donor=validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(head.route,head.sha256))));
       const donorParts=fitHoodedHead(retargetPlayerHead(THREE,splitPlayerParts(donor).filter(s=>s.part==='skin'||s.part==='eyes'),donor,data),parts);
       if(!donorParts.length)throw Error('This character has no separable head');
@@ -99,7 +103,11 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     const q = new THREE.Quaternion(), pos = new THREE.Vector3(), scale = new THREE.Vector3(1, 1, 1), weaponMatrix = new THREE.Matrix4(),leftGrip=new THREE.Matrix4(), focusTarget = new THREE.Vector3(), leftWrist = new THREE.Vector3();
     const leftWristBone = data.bones.indexOf('j_wrist_le');
     charm = mountPlayerCharm({ THREE, root, bones, boneNames: data.bones, boneInverses: skeleton.boneInverses, bundle: data, fetchImpl, firstPerson });
-    const setAppearance = value => { const a = normalizeCustomization(value);charm?.setId(a.charm);eyeGlow?.setColor(a.zombieEyeColor); for (const p of partMeshes) { p.mesh.visible = p.part==='hood'||a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a);p.mesh.material.userData?.setZombieEyeColor?.(a.zombieEyeColor); } };
+    const headHolder=new THREE.Group();headHolder.matrixAutoUpdate=false;headHolder.name='head-cosmetic';root.add(headHolder);
+    const headBone=data.bones.indexOf('j_head');let skinShown=false;
+    const placeHead=()=>{if(skinShown)headHolder.matrix.makeTranslation(0,0,52);else if(headBone>=0)headHolder.matrix.multiplyMatrices(bones[headBone].matrix,skeleton.boneInverses[headBone]);headHolder.matrixWorldNeedsUpdate=true;};
+    const showBubble=emote=>{if(!bubble)return;if(emote&&emote.elapsed<2)bubble.show(emote.id);else bubble.hide();};
+    const setAppearance = value => { const a = normalizeCustomization(value);charm?.setId(a.charm);eyeGlow?.setColor(a.zombieEyeColor);headPiece?.setTint(a.accessoryColors.hair?.tint); for (const p of partMeshes) { if(skinShown)p.mesh.visible=false;else if(p.part==='hood')p.mesh.visible=!cosmeticHead;else p.mesh.visible=a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a);p.mesh.material.userData?.setZombieEyeColor?.(a.zombieEyeColor); } if(heldWeapon)heldWeapon.root.visible=!skinShown&&!root.userData.emote; };
     const setFocus = area => { focusGloves = area === 'gloves'; };
     const updateHem=(dt,state={})=>{const speed=Math.hypot(state.vel?.[0]??0,state.vel?.[1]??0);for(const {hem,attribute} of hemAnimators){attribute.array.set(hem.step(dt,speed));attribute.needsUpdate=true;}};
     let dissolveActive=false,dustBase=null;
@@ -115,7 +123,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
       }
       if(dust){dust.visible=active;dust.material.opacity=Math.sin(progress*Math.PI)*.75;const a=dust.geometry.attributes.position;
         for(let i=0;i<a.count;i++){const o=i*3,drift=progress*progress;a.array[o]=dustBase[o]+Math.sin(i*12.9898)*drift*5;a.array[o+1]=dustBase[o+1]+Math.cos(i*4.1414)*drift*5;a.array[o+2]=dustBase[o+2]+drift*(5+(i%11));}a.needsUpdate=true;}
-      if(heldWeapon)heldWeapon.root.visible=!root.userData.emote&&progress<.35;
+      if(heldWeapon)heldWeapon.root.visible=!skinShown&&!root.userData.emote&&progress<.35;
       if(!active&&wasActive)setAppearance(appearance);
     }
     setAppearance(appearance);
@@ -136,18 +144,18 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     }
     let width = 0, height = 0;
     let activeClip='pb_stand_alert',animationTime=0,emoteMotion=null,weaponGeneration=0;
-    async function setWeapon(entry,skin=null){const generation=++weaponGeneration;if(!entry){heldWeapon?.root.removeFromParent();heldWeapon?.dispose();heldWeapon=null;return;}const item=await loadPlayerWeapon(THREE,entry,skin,get);if(!alive||generation!==weaponGeneration){item.dispose();return;}heldWeapon?.root.removeFromParent();heldWeapon?.dispose();heldWeapon=item;root.add(item.root);item.root.visible=!root.userData.emote;}
+    async function setWeapon(entry,skin=null){const generation=++weaponGeneration;if(!entry){heldWeapon?.root.removeFromParent();heldWeapon?.dispose();heldWeapon=null;return;}const item=await loadPlayerWeapon(THREE,entry,skin,get);if(!alive||generation!==weaponGeneration){item.dispose();return;}heldWeapon?.root.removeFromParent();heldWeapon?.dispose();heldWeapon=item;root.add(item.root);item.root.visible=!skinShown&&!root.userData.emote;}
     try{emoteMotion=createEmoteRetargeter(THREE,await loadOperatorEmotes(fetchImpl),data);}catch(error){console.warn('Emote motion unavailable:',error.message);}
-    function applyEmote(value){const emote=readOperatorEmote(value),pose=emote&&emoteMotion?.sample(emote.id,emote.elapsed);root.userData.emote=pose?emote.id:null;if(heldWeapon)heldWeapon.root.visible=!pose;if(!pose)return;
+    function applyEmote(value){const emote=readOperatorEmote(value),pose=emote&&emoteMotion?.sample(emote.id,emote.elapsed);root.userData.emote=pose?emote.id:null;if(heldWeapon)heldWeapon.root.visible=!skinShown&&!pose;showBubble(pose?emote:null);placeHead();if(!pose)return;
       const duration=OPERATOR_EMOTES.find(e=>e.id===emote.id).seconds,blend=Math.min(1,emote.elapsed/.2,(duration-emote.elapsed)/.2),blendQ=new THREE.Quaternion(),blendP=new THREE.Vector3(),currentQ=new THREE.Quaternion(),currentP=new THREE.Vector3(),currentScale=new THREE.Vector3();
       pose.forEach((m,i)=>{m.decompose(blendP,blendQ,scale);bones[i].matrix.decompose(currentP,currentQ,currentScale);bones[i].matrix.compose(currentP.lerp(blendP,blend),currentQ.slerp(blendQ,blend),currentScale);bones[i].matrixWorldNeedsUpdate=true;});
       if(eyeGlow){const i=data.bones.indexOf('j_head');eyeGlow.root.matrix.multiplyMatrices(bones[i].matrix,skeleton.boneInverses[i]);eyeGlow.root.matrixWorldNeedsUpdate=true;}
-      charm?.update();
+      charm?.update();placeHead();
     }
     function updatePose(now,clip='pb_stand_alert',loop=true) {
       if (motion?.clips.has(clip)) { const pose = mapPose(motion.sample(clip, (now - start) / 1000,{loop})); bones.forEach((b, i) => { const o = i * 8; q.fromArray(pose, o).normalize(); pos.fromArray(pose, o + 4); b.matrix.compose(pos, q, scale); b.matrixWorldNeedsUpdate = true; }); }
       if(eyeGlow){const i=data.bones.indexOf('j_head');if(i>=0){eyeGlow.root.matrix.multiplyMatrices(bones[i].matrix,skeleton.boneInverses[i]);eyeGlow.root.matrixWorldNeedsUpdate=true;}}
-      charm?.update();
+      charm?.update();placeHead();
       if (heldWeapon) {
         weaponMatrix.copy(bones[weaponBone].matrix);
         // Armory meshes are first-person geometry, not world-model geometry.
@@ -192,6 +200,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
       pose.forEach((matrix, i) => { matrix.decompose(pos, q, scale); bones[i].matrix.compose(pos, q, scale); bones[i].matrixWorldNeedsUpdate = true; });
       const headBone = data.bones.indexOf('j_head');
       if (eyeGlow && headBone >= 0) { eyeGlow.root.matrix.multiplyMatrices(bones[headBone].matrix, skeleton.boneInverses[headBone]); eyeGlow.root.matrixWorldNeedsUpdate = true; }
+      placeHead();
       if (canvas) canvas.dataset.previewPhase = 'lobby-pose';
       return true;
     }
@@ -207,7 +216,12 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     }
     status.textContent = [gloveError, weaponError].filter(Boolean).join(' · '); status.hidden = !status.textContent; if (canvas) { canvas.dataset.previewPhase = 'player-idle';canvas.dataset.previewHead=head?.id??entry.id; canvas.dataset.heldWeapon = heldWeapon ? weapon.id : ''; canvas.dataset.gloveStyle = gloveStyle; }
     if (worldScene || !applyLobbyPose(start)) updatePose(start); if (!worldScene) render(start);
-    return { root,setWeapon,setDissolve,emoteReady:!!emoteMotion,poseEmote:applyEmote, update: seconds => updatePose(start + seconds * 1000), animate(state,dt){const pick=state.ragdoll?{clip:'pb_stand_alert',loop:true}:selectPlayerClip(state);if(pick.clip!==activeClip){activeClip=pick.clip;animationTime=0;}const speed=Math.hypot(state.vel?.[0]??0,state.vel?.[1]??0),nativeSpeed=motion?.clips.get(activeClip)?.speed,rate=nativeSpeed>1&&speed>20?Math.min(2,Math.max(.5,speed/nativeSpeed)):1;animationTime+=Math.max(0,Math.min(.1,dt))*rate;updatePose(start+animationTime*1000,motion?.clips.has(activeClip)?activeClip:'pb_stand_alert',pick.loop);if(state.ragdoll)applyRagdoll(state.ragdoll);applyEmote(state.emote);updateHem(dt,state);},dispose, setAppearance, setFocus,hasHood:originalHasHood,parts: [...new Set(parts.map(p => p.part))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon, backpackTrianglesRemoved:backpack.removedTriangles, capeBody,
+    const mountPiece=async(item,parent,options)=>{const bytes=await get(item.route,item.sha256);if(!alive)return null;const piece=await cosmeticObject(THREE,bytes,options);if(!alive){piece.dispose();return null;}parent.add(piece.object);return piece;};
+    const wantedSkin=!worldScene?KAYKIT_SKINS.find(s=>s.id===normalizeCustomization(appearance).operatorSkin):null;
+    if(wantedSkin)mountPiece(wantedSkin,root,{place:'skin'}).then(piece=>{if(!piece)return;skinPiece=piece;skinShown=true;setAppearance(appearance);placeHead();}).catch(error=>console.warn('Operator skin unavailable',error.message));
+    if(cosmeticHead)mountPiece(cosmeticHead,headHolder,{place:cosmeticHead.place,tint:cosmeticHead.tint}).then(piece=>{if(!piece)return;headPiece=piece;headPiece.setTint(normalizeCustomization(appearance).accessoryColors.hair?.tint);setAppearance(appearance);placeHead();}).catch(error=>console.warn('Head cosmetic unavailable',error.message));
+    createEmoteBubble(THREE).then(item=>{if(!alive){item.dispose();return;}bubble=item;headHolder.add(item.object);placeHead();}).catch(()=>{});
+    return { root,setWeapon,setDissolve,emoteReady:!!emoteMotion,poseEmote:applyEmote, update: seconds => updatePose(start + seconds * 1000), animate(state,dt){const pick=state.ragdoll?{clip:'pb_stand_alert',loop:true}:selectPlayerClip(state);if(pick.clip!==activeClip){activeClip=pick.clip;animationTime=0;}const speed=Math.hypot(state.vel?.[0]??0,state.vel?.[1]??0),nativeSpeed=motion?.clips.get(activeClip)?.speed,rate=nativeSpeed>1&&speed>20?Math.min(2,Math.max(.5,speed/nativeSpeed)):1;animationTime+=Math.max(0,Math.min(.1,dt))*rate;updatePose(start+animationTime*1000,motion?.clips.has(activeClip)?activeClip:'pb_stand_alert',pick.loop);if(state.ragdoll)applyRagdoll(state.ragdoll);applyEmote(state.emote);updateHem(dt,state);},dispose, setAppearance, setFocus,hasHood:originalHasHood,parts: [...new Set(parts.map(p => p.part).concat(cosmeticHead?.kind==='hair'?['hair']:[]))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon, backpackTrianglesRemoved:backpack.removedTriangles, capeBody,
       attachmentMatrix(name, target) { const i = data.bones.indexOf(name); return i < 0 ? target.identity() : target.multiplyMatrices(bones[i].matrix, skeleton.boneInverses[i]); } };
   } catch (error) { dispose(); throw error; }
 }

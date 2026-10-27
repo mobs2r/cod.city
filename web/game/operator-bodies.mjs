@@ -7,6 +7,7 @@ import {sha256Hex} from '../runtime/slice-loader.mjs';
 import {PERKS} from './kino-perks.mjs';
 import {OPERATOR_BODY,visualPerks,operatorAppearance} from './operator-state.mjs';
 import {createEmotePlayback} from '../operator-emotes.mjs';
+import {paintEmoteHint} from '../emote-bubbles.mjs';
 import {readEmoteWheel} from './emote-wheel.mjs';
 import {canonicalWeaponId} from './armory-catalog.mjs';
 // First-person legs sit well behind the viewmodel so the gun and hands stay clear.
@@ -22,7 +23,7 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  const live=new Map(),pending=new Set(),retryAt=new Map(),deaths=new Map();let disposed=false,time=0;
  const playback=createEmotePlayback(),events=new AbortController();let hidden=false,toast=null,toastTimer=null;
  const flashlight=mountOperatorFlashlight({THREE,scene,canvas});
- if(typeof document!=='undefined')document.addEventListener('keydown',event=>{if(document.documentElement?.dataset?.emoteOwner==='shell'||!document.pointerLockElement||event.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName??'')||event.repeat||!['KeyB','KeyN'].includes(event.code)||!live.get('local-emote')?.rig.emoteReady)return;event.preventDefault();if(event.code==='KeyN'){const wheel=readEmoteWheel(globalThis.localStorage);const at=wheel.indexOf(playback.selected.id);playback.select(wheel[(at+1)%wheel.length])||playback.cycle();}else if(playback.state)playback.cancel();else playback.play();toast??=document.body.appendChild(document.createElement('div'));toast.className='operator-emote-hint';toast.textContent=`${playback.selected.name} · B play/cancel · N next`;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast?.remove();toast=null;},2400);},{signal:events.signal});
+ if(typeof document!=='undefined')document.addEventListener('keydown',event=>{if(document.documentElement?.dataset?.emoteOwner==='shell'||!document.pointerLockElement||event.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName??'')||event.repeat||!['KeyB','KeyN'].includes(event.code)||!live.get('local-emote')?.rig.emoteReady)return;event.preventDefault();if(event.code==='KeyN'){const wheel=readEmoteWheel(globalThis.localStorage);const at=wheel.indexOf(playback.selected.id);playback.select(wheel[(at+1)%wheel.length])||playback.cycle();}else if(playback.state)playback.cancel();else playback.play();toast??=document.body.appendChild(document.createElement('div'));toast.className='operator-emote-hint';paintEmoteHint(toast,playback.selected.id,`${playback.selected.name} · B play/cancel · N next`);clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast?.remove();toast=null;},2400);},{signal:events.signal});
  const get=async(route,hash)=>{const r=await assetFetch(route),b=new Uint8Array(await r.arrayBuffer());if(await sha256Hex(b)!==hash)throw Error('Belt bottle verification failed');return b;};
  async function ensure(id,value,local){
   if(disposed||live.has(id)||pending.has(id)||performance.now()<(retryAt.get(id)??0))return;pending.add(id);

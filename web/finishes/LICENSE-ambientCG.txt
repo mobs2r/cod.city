@@ -5,4 +5,4 @@ By marking the work with a CC0 public domain dedication, the creator is giving u
 Project: Illicit / cod.city
 Source: https://ambientcg.com
 Credit: ambientCG, CC0.
-Sets: Rust004, Metal032, MetalPlates006, Leather037, Fabric026, WoodFloor041.
+Sets: Rust004, Metal032, MetalPlates006, Leather037, Fabric026, WoodFloor041, Metal063, Metal049A, Metal055A, Metal009, PaintedMetal006, PaintedMetal016, Fabric061.

@@ -26,8 +26,9 @@ export function normalizeCustomization(value) {
     zombieEyeColor:color(value?.zombieEyeColor,'#8fffd2'),
     cape: { style: itemId(value?.cape?.style) ? value.cape.style : 'none', emblem: value?.cape?.emblem === true },
     charm: itemId(value?.charm) ? value.charm : 'none',
+    operatorSkin: itemId(value?.operatorSkin) ? value.operatorSkin : 'default',
     crosshair: itemId(value?.crosshair) ? value.crosshair : 'classic',
-    accessoryColors: Object.fromEntries(['helmet', 'gear', 'gloves','pants','boots','bandana'].map(id => [id, { hue: number(value?.accessoryColors?.[id]?.hue, 110, 0, 360), saturation: number(value?.accessoryColors?.[id]?.saturation, 0, 0, 100), lightness: number(value?.accessoryColors?.[id]?.lightness, 50, 0, 100), tint: color(value?.accessoryColors?.[id]?.tint, null) }])),
+    accessoryColors: Object.fromEntries(['helmet', 'gear', 'gloves','pants','boots','bandana','hair'].map(id => [id, { hue: number(value?.accessoryColors?.[id]?.hue, 110, 0, 360), saturation: number(value?.accessoryColors?.[id]?.saturation, 0, 0, 100), lightness: number(value?.accessoryColors?.[id]?.lightness, 50, 0, 100), tint: color(value?.accessoryColors?.[id]?.tint, null) }])),
     weapon, skin: weaponSkins[weapon], weaponSkins,
     playercard: { name: typeof value?.playercard?.name === 'string' ? value.playercard.name.replace(/[^a-z0-9 _.-]/gi,'').slice(0,24) : 'Local Player', clan: typeof value?.playercard?.clan === 'string' ? value.playercard.clan.replace(/[^a-z0-9]/gi,'').slice(0,4) : '', background: typeof value?.playercard?.background === 'string' && /^[a-z0-9_-]{1,140}$/i.test(value.playercard.background) ? value.playercard.background : '' },
     emblem: normalizeEmblem(value?.emblem) };

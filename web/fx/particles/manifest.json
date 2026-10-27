@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "license": "CC0-1.0",
+  "project": "Illicit / cod.city",
+  "credit": "Kenney",
+  "files": [
+    {
+      "file": "kenney_particles_atlas.json",
+      "route": "/web/fx/particles/kenney_particles_atlas.json",
+      "sha256": "6d9e077de9de53b50dde5a075bb3667626bca2571cc5dcc3fe8cc64845ca6ff0",
+      "bytes": 2740,
+      "license": "CC0-1.0",
+      "source": "codcity-assets3/kenney/kenney_particle-pack.zip",
+      "sourceSha256": "b631d4b07f7002549fdcf155f01141ad482f79f3440e4e301eed49ce5f1d8958",
+      "credit": "Kenney"
+    },
+    {
+      "file": "kenney_particles_atlas.webp",
+      "route": "/web/fx/particles/kenney_particles_atlas.webp",
+      "sha256": "1405f8d5af843f7c80d0e3c002a0b49d3a2ceefc2ab7fb4f2f4e9ea93a3adad5",
+      "bytes": 368004,
+      "license": "CC0-1.0",
+      "source": "codcity-assets3/kenney/kenney_particle-pack.zip",
+      "sourceSha256": "b631d4b07f7002549fdcf155f01141ad482f79f3440e4e301eed49ce5f1d8958",
+      "credit": "Kenney"
+    }
+  ]
+}

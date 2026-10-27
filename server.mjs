@@ -171,6 +171,8 @@ const mime = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
+  ".glb": "model/gltf-binary",
   ".wasm": "application/wasm",
   ".ogg": "audio/ogg",
 };

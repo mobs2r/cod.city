@@ -7,6 +7,7 @@ import { configureOriginalSampler } from '../customization-preview.mjs';
 import { createFrameBudget } from './frame-budget.mjs';
 import { createMapAtmosphere } from './map-atmosphere.mjs';
 import { clusterStaticPlacements, createStaticPropBatch } from './static-prop-batches.mjs';
+import { loadParticleAtlas, particleSprite } from './particle-sprites.mjs';
 
 const COLOR_MAP = 2695565377; // nameHash of the color map sampler in Wii T5 materials
 // Wii T5 splits blended color maps in two: "~name_c-rgb" (CMPR, alpha 255) on
@@ -467,12 +468,19 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const sparkMaterial = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 1, depthWrite: false });
   resources.push(markGeometry, markMaterial, sparkMaterial);
   const marks = [], sparks = [];
+  let particles = null, muzzleSprite = null, smokeSprite = null;
+  loadParticleAtlas(THREE).then(pack => { particles = pack; }).catch(() => {});
   function addImpact(hit) {
     stats.impacts = (stats.impacts ?? 0) + 1;
     const n = new THREE.Vector3(...hit.normal), p = new THREE.Vector3(...hit.point).addScaledVector(n, .3);
     const mark = new THREE.Mesh(markGeometry, markMaterial); mark.position.copy(p); mark.lookAt(p.clone().add(n)); scene.add(mark); marks.push(mark);
     if (marks.length > 48) scene.remove(marks.shift());
-    const spark = new THREE.Mesh(markGeometry, sparkMaterial.clone()); spark.position.copy(p).addScaledVector(n, .2); spark.lookAt(p.clone().add(n)); spark.scale.setScalar(2.2); spark.userData.life = .09; scene.add(spark); sparks.push(spark);
+    const burst = particles ? [particleSprite(particles, 'spark_01', { color: 0xffd27a, size: 6 }), particleSprite(particles, 'dirt_01', { color: 0xc8b49a, additive: false, size: 8 })] : [null];
+    if (burst.some(Boolean)) {
+      for (const sprite of burst) if (sprite) { sprite.position.copy(p); sprite.userData.life = .12; sprite.userData.span = .12; scene.add(sprite); sparks.push(sprite); }
+    } else {
+      const spark = new THREE.Mesh(markGeometry, sparkMaterial.clone()); spark.position.copy(p).addScaledVector(n, .2); spark.lookAt(p.clone().add(n)); spark.scale.setScalar(2.2); spark.userData.life = .09; spark.userData.span = .09; scene.add(spark); sparks.push(spark);
+    }
   }
 
   // Viewmodel pass: separate scene, cleared depth, retail viewmodel axes
@@ -550,14 +558,27 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       if (pose && emoteBlend > .001) direction.lerp(emotePosition.fromArray(pose.forward), emoteBlend).normalize();
       camera.lookAt(camera.position.clone().add(direction));
       if (skybox) skybox.position.copy(camera.position);
-      for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.material.opacity = Math.max(0, s.userData.life / .09); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); sparks.splice(i, 1); } }
+      for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.material.opacity = Math.max(0, s.userData.life / (s.userData.span || .09)); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); s.userData.release?.(); sparks.splice(i, 1); } }
       flashLife = Math.max(0, flashLife - dt); flash.intensity = flashLife > 0 ? 900 : 0;
       viewmodelMount.updateMatrixWorld(true);
       const muzzle=viewmodelMount.getObjectByName('tag_flash');
       if(muzzle)muzzle.getWorldPosition(flashPoint);else flashPoint.set(24,-4,-2);
-      flash.position.copy(flashPoint);muzzleGlow.position.copy(flashPoint);muzzleGlow.visible=flashLife>0;
+      flash.position.copy(flashPoint);muzzleGlow.position.copy(flashPoint);
       const energy=/^ray_gun/.test(flashWeapon),shotgun=/ithaca|rottweil|spas|hs10/.test(flashWeapon),color=energy?(/upgraded/.test(flashWeapon)?0xff6644:0x84ff66):0xffbf69;
       flash.color.setHex(color);muzzleGlow.material.color.setHex(color);muzzleGlow.scale.set(energy?2:shotgun?5:3,energy?1.5:2,energy?1.5:2);
+      if (particles && flashLife > 0) {
+        muzzleSprite ??= particleSprite(particles, 'muzzle_01', { size: energy ? 8 : shotgun ? 16 : 11 });
+        smokeSprite ??= particleSprite(particles, 'smoke_04', { color: 0xcccccc, additive: false, size: 9 });
+        if (muzzleSprite && !muzzleSprite.parent) viewScene.add(muzzleSprite);
+        if (smokeSprite && !smokeSprite.parent) viewScene.add(smokeSprite);
+        if (muzzleSprite) { muzzleSprite.position.copy(flashPoint); muzzleSprite.material.color.setHex(color); muzzleSprite.material.opacity = Math.min(1, flashLife / .04); muzzleSprite.visible = true; }
+        if (smokeSprite) { smokeSprite.position.copy(flashPoint); smokeSprite.material.opacity = Math.min(.65, flashLife / .04); smokeSprite.visible = true; }
+        muzzleGlow.visible = !muzzleSprite;
+      } else {
+        if (muzzleSprite) muzzleSprite.visible = false;
+        if (smokeSprite) smokeSprite.visible = false;
+        muzzleGlow.visible = flashLife > 0;
+      }
       const transition = !!pose && emoteBlend > .25 && !!operator?.parent;
       const originalFull = operator?.visible, originalLegs = firstPersonOperator?.visible;
       if (transition) { operator.visible = true; if (firstPersonOperator) firstPersonOperator.visible = false; }
@@ -565,6 +586,6 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       if (transition) { operator.visible = originalFull; if (firstPersonOperator) firstPersonOperator.visible = originalLegs; }
       stats.performance = { ...budget.state, drawCalls: renderer.info.render.calls, submittedTriangles: renderer.info.render.triangles, renderCpuMs: performance.now() - now };
     },
-    dispose() { for (const s of sparks) s.material.dispose(); resources.forEach(r => r.dispose()); renderer.dispose(); },
+    dispose() { for (const s of sparks) { s.material.dispose(); s.userData.release?.(); } for (const sprite of [muzzleSprite, smokeSprite]) { sprite?.material.dispose(); sprite?.userData.release?.(); } resources.forEach(r => r.dispose()); renderer.dispose(); },
   };
 }

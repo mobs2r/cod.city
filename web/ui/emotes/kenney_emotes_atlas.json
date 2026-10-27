@@ -1,0 +1,296 @@
+{
+ "image": "kenney_emotes_atlas.webp",
+ "size": {
+  "w": 288,
+  "h": 210
+ },
+ "cell": {
+  "w": 32,
+  "h": 38,
+  "padding": 2
+ },
+ "source_archive": "kenney/kenney_emotes-pack.zip",
+ "note": "bubble_* = Kenney Emotes Vector Style 1 (square speech bubble); icon_* = Style 8 (no balloon). Pixel-exact 32x38 cells, 2px transparent padding; use NearestFilter.",
+ "frames": {
+  "bubble_blank": {
+   "x": 2,
+   "y": 2,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote__.png"
+  },
+  "bubble_alert": {
+   "x": 38,
+   "y": 2,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_alert.png"
+  },
+  "bubble_anger": {
+   "x": 74,
+   "y": 2,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_anger.png"
+  },
+  "bubble_bars": {
+   "x": 110,
+   "y": 2,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_bars.png"
+  },
+  "bubble_cash": {
+   "x": 146,
+   "y": 2,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_cash.png"
+  },
+  "bubble_circle": {
+   "x": 182,
+   "y": 2,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_circle.png"
+  },
+  "bubble_cloud": {
+   "x": 218,
+   "y": 2,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_cloud.png"
+  },
+  "bubble_cross": {
+   "x": 254,
+   "y": 2,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_cross.png"
+  },
+  "bubble_dots1": {
+   "x": 2,
+   "y": 44,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_dots1.png"
+  },
+  "bubble_dots2": {
+   "x": 38,
+   "y": 44,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_dots2.png"
+  },
+  "bubble_dots3": {
+   "x": 74,
+   "y": 44,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_dots3.png"
+  },
+  "bubble_drop": {
+   "x": 110,
+   "y": 44,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_drop.png"
+  },
+  "bubble_drops": {
+   "x": 146,
+   "y": 44,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_drops.png"
+  },
+  "bubble_exclamation": {
+   "x": 182,
+   "y": 44,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_exclamation.png"
+  },
+  "bubble_exclamations": {
+   "x": 218,
+   "y": 44,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_exclamations.png"
+  },
+  "bubble_faceAngry": {
+   "x": 254,
+   "y": 44,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_faceAngry.png"
+  },
+  "bubble_faceHappy": {
+   "x": 2,
+   "y": 86,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_faceHappy.png"
+  },
+  "bubble_faceSad": {
+   "x": 38,
+   "y": 86,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_faceSad.png"
+  },
+  "bubble_heart": {
+   "x": 74,
+   "y": 86,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_heart.png"
+  },
+  "bubble_heartBroken": {
+   "x": 110,
+   "y": 86,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_heartBroken.png"
+  },
+  "bubble_hearts": {
+   "x": 146,
+   "y": 86,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_hearts.png"
+  },
+  "bubble_idea": {
+   "x": 182,
+   "y": 86,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_idea.png"
+  },
+  "bubble_laugh": {
+   "x": 218,
+   "y": 86,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_laugh.png"
+  },
+  "bubble_music": {
+   "x": 254,
+   "y": 86,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_music.png"
+  },
+  "bubble_question": {
+   "x": 2,
+   "y": 128,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_question.png"
+  },
+  "bubble_sleep": {
+   "x": 38,
+   "y": 128,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_sleep.png"
+  },
+  "bubble_sleeps": {
+   "x": 74,
+   "y": 128,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_sleeps.png"
+  },
+  "bubble_star": {
+   "x": 110,
+   "y": 128,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_star.png"
+  },
+  "bubble_stars": {
+   "x": 146,
+   "y": 128,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_stars.png"
+  },
+  "bubble_swirl": {
+   "x": 182,
+   "y": 128,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 1/emote_swirl.png"
+  },
+  "icon_exclamation": {
+   "x": 218,
+   "y": 128,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_exclamation.png"
+  },
+  "icon_question": {
+   "x": 254,
+   "y": 128,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_question.png"
+  },
+  "icon_heart": {
+   "x": 2,
+   "y": 170,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_heart.png"
+  },
+  "icon_anger": {
+   "x": 38,
+   "y": 170,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_anger.png"
+  },
+  "icon_faceHappy": {
+   "x": 74,
+   "y": 170,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_faceHappy.png"
+  },
+  "icon_faceAngry": {
+   "x": 110,
+   "y": 170,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_faceAngry.png"
+  },
+  "icon_laugh": {
+   "x": 146,
+   "y": 170,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_laugh.png"
+  },
+  "icon_star": {
+   "x": 182,
+   "y": 170,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_star.png"
+  },
+  "icon_alert": {
+   "x": 218,
+   "y": 170,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_alert.png"
+  },
+  "icon_cash": {
+   "x": 254,
+   "y": 170,
+   "w": 32,
+   "h": 38,
+   "source": "PNG/Vector/Style 8/emote_cash.png"
+  }
+ }
+}

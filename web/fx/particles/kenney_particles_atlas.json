@@ -1,0 +1,156 @@
+{
+ "image": "kenney_particles_atlas.webp",
+ "size": {
+  "w": 1280,
+  "h": 1024
+ },
+ "cell": {
+  "w": 256,
+  "h": 256,
+  "padding": 0
+ },
+ "source_archive": "kenney/kenney_particle-pack.zip",
+ "note": "White-on-alpha particle sprites from \"PNG (Transparent)\", downscaled 512->256. Tint in the material; use additive blending for muzzle/flare/spark.",
+ "frames": {
+  "muzzle_01": {
+   "x": 0,
+   "y": 0,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/muzzle_01.png"
+  },
+  "muzzle_02": {
+   "x": 256,
+   "y": 0,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/muzzle_02.png"
+  },
+  "muzzle_03": {
+   "x": 512,
+   "y": 0,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/muzzle_03.png"
+  },
+  "muzzle_04": {
+   "x": 768,
+   "y": 0,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/muzzle_04.png"
+  },
+  "muzzle_05": {
+   "x": 1024,
+   "y": 0,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/muzzle_05.png"
+  },
+  "flare_01": {
+   "x": 0,
+   "y": 256,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/flare_01.png"
+  },
+  "smoke_01": {
+   "x": 256,
+   "y": 256,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/smoke_01.png"
+  },
+  "smoke_02": {
+   "x": 512,
+   "y": 256,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/smoke_02.png"
+  },
+  "smoke_03": {
+   "x": 768,
+   "y": 256,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/smoke_03.png"
+  },
+  "smoke_04": {
+   "x": 1024,
+   "y": 256,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/smoke_04.png"
+  },
+  "smoke_07": {
+   "x": 0,
+   "y": 512,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/smoke_07.png"
+  },
+  "smoke_08": {
+   "x": 256,
+   "y": 512,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/smoke_08.png"
+  },
+  "spark_01": {
+   "x": 512,
+   "y": 512,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/spark_01.png"
+  },
+  "spark_02": {
+   "x": 768,
+   "y": 512,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/spark_02.png"
+  },
+  "spark_04": {
+   "x": 1024,
+   "y": 512,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/spark_04.png"
+  },
+  "spark_05": {
+   "x": 0,
+   "y": 768,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/spark_05.png"
+  },
+  "dirt_01": {
+   "x": 256,
+   "y": 768,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/dirt_01.png"
+  },
+  "dirt_02": {
+   "x": 512,
+   "y": 768,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/dirt_02.png"
+  },
+  "dirt_03": {
+   "x": 768,
+   "y": 768,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/dirt_03.png"
+  },
+  "scorch_01": {
+   "x": 1024,
+   "y": 768,
+   "w": 256,
+   "h": 256,
+   "source": "PNG (Transparent)/scorch_01.png"
+  }
+ }
+}
