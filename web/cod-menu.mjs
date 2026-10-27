@@ -180,7 +180,7 @@ export function renderCodMenu(root, view, actions) {
   const { mm } = view;
   const sig = JSON.stringify({ ...view, mm: { ...mm, elapsed: 0, countdown: mm.countdown === null ? null : 0 } });
   if (signatures.get(root) === sig) {
-    updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, view.profile);
+    updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, view.profile, view.pulse);
     root.querySelectorAll('[data-timer]').forEach(node => { node.textContent = clockText(mm[node.dataset.timer]); });
     return;
   }
@@ -204,10 +204,10 @@ export function renderCodMenu(root, view, actions) {
     '<button type="button" data-menu-stats data-pad-plus aria-pressed="' + (view.overlay === 'stats') + '">' + button('+') + 'STATS</button>' +
     '<button type="button" data-menu-social data-pad-minus aria-pressed="' + (view.overlay === 'social' || view.overlay === 'clan') + '">' + button('−') + 'SOCiAL</button></nav></footer></div>';
   const on = (selector, event, fn) => root.querySelectorAll(selector).forEach(node => node.addEventListener(event, fn));
-  updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile);
+  updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile, view.pulse);
   // The first render often happens before showModal(), when layout width is zero.
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => {
-    if (root.isConnected) updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile);
+    if (root.isConnected) updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile, view.pulse);
   });
   on('#play-button', 'click', actions.play);
   on('[data-catalog-retry]', 'click', () => actions.retryCatalog?.());

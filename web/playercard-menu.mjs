@@ -89,7 +89,7 @@ export function mountCustomizationMenu(parent,storage,onClose){
     finishChoices();if(!player)camos();$('#player-weapon').value=value.weapon;const finish=catalog.finishes?.find(f=>f.id===value.weaponSkins[value.weapon]);status.textContent='Loading…';
     try{
       const current=()=>!disposed&&n===generation;
-      const result=player?await mountPlayerPreview(canvas,entry,status,current,value,{weapon:catalog.weapons.find(w=>w.id===value.weapon),finish,head:[...catalog.players,...(catalog.heads??[])].find(h=>h.id===value.head),gloves:catalog.players.find(p=>p.id===value.gloves),hideBackpack:value.cape.style!=='none',fetchImpl:assetFetch}):await mountCustomizationPreview(canvas,entry,status,current,finish,{demo,fetchImpl:assetFetch});
+      const result=player?await mountPlayerPreview(canvas,entry,status,current,value,{weapon:catalog.weapons.find(w=>w.id===value.weapon),finish,head:[...catalog.players,...(catalog.heads??[])].find(h=>h.id===value.head),gloves:catalog.players.find(p=>p.id===value.gloves),hideBackpack:value.cape.style!=='none',fetchImpl:assetFetch,showcase:true}):await mountCustomizationPreview(canvas,entry,status,current,finish,{demo,fetchImpl:assetFetch});
       if(!current()){result.dispose();return;}rig=result;rig.setAppearance?.(value);
       if(player){partControls(result.parts);if(value.cape.style!=='none'){
         const THREE=await import('./vendor/three/three.module.js');if(!current())return;

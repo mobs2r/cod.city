@@ -58,7 +58,7 @@ export function mountChannels(container, { open, art, announce, accessible = () 
   let saved;
   try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch {}
   let slots = normalizeLayout(saved,Math.max(72,Array.isArray(saved)?saved.length:0));
-  let page = 0,geometry = {columns:4,rows:3,capacity:12};
+  let page = 0,geometry = {columns:4,rows:3,capacity:12}, arrive = true, arriveTimer = 0;
   const pager = container.ownerDocument.createElement('nav');
   pager.className = 'channel-page-nav'; pager.setAttribute('aria-label','Channel pages');
   container.after(pager);
@@ -102,13 +102,22 @@ export function mountChannels(container, { open, art, announce, accessible = () 
     pager.innerHTML = `<button data-channel-page="${page-1}" data-sfx="scroll" aria-label="Previous channel page" ${page===0?'disabled':''}>${chevron('left')}</button><div class="channel-page-dots">`+
       Array.from({length:pages},(_,index)=>`<button data-channel-page="${index}" data-sfx="scroll" aria-label="Channel page ${index+1}" ${index===page?'aria-current="page"':''}><span aria-hidden="true"></span></button>`).join('')+
       `</div><button data-channel-page="${page+1}" data-sfx="scroll" aria-label="Next channel page" ${page===pages-1?'disabled':''}>${chevron('right')}</button>`;
+    container.querySelectorAll(':scope > .channel').forEach((node, index) => node.style.setProperty('--tile-i', String(index)));
+    if (arrive) {
+      container.classList.remove('is-arriving');
+      void container.offsetWidth;
+      container.classList.add('is-arriving');
+      clearTimeout(arriveTimer);
+      arriveTimer = setTimeout(() => { if (container.isConnected) container.classList.remove('is-arriving'); }, 980);
+      arrive = false;
+    }
     if (focusSlot !== null) container.querySelector(`[data-slot="${focusSlot}"]`)?.focus({ preventScroll: true });
     else if(focusedPage!==null)(pager.querySelector(`[data-channel-page="${focusedPage}"]:not(:disabled)`)??pager.querySelector('[aria-current]'))?.focus({preventScroll:true});
   }
 
   function goPage(next,focusGrid=false,silent=false) {
     if(!Number.isInteger(next)||next<0||next>=Math.ceil(slots.length/geometry.capacity)||next===page)return;
-    page=next;render();announce(`Channel page ${page+1}.`);
+    page=next; arrive = true; render();announce(`Channel page ${page+1}.`);
     if(!silent)onSfx('scroll');
     if(focusGrid)container.querySelector('[data-slot]')?.focus({preventScroll:true});
     else pager.querySelector(`[data-channel-page="${page}"][aria-current]`)?.focus({preventScroll:true});

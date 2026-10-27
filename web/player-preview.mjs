@@ -26,7 +26,7 @@ export function validatePlayerBundle(b) {
   return b;
 }
 
-export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, head = null, firstPerson = false, deferVisibility=false,hideBackpack = false, worldScene = null, fetchImpl = fetch } = {}) {
+export async function mountPlayerPreview(canvas, entry, status, isCurrent, appearance, { weapon = null, finish = null, gloves = null, head = null, firstPerson = false, deferVisibility=false,hideBackpack = false, worldScene = null, fetchImpl = fetch, showcase = false } = {}) {
   const THREE = await import('./vendor/three/three.module.js');
   const get = async (route, hash) => { const r = await fetchImpl(route, { cache: 'no-store' }); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
   const data = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
@@ -189,6 +189,36 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
       const neck=data.bones.indexOf('j_neck');
       if(neck>=0){point.setFromMatrixPosition(bones[neck].matrix);rotate(new THREE.Vector3(1,0,0),-.14*motion+.1*Math.sin(age*7)*swing,point,name=>/^(j_(head|jaw|eye|brow|lip|mouth)|j_helmet)/.test(name));}
     }
+    const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+    let showcaseEmote = null, showcaseHold = start + 1500, showcaseStill = false, showcaseSeq = 0;
+    function playShowcase(now) {
+      if (!emoteMotion) return false;
+      if (showcaseEmote) {
+        const elapsed = (now - showcaseEmote.start) / 1000;
+        if (elapsed < showcaseEmote.seconds) { applyEmote({ id: showcaseEmote.id, elapsed, seq: showcaseEmote.seq }); return true; }
+        showcaseEmote = null; showcaseHold = now + 1400;
+        if (heldWeapon) heldWeapon.root.visible = true;
+        return false;
+      }
+      if (now < showcaseHold) return false;
+      // The turntable plays the whole registry, including 100STYLE walks, not only the eight equipped slots.
+      const meta = OPERATOR_EMOTES[Math.floor(Math.random() * OPERATOR_EMOTES.length)];
+      if (!meta) return false;
+      showcaseEmote = { id: meta.id, start: now, seconds: meta.seconds, seq: ++showcaseSeq };
+      applyEmote({ id: meta.id, elapsed: 0, seq: showcaseEmote.seq });
+      return true;
+    }
+    function stepShowcase(now) {
+      if (!showcase || worldScene) return false;
+      if (motionQuery.matches) {
+        if (!showcaseStill) { if (!applyLobbyPose(start)) updatePose(start); showcaseStill = true; if (canvas) canvas.dataset.previewPhase = 'showcase-still'; }
+        return true;
+      }
+      if (drag === null) yaw += 0.004;
+      if (playShowcase(now)) { if (canvas) canvas.dataset.previewPhase = 'showcase-emote'; return true; }
+      if (canvas) canvas.dataset.previewPhase = 'showcase-turn';
+      return false;
+    }
     const lobbyPoses = ['folded', 'at-ease'];
     function applyLobbyPose(now) {
       // Unarmed menu previews cycle two Quaternius idles. A held weapon keeps
@@ -208,7 +238,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
       if (!alive) return;
       const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
       if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-      if (!applyLobbyPose(now)) updatePose(now);
+      if (!stepShowcase(now) && !applyLobbyPose(now)) updatePose(now);
       updateHem(1/60);
       focusTarget.set(0, 0, 36);
       if (focusGloves && wristBone >= 0) { focusTarget.setFromMatrixPosition(bones[wristBone].matrix); if (leftWristBone >= 0) focusTarget.add(leftWrist.setFromMatrixPosition(bones[leftWristBone].matrix)).multiplyScalar(.5); }
