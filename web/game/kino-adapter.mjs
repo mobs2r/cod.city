@@ -27,6 +27,8 @@ import { createKinoEconomy } from './kino-economy.mjs';
 import { loadKinoMap, createOffhand, createWallBuys, zombieWeaponEquippable } from './kino-buyables.mjs';
 import { createKinoRenderer } from './kino-renderer.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
+import { isToolModelName, keepBrushVisible } from './tool-brushes.mjs';
+import { createTheaterCurtain, isCurtainStatic } from './kino-curtain.mjs';
 import { createMysteryBox } from './kino-box.mjs';
 import { createKinoPower, createPackAPunch } from './kino-pap.mjs';
 import { createBarriers } from './kino-barriers.mjs';
@@ -170,7 +172,7 @@ const STAGES = { executables: 'Verifying original executables', zone: 'Loading o
 
 export function createKinoAdapter({pillApi=null}={}) {
   let session, nativeMovement, pmove, inventory, economy, offhand, renderer, rigs, hud, hitFeedback, THREE, stats, disposed = false, lastHudKey = '', lastRender = null, lastShot = null;
-  let box = null, power = null, pap = null, props = null, barriers = null, doors = null, perks = null, clip = null, brushes = new Map(), useHeld = 0;
+  let box = null, power = null, pap = null, props = null, barriers = null, doors = null, perks = null, clip = null, brushes = new Map(), curtain = null, useHeld = 0;
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
   let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null, bottleView=null;
@@ -219,7 +221,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       stepWeaponPresentation(packet, dt, player, w);
       if (packet.pressed?.fire && w.empty && !w.fireAccepted) audio?.play(stats[inventory.current?.name]?.sounds?.emptyFireSoundPlayer, { minInterval: .2 });
       coop?.step(dt, { player, packet, w, yaw: (lastCamera?.yaw ?? 0) * 180 / Math.PI, pitch: (lastCamera?.pitch ?? 0) * 180 / Math.PI });
-      power?.step(dt); pap?.step(dt); box?.step(dt, ctx()); perks?.step(dt, { ...ctx(), player });
+      power?.step(dt); curtain?.step(dt); pap?.step(dt); box?.step(dt, ctx()); perks?.step(dt, { ...ctx(), player });
       // use_button_held: use held longer than g_useholdtime (250 ms on Wii).
       useHeld = packet.use ? useHeld + dt : 0;
       throwables?.step(dt);
@@ -657,7 +659,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       void createOperatorBodies({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>clip.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden),onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
-        await placeNativeStaticModels({ renderer, session, world });
+      const statics = await placeNativeStaticModels({ renderer, session, world, skip: p => isToolModelName(p.name) && !isCurtainStatic(p), loose: p => isCurtainStatic(p) });
       effects = createKinoEffects({ THREE, scene: renderer.scene }); shock = createShellshock(await loadKinoShocks());
       // Original Wii sounds (verified banks); warm the starting weapon and the common cues.
       audio = createKinoAudio({ session });
@@ -671,14 +673,33 @@ export function createKinoAdapter({pillApi=null}={}) {
       // script_brushmodel entities (boards, doors, debris, screens) at their
       // MapEnts placement; the world renderer no longer draws them at 0,0,0.
       for (const e of kinoMap.brushEntities ?? []) {
+        const entity = { classname: 'script_brushmodel', ...e };
+        if (!keepBrushVisible(entity, { world, map: 'zombie_theater', traceModel: request => session.traceModel(request) })) continue;
         const inst = renderer.addBrushModel(e.model); inst.setPose(e.origin, e.angles, !e.hidden);
         brushes.set(e.model, { entity: e, instance: inst });
       }
+      const scriptCurtains = entities.entities.filter(e => e.classname === 'script_model' || e.classname === 'misc_model');
+      curtain = createTheaterCurtain({
+        entities: [...(kinoMap.brushEntities ?? []), ...scriptCurtains],
+        statics: statics.loose ?? [],
+        brushModels: world.brushModels,
+        map: 'zombie_theater',
+        poseBrush: (model, origin, angles, visible) => brushes.get(model)?.instance?.setPose(origin, angles, visible),
+      });
+      for (const piece of curtain.pieces) if (piece.kind === 'prop' && piece.prop) {
+        session.loadProp(piece.prop).then(data => {
+          if (disposed || !data) return;
+          piece.instance = renderer.addProp(data);
+          curtain.present();
+        }, error => console.warn(`Theater curtain ${piece.prop} is unavailable:`, error.message));
+      }
+      curtain.present();
       // The match's gameplay systems from the original scripts + MapEnts. A
       // co-op restart rebuilds them in place (resetMatch), so everything starts
       // over without reloading the map.
       const equippable = id => zombieWeaponEquippable(stats, id);
       const buildSystems = () => {
+      curtain?.reset();
       interactables.length = 0;
       offhand = createOffhand(stats);
       weaponMovement.reset();
@@ -741,7 +762,11 @@ export function createKinoAdapter({pillApi=null}={}) {
         onThrow: ({ name, ...request }) => { const id = throwables.throw(name, { ...request, owner: coop?.localId ?? null }); coop?.throwGrenade({ name, ...request }); if (!request.inHand) audio?.play(stats[name]?.sounds?.fireSoundPlayer ?? SND.grenadeThrow); fire('offhand_throw', { id, weapon: name }); } });
       audio?.warm([SND.grenadePin, SND.grenadeThrow, SND.grenadeBounce, SND.grenadeExplode, SND.gearRun, SND.gearSprint, SND.gearLand]);
       // zombie_theater_movie_screen.gsc: the stage curtain clip goes NotSolid at power_on.
-      power.onPower(() => { for (const e of kinoMap.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false }); });
+      // The visual curtain is already drawn; power starts o_zombie_theatre_curtain.
+      power.onPower(() => {
+        curtain?.powerOn();
+        for (const e of kinoMap.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false });
+      });
       doors.onOpen(g => { fire('door_open', { target: g.target, flags: g.triggers.flatMap(t => t.flags) }); for (const f of g.triggers.flatMap(t => t.flags)) fire('zone_flag', { flag: f }); });
       power.onPower(() => fire('power_on', {}));
       };
@@ -773,6 +798,8 @@ export function createKinoAdapter({pillApi=null}={}) {
           onBleedOut: () => { playerGuns?.onDeath(); fire('player_bled_out', {}); },
           // zombiemode spectator respawn: back at the start with the M1911, points kept.
           onRespawn: () => { grenadeActions.cancel(); offhand.equipFrags(); inventory.endLastStand(); for (const w of inventory.weapons) inventory.take(w.name); inventory.give(START_WEAPON); try { pmove.teleport(spawnPoint.origin); } catch (error) { console.error(error); } playerHealth.downed = false; perks.player.health = perks.player.maxHealth; fire('player_respawned', {}); },
+          onSnapshot: snap => { if (snap?.curtain) curtain?.apply(snap.curtain); else if (snap?.power) curtain?.catchUp(); },
+          worldSnapshot: () => ({ power: !!power?.on, curtain: curtain?.state ?? null }),
           roundStart: r => onAIEvent('round_start', { round: r }),
           roundComplete: r => recorder?.round(r),
           onHitResult: hit => { feedback?.hit(hit.killed, hit.hitLocation); if (hit.killed) recorder?.kill(hit); },
@@ -813,6 +840,10 @@ export function createKinoAdapter({pillApi=null}={}) {
             on, emit: (event, data) => onAIEvent(event, data), random: Math.random,
           };
           ai = validateAIInstance(await mod.createAI(world));
+          if (ai?.snapshot) {
+            const rawSnapshot = ai.snapshot.bind(ai);
+            ai.snapshot = () => ({ ...rawSnapshot(), power: !!power?.on, curtain: curtain?.state ?? null });
+          }
         }
       } catch (error) { console.error('AI module failed to start; continuing without zombies.', error); ai = null; } };
       await buildAI();
@@ -824,7 +855,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         try { endScreen?.dispose(); } catch {} endScreen = null;
         gameOver = false; lastStep = null; round = 0; notice = ''; noticeUntil = 0; useHeld = 0; barrierStates = null; pendingActorHits.length = 0;
         const roundEl = hud?.querySelector('[data-round]'); if (roundEl) { roundEl.hidden = true; roundEl.textContent = ''; }
-        for (const [model, b] of brushes) { b.instance.setPose(b.entity.origin, b.entity.angles, !b.entity.hidden); clip.set('brush:' + model, { origin: b.entity.origin, angles: b.entity.angles, solid: true }); }
+        for (const [model, b] of brushes) { b.instance?.setPose(b.entity.origin, b.entity.angles, !b.entity.hidden); clip.set('brush:' + model, { origin: b.entity.origin, angles: b.entity.angles, solid: true }); }
         playerHealth.downed = false; playerHealth.lastDamage = -Infinity;
         buildSystems();
         if (shown) renderer.setViewmodel(null); shown = null; shownWeapon = null; presenting = null; started = false; selectedOffhand = null; shownGrenadeSerial = 0; shownGrenadePhase = 'idle'; knifeSwinging = false;
@@ -862,7 +893,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         traps: () => traps?.state ?? null, teleporter: () => teleporter?.state ?? null, thrown: () => throwables?.live ?? [],
         giveOffhand: name => offhand.giveStart(name), powerOn: () => power.interactable.use(ctx()),
         perks: () => perks.state, damage: amount => damagePlayer(amount, { mod: 'MOD_MELEE', attacker: 'test' }), gameOver: () => gameOver,
-        box: () => box.state, boxEligible: () => box.eligible(ctx()), pap: () => pap.state, power: () => ({ on: power.on, packAPunchOn: power.packAPunchOn }), props: () => props?.loaded ?? [],
+        box: () => box.state, boxEligible: () => box.eligible(ctx()), pap: () => pap.state, power: () => ({ on: power.on, packAPunchOn: power.packAPunchOn, curtain: curtain?.state ?? null }), props: () => props?.loaded ?? [],
       };
       return { controllerSettings: { fixedStep: 1 / 60, maxSteps: 6, yaw, pitch: 0, hipFov: 65, adsFov: v.adsZoomFov?.[0] || 65, adsInSeconds: (stats[START_WEAPON].adsTransInTime || v.timingMs.adsIn) / 1000, adsOutSeconds: (stats[START_WEAPON].adsTransOutTime || v.timingMs.adsOut) / 1000 }, players: [] };
     },
@@ -884,8 +915,9 @@ export function createKinoAdapter({pillApi=null}={}) {
       coop?.render(dt);
       operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},coop?.visualPlayers()??[]);
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
-      if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
-      if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance.setPose(p.pose.origin, p.pose.angles, true);
+      if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance?.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
+      if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance?.setPose(p.pose.origin, p.pose.angles, true);
+      curtain?.present();
       effects?.update(dt);
       const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};
       renderer.render(endScreen?.camera(cameraFrame,dt) ?? cameraFrame);
