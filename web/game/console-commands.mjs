@@ -48,7 +48,8 @@ export const EXTRA_CVARS = Object.freeze([
 ]);
 
 const COMMANDS = Object.freeze([
-  ['bind', 'any', 'bind <key> <action> — bind a keyboard code to a player action.'],
+  ['bind', 'any', 'bind <key> <action> — bind a keyboard code. +menu holds the context menu. A letter such as m is KeyM.'],
+  ['+menu', 'any', '+menu — hold the context menu. -menu closes it. bind <key> +menu rebinds the hold. Default key is M.'],
   ['unbind', 'any', 'unbind <action> — clear the keyboard bind for an action.'],
   ['alias', 'any', 'alias <name> <commands> — name a script. exec <name> runs it. No files.'],
   ['exec', 'any', 'exec <alias> — run a named alias. Browser consoles have no cfg files.'],

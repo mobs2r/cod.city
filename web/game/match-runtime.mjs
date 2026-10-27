@@ -44,7 +44,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
     if (disposed) throw new Error('Match cancelled.');
     controller = new FPSController({ ...initial.controllerSettings, movement: adapter.movement });
     const rules = config.mode === 'multiplayer' ? new MultiplayerRules(config.playlist, initial.players, { initialInfected: initial.initialInfected }) : null;
-    controls = adapter.freePointer ? { capture: () => canvas.focus(), dispose() {} } : input.attach(canvas, { onCaptureError, unlockedFallback: true, onLockChange: locked => { input.active = locked; if (!chat?.open) { adapter.setCaptured?.(locked); if (!locked) onPause(); } } });
+    controls = adapter.freePointer ? { capture: () => canvas.focus(), dispose() {} } : input.attach(canvas, { onCaptureError, unlockedFallback: true, onLockChange: locked => { input.active = locked; if (chat?.open || shell?.menuOpen) return; adapter.setCaptured?.(locked); if (!locked) onPause(); } });
     // Adapters wire input options (Wii Remote over WebHID, DolphinBar pointer
     // mode, pointer aim geometry) without owning the input object.
     adapter.attachInput?.(input);
@@ -59,8 +59,9 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
       if (cap >= 30 && previousTime !== null && (now - previousTime) / 1000 < 1 / Math.min(300, cap)) { frame = requestAnimationFrame(draw); return; }
       const dt = previousTime === null ? 0 : Math.min(.05, Math.max(0, (now - previousTime) / 1000)); previousTime = now;
       if (!input.wiimote) { const remote = wiiDevices.primary(now); if (remote) input.setWiimote(remote); }
-      // IR aiming does not require a mouse pointer lock. A resumes; +/Home
-      // pauses below. Never resume on a held menu button or in a hidden tab.
+      // IR aiming does not require a mouse pointer lock. A resumes; Plus
+      // pauses below. Home holds the context menu. Never resume on a held
+      // menu button or in a hidden tab.
       const focused = !canvas.ownerDocument.hidden && canvas.ownerDocument.hasFocus();
       const resume = wiiCapture.sample(input.wiimote?.state, { active: input.active, focused, now });
       const blocked = chat.open || !!shell?.blocking;
@@ -79,7 +80,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
         if (status.textContent !== text) status.textContent = text;
       }
       const playerFrame=controller.advance(command,dt);
-      if (input.active || adapter.freePointer || chat.open) { adapter.step(command, dt, rules, playerFrame); if (config.playlist !== 'director' && !adapter.ownsMatchClock) rules?.tick(dt); }
+      if (input.active || adapter.freePointer || chat.open || shell?.menuOpen) { adapter.step(command, dt, rules, playerFrame); if (config.playlist !== 'director' && !adapter.ownsMatchClock) rules?.tick(dt); }
       adapter.render(playerFrame); shell?.frame(playerFrame); chat.update(); frame = requestAnimationFrame(draw);
       } catch(error) {dispose();onRuntimeError(error);}
     };
