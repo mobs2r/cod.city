@@ -31,11 +31,17 @@ export const OPEN_SOURCE_LICENSES = Object.freeze([
   Object.freeze({ name: 'Mesh2Motion emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-Mesh2Motion.txt', note: 'Operator emote animation data.' }),
   Object.freeze({ name: 'Quaternius emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-Quaternius.txt', note: 'Extra operator emotes. Animations by Quaternius.' }),
   Object.freeze({ name: 'KayKit emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-KayKit.txt', note: 'Extra operator emotes. KayKit Character Animations by Kay Lousberg.' }),
+  Object.freeze({ name: 'CMU Graphics Lab Motion Capture Database', license: 'CMU-mocap', path: 'web/motion/CMU-ACKNOWLEDGEMENT.txt', note: 'The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.' }),
   Object.freeze({ name: 'Kenney game icons, prompts, crosshairs and graveyard kit', license: 'CC0-1.0', path: 'web/emblem/LICENSE-Kenney.txt', note: 'Emblem icons, controller glyphs, crosshairs and backpack charms. Also web/ui/prompts/LICENSE-Kenney.txt, web/ui/crosshairs/LICENSE-Kenney.txt and web/cosmetics/halloween/LICENSE-Kenney.txt.' }),
   Object.freeze({ name: 'Kenney UI and game audio', license: 'CC0-1.0', path: 'web/audio/kenney/LICENSE-Kenney.txt', note: 'Menu clicks, placeholder effects, announcer, jingles, and prototype footsteps by Kenney (kenney.nl).' }),
-  Object.freeze({ name: 'ambientCG, cgbookcase and Poly Haven finishes', license: 'CC0-1.0', path: 'web/finishes/LICENSE-ambientCG.txt', note: 'Weapon finish maps. Also web/finishes/LICENSE-cgbookcase.txt and web/finishes/LICENSE-PolyHaven.txt.' }),
+  Object.freeze({ name: 'OpenGameArt gun and reload placeholders', license: 'CC0-1.0', path: 'web/audio/cc0-guns/LICENSE-OpenGameArt.txt', note: 'Placeholder weapon shots and reloads when a disc bank has no alias. Native disc audio still wins.' }),
+  Object.freeze({ name: 'ambientCG, cgbookcase and Poly Haven finishes', license: 'CC0-1.0', path: 'web/finishes/LICENSE-ambientCG.txt', note: 'Weapon finish maps, including Metal063, Metal049A, Metal055A, Metal009, PaintedMetal006, PaintedMetal016 and Fabric061. Also web/finishes/LICENSE-cgbookcase.txt and web/finishes/LICENSE-PolyHaven.txt.' }),
   Object.freeze({ name: 'Poly Pizza charms', license: 'CC0-1.0', path: 'web/cosmetics/halloween/LICENSE-PolyPizza.txt', note: 'Backpack charms credited per model URL.' }),
   Object.freeze({ name: 'KayKit Halloween Bits and Skeletons', license: 'CC0-1.0', path: 'web/cosmetics/halloween/LICENSE-KayKit.txt', note: 'Pumpkin, candle, bone and skull charms. KayKit, kaylousberg.com.' }),
+  Object.freeze({ name: 'Teh_Bucket hats', license: 'CC0-1.0', path: 'web/cosmetics/heads/LICENSE-TehBucket.txt', note: 'Rare head cosmetics.' }),
+  Object.freeze({ name: 'Quaternius hair', license: 'CC0-1.0', path: 'web/cosmetics/heads/LICENSE-Quaternius.txt', note: 'Head cosmetics. Neutral grey, tinted in CUSTOMiZE.' }),
+  Object.freeze({ name: 'KayKit Adventurers', license: 'CC0-1.0', path: 'web/cosmetics/kaykit/LICENSE-KayKit.txt', note: 'Optional character skins and backpack charms. The default player stays the CIA operative.' }),
+  Object.freeze({ name: 'Kenney emote bubbles and particles', license: 'CC0-1.0', path: 'web/ui/emotes/LICENSE-Kenney.txt', note: 'Speech bubbles and muzzle, smoke, spark and dust sprites. Also web/fx/particles/LICENSE-Kenney.txt.' }),
 ]);
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "license": "CC0-1.0",
+  "project": "Illicit / cod.city",
+  "credit": "Kenney",
+  "files": [
+    {
+      "file": "kenney_emotes_atlas.json",
+      "route": "/web/ui/emotes/kenney_emotes_atlas.json",
+      "sha256": "19ebdc10f4c2bee448c2df103a83e526c5ea6ba33f8729e62ca72b75aaf80763",
+      "bytes": 5388,
+      "license": "CC0-1.0",
+      "source": "codcity-assets3/kenney/kenney_emotes-pack.zip",
+      "sourceSha256": "96ab3f2c92d7acd860942efca1c9f1295184b11d3db5c79c28da82036e496526",
+      "credit": "Kenney"
+    },
+    {
+      "file": "kenney_emotes_atlas.webp",
+      "route": "/web/ui/emotes/kenney_emotes_atlas.webp",
+      "sha256": "90b79ea4be58bcd1907601305377a17feb4e1a0979cd9ab4a1039231894ef300",
+      "bytes": 3962,
+      "license": "CC0-1.0",
+      "source": "codcity-assets3/kenney/kenney_emotes-pack.zip",
+      "sourceSha256": "96ab3f2c92d7acd860942efca1c9f1295184b11d3db5c79c28da82036e496526",
+      "credit": "Kenney"
+    }
+  ]
+}

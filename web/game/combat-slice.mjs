@@ -1,7 +1,8 @@
 // Multiplayer combat slice: synthesized gun audio, UAV radar, RC-XD, Predator,
 // class grenades and the killcam playercard. Zombies and Survival keep their own loops.
 
-import { createGunAudio, cueGunshot, cueReload, isSuppressed } from './gun-audio.mjs';
+import { createGunAudio, isSuppressed } from './gun-audio.mjs';
+import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
 import { createRadarState, drawRadar } from './combat-radar.mjs';
 import { createStreaks, createRcXd, stepRcXd, createPredator, stepPredator, blastTargets, vehicleCamera, streakTable, streakWeapon, RCXD, PREDATOR, driveRcXd, steerPredator, rcxdRay, damageRcXd, sameTeam } from './killstreaks.mjs';
 import { createGrenadeSim } from './class-grenades.mjs';

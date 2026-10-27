@@ -13,7 +13,8 @@ import { loadMpPlayerMotion, createPoseMapper, selectPlayerClip } from './mp-pla
 import { TEAM_BODIES } from './mp-net-match.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 import { createKinoAudio } from './kino-audio.mjs';
-import { bindGunAudio, cueGunshot, cueReload, cueStep } from './gun-audio.mjs';
+import { bindGunAudio, cueStep } from './gun-audio.mjs';
+import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';

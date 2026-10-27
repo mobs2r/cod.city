@@ -1,9 +1,14 @@
 import { HALLOWEEN_CHARMS } from './cosmetics/halloween/catalog.mjs';
+import { KAYKIT_PROPS } from './cosmetics/kaykit/catalog.mjs';
 import { sha256Hex } from './runtime/slice-loader.mjs';
 import { charmMesh } from './charm-mesh.mjs';
+import { cosmeticObject } from './cosmetic-glb.mjs';
 
 const STRIDES = { positions:3, normals:3, uvs:2, skinIndex:4, skinWeight:4 };
-export const BACKPACK_CHARMS = Object.freeze(HALLOWEEN_CHARMS.map(item => Object.freeze({ ...item, kind: 'charm', unlockKind: 'charm', available: true })));
+export const BACKPACK_CHARMS = Object.freeze([
+  ...HALLOWEEN_CHARMS.map(item => Object.freeze({ ...item, kind: 'charm', unlockKind: 'charm', available: true })),
+  ...KAYKIT_PROPS.map(item => Object.freeze({ ...item, kind: 'charm', unlockKind: 'charm', available: true, textured: true })),
+]);
 export const backpackCharm = id => BACKPACK_CHARMS.find(item => item.id === id) || null;
 
 // Negative X is the player's back. Average the upper-back vertices, then hang
@@ -36,7 +41,8 @@ export function mountPlayerCharm({ THREE, root, bones, boneNames, boneInverses, 
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (await sha256Hex(bytes) !== charm.sha256) throw Error('Charm hash mismatch');
       if (token !== generation) return;
-      mesh = charmMesh(THREE, bytes); holder.add(mesh.object); place();
+      mesh = charm.textured ? await cosmeticObject(THREE, bytes, { place: charm.place || 'charm' }) : charmMesh(THREE, bytes);
+      holder.add(mesh.object); place();
     } catch (error) { if (token === generation) { mesh?.dispose(); mesh = null; console.warn('Back charm unavailable', error.message); } }
   }
   return { update: place, setId, dispose() { generation++; mesh?.dispose(); holder.removeFromParent(); } };

@@ -4,7 +4,7 @@ import {playerComponents,playerSurfaceSubset} from './player-geometry.mjs';
 // removable body parts from a skeleton tag alone (j_helmet is often unused).
 const EQUIPMENT = /^s\/mtl_mp_(?:armor_none|body_armor|armor_flak(?:_no_helm)?)$/;
 const STRIDES = { positions: 3, normals: 3, uvs: 2, skinIndex: 4, skinWeight: 4 };
-export const PLAYER_PART_NAMES = Object.freeze({ uniform: 'Jacket & hood', bandana:'Bandana', pants:'Pants',boots:'Boots',helmet: 'Headgear', gear: 'Equipment', gloves: 'Gloves' });
+export const PLAYER_PART_NAMES = Object.freeze({ uniform: 'Jacket & hood', bandana:'Bandana', pants:'Pants',boots:'Boots',helmet: 'Headgear', gear: 'Equipment', gloves: 'Gloves', hair: 'Hair' });
 export const FACIAL_BONE=/^j_(head|jaw|eye|brow|lid|cheek|nose|lip|chin|mouth|teeth|tongue)/;
 export const HEAD_PARTS=Object.freeze(['skin','hood','helmet']);
 
