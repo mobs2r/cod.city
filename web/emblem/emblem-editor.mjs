@@ -114,7 +114,7 @@ export function mountEmblemEditor(host, { emblem, assets = [], storage = globalT
     const full = value.layers.length >= MAX_EMBLEM_LAYERS ? ' disabled' : '';
     let tiles;
     if (category === 'letters') tiles = EMBLEM_GLYPHS.map(g => `<button type="button" data-add-shape="${glyphShape(g)}" aria-label="Add letter ${escape(g)}"${full}><svg viewBox="-.6 -.6 1.2 1.2" fill="#dbe9cd" aria-hidden="true">${shapeMarkup(glyphShape(g), 'lib-' + g.codePointAt(0), '#dbe9cd')}</svg></button>`);
-    else if (EMBLEM_SHAPE_GROUPS.some(([id]) => id === category)) tiles = Object.entries(EMBLEM_SHAPE_LIBRARY).filter(([, s]) => s.group === category).map(([id, s]) => `<button type="button" data-add-shape="${id}" aria-label="Add ${escape(s.name)}" title="${escape(s.name)}"${full}><svg viewBox="-.6 -.6 1.2 1.2" fill="#dbe9cd" aria-hidden="true">${shapeMarkup(id, 'lib-' + id, '#dbe9cd')}</svg></button>`);
+    else if (EMBLEM_SHAPE_GROUPS.some(([id]) => id === category)) tiles = Object.entries(EMBLEM_SHAPE_LIBRARY).filter(([, s]) => s.group === category).map(([id, s]) => `<button type="button" data-add-shape="${id}" aria-label="Add ${escape(s.name)}" title="${escape(s.name)}"${full}>${s.image ? `<img src="${escape(s.image)}" alt="" loading="lazy">` : `<svg viewBox="-.6 -.6 1.2 1.2" fill="#dbe9cd" aria-hidden="true">${shapeMarkup(id, 'lib-' + id, '#dbe9cd')}</svg>`}</button>`);
     else tiles = (decals[category] ?? []).map(a => `<button type="button" data-add-asset="${escape(a.id)}" aria-label="Add ${escape(decalLabel(a))}" title="${escape(decalLabel(a))}"${full}><img src="${escape(a.route)}" alt="" loading="lazy"${a.mask ? ' class="is-mask"' : ''}></button>`);
     $('#ee-decals').innerHTML = tiles.join('') + (DECAL_CATEGORIES.some(([id]) => decals[id].length) || images.length ? '' : '<p class="ee-hint">Disc decals appear here once your Wii discs are loaded.</p>');
   }
@@ -157,7 +157,7 @@ export function mountEmblemEditor(host, { emblem, assets = [], storage = globalT
     if (t.dataset.toggle) { const i = Number(t.dataset.index); commit(setLayerProperty(value, [i], t.dataset.toggle, !value.layers[i][t.dataset.toggle])); return; }
     if (t.dataset.color) { commit(setLayerProperty(value, selection, 'color', t.dataset.color)); return; }
     if (t.dataset.category) { category = t.dataset.category; renderLibrary(); return; }
-    if (t.dataset.addShape) { commit(addLayer(value, { shape: t.dataset.addShape, color: selected()[0]?.color ?? '#a4d8bd' })); return; }
+    if (t.dataset.addShape) { const ink = EMBLEM_SHAPE_LIBRARY[t.dataset.addShape]?.ink; commit(addLayer(value, { shape: t.dataset.addShape, color: ink || selected()[0]?.color || '#a4d8bd' })); return; }
     if (t.dataset.addAsset) { const a = images.find(i => i.id === t.dataset.addAsset); commit(addLayer(value, { asset: t.dataset.addAsset, tint: !!a?.mask, color: a?.mask ? '#a4d8bd' : '#ffffff' })); return; }
     if (t.dataset.side) { side = t.dataset.side; host.querySelectorAll('[data-side]').forEach(b => b.setAttribute('aria-pressed', b === t)); host.querySelectorAll('[data-side-panel]').forEach(p => p.hidden = p.dataset.sidePanel !== side); if (side === 'slots') renderSlots(); return; }
     if (t.dataset.slotSave) { writeEmblemSlot(storage, Number(t.dataset.slotSave), value); renderSlots(); return; }

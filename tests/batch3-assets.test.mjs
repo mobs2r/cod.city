@@ -64,7 +64,7 @@ test('placeholder gun clips stay behind retail banks', async () => {
 });
 
 test('hats are rare, hair tints, KayKit stays optional, and Metal032 is not replaced', async () => {
-  assert.equal(HEAD_COSMETICS.filter(item => item.kind === 'hat').length, 4);
+  assert.equal(HEAD_COSMETICS.filter(item => item.kind === 'hat').length, 9);
   assert.equal(HEAD_COSMETICS.filter(item => item.kind === 'hair').length, 6);
   for (const hat of HEAD_COSMETICS.filter(item => item.kind === 'hat')) assert.equal(hat.rarity, 'Rare');
   for (const hair of HEAD_COSMETICS.filter(item => item.kind === 'hair')) assert.equal(hair.tint, true);

@@ -6,3 +6,5 @@ Project: Illicit / cod.city
 Credit: Teh_Bucket, CC0.
 Hats and clothing props.
 Source: https://opengameart.org/
+Batch 3b hats: cloche, construction helmet, graduation cap, snapback, top hat.
+Textures by Joao Paulo via 3dtextures.me. Snapback cat icon by chikiyo via openclipart.org.

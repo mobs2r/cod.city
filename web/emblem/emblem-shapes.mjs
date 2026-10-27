@@ -1,4 +1,5 @@
 import { KENNEY_ICON_SHAPES } from './kenney-icons.mjs';
+import { GRAFFITI_EMBLEMS } from './graffiti/catalog.mjs';
 // cod.city's own vector decals, plus a Kenney Game Icons set. Every shape sits
 // in a unit box (-.5 to .5) and is filled with the layer colour; "fade" shapes
 // fill with a gradient of it.
@@ -82,9 +83,13 @@ export const EMBLEM_SHAPE_LIBRARY = Object.freeze({
   'fade-bar': { group: 'fades', name: 'Fade bar', gradient: 'linear', svg: '<rect x="-.5" y="-.12" width="1" height=".24"/>' },
   'fade-ring': { group: 'fades', name: 'Glow ring', gradient: 'radial-ring', ...path(ring(.5, .3)), evenodd: true },
   ...KENNEY_ICON_SHAPES,
+  ...Object.fromEntries(GRAFFITI_EMBLEMS.map(item => [item.id, {
+    group: 'graffiti', name: item.name, image: item.route, ink: item.ink,
+    svg: '<rect x="-.5" y="-.5" width="1" height="1"/>',
+  }])),
 });
 
-export const EMBLEM_SHAPE_GROUPS = Object.freeze([['basic', 'Basic'], ['outline', 'Outlines'], ['insignia', 'Insignia'], ['lines', 'Patterns'], ['fades', 'Fades'], ['icons', 'Icons']]);
+export const EMBLEM_SHAPE_GROUPS = Object.freeze([['basic', 'Basic'], ['outline', 'Outlines'], ['insignia', 'Insignia'], ['lines', 'Patterns'], ['fades', 'Fades'], ['icons', 'Icons'], ['graffiti', 'Graffiti']]);
 export const EMBLEM_GLYPHS = Object.freeze([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', '!', '?', '#', '&', '+', '★']);
 export const EMBLEM_SHAPES = Object.freeze([...Object.keys(EMBLEM_SHAPE_LIBRARY), ...EMBLEM_GLYPHS.map(glyph => 'glyph-' + glyph.codePointAt(0).toString(16))]);
 
@@ -101,6 +106,9 @@ export function shapeMarkup(shape, id, color) {
   const glyph = glyphOf(shape);
   if (glyph) return `<text x="0" y=".36" text-anchor="middle" font-size="1" font-weight="900" font-family="Impact,'Arial Black','Arial Narrow',sans-serif">${glyph === '&' ? '&amp;' : glyph}</text>`;
   const entry = EMBLEM_SHAPE_LIBRARY[shape] ?? EMBLEM_SHAPE_LIBRARY.circle;
+  if (entry.image && /^\/web\/emblem\/graffiti\/graffiti_tag_\d{2}\.webp$/.test(entry.image)) {
+    return `<defs><mask id="${id}-mask" mask-type="alpha"><image href="${entry.image}" x="-.5" y="-.5" width="1" height="1" preserveAspectRatio="xMidYMid meet"/></mask></defs><rect x="-.5" y="-.5" width="1" height="1" mask="url(#${id}-mask)"/>`;
+  }
   let body = entry.svg ? entry.svg.replaceAll('CLIP', id + '-clip') : `<path d="${entry.d}"${entry.evenodd ? ' fill-rule="evenodd"' : ''}/>`;
   if (!entry.gradient) return body;
   const stops = entry.gradient === 'radial-ring'

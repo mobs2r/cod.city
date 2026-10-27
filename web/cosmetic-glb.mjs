@@ -97,6 +97,14 @@ function worldMatrices(json) {
   return worlds;
 }
 
+function textureImageIndex(json, textureIndex) {
+  const texture = json.textures?.[textureIndex];
+  if (!texture) return null;
+  if (Number.isInteger(texture.source)) return texture.source;
+  const webp = texture.extensions?.EXT_texture_webp?.source;
+  return Number.isInteger(webp) ? webp : null;
+}
+
 function imageBytes(json, bin, index) {
   const image = json.images?.[index];
   if (!image?.bufferView && image?.bufferView !== 0) return null;
@@ -141,7 +149,8 @@ function bakePrimitive(json, bin, worlds, primitive, nodeIndex) {
   }
   const material = json.materials?.[primitive.material] ?? {};
   const pbr = material.pbrMetallicRoughness ?? {};
-  const texture = pbr.baseColorTexture ? imageBytes(json, bin, json.textures[pbr.baseColorTexture.index].source) : null;
+  const textureIndex = pbr.baseColorTexture ? textureImageIndex(json, pbr.baseColorTexture.index) : null;
+  const texture = textureIndex === null ? null : imageBytes(json, bin, textureIndex);
   return {
     positions, normals, uvs: uv ? uv.values : null,
     indices: index ? Uint32Array.from(index.values) : null,

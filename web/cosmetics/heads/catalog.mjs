@@ -1,5 +1,6 @@
 // CC0 head cosmetics. Hats are rare. Hair is neutral grey and takes the hair tint.
 // Project: Illicit / cod.city.
+// Batch 3b hats appended by tools/stage-batch3b.mjs.
 export const HEAD_COSMETICS = [
   {
     "id": "hat-antlers",
@@ -160,5 +161,85 @@ export const HEAD_COSMETICS = [
     "source": "codcity-assets3/quaternius-universal-base-characters/Universal Base Characters[Standard].zip",
     "sourceSha256": "fdbf1804c90dfc1ea03e992bff7da2dfd1a79318e13270a660180f9308455f40",
     "credit": "Quaternius"
+  },
+  {
+    "id": "hat-cloche",
+    "name": "Cloche",
+    "kind": "hat",
+    "rarity": "Rare",
+    "place": "crown",
+    "tint": false,
+    "file": "hat_cloche.glb",
+    "route": "/web/cosmetics/heads/hat_cloche.glb",
+    "sha256": "b87efd39bf771999dfb45e2468aa09e91ad1cae908d1d862694730814e057194",
+    "bytes": 126084,
+    "license": "CC0-1.0",
+    "source": "codcity-assets3/oga-tehbucket-hats/cloche_hat.zip",
+    "sourceSha256": "147e7dcaf56fd285032a56906042d85cb13a590b2b05fe5843304fd97f03f99b",
+    "credit": "Teh_Bucket"
+  },
+  {
+    "id": "hat-construction",
+    "name": "Construction helmet",
+    "kind": "hat",
+    "rarity": "Rare",
+    "place": "crown",
+    "tint": false,
+    "file": "hat_construction.glb",
+    "route": "/web/cosmetics/heads/hat_construction.glb",
+    "sha256": "fd79507365500d09f543c6408eb43e5a9ded5f4b7556af93d656058ca4468fb2",
+    "bytes": 162600,
+    "license": "CC0-1.0",
+    "source": "codcity-assets3/oga-tehbucket-hats/construction_hat.zip",
+    "sourceSha256": "c4fc33ca939838033fa1d245172826bc8749033eb59204b76d55f007e21d214d",
+    "credit": "Teh_Bucket"
+  },
+  {
+    "id": "hat-graduation",
+    "name": "Graduation cap",
+    "kind": "hat",
+    "rarity": "Rare",
+    "place": "crown",
+    "tint": false,
+    "file": "hat_graduation.glb",
+    "route": "/web/cosmetics/heads/hat_graduation.glb",
+    "sha256": "941aec26d004023c15cddf836a705e85a3341fa2a97d4db8ebd11d007f4085d7",
+    "bytes": 35920,
+    "license": "CC0-1.0",
+    "source": "codcity-assets3/oga-tehbucket-hats/graduation_hat.zip",
+    "sourceSha256": "2e8648a306c92ac8dbf0deafd3065a9bc139df7a9248d5f72a3b37a9d611417d",
+    "credit": "Teh_Bucket"
+  },
+  {
+    "id": "hat-snapback",
+    "name": "Snapback",
+    "kind": "hat",
+    "rarity": "Rare",
+    "place": "crown",
+    "tint": false,
+    "file": "hat_snapback.glb",
+    "route": "/web/cosmetics/heads/hat_snapback.glb",
+    "sha256": "7d698372c147c99f112601753f213b37d273421e148e99e8d7e84fc41551f03e",
+    "bytes": 153564,
+    "license": "CC0-1.0",
+    "source": "codcity-assets3/oga-tehbucket-hats/snapback_e.zip",
+    "sourceSha256": "7e52a5c440d3db95b896093e5e078b08bbde502a26e10012583cf1fe9e6afe34",
+    "credit": "Teh_Bucket"
+  },
+  {
+    "id": "hat-top",
+    "name": "Top hat",
+    "kind": "hat",
+    "rarity": "Rare",
+    "place": "crown",
+    "tint": false,
+    "file": "hat_top.glb",
+    "route": "/web/cosmetics/heads/hat_top.glb",
+    "sha256": "ce65c5cd9130eedfa8fbcae15453a71c4d22f8e7a4ca48ecf0c1c2f2fe535b67",
+    "bytes": 58356,
+    "license": "CC0-1.0",
+    "source": "codcity-assets3/oga-tehbucket-hats/top_hat.zip",
+    "sourceSha256": "95fa383375520cc8f57f65a413e5ac30d018c7ce40c220709386260e3bfc2e7f",
+    "credit": "Teh_Bucket"
   }
 ];
