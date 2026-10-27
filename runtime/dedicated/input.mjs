@@ -1,11 +1,17 @@
 // Wire format for dedicated matches. Identity comes from the authenticated
-// connection, never this packet. No positions, hits, damage, clocks or scores.
+// connection, never this packet. No positions, hits, damage or scores.
+// viewTick is the server tick the client was drawing, not a client clock.
 const buttons = ['sprint', 'ads', 'fire', 'reload', 'melee', 'jump', 'dive', 'slide', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment'];
-const keys = new Set(['seq', 'moveX', 'moveY', 'yaw', 'pitch', 'aimYaw', 'aimPitch', 'stance', ...buttons]);
+const keys = new Set(['seq', 'moveX', 'moveY', 'yaw', 'pitch', 'aimYaw', 'aimPitch', 'stance', 'viewTick', ...buttons]);
 export function dedicatedInput(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(k => !keys.has(k))) return null;
   if (!Number.isSafeInteger(value.seq) || value.seq < 0 || value.seq > 0x7fffffff) return null;
   const out = { seq: value.seq };
+  if (value.viewTick !== undefined) {
+    // Server tick the client was drawing, possibly between two snapshots.
+    if (typeof value.viewTick !== 'number' || !Number.isFinite(value.viewTick) || value.viewTick < 0 || value.viewTick > 1e9) return null;
+    out.viewTick = value.viewTick;
+  }
   for (const [key, limit] of [['moveX', 1], ['moveY', 1], ['yaw', Math.PI * 2], ['pitch', Math.PI / 2], ['aimYaw', Math.PI / 3], ['aimPitch', Math.PI / 3]]) {
     const n = value[key] ?? 0;
     if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > limit) return null;

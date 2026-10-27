@@ -3,6 +3,7 @@ import { createInventory } from '../../web/game/kino-weapon.mjs';
 import { MultiplayerRules } from '../../web/game/session.mjs';
 import { locationMultiplier } from '../../web/game/mp-net-match.mjs';
 import { dedicatedInput, idleInput, commandFor } from './input.mjs';
+import { createHullHistory } from './hull-history.mjs';
 import { DEDICATED_HZ } from '../../web/game/net-clock.mjs';
 
 export { DEDICATED_HZ };
@@ -38,7 +39,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   const rules = zombies ? null : new MultiplayerRules(mode, players);
   const id = randomUUID(), roster = new Map();
   let tick = 0, phase = 'active', reason = null, completedRounds = 0, ai = null, receipt = null;
-  const events = [];
+  const events = [], history = createHullHistory();
   const emit = (type, data) => { events.push({ tick, type, ...data }); if (events.length > 256) events.shift(); };
   const living = () => [...roster.values()].filter(p => p.health > 0);
   const stateOf = p => ({ id: p.id, ...p.movement.getState(), health: p.health, maxHealth: p.maxHealth ?? 100, downed: p.health <= 0, targetable: !p.out });
@@ -70,9 +71,14 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     emit('ended', { reason: why });
   }
   function weaponTrace(shooter, request) {
+    // World geometry is tested where it is now. Other players are tested where
+    // the shooter was drawing them, at most 200 ms ago. The raycast receives
+    // copies, so the live bodies stay on the present tick when it returns.
     const wall = arena.trace(request);
     if (wall.startSolid || wall.allSolid) return wall;
-    const targets = [...roster.values()].filter(p => p.id !== shooter.id && p.health > 0).map(stateOf);
+    const present = [...roster.values()].filter(p => p.id !== shooter.id && p.health > 0).map(stateOf);
+    const rewound = history.targets({ tick, viewTick: shooter.command?.viewTick, skipId: shooter.id });
+    const targets = zombies ? present : rewound.filter(p => present.some(live => live.id === p.id));
     const body = zombies ? ai?.hitTest(request) : arena.hitPlayers(request, targets);
     if (!body || body.fraction >= wall.fraction) return wall;
     return { fraction: body.fraction, startSolid: false, allSolid: false, normal: [0, 0, 1], contents: 0x2000000, surfaceFlags: 0,
@@ -145,6 +151,10 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
           p.movement.step(command, DT); commands.set(p.id, command);
           if (p.health > 0 && tick - p.hurtAt > (zombies ? 150 : 300)) p.health = zombies ? (p.maxHealth ?? 100) : Math.min(100, p.health + 25 * DT);
         }
+        history.record(tick, [...roster.values()].map(p => {
+          const s = p.movement.getState();
+          return { id: p.id, position: s.position, velocity: s.velocity, stance: s.stance, yaw: p.previous?.yaw ?? 0, pitch: p.previous?.pitch ?? 0, health: p.health, downed: p.health <= 0 };
+        }));
         for (const p of roster.values()) {
           if ((p.health <= 0 && !ai?.canAct?.(p)) || !commands.has(p.id) || phase !== 'active') continue;
           p.inventory.step(commands.get(p.id), DT, p.movement.getState());

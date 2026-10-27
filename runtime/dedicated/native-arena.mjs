@@ -112,9 +112,8 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
       aiData = { sources, blockers, paths, motion: zombieMotion, dogMotion, quadMotion };
     }
     const arena = {
-      // Deliberate fail-closed gate: these are real server simulations, but
-      // animated player hitboxes, network smoothing and full competitive
-      // acceptance are not complete. No switch turns partial coverage ranked.
+      // Deliberate fail-closed gate. Snapshot interpolation and hitscan rewind
+      // are in place; animated bone hitboxes are not. No switch turns this ranked.
       competitiveReady: false,
       coverage: { nativeCollision: true, nativeMovement: true, weaponTiming: true, zombiesAI: zombies,
         interactions: zombies, animatedPlayerHitboxes: false, browserTransport: true },

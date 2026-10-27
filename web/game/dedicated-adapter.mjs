@@ -266,6 +266,7 @@ export function createDedicatedAdapter() {
       const now = performance.now(), dt = lastTime === null ? 0 : Math.min(.066, (now - lastTime) / 1000); lastTime = now;
       const snapshot = client.snapshot, p = client.player, w = p.weapon;
       interpolation.observe(snapshot, now);
+      client.setViewTick?.(interpolation.renderTick);
       if (snapshot.tick !== lastTick) { lastTick = snapshot.tick; if (snapshot.zombies) applyWorld(snapshot.zombies); }
       zombieView?.render(dt); animatePlayers(snapshot, dt); weapon(w.weapon);
       if (shown && shownName === w.weapon && dt > 0) {
