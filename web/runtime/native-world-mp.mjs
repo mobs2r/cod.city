@@ -4,7 +4,7 @@
 // whose corners share a position index (degenerate strip joins) in the
 // original total, so the decoded count must lie in [kept, kept + degenerate],
 // the rule already used for XModel strips (native-xmodel.mjs).
-import { createNativeMaterialReader, readNativeWorldStreamDirectory, readNativeStaticModels, readNativeWorldLods, relocateNativeGXStream, readDisplayVATTexShifts } from './native-world.mjs';
+import { createNativeMaterialReader, readNativeWorldStreamDirectory, readNativeStaticModels, readNativeWorldLods, relocateNativeGXStream, readDisplayVATTexShifts, readT5SurfaceGfxFlags } from './native-world.mjs';
 
 function reader(memory) {
   const bytes = (address, length) => { if (!address || !Number.isSafeInteger(length) || length < 0) throw new Error('Invalid native asset range.'); return memory.view(address, length); };
@@ -105,7 +105,7 @@ export function readNativeWorldMp(memory, worldAddress, { streamCells = [] } = {
     if (bounds.some(x => !Number.isFinite(x))) throw new Error('Invalid native world surface bounds.');
     const gx = streamed.get(i) ?? readNativeGXGeometryTolerant(memory, arrays, surfaces.getUint32(o + 52), display);
     for (let p = 0; p < gx.positions.length; p++) if (gx.positions[p] < bounds[p % 3] - 1 || gx.positions[p] > bounds[p % 3 + 3] + 1) throw new Error(`World surface ${i} geometry differs from its original bounds.`);
-    geometry.push({ surfaceId: i, materialId: material.id, bounds, ...gx });
+    geometry.push({ surfaceId: i, materialId: material.id, bounds, gfxFlags: readT5SurfaceGfxFlags(surfaces, o), ...gx });
   }
   const modelCount = world.getUint32(464);
   if (!modelCount || modelCount > 4096) throw new Error('Invalid native GfxWorld brush model count.');

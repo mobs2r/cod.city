@@ -286,6 +286,12 @@ export function readNativeWorldLods(memory, worldAddress, surfaceCount, L = T5_W
   });
 }
 
+// Byte +27 of a 64-byte Wii T5 GfxSurface (bounds begin at +28).
+export const T5_GFX_SURFACE_FLAGS = 27;
+export function readT5SurfaceGfxFlags(view, recordOffset) {
+  return view.getUint8(recordOffset + T5_GFX_SURFACE_FLAGS) & 0xff;
+}
+
 export function readNativeWorld(memory, worldAddress, { streamCells = [] } = {}) {
   const { view, string } = reader(memory), world = view(worldAddress, 1064), surfaceCount = world.getUint32(24);
   if (!surfaceCount || surfaceCount > 100000) throw new Error('Invalid native GfxWorld surface count.');
@@ -312,8 +318,12 @@ export function readNativeWorld(memory, worldAddress, { streamCells = [] } = {})
     if (bounds.some(x => !Number.isFinite(x))) throw new Error('Invalid native world surface bounds.');
     const gx = streamed.get(i) ?? readNativeGXGeometry(memory, arrays, surfaces.getUint32(o + 52), display);
     for (let p = 0; p < gx.positions.length; p++) if (gx.positions[p] < bounds[p % 3] - 1 || gx.positions[p] > bounds[p % 3 + 3] + 1) throw new Error(`World surface ${i} geometry differs from its original bounds.`);
-    // GfxSurface +24: lightmap index (31 = none; vertex lit).
-    geometry.push({ surfaceId: i, materialId: material.id, bounds, lightmapIndex: surfaces.getUint8(o + 24), ...gx });
+    // GfxSurface bytes before the bounds: +24 lightmap (31 = none; vertex lit),
+    // +25 reflection probe, +26 primary light, +27 flags. The flags byte is
+    // the OpenAssetTools GfxSurface tail (NO_DRAW, IS_SKY, NO_COLOR). Shadow
+    // bits stay drawable. The renderer uses this with the material name so a
+    // colour-mapped tool brush is not drawn.
+    geometry.push({ surfaceId: i, materialId: material.id, bounds, lightmapIndex: surfaces.getUint8(o + 24), gfxFlags: readT5SurfaceGfxFlags(surfaces, o), ...gx });
   }
   // Baked lightmaps: count +448, primary images +452, secondary +456 (512x512
   // "*lightmapN_pri" / "_sec" on Kino), indexed by GfxSurface +24.

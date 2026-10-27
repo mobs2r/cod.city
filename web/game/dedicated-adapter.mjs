@@ -2,6 +2,9 @@ import { matchNet } from './match-net.mjs';
 import { loadNativeKinoSession } from '../runtime/native-kino-session.mjs';
 import { loadNativeMpSession } from '../runtime/native-mp-session.mjs';
 import { createKinoRenderer } from './kino-renderer.mjs';
+import { createTheaterCurtain, attachCurtainModels, isCurtainVisual } from './kino-curtain.mjs';
+import { clipOverlayBoxes, toolOverlaySamples } from './clip-brushes.mjs';
+import { createDebugDraw } from './debug-draw.mjs';
 import {createOperatorBodies} from './operator-bodies.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
 import { partitionSndBrushes } from './snd-brushes.mjs';
@@ -48,6 +51,7 @@ export function createDedicatedAdapter() {
   let hudView, weaponEvents, unsubscribe, THREE = null;
   const grenadeMeshes = new Map(), predictedGrenades = [];
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
+  let curtain = null, curtainAuthoritative = false, consoleView = null, debugDraw = null, clipBoxes = [];
   const interpolation = createRemoteInterpolation();
   let movementSim = null, predictor = null, previousWire = idleInput();
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
@@ -138,6 +142,8 @@ export function createDedicatedAdapter() {
   function applyWorld(z) {
     zombieView?.apply(z);
     for (const p of [...z.doors, ...z.boards]) brushes.get(p.model)?.setPose(p.origin, p.angles, p.state !== 'destroyed');
+    if (z.curtain) { curtainAuthoritative = true; curtain?.applyServer(z.curtain); }
+    else if (z.power) curtain?.open();
     for (const instance of props.values()) if (instance) instance.group.visible = false;
     for (const c of z.box.chests) {
       const rise = o => o.map((n, i) => n + (i === 2 ? c.rise : 0));
@@ -256,15 +262,31 @@ export function createDedicatedAdapter() {
         } });
       void createOperatorBodies({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>session.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator visual unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
-      await placeNativeStaticModels({ renderer, session, world });
+      const statics = await placeNativeStaticModels({ renderer, session, world, loose: zombies ? placement => /curtain|drape/i.test(placement.name ?? '') && !/clip/i.test(placement.name ?? '') : null });
       checkOpen();
       const vec = text => String(text ?? '0 0 0').split(/\s+/).map(Number);
       const map = zombies ? await get('/build/kino-map.json') : null;
       const rawPlacements = map?.brushEntities ?? entities.entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? ''));
       const sndSplit = partitionSndBrushes(rawPlacements, { map: snapshot.mapId, gametype: snapshot.mode });
       const kept = new Set(sndSplit.kept);
-      const placements = rawPlacements.filter(e => kept.has(e)).map(e => ({ model: Number(String(e.model).replace('*', '')), origin: Array.isArray(e.origin) ? e.origin : vec(e.origin), angles: Array.isArray(e.angles) ? e.angles : vec(e.angles) }));
-      for (const p of placements) { const brush = renderer.addBrushModel(p.model); brush.setPose(p.origin, p.angles, !p.hidden); brushes.set(p.model, brush); }
+      const placements = rawPlacements.filter(e => kept.has(e)).map(e => ({
+        model: Number(String(e.model).replace('*', '')), origin: Array.isArray(e.origin) ? e.origin : vec(e.origin), angles: Array.isArray(e.angles) ? e.angles : vec(e.angles),
+        targetname: e.targetname ?? null, noteworthy: e.noteworthy ?? e.script_noteworthy ?? null, classname: e.classname ?? 'script_brushmodel', hidden: !!e.hidden,
+        script_vector: e.script_vector ?? e.scriptVector ?? null,
+      }));
+      for (const p of placements) { const brush = renderer.addBrushModel(p.model, p); brush.setPose(p.origin, p.angles, isCurtainVisual(p) || !p.hidden); brushes.set(p.model, brush); }
+      if (zombies) {
+        curtain = createTheaterCurtain({
+          entities: entities.entities, brushModels: world.brushModels, staticLoose: statics?.loose ?? [],
+          brushInstance: model => brushes.get(model) ?? null,
+        });
+        void attachCurtainModels(curtain, entities.entities, { loadProp: name => session.loadProp(name), addProp: prop => renderer.addProp(prop) });
+        clipBoxes = clipOverlayBoxes({
+          brushModels: world.brushModels, entities: placements,
+          samples: toolOverlaySamples(renderer.stats.skippedToolSurfaces, { brushModels: world.brushModels, entities: placements }),
+        });
+        debugDraw = createDebugDraw(THREE, renderer.scene);
+      }
       const me = client.player;
       movementSim = await startDedicatedMovement({
         zombies, manifest, session, world, entities: entities.entities, mapId: snapshot.mapId, brushEntities: placements,
@@ -319,6 +341,7 @@ export function createDedicatedAdapter() {
       } catch (error) { disposed = true; client?.dispose(); loading?.done(); hud?.remove(); throw error; }
       finally { initializing = false; if (disposed) releaseGraphics(); }
     },
+    applyConsole(values) { consoleView = values ?? null; },
     attachInput(input) {
       attachWiiControls(input, hud);
       const toggle = hud.querySelector('[data-pointer-mode]');
@@ -386,6 +409,12 @@ export function createDedicatedAdapter() {
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       try { gunView?.sync(snapshot.gunDrops ?? [], camera); } catch (error) { console.error(error); }
       syncPredictedGrenades(snapshot.grenades, dt, request => session?.trace?.(request));
+      if (curtain && !curtainAuthoritative) curtain.step(dt);
+      if (debugDraw) {
+        debugDraw.clear();
+        const mode = consoleView ? (consoleView.r_drawclipbrushes || consoleView.cl_draw_clipbrushes || 0) : 0;
+        if (mode) for (const box of clipBoxes) debugDraw.box(box.mins, box.maxs, { color: box.color, mode });
+      }
       renderer.render(camera); audio?.listen(camera.position, camera.forward); guns.listen(camera.position, camera.forward);
       const prompt = gunAimPrompt(snapshot.gunDrops, camera.position, camera.forward, p.weapon?.slots);
       hudView.render(snapshot, prompt ? { ...p, hint: prompt } : p, frame, { status: client.status, result: client.result });
@@ -393,6 +422,7 @@ export function createDedicatedAdapter() {
     dispose() {
       if (disposed) return; disposed = true; guns.dispose(); interpolation.forget(); unsubscribe?.(); detachWii?.(); client?.dispose(); loading?.done(); hud?.remove();
       // Let in-flight asset loads settle before releasing their native heaps.
+      try { debugDraw?.dispose(); } catch {}
       if (!initializing) releaseGraphics();
     },
   };

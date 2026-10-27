@@ -27,6 +27,9 @@ import { createKinoEconomy } from './kino-economy.mjs';
 import { loadKinoMap, createOffhand, createWallBuys, zombieWeaponEquippable } from './kino-buyables.mjs';
 import { createKinoRenderer } from './kino-renderer.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
+import { createTheaterCurtain, attachCurtainModels, isCurtainVisual } from './kino-curtain.mjs';
+import { clipOverlayBoxes, toolOverlaySamples } from './clip-brushes.mjs';
+import { createDebugDraw } from './debug-draw.mjs';
 import { createMysteryBox } from './kino-box.mjs';
 import { createKinoPower, createPackAPunch } from './kino-pap.mjs';
 import { createBarriers } from './kino-barriers.mjs';
@@ -176,6 +179,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null, bottleView=null;
   let operatorBodies=null, identity=null, playerGuns=null, gunView=null, gunRevision=-1;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
+  let curtain = null, consoleView = null, debugDraw = null, clipBoxes = [];
   const guns = bindGunAudio();
   // AI hooks: game events (ai-hooks.mjs) and the player's health.
   // Loopback test hook (fire()): see debug-fire.mjs.
@@ -657,7 +661,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       void createOperatorBodies({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>clip.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden),onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
-        await placeNativeStaticModels({ renderer, session, world });
+      const statics = await placeNativeStaticModels({ renderer, session, world, loose: placement => /curtain|drape/i.test(placement.name ?? '') && !/clip/i.test(placement.name ?? '') });
       effects = createKinoEffects({ THREE, scene: renderer.scene }); shock = createShellshock(await loadKinoShocks());
       // Original Wii sounds (verified banks); warm the starting weapon and the common cues.
       audio = createKinoAudio({ session });
@@ -671,9 +675,21 @@ export function createKinoAdapter({pillApi=null}={}) {
       // script_brushmodel entities (boards, doors, debris, screens) at their
       // MapEnts placement; the world renderer no longer draws them at 0,0,0.
       for (const e of kinoMap.brushEntities ?? []) {
-        const inst = renderer.addBrushModel(e.model); inst.setPose(e.origin, e.angles, !e.hidden);
+        const inst = renderer.addBrushModel(e.model, e);
+        inst.setPose(e.origin, e.angles, isCurtainVisual(e) || !e.hidden);
         brushes.set(e.model, { entity: e, instance: inst });
       }
+      curtain = createTheaterCurtain({
+        entities: entities.entities, brushModels: world.brushModels, staticLoose: statics?.loose ?? [],
+        brushInstance: model => brushes.get(model)?.instance ?? null,
+      });
+      void attachCurtainModels(curtain, entities.entities, { loadProp: name => session.loadProp(name), addProp: prop => renderer.addProp(prop) });
+      clipBoxes = clipOverlayBoxes({
+        brushModels: world.brushModels,
+        entities: (kinoMap.brushEntities ?? []).map(e => ({ ...e, classname: e.classname ?? 'script_brushmodel', script_noteworthy: e.noteworthy })),
+        samples: toolOverlaySamples(renderer.stats.skippedToolSurfaces, { brushModels: world.brushModels, entities: kinoMap.brushEntities ?? [] }),
+      });
+      debugDraw = createDebugDraw(THREE, renderer.scene);
       // The match's gameplay systems from the original scripts + MapEnts. A
       // co-op restart rebuilds them in place (resetMatch), so everything starts
       // over without reloading the map.
@@ -740,8 +756,11 @@ export function createKinoAdapter({pillApi=null}={}) {
         onPrepare: ({ name }) => { if (name === 'frag_grenade_zm') audio?.play(SND.grenadePin); },
         onThrow: ({ name, ...request }) => { const id = throwables.throw(name, { ...request, owner: coop?.localId ?? null }); coop?.throwGrenade({ name, ...request }); if (!request.inHand) audio?.play(stats[name]?.sounds?.fireSoundPlayer ?? SND.grenadeThrow); fire('offhand_throw', { id, weapon: name }); } });
       audio?.warm([SND.grenadePin, SND.grenadeThrow, SND.grenadeBounce, SND.grenadeExplode, SND.gearRun, SND.gearSprint, SND.gearLand]);
-      // zombie_theater_movie_screen.gsc: the stage curtain clip goes NotSolid at power_on.
-      power.onPower(() => { for (const e of kinoMap.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false }); });
+      // zombie_theater_movie_screen.gsc: power_on drops the curtain clip and plays curtains_move.
+      power.onPower(() => {
+        for (const e of kinoMap.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false });
+        curtain?.open();
+      });
       doors.onOpen(g => { fire('door_open', { target: g.target, flags: g.triggers.flatMap(t => t.flags) }); for (const f of g.triggers.flatMap(t => t.flags)) fire('zone_flag', { flag: f }); });
       power.onPower(() => fire('power_on', {}));
       };
@@ -824,7 +843,8 @@ export function createKinoAdapter({pillApi=null}={}) {
         try { endScreen?.dispose(); } catch {} endScreen = null;
         gameOver = false; lastStep = null; round = 0; notice = ''; noticeUntil = 0; useHeld = 0; barrierStates = null; pendingActorHits.length = 0;
         const roundEl = hud?.querySelector('[data-round]'); if (roundEl) { roundEl.hidden = true; roundEl.textContent = ''; }
-        for (const [model, b] of brushes) { b.instance.setPose(b.entity.origin, b.entity.angles, !b.entity.hidden); clip.set('brush:' + model, { origin: b.entity.origin, angles: b.entity.angles, solid: true }); }
+        for (const [model, b] of brushes) { b.instance.setPose(b.entity.origin, b.entity.angles, isCurtainVisual(b.entity) || !b.entity.hidden); clip.set('brush:' + model, { origin: b.entity.origin, angles: b.entity.angles, solid: true }); }
+        curtain?.reset();
         playerHealth.downed = false; playerHealth.lastDamage = -Infinity;
         buildSystems();
         if (shown) renderer.setViewmodel(null); shown = null; shownWeapon = null; presenting = null; started = false; selectedOffhand = null; shownGrenadeSerial = 0; shownGrenadePhase = 'idle'; knifeSwinging = false;
@@ -886,6 +906,12 @@ export function createKinoAdapter({pillApi=null}={}) {
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance.setPose(p.pose.origin, p.pose.angles, true);
+      curtain?.step(dt);
+      if (debugDraw) {
+        debugDraw.clear();
+        const mode = consoleView ? (consoleView.r_drawclipbrushes || consoleView.cl_draw_clipbrushes || 0) : 0;
+        if (mode) for (const box of clipBoxes) debugDraw.box(box.mins, box.maxs, { color: box.color, mode });
+      }
       effects?.update(dt);
       const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};
       renderer.render(endScreen?.camera(cameraFrame,dt) ?? cameraFrame);
@@ -936,6 +962,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         if (row.dataset.owned !== owned.join()) { row.dataset.owned = owned.join(); row.replaceChildren(...owned.map(perkIcon).filter(Boolean)); }
       }
     },
+    applyConsole(values) { consoleView = values ?? null; },
     playEmote(id) { return !!operatorBodies?.playEmote?.(id); },
     toggleFlashlight() { return operatorBodies?.toggleFlashlight(); },
     hudSnapshot() {
@@ -977,7 +1004,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       bottleView?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
       try { effects?.dispose(); } catch (error) { console.error(error); }
       try { actorService?.dispose(); } catch (error) { console.error(error); }
-      try { renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityKino; } } }
+      try { debugDraw?.dispose(); renderer?.dispose(); } finally { try { rigs?.dispose(); } finally { try { nativeMovement?.dispose(); } finally { session?.dispose(); hud?.remove(); if (typeof window !== 'undefined') delete window.__codCityKino; } } }
     },
   };
 }

@@ -57,7 +57,7 @@ export async function placeNativeStaticModels({ renderer, session, world, loose 
       immutable.get(p.name).push(p); continue;
     }
     const instance = renderer.addProp(model); instance.setPlacement(p.origin, p.axis, p.scale, true); instances.push(instance);
-    if (movable) dynamic.push({ name: p.name, origin: p.origin.slice(), axis: p.axis, scale: p.scale ?? 1, place: origin => instance.setPlacement(origin, p.axis, p.scale, true) });
+    if (movable) dynamic.push({ name: p.name, origin: p.origin.slice(), axis: p.axis, scale: p.scale ?? 1, instance, place: origin => instance.setPlacement(origin, p.axis, p.scale, true) });
   }
   for (const [name, list] of immutable) {
     const result = renderer.addStaticProps(models.get(name), list);

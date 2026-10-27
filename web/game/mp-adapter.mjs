@@ -28,7 +28,7 @@ import { LADDER_MAPS, ladderVolumesFromSession, withLadderVolumes } from './map-
 import { grenadeChoice } from './class-grenades.mjs';
 import { grenadeRelease, throwMode } from './grenade-physics.mjs';
 import { partitionSndBrushes, isSndOnlyBrush, keepsBombSites, rejectSndVolumes } from './snd-brushes.mjs';
-import { clipOverlayBoxes } from './clip-brushes.mjs';
+import { clipOverlayBoxes, toolOverlaySamples } from './clip-brushes.mjs';
 import { createDebugDraw } from './debug-draw.mjs';
 import { attachCombatSlice } from './combat-slice.mjs';
 import { createDebugFire } from './debug-fire.mjs';
@@ -569,7 +569,11 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       debugDraw = createDebugDraw(THREE, renderer.scene);
       operatorBody=mountLocalOperator({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:sectorTrace,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
       const brushVisuals = new Map();
-      for (const e of brushEntities) if (e.model > 0 && e.model < world.brushModels.length) { const visual = renderer.addBrushModel(e.model); visual.setPose(e.origin, e.angles, true); brushVisuals.set(e.model, visual); }
+      for (const e of brushEntities) if (e.model > 0 && e.model < world.brushModels.length) { const visual = renderer.addBrushModel(e.model, e); visual.setPose(e.origin, e.angles, true); brushVisuals.set(e.model, visual); }
+      clipBoxes = clipOverlayBoxes({
+        brushModels: world.brushModels, entities: brushEntities,
+        samples: toolOverlaySamples(renderer.stats.skippedToolSurfaces, { brushModels: world.brushModels, entities: brushEntities }),
+      });
       if (entry.map === 'mp_firingrange') rangeTargets = createFiringRangeTargets({ entities: entities.entities, clip, visuals: brushVisuals, THREE, scene: renderer.scene, onHit: hit => {
         renderer.addImpact({ point: hit.point, normal: hit.normal, material: 'metal' });
         fire('map_target_hit', hit);

@@ -4,6 +4,7 @@
 // Dynamic lighting and Wii TEV shader effects remain approximations.
 // Coordinates stay retail Z-up.
 import { configureOriginalSampler } from '../customization-preview.mjs';
+import { materialToolReason, partitionDrawableSurfaces, skippedSurfaceRecord, toolSurfaceDecision } from './tool-surfaces.mjs';
 import { createFrameBudget } from './frame-budget.mjs';
 import { createMapAtmosphere } from './map-atmosphere.mjs';
 import { clusterStaticPlacements, createStaticPropBatch } from './static-prop-batches.mjs';
@@ -88,16 +89,17 @@ function anglesForward([pitch, yaw]) {
 }
 
 // Tool surfaces the retail renderer never shows as color (shadow casters,
-// HDR portals, the extra-camera render target) are skipped. Decal and glass
-// layers get approximate blending until Wii TEV/techset translation exists.
-// Sky portal brushes only select the sky pass. Drawing their colour map as
-// ordinary geometry creates the opaque white slabs around window openings.
-const HIDDEN_MATERIAL = /^wc?\/(shadowcaster|caulk_shadow|hdrportal_(darken|lighten)|extracam_|sky(?:_|\/|$)|global_black$)/;
+// HDR portals, the extra-camera render target, occluders, clips, caulk,
+// triggers and volumes) are skipped per surface. A single exact material
+// name left every other colour-mapped tool brush in the batches. Decal and
+// glass layers get approximate blending until Wii TEV/techset translation
+// exists. Sky portal brushes only select the sky pass.
 const DECAL_MATERIAL = /decal|_dec_|chalk|scrawl|blood|stain|poster|signs|fence|trashpile_blend/;
 const GLASS_MATERIAL = /global_glass/;
 const CHALK_MATERIAL = /chalk|scrawl/;
 export function materialPresentation(name, hasAlpha) {
-  if (HIDDEN_MATERIAL.test(name)) return { hidden: true };
+  const tool = toolSurfaceDecision({ name });
+  if (tool.skip) return { hidden: true, reason: tool.reason };
   if (GLASS_MATERIAL.test(name)) return { transparent: true, opacity: .35, depthWrite: false };
   // Chalk/scrawl art is light-on-black without alpha: additive approximates it.
   if (CHALK_MATERIAL.test(name) && !hasAlpha) return { transparent: true, additive: true, depthWrite: false, decal: true };
@@ -159,6 +161,13 @@ export function authoredSide(cull) {
 export function anglesToAxis([pitch, yaw, roll]) {
   const r = Math.PI / 180, sp = Math.sin(pitch * r), cp = Math.cos(pitch * r), sy = Math.sin(yaw * r), cy = Math.cos(yaw * r), sr = Math.sin(roll * r), cr = Math.cos(roll * r);
   return { forward: [cp * cy, cp * sy, -sp], right: [-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp], up: [cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp] };
+}
+
+// Entity matrix: model X forward, Y left, Z up. Scale is in model space.
+export function poseMatrix(origin, angles, scale = [1, 1, 1]) {
+  const { forward: f, right: r, up: u } = anglesToAxis(angles ?? [0, 0, 0]);
+  const sx = scale?.[0] ?? 1, sy = scale?.[1] ?? 1, sz = scale?.[2] ?? 1;
+  return [f[0] * sx, -r[0] * sy, u[0] * sz, origin[0], f[1] * sx, -r[1] * sy, u[1] * sz, origin[1], f[2] * sx, -r[2] * sy, u[2] * sz, origin[2], 0, 0, 0, 1];
 }
 
 export function buildWorldBatches(world) {
@@ -240,7 +249,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   if (outdoor) scene.background.copy(scene.fog.color);
   renderer.toneMappingExposure = look.exposure;
   sunLight.position.set(toSun[0] * 1000, toSun[1] * 1000, toSun[2] * 1000); scene.add(sunLight, sunLight.target);
-  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0, bounds: worldBounds, atmosphere: look.kind, performance: budget.state };
+  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0, bounds: worldBounds, atmosphere: look.kind, performance: budget.state, skippedToolSurfaces: [] };
   const sideOf = look => {
     const side = authoredSide(look?.state?.cull);
     return side === 'back-side' ? THREE.BackSide : side === 'front-side' ? THREE.FrontSide : THREE.DoubleSide;
@@ -291,13 +300,24 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   for (const m of world.brushModels ?? []) if (m.index > 0) for (let s = m.surfaceStart; s < m.surfaceStart + m.surfaceCount; s++) localSurface.add(s);
   const hiddenLods = hiddenWorldLodSurfaces(world.lodChains);
   stats.hiddenLodSurfaces = hiddenLods.size;
-  const staticWorld = { ...world, surfaces: world.surfaces.filter(s => !localSurface.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)) };
+  const materialsById = new Map(world.materials.map(m => [m.id, m]));
+  const presentToolMaterials = new Set();
+  function drawableSurfaces(surfaces, ctx = {}) {
+    const { draw, skipped } = partitionDrawableSurfaces(surfaces, {
+      materialName: surface => materialsById.get(surface.materialId)?.name ?? '',
+      contextFor: () => ctx,
+    });
+    for (const row of skipped) stats.skippedToolSurfaces.push(skippedSurfaceRecord(row, ctx));
+    for (const row of draw) if (row.keep && materialToolReason(row.name)) presentToolMaterials.add(row.surface.materialId);
+    return draw.map(row => row.surface);
+  }
+  const staticWorld = { ...world, surfaces: drawableSurfaces(world.surfaces.filter(s => !localSurface.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)), { brushModel: 0 }) };
   function batchMesh(batch) {
     const map = batch.image ? texture(batch.image, batch.samplerState) : null, hasAlpha = !!map?.userData.alpha;
-    // Tool surfaces stay hidden by name; everything else uses the original
-    // material state when the material carries it, the name rules otherwise.
+    // Surfaces that survived the tool partition are drawn. A tool material
+    // name still drops a batch unless the partition kept it (the curtain).
     const named = materialPresentation(batch.name, hasAlpha);
-    if (named.hidden) return null;
+    if (named.hidden && !batch.presentTool) return null;
     const original = statePresentation(batch.material, hasAlpha), look = original ?? named;
     if (original) return stateMesh(batch, map, look);
     const g = geometryOf(batch);
@@ -355,6 +375,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     resources.push(g, m); stats.originalState = (stats.originalState ?? 0) + 1; return mesh;
   }
   for (const batch of buildWorldBatches(staticWorld)) {
+    batch.presentTool = presentToolMaterials.has(batch.materialId);
     const mesh = batchMesh(batch);
     if (!mesh) { stats.hiddenToolBatches = (stats.hiddenToolBatches ?? 0) + 1; continue; }
     mesh.userData.directorWorld = directorWorldPresentation(batch.name);
@@ -363,12 +384,23 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   // script_brushmodel placement: model-local surfaces under an entity transform.
   const brushSets = new Map(), byIndex = new Map((world.brushModels ?? []).map(m => [m.index, m]));
   stats.brushModels = 0;
-  function addBrushModel(index) {
+  function addBrushModel(index, entity = null) {
     const model = byIndex.get(index);
     if (!model || index === 0) throw new Error(`Unknown original brush model *${index}.`);
     if (!brushSets.has(index)) {
       const ids = new Set(Array.from({ length: model.surfaceCount }, (_, k) => model.surfaceStart + k));
-      const meshes = buildWorldBatches({ ...world, surfaces: world.surfaces.filter(s => ids.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)) }).map(batchMesh).filter(Boolean);
+      const ctx = {
+        brushModel: index,
+        classname: entity?.classname ?? (entity ? 'script_brushmodel' : ''),
+        targetname: entity?.targetname ?? '',
+        noteworthy: entity?.noteworthy ?? entity?.script_noteworthy ?? '',
+        script_noteworthy: entity?.script_noteworthy ?? entity?.noteworthy ?? '',
+        contents: entity?.contents ?? 0,
+        surfaceFlags: entity?.surfaceFlags ?? 0,
+        model: entity?.model ?? '',
+      };
+      const surfaces = drawableSurfaces(world.surfaces.filter(s => ids.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)), ctx);
+      const meshes = buildWorldBatches({ ...world, surfaces }).map(batch => { batch.presentTool = presentToolMaterials.has(batch.materialId); return batchMesh(batch); }).filter(Boolean);
       brushSets.set(index, meshes);
     }
     const group = new THREE.Group(); group.matrixAutoUpdate = false;
@@ -377,10 +409,9 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     const basis = new THREE.Matrix4();
     return {
       index, group, surfaces: model.surfaceCount, mins: model.mins, maxs: model.maxs,
-      setPose(origin, angles, visible = true) {
+      setPose(origin, angles, visible = true, scale = null) {
         group.visible = visible; if (!visible) return;
-        const { forward: f, right: r, up: u } = anglesToAxis(angles);
-        basis.set(f[0], -r[0], u[0], origin[0], f[1], -r[1], u[1], origin[1], f[2], -r[2], u[2], origin[2], 0, 0, 0, 1);
+        basis.set(...poseMatrix(origin, angles, scale ?? [1, 1, 1]));
         group.matrix.copy(basis); group.matrixWorldNeedsUpdate = true;
       },
     };
@@ -426,10 +457,9 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     const basis = new THREE.Matrix4();
     const instance = {
       name: prop.name, group,
-      setPose(origin, angles, visible = true) {
+      setPose(origin, angles, visible = true, scale = null) {
         group.visible = visible; if (!visible) return;
-        const { forward: f, right: r, up: u } = anglesToAxis(angles);
-        basis.set(f[0], -r[0], u[0], origin[0], f[1], -r[1], u[1], origin[1], f[2], -r[2], u[2], origin[2], 0, 0, 0, 1);
+        basis.set(...poseMatrix(origin, angles, scale ?? [1, 1, 1]));
         group.matrix.copy(basis); group.matrixWorldNeedsUpdate = true;
       },
       setPlacement(origin, axis, scale = 1, visible = true) {
