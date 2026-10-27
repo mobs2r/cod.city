@@ -23,6 +23,7 @@ import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
 import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
 import { cueCityStrike } from './cc0-impact-sfx.mjs';
+import { noteFootstep } from './feel-audio.mjs';
 import { createDamageFeedback } from './damage-feedback.mjs';
 import { damageIndicatorAngle } from './survival-world.mjs';
 import { ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
@@ -192,7 +193,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       perks?.step(dt,{inventory,economy,player:p});
       try { looseProps?.step(dt, [{ position: p.position }]); } catch (error) { console.error(error); }
       const motion=weaponMovement.step(packet, { ...p, ...w }, inventory.current?.stats, dt);viewAds=motion.adsBlend;renderer?.setViewmodelMotion(motion);
-      if (motion.ladderStep || motion.footstep) cueStep({ retailAudio: audio, alias: motion.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint });
+      if (motion.ladderStep || motion.footstep) { cueStep({ retailAudio: audio, alias: motion.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint }); noteFootstep({ trace: worldTrace, position: p.position, sprint: !!motion.sprint, ladder: !!motion.ladderStep }); }
       projectiles?.step(dt);
       recorder?.tick(dt); player.t += dt;
       if (!player.downed && player.health < player.maxHealth && player.t - player.lastDamage > 2.5) player.health = player.maxHealth; // Kino regen (kino-adapter stepHealth)
@@ -256,7 +257,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
         if(selfDamage){const t=worldTrace({start:origin,end:centre,mask:MASK_SHOT});if(!t.startSolid&&t.fraction>=.99)damagePlayer(selfDamage,{weapon:p.weapon,mod:'MOD_PROJECTILE_SPLASH'});}
         for(const a of ai?.state.actors??[]){if(a.state==='dead')continue;const target=[a.pos[0],a.pos[1],a.pos[2]+30],amount=radiusDamageAt(Math.hypot(...target.map((n,i)=>n-origin[i])),{radius:p.stats.explosionRadius,inner:p.stats.explosionInnerDamage,outer:p.stats.explosionOuterDamage});if(!amount)continue;const t=worldTrace({start:origin,end:target,mask:MASK_SHOT});if(!t.startSolid&&t.fraction>=.99)pendingActorHits.push({actor:{actorId:a.handle??a.id,hitLocation:'torso_upper'},point:origin,damage:amount,weapon:p.weapon,mod:'MOD_PROJECTILE_SPLASH'});}
       }});
-      inventory = createInventory({ stats, trace: shotTrace,onProjectile:p=>projectiles.launch(p), onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; cueGunshot({ retailAudio: audio, alias: s?.fireSoundPlayer ?? s?.fireSound, gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_zm ? 'knife_zm' : null });
+      inventory = createInventory({ stats, trace: shotTrace,onProjectile:p=>projectiles.launch(p), onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon, shot); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; cueGunshot({ retailAudio: audio, alias: s?.fireSoundPlayer ?? s?.fireSound, gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_zm ? 'knife_zm' : null });
       setLoading('Loading weapons…', .84);
       rigs = createRigLibrary(THREE, config.player?.appearance, { session, stats });
       inventory.give(START_WEAPON);

@@ -23,13 +23,28 @@ export function loadParticleAtlas(THREE) {
   return pending;
 }
 
-export function particleSprite(pack, frameName, { color = 0xffffff, additive = true, size = 8 } = {}) {
+export function particleMap(pack, frameName) {
   const frame = pack?.atlas?.frames?.[frameName];
-  if (!frame) return null;
+  if (!frame || !pack.texture) return null;
   const map = pack.texture.clone();
   map.repeat.set(frame.w / pack.atlas.size.w, frame.h / pack.atlas.size.h);
   map.offset.set(frame.x / pack.atlas.size.w, 1 - (frame.y + frame.h) / pack.atlas.size.h);
   map.needsUpdate = true;
+  return map;
+}
+
+export function retintFrame(sprite, pack, frameName) {
+  const frame = pack?.atlas?.frames?.[frameName];
+  const map = sprite?.material?.map;
+  if (!frame || !map || !pack.atlas?.size) return false;
+  map.repeat.set(frame.w / pack.atlas.size.w, frame.h / pack.atlas.size.h);
+  map.offset.set(frame.x / pack.atlas.size.w, 1 - (frame.y + frame.h) / pack.atlas.size.h);
+  return true;
+}
+
+export function particleSprite(pack, frameName, { color = 0xffffff, additive = true, size = 8 } = {}) {
+  const map = particleMap(pack, frameName);
+  if (!map) return null;
   const material = new pack.THREE.SpriteMaterial({
     map, color, transparent: true, depthWrite: false,
     blending: additive ? pack.THREE.AdditiveBlending : pack.THREE.NormalBlending,

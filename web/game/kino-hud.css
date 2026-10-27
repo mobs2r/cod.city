@@ -108,15 +108,20 @@
 .mp-score{left:50%;right:auto;top:max(18px,env(safe-area-inset-top));bottom:auto;transform:translateX(-50%);font-size:22px}
 .mp-score span{background:transparent;padding:0;font-size:14px}
 .kino-banner{top:21%;font-size:clamp(18px,2.1vw,25px);letter-spacing:.1em}
-.combat-confirm{position:absolute;left:50%;top:50%;opacity:0;transition:opacity .13s;width:0;height:0;color:#f6f5e8}
-.combat-confirm[data-active]{opacity:1}.combat-confirm[data-head=true]{color:#edc77c}
-.combat-confirm i{position:absolute;width:8px;height:2px;background:currentColor;box-shadow:0 0 2px #000}
-.combat-confirm i:nth-child(1){transform:translate(-11px,-8px) rotate(45deg)}
-.combat-confirm i:nth-child(2){transform:translate(4px,-8px) rotate(-45deg)}
-.combat-confirm i:nth-child(3){transform:translate(-11px,7px) rotate(-45deg)}
-.combat-confirm i:nth-child(4){transform:translate(4px,7px) rotate(45deg)}
-.combat-confirm span{position:absolute;left:28px;top:-6px;white-space:nowrap;font-size:10px;letter-spacing:.15em;font-weight:600}
-.combat-confirm[data-kill=true] i{width:10px}
+.combat-confirm{position:absolute;left:50%;top:50%;opacity:0;width:0;height:0;color:#f4f1e4;pointer-events:none}
+.combat-confirm[data-active]{opacity:1;animation:feel-hit .14s ease-out}
+.combat-confirm[data-head=true]{color:#ffd36a}
+.combat-confirm i{position:absolute;width:9px;height:2px;background:currentColor;box-shadow:0 0 4px #000,0 0 6px currentColor}
+.combat-confirm i:nth-child(1){transform:translate(-13px,-10px) rotate(45deg)}
+.combat-confirm i:nth-child(2){transform:translate(4px,-10px) rotate(-45deg)}
+.combat-confirm i:nth-child(3){transform:translate(-13px,8px) rotate(-45deg)}
+.combat-confirm i:nth-child(4){transform:translate(4px,8px) rotate(45deg)}
+.combat-confirm span{position:absolute;left:30px;top:-7px;white-space:nowrap;font-size:11px;letter-spacing:.16em;font-weight:700}
+.combat-confirm[data-kill=true]{color:#ffd36a}
+.combat-confirm[data-kill=true] i{width:12px;height:3px;background:#ff4b3a;box-shadow:0 0 8px #ff2a18}
+.combat-confirm[data-kill=true][data-active]{animation:feel-kill .18s ease-out}
+@keyframes feel-hit{from{transform:scale(1.45)}to{transform:scale(1)}}
+@keyframes feel-kill{from{transform:scale(1.7)}to{transform:scale(1)}}
 .combat-ammo-cue{position:absolute;left:50%;top:61%;transform:translateX(-50%);font:600 11px/1.4 "Arial Narrow",Arial,sans-serif;letter-spacing:.12em;color:#eee8d5;text-shadow:0 1px 4px #000;pointer-events:none}
 .combat-ammo-cue[data-empty=true]{color:#eea295}
 .city-match:not(.is-captured) .combat-ammo-cue{display:none}
@@ -168,7 +173,7 @@
 @media(max-width:600px){.map-lineup .aar-heading{left:15px;top:18px}.map-lineup .aar-heading>b{font-size:27px}.aar-map-report{top:18px;right:15px}.aar-map-lineup{left:3%;right:3%}.aar-map-player .aar-operator-emblem{width:26px;height:26px}.map-lineup .kino-end-actions{left:15px}}
 @media(max-height:680px){.kino-end{padding:12px}.kino-end-panel{padding:18px 26px;gap:12px}.aar-stats{padding:12px 0}.aar-progression{gap:14px 25px}.kino-end-actions{padding-top:12px}}
 @media(max-width:520px){.kino-end-panel{padding:20px}.aar-progression{grid-template-columns:1fr}.aar-stats strong{font-size:21px}.aar-rank{gap:12px}.aar-xp-list{border-top:1px solid #737d823d;padding-top:12px}.kino-end-actions button{flex:1;min-width:100px}.aar-next{font-size:9px}}
-@media(prefers-reduced-motion:reduce){.kino-end-panel{animation:none}.kino-crosshair,.combat-confirm{transition:none}}
+@media(prefers-reduced-motion:reduce){.kino-end-panel{animation:none}.kino-crosshair,.combat-confirm,.combat-confirm[data-active],.combat-confirm[data-kill=true][data-active]{animation:none;transition:none}}
 
 /* Shared mint combat glass. The wordmark lives outside the HUD so it survives
    loading, pause, damage overlays, the tactical view and the after-action scene. */

@@ -17,6 +17,7 @@ import { createInventory, MASK_SHOT, methodOfDeath, viewForward } from './kino-w
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
 import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
 import { cueCityStrike } from './cc0-impact-sfx.mjs';
+import { noteFootstep } from './feel-audio.mjs';
 import { playKenney } from '../kenney-audio.mjs';
 import { createVoiceBoard } from '../kenney-voice.mjs';
 import { createDirectorStingers } from './director-stingers.mjs';
@@ -388,7 +389,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     const motion = weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt);
     viewAds = motion.adsBlend;
     renderer?.setViewmodelMotion(motion);
-    if (motion.ladderStep || motion.footstep) cueStep({ gunAudio: combat?.audio ?? guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint });
+    if (motion.ladderStep || motion.footstep) { cueStep({ gunAudio: combat?.audio ?? guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint }); noteFootstep({ trace: sectorTrace, position: player.position, sprint: !!motion.sprint, ladder: !!motion.ladderStep }); }
     const held = selectedOffhand ?? inventory.current?.name;
     if (!started) { started = true; if (shown) { const action = shown.viewmodel.supports('first_raise') ? 'first_raise' : 'idle'; shown.viewmodel.play(action, action === 'first_raise' ? { duration: Math.max(.01, (inventory.current?.stats.firstRaiseTime || 500) / 1000) } : {}); shown.raisedBefore = true; } }
     if (!held) { if (shown) { renderer.setViewmodel(null); shown = null; shownWeapon = null; } }
@@ -500,7 +501,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         if (vehicleHit && vehicleHit.fraction < best.fraction) best = { ...w, fraction: vehicleHit.fraction, point: vehicleHit.point, normal: vehicleHit.normal ?? [0, 0, 1], contents: 0, surfaceFlags: 0, startSolid: false, allSolid: false, actor: { vehicle: true, actorId: vehicleHit.id, owner: vehicleHit.owner, replica: !!vehicleHit.replica } };
         return best;
       };
-      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); if (combat) combat.onShot(shot); else cueGunshot({ gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_mp ? 'knife_mp' : null });
+      inventory = createInventory({ stats, trace: shotTrace, onShot: shot => { debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon, shot); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); if (combat) combat.onShot(shot); else cueGunshot({ gunAudio: guns.get(), weapon: shot.weapon, local: true }); }, meleeWeapon: stats.knife_mp ? 'knife_mp' : null });
       const ladders = ladderVolumesFromSession({ map: entry.map, entities: entities.entities, staticModels: world.staticModels, brushModels: world.brushModels, database: session.database });
       if (LADDER_MAPS.includes(entry.map)) console.info(`${entry.map} ladders: ${ladders.volumes.length} ${ladders.source} volume${ladders.volumes.length === 1 ? '' : 's'} (clip SURF_LADDER still climbs)`);
       pmove = createKinoPmove({ trace: withLadderVolumes(sectorTrace, ladders.volumes), accelerate: input => nativeMovement.accelerate(input), clipVelocity: (v, n) => nativeMovement.clipVelocity(v, n), spawn,

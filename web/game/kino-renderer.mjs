@@ -7,7 +7,12 @@ import { configureOriginalSampler } from '../customization-preview.mjs';
 import { createFrameBudget } from './frame-budget.mjs';
 import { createMapAtmosphere } from './map-atmosphere.mjs';
 import { clusterStaticPlacements, createStaticPropBatch } from './static-prop-batches.mjs';
-import { loadParticleAtlas, particleSprite } from './particle-sprites.mjs';
+import { loadParticleAtlas, particleMap, particleSprite, retintFrame } from './particle-sprites.mjs';
+import { currentFeel } from './feel-settings.mjs';
+import { impactStyle } from './feel-presentation.mjs';
+import { createFeelLayer } from './feel-layer.mjs';
+import { createFeelPost } from './feel-post.mjs';
+import { feelListen, noteImpact } from './feel-audio.mjs';
 
 const COLOR_MAP = 2695565377; // nameHash of the color map sampler in Wii T5 materials
 // Wii T5 splits blended color maps in two: "~name_c-rgb" (CMPR, alpha 255) on
@@ -382,6 +387,10 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   }
   // near 4 = the engine's r_znear default: twice the depth precision of 2 (decal/coplanar flicker).
   const camera = new THREE.PerspectiveCamera(55, 1, 4, 12000); camera.up.set(...UP);
+  const feelLayer = createFeelLayer(THREE, scene);
+  const feelPost = createFeelPost(THREE, renderer);
+  const decalGeometry = new THREE.PlaneGeometry(1, 1);
+  resources.push(decalGeometry);
 
   // Original prop XModels (session.loadProp): one geometry/material set per
   // model, instances placed with MapEnts origins/angles (model X forward,
@@ -468,18 +477,71 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const sparkMaterial = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 1, depthWrite: false });
   resources.push(markGeometry, markMaterial, sparkMaterial);
   const marks = [], sparks = [];
-  let particles = null, muzzleSprite = null, smokeSprite = null;
+  let particles = null, muzzleSprite = null, smokeSprite = null, spinMuzzle = false;
+  const MUZZLES = ['muzzle_01', 'muzzle_02', 'muzzle_03', 'muzzle_04', 'muzzle_05'];
   loadParticleAtlas(THREE).then(pack => { particles = pack; }).catch(() => {});
+  function retireMark(mark) {
+    scene.remove(mark);
+    mark.userData.release?.();
+  }
+  function addDecal(style, point, normal) {
+    let mesh = null;
+    const map = style.decal && particles ? particleMap(particles, style.decal) : null;
+    if (map) {
+      const material = new THREE.MeshBasicMaterial({ map, color: style.decalTint, transparent: true, opacity: .88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+      mesh = new THREE.Mesh(decalGeometry, material);
+      mesh.scale.setScalar(6 + Math.random() * 2.4);
+      mesh.userData.release = () => { map.dispose(); material.dispose(); };
+    } else {
+      mesh = new THREE.Mesh(markGeometry, markMaterial);
+    }
+    mesh.position.copy(point);
+    mesh.lookAt(point.clone().add(normal));
+    mesh.rotateZ(Math.random() * Math.PI * 2);
+    scene.add(mesh);
+    marks.push(mesh);
+    if (marks.length > 40) retireMark(marks.shift());
+  }
   function addImpact(hit) {
     stats.impacts = (stats.impacts ?? 0) + 1;
-    const n = new THREE.Vector3(...hit.normal), p = new THREE.Vector3(...hit.point).addScaledVector(n, .3);
-    const mark = new THREE.Mesh(markGeometry, markMaterial); mark.position.copy(p); mark.lookAt(p.clone().add(n)); scene.add(mark); marks.push(mark);
-    if (marks.length > 48) scene.remove(marks.shift());
-    const burst = particles ? [particleSprite(particles, 'spark_01', { color: 0xffd27a, size: 6 }), particleSprite(particles, 'dirt_01', { color: 0xc8b49a, additive: false, size: 8 })] : [null];
-    if (burst.some(Boolean)) {
-      for (const sprite of burst) if (sprite) { sprite.position.copy(p); sprite.userData.life = .12; sprite.userData.span = .12; scene.add(sprite); sparks.push(sprite); }
-    } else {
-      const spark = new THREE.Mesh(markGeometry, sparkMaterial.clone()); spark.position.copy(p).addScaledVector(n, .2); spark.lookAt(p.clone().add(n)); spark.scale.setScalar(2.2); spark.userData.life = .09; spark.userData.span = .09; scene.add(spark); sparks.push(spark);
+    const feel = currentFeel();
+    if (!feel.impacts || !hit?.point) return;
+    const style = impactStyle(hit);
+    if (!style) return;
+    noteImpact(hit, style);
+    const n = new THREE.Vector3(...(hit.normal?.length >= 3 ? hit.normal : [0, 0, 1]));
+    if (n.lengthSq() < 1e-8) n.set(0, 0, 1);
+    n.normalize();
+    const p = new THREE.Vector3(...hit.point).addScaledVector(n, .35);
+    if (style.decal) addDecal(style, p, n);
+    if (feel.particles && particles) {
+      const tangent = new THREE.Vector3(n.z, n.x, n.y).cross(n);
+      if (tangent.lengthSq() < 1e-6) tangent.set(1, 0, 0);
+      tangent.normalize();
+      for (let i = 0; i < style.count; i++) {
+        const sprite = particleSprite(particles, style.frames[i % style.frames.length], { color: style.tint, additive: style.additive, size: style.particle === 'spark' ? 4 + Math.random() * 4 : 6 + Math.random() * 5 });
+        if (!sprite) continue;
+        sprite.position.copy(p);
+        sprite.material.rotation = Math.random() * Math.PI * 2;
+        const side = (Math.random() - .5) * 2;
+        const outward = style.particle === 'spark' ? 90 + Math.random() * 160 : 30 + Math.random() * 80;
+        sprite.userData.velocity = n.clone().multiplyScalar(outward).addScaledVector(tangent, side * outward);
+        sprite.userData.velocity.z += style.particle === 'spark' ? 30 : 50;
+        sprite.userData.gravity = style.gravity;
+        sprite.userData.life = style.particle === 'spark' ? .14 : .32;
+        sprite.userData.span = sprite.userData.life;
+        scene.add(sprite);
+        sparks.push(sprite);
+      }
+    } else if (feel.particles) {
+      const spark = new THREE.Mesh(markGeometry, sparkMaterial.clone());
+      spark.position.copy(p).addScaledVector(n, .2);
+      spark.lookAt(p.clone().add(n));
+      spark.scale.setScalar(2.2);
+      spark.userData.life = .09;
+      spark.userData.span = .09;
+      scene.add(spark);
+      sparks.push(spark);
     }
   }
 
@@ -496,6 +558,8 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const pillMount=new THREE.Group();viewScene.add(pillMount);let pillAmount=0;
   if (viewmodel?.root) viewmodelMount.add(viewmodel.root);
   let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now(), emoteCameraActive = false, emoteBlend = 0, lastEmoteCamera = null, emoteOperator = null, firstPersonOperator = null;
+  const cameraFrameBasis = { position: null, forward: null };
+  let viewPitch = null;
   const emotePosition = new THREE.Vector3(), emoteDirection = new THREE.Vector3();
   const muzzleGlow=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xffd887,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
   viewScene.add(muzzleGlow);resources.push(muzzleGlow.geometry,muzzleGlow.material);muzzleGlow.visible=false;
@@ -510,11 +574,22 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     // cache and the material presentation rules.
     scene, THREE, makeTexture: texture, materialPresentation,
     setViewmodelOffset(x, y, z) { viewmodelMount.position.set(x, y, z); },
-    setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i]-(i===2?pillAmount*13:0))); viewmodelMount.rotation.set(...angles, 'ZYX'); },
+    setViewmodelMotion({ offset, angles }) { viewmodelMount.position.set(...VIEWMODEL_OFFSET.map((n, i) => n + offset[i]-(i===2?pillAmount*13:0))); viewmodelMount.rotation.set(...angles, 'ZYX'); viewPitch = viewmodelMount.rotation.y; },
     setPillPresentation(palm,amount,color){pillAmount=amount;const root=palm?.root;if(pillMount.children[0]!==root){pillMount.clear();if(root)pillMount.add(root);}palm?.update(amount,color);},
     setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
     setWeaponHidden(hidden){viewmodelMount.visible=!hidden;emoteCameraActive=!!hidden;},
-    muzzleFlash(weapon='') { flashLife = .04;flashWeapon=weapon; },
+    muzzleFlash(weapon = '', shot = null) {
+      const feel = currentFeel();
+      flashLife = feel.muzzle ? .055 : 0;
+      flashWeapon = weapon;
+      spinMuzzle = feel.muzzle;
+      feelLayer.impulse(weapon, feel.camkick);
+      feelLayer.shell(weapon, feel.shells, shot);
+      feelLayer.tracer(shot, feel.tracers, { fallbackStart: cameraFrameBasis.position, fallbackDir: cameraFrameBasis.forward });
+    },
+    // A remote dedicated shot. The tracer uses the interpolated body and the
+    // server's rewound hit. It does not kick this client's camera or viewmodel.
+    worldShot(shot) { feelLayer.tracer(shot, currentFeel().tracers, {}); },
     render(cameraFrame) {
       const now = performance.now(), elapsed = now - last, dt = Math.min(.1, elapsed / 1000); last = now;
       const ratio = globalThis.document?.hidden || cameraFrame.overhead ? null : budget.sample(elapsed);
@@ -534,6 +609,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
           for (const material of (Array.isArray(object.material) ? object.material : [object.material])) if (material) material.clippingPlanes = object.userData.directorWorld?.terrain ? [] : [cutaway];
         });
         const fog = scene.fog, exposure = renderer.toneMappingExposure;
+        feelPost.direct();
         scene.fog = null; renderer.toneMappingExposure = 1.8; renderer.clear(); renderer.render(scene, overhead);
         scene.fog = fog; renderer.toneMappingExposure = exposure; renderer.localClippingEnabled = false;
         for (const [object,visible] of skyBrushes) object.visible = visible;
@@ -557,22 +633,42 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       const direction = emoteDirection.fromArray(f);
       if (pose && emoteBlend > .001) direction.lerp(emotePosition.fromArray(pose.forward), emoteBlend).normalize();
       camera.lookAt(camera.position.clone().add(direction));
+      cameraFrameBasis.position = [x, y, z];
+      cameraFrameBasis.forward = [f[0], f[1], f[2]];
+      feelLayer.noteBasis(cameraFrameBasis.position, cameraFrameBasis.forward);
+      feelLayer.decay(dt);
+      const feel = currentFeel();
+      if (feel.camkick && emoteBlend < 0.2 && feelLayer.kick.cam > 0.00005) camera.rotateX(feelLayer.kick.cam);
+      feelListen([x, y, z], [direction.x, direction.y, direction.z]);
       if (skybox) skybox.position.copy(camera.position);
-      for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.material.opacity = Math.max(0, s.userData.life / (s.userData.span || .09)); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); s.userData.release?.(); sparks.splice(i, 1); } }
-      flashLife = Math.max(0, flashLife - dt); flash.intensity = flashLife > 0 ? 900 : 0;
+      feelLayer.update(dt);
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.userData.life -= dt;
+        if (s.userData.velocity) { s.userData.velocity.z -= (s.userData.gravity || 0) * dt; s.position.addScaledVector(s.userData.velocity, dt); if (s.material.rotation !== undefined) s.material.rotation += dt * 6; }
+        s.material.opacity = Math.max(0, s.userData.life / (s.userData.span || .09));
+        if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); s.userData.release?.(); sparks.splice(i, 1); }
+      }
+      flashLife = Math.max(0, flashLife - dt);
+      const flashFade = flashLife / .055;
+      flash.intensity = feel.muzzle && flashLife > 0 ? 1700 * flashFade : 0;
+      feelLayer.worldFlash.position.copy(camera.position).addScaledVector(direction, 36);
+      feelLayer.worldFlash.intensity = feel.muzzle && flashLife > 0 ? 480 * flashFade : 0;
+      if (viewPitch !== null) viewmodelMount.rotation.y = viewPitch - (feel.camkick && emoteBlend < 0.2 ? feelLayer.kick.view : 0);
       viewmodelMount.updateMatrixWorld(true);
       const muzzle=viewmodelMount.getObjectByName('tag_flash');
       if(muzzle)muzzle.getWorldPosition(flashPoint);else flashPoint.set(24,-4,-2);
       flash.position.copy(flashPoint);muzzleGlow.position.copy(flashPoint);
       const energy=/^ray_gun/.test(flashWeapon),shotgun=/ithaca|rottweil|spas|hs10/.test(flashWeapon),color=energy?(/upgraded/.test(flashWeapon)?0xff6644:0x84ff66):0xffbf69;
-      flash.color.setHex(color);muzzleGlow.material.color.setHex(color);muzzleGlow.scale.set(energy?2:shotgun?5:3,energy?1.5:2,energy?1.5:2);
-      if (particles && flashLife > 0) {
+      flash.color.setHex(color);feelLayer.worldFlash.color.setHex(color);muzzleGlow.material.color.setHex(color);muzzleGlow.scale.set(energy?2:shotgun?5:3,energy?1.5:2,energy?1.5:2);
+      if (particles && feel.muzzle && flashLife > 0) {
         muzzleSprite ??= particleSprite(particles, 'muzzle_01', { size: energy ? 8 : shotgun ? 16 : 11 });
         smokeSprite ??= particleSprite(particles, 'smoke_04', { color: 0xcccccc, additive: false, size: 9 });
         if (muzzleSprite && !muzzleSprite.parent) viewScene.add(muzzleSprite);
         if (smokeSprite && !smokeSprite.parent) viewScene.add(smokeSprite);
-        if (muzzleSprite) { muzzleSprite.position.copy(flashPoint); muzzleSprite.material.color.setHex(color); muzzleSprite.material.opacity = Math.min(1, flashLife / .04); muzzleSprite.visible = true; }
-        if (smokeSprite) { smokeSprite.position.copy(flashPoint); smokeSprite.material.opacity = Math.min(.65, flashLife / .04); smokeSprite.visible = true; }
+        if (spinMuzzle && muzzleSprite) { retintFrame(muzzleSprite, particles, MUZZLES[Math.floor(Math.random() * MUZZLES.length)]); muzzleSprite.material.rotation = Math.random() * Math.PI * 2; spinMuzzle = false; }
+        if (muzzleSprite) { muzzleSprite.position.copy(flashPoint); muzzleSprite.material.color.setHex(color); muzzleSprite.material.opacity = Math.min(1, flashFade); muzzleSprite.visible = true; muzzleSprite.scale.setScalar(energy ? 8 : shotgun ? 16 : 11); }
+        if (smokeSprite) { smokeSprite.position.copy(flashPoint); smokeSprite.material.opacity = Math.min(.55, flashFade * .7); smokeSprite.visible = true; }
         muzzleGlow.visible = !muzzleSprite;
       } else {
         if (muzzleSprite) muzzleSprite.visible = false;
@@ -582,10 +678,12 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       const transition = !!pose && emoteBlend > .25 && !!operator?.parent;
       const originalFull = operator?.visible, originalLegs = firstPersonOperator?.visible;
       if (transition) { operator.visible = true; if (firstPersonOperator) firstPersonOperator.visible = false; }
-      renderer.clear(); renderer.render(scene, camera); if(!cameraFrame.hideViewmodel){renderer.clearDepth(); renderer.render(viewScene, viewCamera);}
+      const drawWorld = () => { renderer.clear(); renderer.render(scene, camera); if (!cameraFrame.hideViewmodel) { renderer.clearDepth(); renderer.render(viewScene, viewCamera); } };
+      if (!feelPost.present(drawWorld, { feel, elapsed })) { feelPost.direct(); drawWorld(); }
       if (transition) { operator.visible = originalFull; if (firstPersonOperator) firstPersonOperator.visible = originalLegs; }
+      stats.feel = { tier: feel.tier, post: feel.post, bloom: feel.bloom, aa: feel.aa, fallback: feelPost.fallback };
       stats.performance = { ...budget.state, drawCalls: renderer.info.render.calls, submittedTriangles: renderer.info.render.triangles, renderCpuMs: performance.now() - now };
     },
-    dispose() { for (const s of sparks) { s.material.dispose(); s.userData.release?.(); } for (const sprite of [muzzleSprite, smokeSprite]) { sprite?.material.dispose(); sprite?.userData.release?.(); } resources.forEach(r => r.dispose()); renderer.dispose(); },
+    dispose() { for (const s of sparks) { s.material.dispose(); s.userData.release?.(); } for (const mark of marks) mark.userData.release?.(); for (const sprite of [muzzleSprite, smokeSprite]) { sprite?.material.dispose(); sprite?.userData.release?.(); } feelLayer.dispose(); feelPost.dispose(); resources.forEach(r => r.dispose()); renderer.dispose(); },
   };
 }

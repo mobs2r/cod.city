@@ -15,6 +15,8 @@ import { createWeaponMovement } from './weapon-movement.mjs';
 import { createKinoAudio } from './kino-audio.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
 import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
+import { cueCityStrike } from './cc0-impact-sfx.mjs';
+import { noteFootstep } from './feel-audio.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';
@@ -122,6 +124,47 @@ export function createDedicatedAdapter() {
     if (!pose) return player;
     return { ...player, position: pose.position, velocity: pose.velocity, yaw: pose.yaw, pitch: pose.pitch, stance: pose.stance, sprint: pose.sprint, downed: pose.downed, health: pose.health };
   }
+  function eyeOf(body) {
+    if (!Array.isArray(body?.position) || body.position.length < 3) return null;
+    const eye = Number(body.eyeHeight) || 60;
+    return [body.position[0], body.position[1], body.position[2] + eye];
+  }
+  function predictedEye() {
+    const motion = movementSim?.getState();
+    const feet = motion?.position ?? client?.player?.position;
+    if (!Array.isArray(feet) || feet.length < 3) return null;
+    const offset = predictor?.offset(performance.now()) ?? [0, 0, 0];
+    const eye = Number(client?.player?.eyeHeight) || 60;
+    return [feet[0] + (offset[0] || 0), feet[1] + (offset[1] || 0), feet[2] + (offset[2] || 0) + eye];
+  }
+  function aimDir() {
+    const yaw = command.yaw || 0, pitch = command.pitch || 0, cp = Math.cos(pitch);
+    return [cp * Math.cos(yaw), cp * Math.sin(yaw), -Math.sin(pitch)];
+  }
+  // Server hits are the rewound ray. The tracer still leaves the body on screen:
+  // the predicted eye for you, the interpolated pose for everyone else.
+  function presentShot(e, snapshot) {
+    const sound = stats[e.weapon]?.sounds, local = e.player === client.you;
+    const shooter = snapshot.players.find(p => p.id === e.player);
+    const heard = shooter && !local ? shownPlayer(shooter) : shooter;
+    const origin = local ? (predictedEye() || e.origin) : (eyeOf(heard) || e.origin);
+    const dir = e.dir?.length >= 3 ? e.dir : (local ? aimDir() : null);
+    const hits = Array.isArray(e.hits) ? e.hits : [];
+    const shot = origin && dir ? { weapon: e.weapon, origin, dir, hits: hits.filter(hit => !hit.cosmetic) } : null;
+    if (local) renderer.muzzleFlash(e.weapon, shot);
+    else if (shot) renderer.worldShot(shot);
+    if (local || shooter) cueGunshot({ retailAudio: audio, alias: local ? sound?.fireSoundPlayer ?? sound?.fireSound : sound?.fireSound, gunAudio: guns.get(), weapon: e.weapon, position: local ? null : heard?.position, local });
+    let sounded = false;
+    for (const hit of hits) {
+      if (hit?.actor || hit?.point?.length < 3) continue;
+      const visual = { point: hit.point, normal: hit.normal, surface: hit.surface, material: hit.material, cosmetic: !!hit.cosmetic, weapon: e.weapon };
+      if (!hit.cosmetic && !sounded) {
+        cueCityStrike({ retailAudio: audio, gunAudio: guns.get(), weapon: e.weapon, hit: visual, sounds: sound });
+        sounded = true;
+      }
+      renderer.addImpact(visual);
+    }
+  }
   function animatePlayers(snapshot, dt) {
     snapshot.players.forEach((p, i) => {
       if (p.id === client.you) return;
@@ -212,13 +255,7 @@ export function createDedicatedAdapter() {
             killFeed.unshift({ killer: e.attacker ?? null, victim: e.target, weapon: e.weapon ?? '', location: e.location ?? '', kind: e.kind ?? '', mod: e.mod ?? '', penetrated: e.penetrated === true, until: performance.now() + 5000 });
             if (killFeed.length > 6) killFeed.length = 6;
           }
-          if (e.type === 'shot') {
-            const sound = stats[e.weapon]?.sounds, local = e.player === client.you;
-            const shooter = s.players.find(p => p.id === e.player);
-            const heard = shooter && !local ? shownPlayer(shooter) : shooter;
-            if (local) renderer.muzzleFlash(e.weapon);
-            if (local || shooter) cueGunshot({ retailAudio: audio, alias: local ? sound?.fireSoundPlayer ?? sound?.fireSound : sound?.fireSound, gunAudio: guns.get(), weapon: e.weapon, position: local ? null : heard?.position, local });
-          }
+          if (e.type === 'shot') presentShot(e, s);
           if (e.type === 'round_start') audio?.play(e.dogs ? SND.dogRoundStart : SND.roundStart);
           if (e.type === 'round_end') audio?.play(SND.roundOver);
           if (e.type === 'explosion') audio?.play(SND.grenadeExplode, { position: e.origin });
@@ -285,7 +322,7 @@ export function createDedicatedAdapter() {
         const movement = sway.step(command, visual, stats[w.weapon], dt);
         swayBlend = movement.adsBlend;
         renderer.setViewmodelMotion(movement);
-        if (movement.ladderStep || movement.footstep) cueStep({ retailAudio: audio, alias: movement.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: movement.ladderStep ? 'ladder' : 'foot', sprint: !!movement.sprint });
+        if (movement.ladderStep || movement.footstep) { cueStep({ retailAudio: audio, alias: movement.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: movement.ladderStep ? 'ladder' : 'foot', sprint: !!movement.sprint }); noteFootstep({ trace: session?.trace?.bind?.(session), position: movementSim?.getState()?.position ?? p.position, sprint: !!movement.sprint, ladder: !!movement.ladderStep }); }
         if (movement.landed) audio?.play(SND.gearLand, { volume: .65 });
       }
       // Predicted feet, plus the controller's eased eye height. A small server

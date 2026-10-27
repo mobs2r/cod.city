@@ -13,7 +13,10 @@ export function createDamageFeedback(hud) {
   shade.className = 'cod-damage-pulse';
   shade.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 38%,rgba(172,28,24,.64) 83%,rgba(95,5,8,.83) 100%);';
   bearing.className = 'cod-damage-bearing';
-  bearing.style.cssText = 'position:absolute;left:50%;top:50%;width:250px;height:250px;margin:-125px 0 0 -125px;box-sizing:border-box;border:10px solid transparent;border-top-color:#ff7967;border-radius:50%;filter:drop-shadow(0 0 9px #e51d17);opacity:0;pointer-events:none;';
+  bearing.style.cssText = 'position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;pointer-events:none;opacity:0;';
+  const tick = doc.createElement('i');
+  tick.style.cssText = 'position:absolute;left:50%;top:22px;width:54px;height:22px;margin-left:-27px;background:linear-gradient(#ffd0c6,#ff3a2c);clip-path:polygon(50% 0,100% 100%,0 100%);filter:drop-shadow(0 0 8px #ff2418);';
+  bearing.append(tick);
   hud.append(shade,bearing);
   let shadeAnim = null, bearingAnim = null, timeout = null, disposed = false;
   return {
