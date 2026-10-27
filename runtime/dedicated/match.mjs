@@ -3,8 +3,9 @@ import { createInventory } from '../../web/game/kino-weapon.mjs';
 import { MultiplayerRules } from '../../web/game/session.mjs';
 import { locationMultiplier } from '../../web/game/mp-net-match.mjs';
 import { dedicatedInput, idleInput, commandFor } from './input.mjs';
+import { DEDICATED_HZ } from '../../web/game/net-clock.mjs';
 
-export const DEDICATED_HZ = 60;
+export { DEDICATED_HZ };
 const DT = 1 / DEDICATED_HZ, INPUT_TIMEOUT = 15, RESPAWN_TICKS = 180;
 const EDGE_BUTTONS = ['fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment', 'jump', 'dive', 'slide'];
 const receipts = new WeakMap();
@@ -173,7 +174,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     },
     snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, remaining: rules?.remaining ?? null,
       scores: rules ? [...rules.scores] : null, completedRounds, zombies: ai?.snapshot() ?? null,
-      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, ...(ai?.playerSnapshot?.(p.id) ?? {}) })) }; },
+      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, motion: p.movement.checkpoint?.() ?? null, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, ...(ai?.playerSnapshot?.(p.id) ?? {}) })) }; },
     takeEvents() { return events.splice(0); },
     receipt() { return receipt; },
     dispose() { abort('disposed'); ai?.dispose(); },

@@ -21,9 +21,16 @@ import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';
 import { createDedicatedHud, createWeaponPresentationEvents } from './dedicated-presentation.mjs';
 import { KINO_SOUND_EVENTS as SND, animationSoundAliases } from './kino-sound-events.mjs';
 import { createRemoteInterpolation } from './remote-interpolation.mjs';
+import { createClientPrediction } from './client-prediction.mjs';
+import { startDedicatedMovement } from './dedicated-predict.mjs';
+import { dedicatedCommand } from './dedicated-client.mjs';
+import { commandFor, idleInput } from '../../runtime/dedicated/input.mjs';
+import { DEDICATED_DT } from './net-clock.mjs';
+import { weaponMoveScale } from './weapon-speed.mjs';
 
-// Presentation only. The client does not instantiate Pmove, inventory, AI,
-// points, round rules or a match recorder. Inputs still use the existing
+// The view predicts the local body on the server's movement step and draws
+// everyone else from the interpolation buffer. Hits, inventory, AI, points
+// and the match result stay on the server. Inputs still use the existing
 // keyboard/controller/Wii layer, including pointer-relative aim and diving.
 export function createDedicatedAdapter() {
   let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii;
@@ -33,16 +40,38 @@ export function createDedicatedAdapter() {
   let hudView, weaponEvents, unsubscribe;
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
   const interpolation = createRemoteInterpolation();
+  let movementSim = null, predictor = null, previousWire = idleInput();
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
   const checkOpen = () => { if (disposed) throw Error('Dedicated launch cancelled.'); };
   function releaseGraphics() {
     zombieView?.dispose(); for (const r of remotes.values()) r.handle?.remove();
+    movementSim?.dispose(); movementSim = null;
     operatorBodies?.dispose();actors?.dispose(); audio?.dispose(); rigs?.dispose(); renderer?.dispose(); session?.dispose();
   }
-  function resetInput() { command = { yaw: command.yaw, pitch: command.pitch, moveX: 0, moveY: 0 }; client?.resetInput(); }
+  function serverCommand(packet, seq) {
+    const wire = dedicatedCommand(packet, seq);
+    let simulated = commandFor(wire, previousWire);
+    previousWire = wire;
+    const me = client?.player;
+    // Downed Zombies still crawl. Match the server's slowed prone command.
+    if (client?.snapshot?.mode === 'zombies' && (me?.health ?? 1) <= 0) {
+      simulated = { ...simulated, moveX: simulated.moveX * .3, moveY: simulated.moveY * .3, stance: 'prone', sprint: false, jumpRequested: false, diveRequested: false, slideRequested: false, use: false };
+    }
+    return simulated;
+  }
+  function predict(packet, seq) {
+    if (!predictor || !Number.isInteger(seq) || predictor.held) return;
+    predictor.push(seq, serverCommand(packet, seq));
+  }
+  function resetInput() {
+    command = { yaw: command.yaw, pitch: command.pitch, moveX: 0, moveY: 0 };
+    predict(command, client?.resetInput());
+  }
   function state() {
     const p = client.player, s = stats[p.weapon?.weapon] ?? {};
-    return { ...p, empty: p.weapon?.empty, adsAllowed: ['ready', 'firing'].includes(p.weapon?.phase) && (!p.grenade || p.grenade.phase === 'idle'), adsFov: s.adsZoomFov1, adsInSeconds: s.adsTransInTime / 1000, adsOutSeconds: s.adsTransOutTime / 1000 };
+    const motion = movementSim?.getState();
+    const pose = motion ?? p;
+    return { ...p, ...pose, position: pose.position.slice(), velocity: (pose.velocity ?? [0, 0, 0]).slice(), empty: p.weapon?.empty, adsAllowed: pose.adsAllowed !== false && ['ready', 'firing'].includes(p.weapon?.phase) && (!p.grenade || p.grenade.phase === 'idle'), adsFov: s.adsZoomFov1, adsInSeconds: s.adsTransInTime / 1000, adsOutSeconds: s.adsTransOutTime / 1000 };
   }
   async function weapon(name) {
     if (!name || name === shownName || name === weaponLoading) return;
@@ -114,7 +143,7 @@ export function createDedicatedAdapter() {
     get presentation() { return { weapon: shownName, action: shown?.viewmodel.action, hands: shown?.rig.root.userData, audio: audio?.diagnostics }; },
     previewStage: { id: 'dedicated-browser-preview', summary: 'server-owned gameplay test; no ranked awards', deferred: ['combatLoop', 'originalActorsRendered', 'verifiedPlayableMap'] },
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: true, playlists: ['tdm', 'ffa', 'zombies'] },
-    movement: { step(packet) { command = packet; client.input(packet); return state(); }, getState: state, resetInput },
+    movement: { step(packet) { command = packet; predict(packet, client.input(packet)); return state(); }, getState: state, resetInput },
     async initialize(config, slice, { canvas, netLink = matchNet() } = {}) {
       initializing = true;
       try {
@@ -126,7 +155,7 @@ export function createDedicatedAdapter() {
       loading = showLoadingScreen({ title: zombies ? 'Kino der Toten' : 'Nuketown', mode: 'DEDICATED · UNRANKED TEST' });
       const THREE = await import('../vendor/three/three.module.js');
       const manifest = await get(zombies ? '/api/native-kino' : '/api/native-mp');
-      session = zombies ? await loadNativeKinoSession(manifest) : await loadNativeMpSession(manifest, snapshot.mapId);
+      session = zombies ? await loadNativeKinoSession(manifest, { retainExecutables: true }) : await loadNativeMpSession(manifest, snapshot.mapId);
       checkOpen();
       const world = await session.loadWorld(), entities = await session.loadEntities();
       stats = (await get(zombies ? '/build/kino-weapons.json' : '/build/mp-weapons.json')).weapons;
@@ -144,6 +173,19 @@ export function createDedicatedAdapter() {
       const map = zombies ? await get('/build/kino-map.json') : null;
       const placements = map?.brushEntities ?? entities.entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? '')).map(e => ({ model: Number(e.model.slice(1)), origin: vec(e.origin), angles: vec(e.angles) }));
       for (const p of placements) { const brush = renderer.addBrushModel(p.model); brush.setPose(p.origin, p.angles, !p.hidden); brushes.set(p.model, brush); }
+      const me = client.player;
+      movementSim = await startDedicatedMovement({
+        zombies, manifest, session, world, entities: entities.entities, mapId: snapshot.mapId, brushEntities: placements,
+        origin: me.position.slice(), motion: me.motion,
+        speedScale: ads => weaponMoveScale(stats[client.player?.weapon?.weapon], ads),
+      });
+      predictor = createClientPrediction({
+        step: (simulated, dt) => movementSim.step(simulated, dt),
+        capture: () => ({ position: movementSim.getState().position.slice() }),
+        restore: server => movementSim.restore(server),
+        blockReplay: server => !zombies && !!(server.downed || (server.health ?? 1) <= 0),
+      });
+      checkOpen();
       actors = createActorService({ THREE, scene: renderer.scene, session, actors: await (zombies ? loadKinoActorData() : loadMpActorData()), makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
       motion = await loadMpPlayerMotion();
       if (zombies) zombieView = createKinoSnapshotView({ actors, motions: await loadKinoCoopMotions() });
@@ -155,7 +197,15 @@ export function createDedicatedAdapter() {
       hudView = createDedicatedHud(hud); weaponEvents = createWeaponPresentationEvents(client.player.weapon);
       canvas.parentElement.classList.add('is-dedicated'); canvas.parentElement.append(hud);
       unsubscribe = client.subscribe((s, events) => {
-        weaponEvents.observe(s.players.find(p => p.id === client.you)?.weapon);
+        const meNow = s.players.find(p => p.id === client.you);
+        if (meNow && predictor) {
+          const wasHeld = predictor.held;
+          predictor.reconcile(meNow, performance.now(), s.tick);
+          // Respawn clears the server's button history. Match that, and don't
+          // keep a death-slide command queued against the new body.
+          if (predictor.held || wasHeld) previousWire = idleInput();
+        }
+        weaponEvents.observe(meNow?.weapon);
         for (const e of events) {
           hudView.event(e, client.you);
           if (e.type === 'death') {
@@ -165,8 +215,9 @@ export function createDedicatedAdapter() {
           if (e.type === 'shot') {
             const sound = stats[e.weapon]?.sounds, local = e.player === client.you;
             const shooter = s.players.find(p => p.id === e.player);
+            const heard = shooter && !local ? shownPlayer(shooter) : shooter;
             if (local) renderer.muzzleFlash(e.weapon);
-            if (local || shooter) cueGunshot({ retailAudio: audio, alias: local ? sound?.fireSoundPlayer ?? sound?.fireSound : sound?.fireSound, gunAudio: guns.get(), weapon: e.weapon, position: local ? null : shooter?.position, local });
+            if (local || shooter) cueGunshot({ retailAudio: audio, alias: local ? sound?.fireSoundPlayer ?? sound?.fireSound : sound?.fireSound, gunAudio: guns.get(), weapon: e.weapon, position: local ? null : heard?.position, local });
           }
           if (e.type === 'round_start') audio?.play(e.dogs ? SND.dogRoundStart : SND.roundStart);
           if (e.type === 'round_end') audio?.play(SND.roundOver);
@@ -178,7 +229,7 @@ export function createDedicatedAdapter() {
         }
       });
       client.ready(); loading.done(); loading = null;
-      return { controllerSettings: { fixedStep: 1 / 60, maxSteps: 6, yaw: client.player.yaw ?? 0, hipFov: 65 }, players: snapshot.players };
+      return { controllerSettings: { fixedStep: DEDICATED_DT, maxSteps: 6, yaw: client.player.yaw ?? 0, hipFov: 65 }, players: snapshot.players };
       } catch (error) { disposed = true; client?.dispose(); loading?.done(); hud?.remove(); throw error; }
       finally { initializing = false; if (disposed) releaseGraphics(); }
     },
@@ -219,7 +270,7 @@ export function createDedicatedAdapter() {
       zombieView?.render(dt); animatePlayers(snapshot, dt); weapon(w.weapon);
       if (shown && shownName === w.weapon && dt > 0) {
         const cues = weaponEvents.consume();
-        const visual = { ...p, ...w, ...cues, adsAllowed: state().adsAllowed };
+        const visual = { ...p, ...frame.state, ...w, ...cues, adsAllowed: state().adsAllowed };
         if (cues.reloadAccepted) {
           visual.empty = cues.emptyReload;
           visual.reloadDuration = ((cues.emptyReload ? stats[w.weapon]?.reloadEmptyTime : 0) || stats[w.weapon]?.reloadTime || 1000) / 1000;
@@ -236,11 +287,15 @@ export function createDedicatedAdapter() {
         if (movement.ladderStep || movement.footstep) cueStep({ retailAudio: audio, alias: movement.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: movement.ladderStep ? 'ladder' : 'foot', sprint: !!movement.sprint });
         if (movement.landed) audio?.play(SND.gearLand, { volume: .65 });
       }
-      // Keep the controller's eased eye height for crouch, dive and mantle.
+      // Predicted feet, plus the controller's eased eye height. A small server
+      // correction rides along as an offset that fades over about 100 ms.
       const eye = frame.camera.position[2] - frame.state.position[2];
-      const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: viewmodelFov(shownName, swayBlend) };
+      const offset = predictor?.offset(now) ?? [0, 0, 0];
+      const feet = frame.state.position.map((n, i) => n + offset[i]);
+      const camera = { ...frame.camera, position: feet.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: viewmodelFov(shownName, swayBlend) };
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
-      operatorBodies?.step(dt,{...visual(p),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>visual(shownPlayer(other))));
+      const local={...p,position:feet,velocity:frame.state.velocity,stance:frame.state.stance,sprint:frame.state.sprint,dive:frame.state.dive,yaw:frame.camera.yaw,pitch:frame.camera.pitch};
+      operatorBodies?.step(dt,{...visual(local),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>visual(shownPlayer(other))));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       renderer.render(camera); audio?.listen(camera.position, camera.forward); guns.listen(camera.position, camera.forward);
       hudView.render(snapshot, p, frame, { status: client.status, result: client.result });

@@ -30,9 +30,11 @@ export function createDedicatedClient({ initial, send, subscribe, now = () => pe
     ready() { if (disposed || ended || readied) return; readied = true; send({ type: 'ready', matchId: id }); },
     input(command) {
       if (disposed || !started || ended || now() - received > 2000) return false;
-      send({ type: 'input', matchId: id, input: dedicatedCommand(command, seq++) }); return true;
+      const packet = dedicatedCommand(command, seq++);
+      send({ type: 'input', matchId: id, input: packet });
+      return packet.seq;
     },
-    resetInput() { this.input({ yaw: snapshot.players.find(p => p.id === you).yaw }); },
+    resetInput() { return this.input({ yaw: snapshot.players.find(p => p.id === you)?.yaw ?? 0 }); },
     get snapshot() { return clone(snapshot); },
     get player() { return clone(snapshot.players.find(p => p.id === you)); },
     get result() { return result && clone(result); },
