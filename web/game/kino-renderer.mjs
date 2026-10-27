@@ -14,6 +14,8 @@ import { createFeelLayer } from './feel-layer.mjs';
 import { createFeelPost } from './feel-post.mjs';
 import { feelListen, noteImpact } from './feel-audio.mjs';
 import { drawableSurface, isToolMaterial, occlusionCullsWorld } from './tool-brushes.mjs';
+import { presentedViewmodelFov } from './viewmodel-framing.mjs';
+import { VIEWMODEL_NEAR, VIEWMODEL_FAR, addViewmodelLights, createViewmodelRoom, tuneViewmodelTree } from './viewmodel-shading.mjs';
 
 const COLOR_MAP = 2695565377; // nameHash of the color map sampler in Wii T5 materials
 // Wii T5 splits blended color maps in two: "~name_c-rgb" (CMPR, alpha 255) on
@@ -553,17 +555,24 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   }
 
   // Viewmodel pass: separate scene, cleared depth, retail viewmodel axes
-  // (X forward, Y left, Z up) with the camera at the view origin.
-  const viewScene = new THREE.Scene(), viewCamera = new THREE.PerspectiveCamera(50, 1, .5, 200); viewCamera.up.set(0, 0, 1); viewCamera.lookAt(1, 0, 0);
-  viewScene.add(new THREE.HemisphereLight(0xf2ece2, 0x3a342e, 2.1));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-2, 3, 6); viewScene.add(key, key.target);
+  // (X forward, Y left, Z up) with the camera at the view origin. Near/far
+  // stay wide enough that the hands and a lowered sprint pose are not clipped.
+  // tag_view/tag_weapon come from the Wii rig when retail hands are resident;
+  // the mount offset is the hip framing those tags animate around.
+  const viewScene = new THREE.Scene(), viewCamera = new THREE.PerspectiveCamera(50, 1, VIEWMODEL_NEAR, VIEWMODEL_FAR); viewCamera.up.set(0, 0, 1); viewCamera.lookAt(1, 0, 0);
+  addViewmodelLights(THREE, viewScene);
+  let viewEnvironment = null;
+  try {
+    const room = createViewmodelRoom(THREE, renderer);
+    viewEnvironment = room.texture;
+    viewScene.environment = viewEnvironment;
+    resources.push(room);
+  } catch { viewEnvironment = null; }
   const flash = new THREE.PointLight(0xffc070, 0, 60, 2); viewScene.add(flash);
-  // The gun-only rig is authored around its own origin; the original hands
-  // model and tag_view/tag_weapon chain are not decoded yet, so a fixed
-  // presentation offset (forward, right, down in view units) places it.
   const viewmodelMount = new THREE.Group(); viewmodelMount.position.set(...VIEWMODEL_OFFSET); viewScene.add(viewmodelMount);
   const pillMount=new THREE.Group();viewScene.add(pillMount);let pillAmount=0;
-  if (viewmodel?.root) viewmodelMount.add(viewmodel.root);
+  const mountViewmodel = root => { viewmodelMount.clear(); if (!root) return; tuneViewmodelTree(root, viewEnvironment); viewmodelMount.add(root); };
+  if (viewmodel?.root) mountViewmodel(viewmodel.root);
   let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now(), emoteCameraActive = false, emoteBlend = 0, lastEmoteCamera = null, emoteOperator = null, firstPersonOperator = null;
   const cameraFrameBasis = { position: null, forward: null };
   let viewPitch = null;
@@ -590,10 +599,11 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       if (!presentation.rightHand) placed[1] *= -1;
       viewmodelMount.position.set(...placed);
       viewmodelMount.rotation.set(...angles, 'ZYX');
+      viewmodelMount.scale.set(1, presentation.rightHand ? 1 : -1, 1);
       viewPitch = viewmodelMount.rotation.y;
     },
     setPillPresentation(palm,amount,color){pillAmount=amount;const root=palm?.root;if(pillMount.children[0]!==root){pillMount.clear();if(root)pillMount.add(root);}palm?.update(amount,color);},
-    setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
+    setViewmodel(root) { mountViewmodel(root); },
     setWeaponHidden(hidden){viewmodelMount.visible=!hidden;emoteCameraActive=!!hidden;},
     muzzleFlash(weapon = '', shot = null) {
       const feel = currentFeel();
@@ -644,7 +654,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
         });
         renderer.toneMappingExposure = appliedBright ? Math.max(2.4, (baseExposure ?? 1) * 2.5) : (baseExposure ?? 1);
       }
-      viewCamera.fov = verticalFov(presentation.viewmodelFov ?? cameraFrame.viewmodelFov ?? 65, camera.aspect); viewCamera.updateProjectionMatrix();
+      viewCamera.fov = verticalFov(presentedViewmodelFov(presentation.viewmodelFov, cameraFrame.viewmodelFov), camera.aspect); viewCamera.updateProjectionMatrix();
       const [x, y, z] = cameraFrame.position, f = cameraFrame.forward;
       camera.up.set(...(cameraFrame.up ?? UP));
       if (!emoteOperator?.parent) emoteOperator = scene.getObjectByName('cod-city-operator:local-emote');

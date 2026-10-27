@@ -50,7 +50,7 @@ import { createFiringRangeTargets } from './firing-range-targets.mjs';
 import { createNuketownMannequins } from './nuketown-mannequins.mjs';
 import { createMapSnow, snowProfile } from './map-snow.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
-import { viewmodelFov } from './viewmodel-framing.mjs';
+import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { createActorService } from './kino-actors.mjs';
@@ -1066,13 +1066,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (flags?.server && values.bot_difficulty !== appliedBots) { appliedBots = values.bot_difficulty; botMatch?.bots?.setDifficultyIndex?.(values.bot_difficulty); }
       if (local && flags?.cheats) pmove?.setNoclip?.(practiceFlags.noclip);
       else pmove?.setNoclip?.(false);
-      const hand = values.cl_righthand === 0 ? -1 : 1;
-      renderer?.setPresentation?.({
-        viewmodelFov: values.viewmodel_fov, hidden: values.r_drawviewmodel === 0,
-        offset: [(values.viewmodel_offset_x ?? 0), (values.viewmodel_offset_y ?? 0) * hand, values.viewmodel_offset_z ?? 0],
-        rightHand: values.cl_righthand !== 0, wireframe: !!flags?.cheats && values.mat_wireframe === 1, fullbright: !!flags?.cheats && values.mat_fullbright === 1,
-        impactLife: flags?.cheats && values.sv_showimpacts === 1 ? 1.6 : 0.12,
-      });
+      renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags));
     },
     practice(effect, gate) {
       const cheat = !!gate?.cheats, server = !!gate?.server, local = !netMatch;

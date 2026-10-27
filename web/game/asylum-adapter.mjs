@@ -58,7 +58,7 @@ import { createKinoAudio } from './kino-audio.mjs';
 import { KINO_SOUND_EVENTS as SND, POWERUP_ANNOUNCERS, enemySound } from './kino-sound-events.mjs';
 import { cueSoundSession } from './cue-sounds.mjs';
 import { roundMarkup } from './round-ticker.mjs';
-import { viewmodelFov } from './viewmodel-framing.mjs';
+import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
 import { createPillRun } from './zombie-pills.mjs';
 import { createPillDispenser } from './pill-dispenser.mjs';
 import {loadNativeMpSession} from '../runtime/native-mp-session.mjs';
@@ -400,6 +400,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver);if(captured)audio?.resume(); },
     setPlayerColor(hex) { colors.set(hex); },
+    applyConsole(values, flags) { renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags)); },
     toggleFlashlight() { return operatorBody?.toggleFlashlight(); },
     attachInput(input) {
       inputRef = input;
