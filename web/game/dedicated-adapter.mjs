@@ -20,6 +20,7 @@ import { showLoadingScreen } from '../wii-loading.mjs';
 import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';
 import { createDedicatedHud, createWeaponPresentationEvents } from './dedicated-presentation.mjs';
 import { KINO_SOUND_EVENTS as SND, animationSoundAliases } from './kino-sound-events.mjs';
+import { createRemoteInterpolation } from './remote-interpolation.mjs';
 
 // Presentation only. The client does not instantiate Pmove, inventory, AI,
 // points, round rules or a match recorder. Inputs still use the existing
@@ -31,6 +32,7 @@ export function createDedicatedAdapter() {
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null, swayBlend = 0;
   let hudView, weaponEvents, unsubscribe;
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
+  const interpolation = createRemoteInterpolation();
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
   const checkOpen = () => { if (disposed) throw Error('Dedicated launch cancelled.'); };
   function releaseGraphics() {
@@ -86,17 +88,23 @@ export function createDedicatedAdapter() {
     const live = new Set(z.throwables.map(p => 'thrown:' + p.id + ':'));
     for (const [id, instance] of props) if (id.startsWith('thrown:') && ![...live].some(prefix => id.startsWith(prefix))) { instance?.remove(); props.delete(id); }
   }
+  function shownPlayer(player) {
+    const pose = interpolation.pose(player.id);
+    if (!pose) return player;
+    return { ...player, position: pose.position, velocity: pose.velocity, yaw: pose.yaw, pitch: pose.pitch, stance: pose.stance, sprint: pose.sprint, downed: pose.downed, health: pose.health };
+  }
   function animatePlayers(snapshot, dt) {
     snapshot.players.forEach((p, i) => {
       if (p.id === client.you) return;
+      const shown = shownPlayer(p);
       if (!remotes.has(p.id)) {
         const remote = { handle: null, time: 0 }; remotes.set(p.id, remote);
         const body = snapshot.mode === 'zombies' ? kinoCoopBody(i) : { model: TEAM_BODIES[p.team] ?? TEAM_BODIES.ffa };
-        actors.spawn({ ...body, origin: p.position, yaw: p.yaw * 180 / Math.PI }).then(h => { if (disposed) { h.remove(); return; } remote.handle = h; remote.map = createPoseMapper(motion.boneNames, h.skeleton); }, e => { failure = e; });
+        actors.spawn({ ...body, origin: shown.position, yaw: shown.yaw * 180 / Math.PI }).then(h => { if (disposed) { h.remove(); return; } remote.handle = h; remote.map = createPoseMapper(motion.boneNames, h.skeleton); }, e => { failure = e; });
       }
       const r = remotes.get(p.id); if (!r.handle) return;
-      r.handle.setTransform(p.position, p.yaw * 180 / Math.PI);
-      const pick = selectPlayerClip({ vel: p.velocity, yaw: p.yaw * 180 / Math.PI, stance: p.downed ? 'prone' : p.stance, sprint: p.sprint });
+      r.handle.setTransform(shown.position, shown.yaw * 180 / Math.PI);
+      const pick = selectPlayerClip({ vel: shown.velocity, yaw: shown.yaw * 180 / Math.PI, stance: shown.downed ? 'prone' : shown.stance, sprint: shown.sprint });
       if (r.clip !== pick.clip) { r.clip = pick.clip; r.time = 0; }
       r.time += dt; r.handle.setPose(r.map(motion.sample(r.clip, r.time, { loop: true })));
     });
@@ -186,13 +194,15 @@ export function createDedicatedAdapter() {
       const snap = client?.snapshot, you = client?.you, zombies = snap?.mode === 'zombies', ffa = zombies || snap?.mode === 'ffa';
       const me = snap?.players?.find(p => p.id === you);
       const now = performance.now();
-      const players = (snap?.players ?? []).map(p => ({
+      const players = (snap?.players ?? []).map(p => {
+        const drawn = p.id === you ? p : shownPlayer(p);
+        return {
         id: p.id, name: p.name || 'Player', clan: '', team: p.team, side: zombies ? 'allies' : p.team === 1 ? 'axis' : p.team === 0 ? 'allies' : p.id,
         score: (p.kills ?? 0), kills: p.kills ?? 0, deaths: p.deaths ?? 0,
-        alive: (p.health ?? 1) > 0 && p.out !== true, downed: !!p.downed || (p.health ?? 1) <= 0,
-        position: p.position, you: p.id === you, friendly: p.id !== you && (zombies || (!ffa && p.team != null && p.team === me?.team)),
+        alive: (p.health ?? 1) > 0 && p.out !== true, downed: !!drawn.downed || (drawn.health ?? p.health ?? 1) <= 0,
+        position: drawn.position, you: p.id === you, friendly: p.id !== you && (zombies || (!ffa && p.team != null && p.team === me?.team)),
         nameStyle: p.nameStyle ?? (p.id === you ? identity?.nameStyle ?? null : null), weapon: p.weapon?.weapon ?? p.weapon ?? '',
-      }));
+      }; });
       const allies = players.filter(p => p.side === 'allies').reduce((sum, p) => sum + (p.kills || 0), 0);
       const axis = players.filter(p => p.side === 'axis').reduce((sum, p) => sum + (p.kills || 0), 0);
       return { playlist: snap?.mode ?? 'tdm', ffa, clock: '', scores: ffa ? null : [allies, axis], feed: killFeed.filter(entry => entry.until > now), players };
@@ -204,6 +214,7 @@ export function createDedicatedAdapter() {
       if (!renderer) return;
       const now = performance.now(), dt = lastTime === null ? 0 : Math.min(.066, (now - lastTime) / 1000); lastTime = now;
       const snapshot = client.snapshot, p = client.player, w = p.weapon;
+      interpolation.observe(snapshot, now);
       if (snapshot.tick !== lastTick) { lastTick = snapshot.tick; if (snapshot.zombies) applyWorld(snapshot.zombies); }
       zombieView?.render(dt); animatePlayers(snapshot, dt); weapon(w.weapon);
       if (shown && shownName === w.weapon && dt > 0) {
@@ -229,13 +240,13 @@ export function createDedicatedAdapter() {
       const eye = frame.camera.position[2] - frame.state.position[2];
       const camera = { ...frame.camera, position: p.position.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: viewmodelFov(shownName, swayBlend) };
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
-      operatorBodies?.step(dt,{...visual(p),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(visual));
+      operatorBodies?.step(dt,{...visual(p),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>visual(shownPlayer(other))));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       renderer.render(camera); audio?.listen(camera.position, camera.forward); guns.listen(camera.position, camera.forward);
       hudView.render(snapshot, p, frame, { status: client.status, result: client.result });
     },
     dispose() {
-      if (disposed) return; disposed = true; guns.dispose(); unsubscribe?.(); detachWii?.(); client?.dispose(); loading?.done(); hud?.remove();
+      if (disposed) return; disposed = true; guns.dispose(); interpolation.forget(); unsubscribe?.(); detachWii?.(); client?.dispose(); loading?.done(); hud?.remove();
       // Let in-flight asset loads settle before releasing their native heaps.
       if (!initializing) releaseGraphics();
     },
