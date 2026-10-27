@@ -31,6 +31,8 @@ import { readOmertaChatStyle } from './game/chat-protocol.mjs';
 import { CLASS_LETHALS, CLASS_TACTICALS, grenadeName } from './game/class-grenades.mjs';
 import { clockMarkup, clockValues } from './clock.mjs';
 import { updateMenuTicker } from './menu-ticker.mjs';
+import { mountMenuLife } from './menu-life.mjs';
+import { loadMenuPulse, rememberMenuPulse, currentPulseLines, menuTickerExtras } from './menu-pulse.mjs';
 import { PLAYLISTS, createMatchConfig } from './game/session.mjs';
 import { BOT_LOBBY_OPTIONS, normalizeBotSettings } from './game/mp-bot-settings.mjs';
 import { launchAvailability, launchMatch } from './game/match-runtime.mjs';
@@ -94,6 +96,8 @@ function menuContext() {
 const menuVoice = createVoiceBoard(menuContext);
 const uiClipAt = new Map();
 const MENU_SFX = new Set(['hover', 'click', 'back', 'maximize', 'error', 'confirm', 'glitch', 'scroll', 'drop']);
+const MENU_LEVEL = { hover: .12, click: .16, back: .13, maximize: .16, error: .14, confirm: .16, glitch: .08, scroll: .08, drop: .12 };
+function sfxGap(kind) { return kind === 'hover' ? 80 : kind === 'scroll' ? 160 : 50; }
 function menuSfxKind(explicit) {
   const marked = uiPointer?.target?.closest?.('[data-sfx]')?.dataset.sfx;
   uiPointer = null;
@@ -104,7 +108,7 @@ function playOrSynth(kind) {
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)();
     audio.resume().catch(() => {});
-    if (playKenney(audio, kind)) return;
+    if (playKenney(audio, kind, MENU_LEVEL[kind])) return;
     const oscillator = audio.createOscillator(), volume = audio.createGain();
     oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(720, audio.currentTime);
     oscillator.frequency.exponentialRampToValueAtTime(360, audio.currentTime + .045);
@@ -118,15 +122,14 @@ function clickSound() {
   if (now - lastClickSound < 50) { uiPointer = null; return; } // One sound per action, including programmatic menu handlers.
   lastClickSound = now;
   const kind = menuSfxKind(arguments[0]);
-  if (now - (uiClipAt.get(kind) ?? -Infinity) < 50) return;
+  if (now - (uiClipAt.get(kind) ?? -Infinity) < sfxGap(kind)) return;
   uiClipAt.set(kind, now);
   playOrSynth(kind);
 }
 function uiClip(kind) {
   if (!MENU_SFX.has(kind)) return;
   const now = performance.now();
-  const gap = kind === 'hover' ? 80 : 50;
-  if (now - (uiClipAt.get(kind) ?? -Infinity) < gap) return;
+  if (now - (uiClipAt.get(kind) ?? -Infinity) < sfxGap(kind)) return;
   uiClipAt.set(kind, now);
   playOrSynth(kind);
 }
@@ -145,6 +148,8 @@ const bootPortal = mountBootPortal({
   onStart: clickSound,
   onEntered() {
     state.entered = true;
+    menuLife.enter();
+    void refreshMenuPulse();
     $('#mode-list').querySelector('[data-mode]')?.focus({ preventScroll: true });
   },
 });
@@ -156,6 +161,13 @@ const channels = mountChannels($('#mode-list'), {
   onSfx: uiClip, swallowClick,
 });
 channels.render(HOME_CHANNELS);
+const menuLife = mountMenuLife(document, { getContext: menuContext });
+let menuMotionKey = '';
+function noteMenuScreen(key) {
+  if (!key || key === menuMotionKey) return;
+  menuMotionKey = key;
+  uiClip('scroll');
+}
 document.addEventListener('error', event => {
   if (event.target?.matches?.('img.channel-scene')) { const fallback = document.createElement('span'); fallback.className = 'channel-placeholder'; event.target.replaceWith(fallback); }
 }, true);
@@ -169,6 +181,7 @@ function showDialog(id, trigger) {
   dialog.returnChannel = dialog.returnFocus?.dataset?.mode;
   if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); uiClip('glitch'); }
   if (!dialog.open) dialog.showModal();
+  if (opening && (id === 'mode-dialog' || id === 'customize-dialog')) $('#game-shell').classList.add('is-covered');
   if (opening) menuVoice.door(true);
   dialog.style.setProperty('--dialog-height', dialog.clientHeight + 'px');
   if (document.activeElement === dialog || !dialog.contains(document.activeElement)) dialog.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled)')?.focus({ preventScroll: true });
@@ -197,6 +210,7 @@ const dialogSizing = new ResizeObserver(entries => { for (const { target } of en
 dialogs.forEach(dialog => dialogSizing.observe(dialog));
 for (const dialog of dialogs) {
   dialog.addEventListener('close', () => {
+    if (dialog.id === 'mode-dialog') { $('#game-shell').classList.remove('is-covered'); if (!state.launching) noteMenuScreen('grid'); }
     menuVoice.door(false);
     const trigger = dialog.returnFocus?.isConnected ? dialog.returnFocus : dialog.returnChannel ? $('#mode-list').querySelector('[data-mode="' + dialog.returnChannel + '"]') : document.getElementById(dialog.returnFocusID);
     trigger?.focus({ preventScroll: true });
@@ -468,11 +482,13 @@ function renderDirectorView() {
     map: { id: '', name: '' }, maps: [], playlist: { id: 'director', name: 'DiRECTOR', description: 'One director, up to four players.' }, playlists: [],
     classes: [], selectedClass: 0, loadout: null, launch: { disabled: true, label: 'Play', status: '' }, testToggle: null,
     directorText: 'One overhead Director. Up to four survivors. Ten escalating rounds, limited deployment credits and powered sector defenses. The first player in the lobby directs.',
+    pulse: tickerExtras(),
   }, menuActions('director'));
 }
 function openPublicChannel(id, trigger) {
   state.modePage = 'public';
   state.publicChannel = id;
+  noteMenuScreen('public:' + id);
   renderPublicChannel();
   showDialog('mode-dialog', trigger);
   $('#channel-back')?.focus({ preventScroll: true });
@@ -486,6 +502,7 @@ function renderPublicChannel() {
   if (back) back.onclick = () => $('#mode-dialog').close();
 }
 function renderModeView() {
+  noteMenuScreen([state.modePage, MODES[state.selected]?.id || '', state.menuScreen, state.menuOverlay || ''].join(':'));
   if (state.modePage === 'public') { renderPublicChannel(); return; }
   if (state.modePage === 'reserved') { renderDirectorView(); return; }
   if (!modeOpen(MODES[state.selected].id)) { $('#mode-dialog').close(); return; }
@@ -530,6 +547,7 @@ function renderModeView() {
     pills:pillShop,
     coop: mode.id==='zombies'&&map.mapId!=='zombie_theater'?null:coopFor(mode.id),
     localPlay: localPlayOpen(mode.id), local: localView(),
+    pulse: tickerExtras(),
   }, menuActions(mode.id));
 }
 // One step back through the cod.city menu: Stats/Social close first, then lobby/search ->
@@ -810,8 +828,14 @@ async function openCustomize() {
   disposeCustomization?.();
   disposeCustomization = mountCustomizationMenu($('#customize-view'), storage, () => $('#customize-dialog').close());
   showDialog('customize-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
+  noteMenuScreen('customize');
 }
-$('#customize-dialog').addEventListener('close', () => { disposeCustomization?.(); disposeCustomization = null; });
+$('#customize-dialog').addEventListener('close', () => {
+  disposeCustomization?.(); disposeCustomization = null;
+  if (state.launching) return;
+  $('#game-shell').classList.remove('is-covered');
+  noteMenuScreen('grid');
+});
 let disposeLocker;
 $('#profile-dialog').addEventListener('close', () => { disposeLocker?.(); disposeLocker = null; });
 function renderProfile() {
@@ -899,13 +923,27 @@ addEventListener('keydown', event => {
   if (!state.entered || document.querySelector('dialog[open]') || state.session || event.target.closest?.('a,button,input,select,textarea')) return;
   if (event.key === 'Enter') openMode(state.selected);
 });
+function tickerExtras(now = Date.now()) {
+  return menuTickerExtras(currentPulseLines(matchmaking.state), now);
+}
+async function refreshMenuPulse() {
+  if (document.hidden) return;
+  try { rememberMenuPulse(await loadMenuPulse()); updateClock(); }
+  catch { /* Keep the last reading. A quiet menu is better than a fake count. */ }
+}
 function updateClock() {
   const value = clockValues(); const clock = $('#clock'), calendar = $('#calendar-date');
   clock.innerHTML = clockMarkup(value.time); clock.setAttribute('aria-label', value.time); clock.dateTime = value.time;
   calendar.textContent = value.date; calendar.dateTime = new Date().toLocaleDateString('en-CA');
-  updateMenuTicker($('#home-ticker-track'),CODCITY_VERSION,{name:state.profile.name,...state.profile.stats,level:currentRank().level});
+  const profile = { name: state.profile.name, ...state.profile.stats, level: currentRank().level };
+  const extras = tickerExtras();
+  updateMenuTicker($('#home-ticker-track'), CODCITY_VERSION, profile, extras);
+  const menuTrack = document.querySelector('#mode-dialog[open] .cod-ticker-track');
+  if (menuTrack) updateMenuTicker(menuTrack, CODCITY_VERSION, profile, extras);
+  menuLife.show(currentPulseLines(matchmaking.state));
 }
 updateClock(); setInterval(updateClock, 1000);
+setInterval(() => { if (state.entered) void refreshMenuPulse(); }, 45000);
 const refreshAccountAccess = createAccessRefresher({ account: () => state.account, apply: value => {
   state.access = value;
   if (!state.session) channels.render(HOME_CHANNELS);
