@@ -49,6 +49,7 @@ import { mountXpFeedback } from './game/xp-feedback.mjs';
 import { challengeRows, prestigeReady, weaponRank } from './game/progression.mjs';
 import { playerUnlocks } from './player-unlocks.mjs';
 import { mountLockerMenu } from './locker-menu.mjs';
+import { pointerTranslate } from './menu-pointer.mjs';
 import { playKenney } from './kenney-audio.mjs';
 import { createVoiceBoard } from './kenney-voice.mjs';
 
@@ -890,11 +891,37 @@ $('#settings-button').onclick = () => openProfile($('#settings-button'), 'settin
 document.querySelectorAll('[data-close]').forEach(button => { button.onclick = () => document.getElementById(button.dataset.close).close(); });
 
 pointer.classList.add('pointer-idle');
+// The shelf hand is position:fixed and gets reparented into an open dialog.
+// menu-dialog-in's translate makes that dialog the hand's containing block, so
+// a raw clientX translate draws the fingertip a dialog away from the cursor.
+let pointerAt = null;
+function placePointer(clientX, clientY) {
+  if (!pointer.offsetWidth || !pointer.offsetHeight) return;
+  pointer.style.left = '0px';
+  pointer.style.top = '0px';
+  pointer.style.transform = 'none';
+  const origin = pointer.getBoundingClientRect();
+  const { x, y } = pointerTranslate(clientX, clientY, origin, { width: pointer.offsetWidth, height: pointer.offsetHeight });
+  pointer.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+}
+// The dialog's translate animates for 0.42s, which moves the containing block
+// under a stationary cursor. Follow until that settles.
+let pointerFollow = 0;
+function followPointer(ms = 480) {
+  const until = performance.now() + ms;
+  cancelAnimationFrame(pointerFollow);
+  const step = () => {
+    if (pointerAt) placePointer(pointerAt.x, pointerAt.y);
+    if (performance.now() < until) pointerFollow = requestAnimationFrame(step);
+  };
+  pointerFollow = requestAnimationFrame(step);
+}
 addEventListener('pointermove', event => {
   document.body.classList.remove('gamepad-navigation');
   if (event.pointerType === 'touch') { pointer.classList.add('pointer-idle'); return; }
   document.body.classList.remove('keyboard-navigation'); pointer.classList.remove('pointer-idle');
-  pointer.style.transform = 'translate3d(' + (event.clientX - 8) + 'px,' + (event.clientY - 7) + 'px,0)';
+  pointerAt = { x: event.clientX, y: event.clientY };
+  placePointer(event.clientX, event.clientY);
 });
 addEventListener('pointerdown', () => pointer.classList.add('is-pressing'));
 addEventListener('pointerup', () => pointer.classList.remove('is-pressing'));
@@ -903,8 +930,15 @@ addEventListener('pointerout', event => { if (!event.relatedTarget) pointer.clas
 addEventListener('pointercancel', () => pointer.classList.remove('is-pressing'));
 function syncPointerLayer() {
   const parent = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
-  if (pointer.parentElement !== parent) parent.append(pointer);
+  if (pointer.parentElement !== parent) {
+    parent.append(pointer);
+    if (pointerAt) placePointer(pointerAt.x, pointerAt.y);
+    followPointer();
+  }
 }
+addEventListener('animationend', event => {
+  if (event.target === pointer.parentElement && pointerAt) placePointer(pointerAt.x, pointerAt.y);
+});
 const pointerObserver = new MutationObserver(syncPointerLayer);
 dialogs.forEach(dialog => pointerObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] }));
 addEventListener('keydown', event => {

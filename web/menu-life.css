@@ -35,11 +35,14 @@
 .channel:not(.channel-empty).is-selected::before{opacity:1}
 @keyframes menu-tile-in{from{opacity:0;translate:0 18px}to{opacity:1;translate:0 0}}
 
-.city-dialog[open]{animation:menu-dialog-in .42s cubic-bezier(.16,.84,.3,1) backwards}
+/* Resting translate keeps the open dialog as the containing block for the
+   fixed hand. Dropping it when menu-dialog-in ends would reinterpret the
+   hand's translate against the viewport and park the fingertip off the cursor. */
+.city-dialog[open]{animation:menu-dialog-in .42s cubic-bezier(.16,.84,.3,1) backwards;translate:0 0}
 @keyframes menu-dialog-in{from{opacity:0;translate:0 18px}to{opacity:1;translate:0 0}}
 .tap-in-screen,.public-channel,.cod-menu{animation:menu-screen-in .44s cubic-bezier(.16,.84,.28,1) backwards}
 @keyframes menu-screen-in{from{opacity:0;translate:0 14px}to{opacity:1;translate:0 0}}
-.cod-menu::after{content:"";position:absolute;inset:-8%;z-index:0;pointer-events:none;background:radial-gradient(circle at 30% 20%,#8fb48a22,transparent 42%),radial-gradient(circle at 80% 70%,#d8c59a18,transparent 46%)}
+.cod-menu::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(circle at 30% 20%,#8fb48a22,transparent 42%),radial-gradient(circle at 80% 70%,#d8c59a18,transparent 46%)}
 .cod-column,.cod-party,.cod-foot{z-index:1}
 .cod-list .cod-item{animation:menu-row-in .36s cubic-bezier(.2,.75,.2,1) backwards}
 .cod-list .cod-item:nth-child(1){animation-delay:.03s}
@@ -61,4 +64,32 @@ body.in-game .menu-sky,body.in-match .menu-sky,body.match-loading .menu-sky{disp
   .channel-grid.is-arriving > .channel,.city-dialog[open],.tap-in-screen,.public-channel,.cod-menu,.cod-list .cod-item{animation:none}
   .channel-stage,.channel-stage .channel,.channel::before{transition:none}
   .game-shell.is-covered .channel-stage{transform:none}
+}
+
+/* Tile menus and channel dialogs never grow a scrollbar. The preview art
+   shrinks to the viewport; a long license list is the one inner scroller. */
+.channel-stage,.cod-menu,.city-dialog.cod-menu-dialog,.city-dialog.channel-preview-dialog{overflow:hidden;scrollbar-width:none}
+.channel-stage::-webkit-scrollbar,.cod-menu::-webkit-scrollbar,.city-dialog.cod-menu-dialog::-webkit-scrollbar,.city-dialog.channel-preview-dialog::-webkit-scrollbar{display:none;width:0;height:0}
+.city-dialog.channel-preview-dialog{display:flex;flex-direction:column;inset:auto;margin:auto;width:min(940px,calc(100vw - 16px));height:fit-content;max-height:calc(100svh - 12px)}
+.channel-preview-dialog>.dialog-crt{flex:none}
+.channel-preview-dialog #mode-view{flex:0 1 auto;min-height:0;max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.channel-preview-dialog .tap-in-screen{flex:0 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:clamp(28px,5vh,70px) clamp(36px,7vw,84px) clamp(6px,1.4vh,20px);overflow:hidden}
+.channel-preview-dialog .tap-in-art{width:min(100%,calc((100svh - 196px) * 1.86));max-height:calc(100svh - 196px);height:auto;aspect-ratio:1.86;min-height:0;flex:0 1 auto}
+.channel-preview-dialog .tap-in-actions{flex:none;padding:clamp(8px,1.5vh,23px) clamp(16px,6vw,9%) clamp(8px,1.8vh,22px)}
+.channel-preview-dialog .public-channel{flex:1 1 auto;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
+.channel-preview-dialog .public-channel .license-list{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-width:thin}
+@media(max-width:760px){
+  .cod-menu{--edge:56vw;overflow:hidden}
+  .cod-column{position:absolute;top:2vh;bottom:88px;left:0;width:var(--edge);padding-top:0;min-height:0;overflow:hidden}
+  .cod-party{position:absolute;top:2vh;right:3vw;width:min(220px,38vw);margin:0}
+  .cod-item{margin-left:4vw}
+  .cod-desc{max-width:50vw}
+  .cod-stats{margin-left:4vw}
+  .cod-foot{position:absolute;bottom:1.2vh}
+}
+@media(max-height:560px){
+  .cod-item{min-height:0;padding-block:1px;font-size:clamp(13px,3.2vh,18px)}
+  .cod-header{margin-bottom:1vh}
+  .cod-info,.cod-desc,.cod-stats{margin-top:1vh}
+  .cod-desc{min-height:0}
 }
