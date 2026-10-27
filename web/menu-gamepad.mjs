@@ -1,5 +1,6 @@
 import { MenuPadInput } from './menu-pad-input.mjs';
 import { wiiDevices, wiiMenuPad } from './game/wii-devices.mjs';
+import { padFamilyFromId, applyPadFamily } from './pad-glyphs.mjs';
 
 export function directionalTarget(items, origin, direction) {
   const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[direction] ?? [0, 0];
@@ -18,7 +19,7 @@ export function directionalTarget(items, origin, direction) {
 
 export function mountMenuGamepad({ document: doc = document, entered, enter, enabled = () => true }) {
   const win = doc.defaultView, input = new MenuPadInput(), wiiInput = new MenuPadInput();
-  let timer = 0, frame = 0, disposed = false, lastPoll = -Infinity;
+  let timer = 0, frame = 0, disposed = false, lastPoll = -Infinity, shownFamily = '';
   const isAwake = () => !disposed && !doc.hidden && doc.hasFocus();
   const scope = () => [...doc.querySelectorAll('dialog[open]')].at(-1) ?? doc.querySelector('#game-shell');
   const visible = node => node && !node.disabled && !node.closest('[inert],[hidden]') && node.getClientRects().length > 0 && win.getComputedStyle(node).visibility !== 'hidden';
@@ -102,6 +103,8 @@ export function mountMenuGamepad({ document: doc = document, entered, enter, ena
     let pad;
     try { pad = [...(win.navigator.getGamepads?.() ?? [])].find(pad => pad?.connected && pad.mapping === 'standard'); } catch {}
     const wii = wiiMenuPad(wiiDevices.primary(now)?.state, now);
+    const family = pad ? padFamilyFromId(pad.id) : wii ? 'wii' : 'keyboard';
+    if (family !== shownFamily) { shownFamily = family; applyPadFamily(doc, family); }
     if (enabled() && now - lastPoll >= 1000 / 30) { lastPoll = now; [...new Set([...input.sample(pad, now), ...wiiInput.sample(wii, now)])].forEach(action); }
     else if (!enabled()) { input.reset(); wiiInput.reset(); }
     if ((pad || wii || wiiDevices.drivers.size) && enabled()) frame = win.requestAnimationFrame(poll);

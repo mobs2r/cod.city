@@ -1,5 +1,7 @@
-// cod.city's own vector decals. Every shape sits in a unit box (-.5 to .5) and
-// is filled with the layer colour; "fade" shapes fill with a gradient of it.
+import { KENNEY_ICON_SHAPES } from './kenney-icons.mjs';
+// cod.city's own vector decals, plus a Kenney Game Icons set. Every shape sits
+// in a unit box (-.5 to .5) and is filled with the layer colour; "fade" shapes
+// fill with a gradient of it.
 const f = n => +n.toFixed(4);
 const polygon = (sides, radius = .5, turn = -90) => Array.from({ length: sides }, (_, i) => {
   const a = (turn + i * 360 / sides) * Math.PI / 180; return f(Math.cos(a) * radius) + ' ' + f(Math.sin(a) * radius);
@@ -79,9 +81,10 @@ export const EMBLEM_SHAPE_LIBRARY = Object.freeze({
   'fade-radial': { group: 'fades', name: 'Radial glow', gradient: 'radial', svg: '<circle r=".5"/>' },
   'fade-bar': { group: 'fades', name: 'Fade bar', gradient: 'linear', svg: '<rect x="-.5" y="-.12" width="1" height=".24"/>' },
   'fade-ring': { group: 'fades', name: 'Glow ring', gradient: 'radial-ring', ...path(ring(.5, .3)), evenodd: true },
+  ...KENNEY_ICON_SHAPES,
 });
 
-export const EMBLEM_SHAPE_GROUPS = Object.freeze([['basic', 'Basic'], ['outline', 'Outlines'], ['insignia', 'Insignia'], ['lines', 'Patterns'], ['fades', 'Fades']]);
+export const EMBLEM_SHAPE_GROUPS = Object.freeze([['basic', 'Basic'], ['outline', 'Outlines'], ['insignia', 'Insignia'], ['lines', 'Patterns'], ['fades', 'Fades'], ['icons', 'Icons']]);
 export const EMBLEM_GLYPHS = Object.freeze([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', '!', '?', '#', '&', '+', '★']);
 export const EMBLEM_SHAPES = Object.freeze([...Object.keys(EMBLEM_SHAPE_LIBRARY), ...EMBLEM_GLYPHS.map(glyph => 'glyph-' + glyph.codePointAt(0).toString(16))]);
 

@@ -1,0 +1,312 @@
+{
+  "schema": 1,
+  "license": "CC0-1.0",
+  "project": "Illicit / cod.city",
+  "source": "https://kenney.nl/assets/crosshair-pack",
+  "archive": {
+    "file": "kenney_crosshair-pack_b215.zip",
+    "sha256": "26cf8f3e135f8c9a3354a8a6e6c2576e78bd8e2db01c841f93ab43ad3205a78f"
+  },
+  "files": [
+    {
+      "id": "kenney-001",
+      "name": "Crosshair 001",
+      "file": "crosshair-001.webp",
+      "route": "/web/ui/crosshairs/crosshair-001.webp",
+      "sha256": "843334ff911bf09fa8cafbf6fb6e1512ee79dba67e3995a55724508c5e39702f",
+      "bytes": 138,
+      "sourceFile": "PNG/Light/crosshair-001.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-006",
+      "name": "Crosshair 006",
+      "file": "crosshair-006.webp",
+      "route": "/web/ui/crosshairs/crosshair-006.webp",
+      "sha256": "13710f01d6775d3910fc6427034a02d42c136ca76684c9b99caecb9dc7afd29d",
+      "bytes": 622,
+      "sourceFile": "PNG/Light/crosshair-006.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-008",
+      "name": "Crosshair 008",
+      "file": "crosshair-008.webp",
+      "route": "/web/ui/crosshairs/crosshair-008.webp",
+      "sha256": "069bed0dc03e3c8b6eade577aca0c0439e61ea6f0e2da7f157b8acfd8f7560a0",
+      "bytes": 634,
+      "sourceFile": "PNG/Light/crosshair-008.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-013",
+      "name": "Crosshair 013",
+      "file": "crosshair-013.webp",
+      "route": "/web/ui/crosshairs/crosshair-013.webp",
+      "sha256": "fc3edfe5d2779b3310ba0e7c2add6473953fd5dc6e3eafc77f83ddd16c46d505",
+      "bytes": 776,
+      "sourceFile": "PNG/Light/crosshair-013.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-017",
+      "name": "Crosshair 017",
+      "file": "crosshair-017.webp",
+      "route": "/web/ui/crosshairs/crosshair-017.webp",
+      "sha256": "e2dda1c3089def12c3126a93dd036aa33749a55e8618724b092efc687dccd5c8",
+      "bytes": 340,
+      "sourceFile": "PNG/Light/crosshair-017.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-020",
+      "name": "Crosshair 020",
+      "file": "crosshair-020.webp",
+      "route": "/web/ui/crosshairs/crosshair-020.webp",
+      "sha256": "61a530c37db95562a29cc740d12c855215fc01674f0584d7eeb53ee2719b6b15",
+      "bytes": 170,
+      "sourceFile": "PNG/Light/crosshair-020.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-026",
+      "name": "Crosshair 026",
+      "file": "crosshair-026.webp",
+      "route": "/web/ui/crosshairs/crosshair-026.webp",
+      "sha256": "8648ba82d18370cafaf782cd6c411f369c6617ec243c7134fe7b3e1f9ed7adc1",
+      "bytes": 644,
+      "sourceFile": "PNG/Light/crosshair-026.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-029",
+      "name": "Crosshair 029",
+      "file": "crosshair-029.webp",
+      "route": "/web/ui/crosshairs/crosshair-029.webp",
+      "sha256": "9a7f7bb042df0cb66a5d08713d54901b300515b59d5775c29f580364569868e9",
+      "bytes": 802,
+      "sourceFile": "PNG/Light/crosshair-029.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-034",
+      "name": "Crosshair 034",
+      "file": "crosshair-034.webp",
+      "route": "/web/ui/crosshairs/crosshair-034.webp",
+      "sha256": "646e85faefd651070ddf1a86a0f8a8c454d5e889f6d39295b96c86de75033541",
+      "bytes": 482,
+      "sourceFile": "PNG/Light/crosshair-034.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-040",
+      "name": "Crosshair 040",
+      "file": "crosshair-040.webp",
+      "route": "/web/ui/crosshairs/crosshair-040.webp",
+      "sha256": "36c01e92c72975bce304c0fb10d4ab6f2cde7fdc10b83640a52fac98e188f49b",
+      "bytes": 206,
+      "sourceFile": "PNG/Light/crosshair-040.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-046",
+      "name": "Crosshair 046",
+      "file": "crosshair-046.webp",
+      "route": "/web/ui/crosshairs/crosshair-046.webp",
+      "sha256": "ab365a08432740a59ce87114a94d9e48c94d3c29fff1f626dcd114c96dbef121",
+      "bytes": 612,
+      "sourceFile": "PNG/Light/crosshair-046.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-052",
+      "name": "Crosshair 052",
+      "file": "crosshair-052.webp",
+      "route": "/web/ui/crosshairs/crosshair-052.webp",
+      "sha256": "272b4860fce3a71b0411015c5a5fff325155609644abf9b325d01f47e6245a65",
+      "bytes": 630,
+      "sourceFile": "PNG/Light/crosshair-052.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-058",
+      "name": "Crosshair 058",
+      "file": "crosshair-058.webp",
+      "route": "/web/ui/crosshairs/crosshair-058.webp",
+      "sha256": "dd70fc8fd01035ba56212b811319f890610c8c13b9a297a719832dd86b809fa5",
+      "bytes": 400,
+      "sourceFile": "PNG/Light/crosshair-058.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-064",
+      "name": "Crosshair 064",
+      "file": "crosshair-064.webp",
+      "route": "/web/ui/crosshairs/crosshair-064.webp",
+      "sha256": "a901f613dc56d8d4e0921c6898321906d29742fcd4c28196746869007c2a8404",
+      "bytes": 180,
+      "sourceFile": "PNG/Light/crosshair-064.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-070",
+      "name": "Crosshair 070",
+      "file": "crosshair-070.webp",
+      "route": "/web/ui/crosshairs/crosshair-070.webp",
+      "sha256": "4f8513d7c867ea2fcf1c85d19147f25681a11b15869d5cf08a13a75b188a4558",
+      "bytes": 684,
+      "sourceFile": "PNG/Light/crosshair-070.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-076",
+      "name": "Crosshair 076",
+      "file": "crosshair-076.webp",
+      "route": "/web/ui/crosshairs/crosshair-076.webp",
+      "sha256": "9eb43fdd2bdd1c9e1b41a2bf5ba3d52cba50278e007a28d652223bd5de9c506d",
+      "bytes": 560,
+      "sourceFile": "PNG/Light/crosshair-076.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-082",
+      "name": "Crosshair 082",
+      "file": "crosshair-082.webp",
+      "route": "/web/ui/crosshairs/crosshair-082.webp",
+      "sha256": "31ec96c7c6117557fcd62c37d693a84790459d6f409f1afc1d531a777b133bdb",
+      "bytes": 280,
+      "sourceFile": "PNG/Light/crosshair-082.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-088",
+      "name": "Crosshair 088",
+      "file": "crosshair-088.webp",
+      "route": "/web/ui/crosshairs/crosshair-088.webp",
+      "sha256": "26e73bd39bf7ee09ca3d7c299a8f3cc6eec62d8c2a9b9314bb7fac88efbdc275",
+      "bytes": 650,
+      "sourceFile": "PNG/Light/crosshair-088.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-094",
+      "name": "Crosshair 094",
+      "file": "crosshair-094.webp",
+      "route": "/web/ui/crosshairs/crosshair-094.webp",
+      "sha256": "03ed2725dc9ffb5097301e2c13e58f71486f043ee6cdd7310bfbc04593db369d",
+      "bytes": 254,
+      "sourceFile": "PNG/Light/crosshair-094.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-100",
+      "name": "Crosshair 100",
+      "file": "crosshair-100.webp",
+      "route": "/web/ui/crosshairs/crosshair-100.webp",
+      "sha256": "c39eabb5e222778ecf0015a98a02a0efb142cb3756318ee0509e4910e3789c30",
+      "bytes": 290,
+      "sourceFile": "PNG/Light/crosshair-100.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-110",
+      "name": "Crosshair 110",
+      "file": "crosshair-110.webp",
+      "route": "/web/ui/crosshairs/crosshair-110.webp",
+      "sha256": "12517aac957b143cafe86a44f1221b633176a5974d1c6a4bc0e3e90a500ad536",
+      "bytes": 628,
+      "sourceFile": "PNG/Light/crosshair-110.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-120",
+      "name": "Crosshair 120",
+      "file": "crosshair-120.webp",
+      "route": "/web/ui/crosshairs/crosshair-120.webp",
+      "sha256": "162343b97c3c4f90627eca2016482c54edc2c0c0590308878c2561b5ce6167de",
+      "bytes": 214,
+      "sourceFile": "PNG/Light/crosshair-120.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-130",
+      "name": "Crosshair 130",
+      "file": "crosshair-130.webp",
+      "route": "/web/ui/crosshairs/crosshair-130.webp",
+      "sha256": "484352000429283e093dcf5063537e1d34b5355c23923969fb14bbbd80fbd3b0",
+      "bytes": 210,
+      "sourceFile": "PNG/Light/crosshair-130.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-140",
+      "name": "Crosshair 140",
+      "file": "crosshair-140.webp",
+      "route": "/web/ui/crosshairs/crosshair-140.webp",
+      "sha256": "170921c158017b2c9b8c5c24a8f3c91aa6e8ad9c32d5e01ccebd3146bd6e56dc",
+      "bytes": 314,
+      "sourceFile": "PNG/Light/crosshair-140.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-150",
+      "name": "Crosshair 150",
+      "file": "crosshair-150.webp",
+      "route": "/web/ui/crosshairs/crosshair-150.webp",
+      "sha256": "9a55907326c7d240eece0bb0c2f1998e1b95545d122305449211de587c1d4d1d",
+      "bytes": 156,
+      "sourceFile": "PNG/Light/crosshair-150.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-160",
+      "name": "Crosshair 160",
+      "file": "crosshair-160.webp",
+      "route": "/web/ui/crosshairs/crosshair-160.webp",
+      "sha256": "32a372a56c0d2fe5ac1debc7858a7ccc760e4f93a38d7e8170991f66f3e326c7",
+      "bytes": 788,
+      "sourceFile": "PNG/Light/crosshair-160.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-170",
+      "name": "Crosshair 170",
+      "file": "crosshair-170.webp",
+      "route": "/web/ui/crosshairs/crosshair-170.webp",
+      "sha256": "0e57b6384664e1b99d417279c7d8b3fca04c543febb0d3747b81f5f8ec944169",
+      "bytes": 340,
+      "sourceFile": "PNG/Light/crosshair-170.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-180",
+      "name": "Crosshair 180",
+      "file": "crosshair-180.webp",
+      "route": "/web/ui/crosshairs/crosshair-180.webp",
+      "sha256": "6997db478ad5ed2828e4a4fc700c745787bb12a200dac79d6046eb97bb7266bb",
+      "bytes": 328,
+      "sourceFile": "PNG/Light/crosshair-180.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-190",
+      "name": "Crosshair 190",
+      "file": "crosshair-190.webp",
+      "route": "/web/ui/crosshairs/crosshair-190.webp",
+      "sha256": "872a85a674aa6ce1fbb3858129531f1b59ca6a82094170e69cda888282ee5354",
+      "bytes": 226,
+      "sourceFile": "PNG/Light/crosshair-190.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kenney-198",
+      "name": "Crosshair 198",
+      "file": "crosshair-198.webp",
+      "route": "/web/ui/crosshairs/crosshair-198.webp",
+      "sha256": "567ab274f9fc9c7576075d007827ef1a91961194f5911068b3297c7822c1b96d",
+      "bytes": 252,
+      "sourceFile": "PNG/Light/crosshair-198.png",
+      "license": "CC0-1.0"
+    }
+  ]
+}

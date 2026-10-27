@@ -30,6 +30,7 @@ body{background:#102319;color:#e6eee7}
 .original-channel-art[data-art-mode=zombies] .channel-title{color:#f0d4b3}
 .city-dialog.channel-preview-dialog{width:min(940px,94vw,calc((100svh - 230px)*2.26));overflow:auto;border-radius:32px}
 .tap-in-screen{position:relative;min-height:290px;padding:70px 9% 48px;background:radial-gradient(ellipse at center,#52705b33,transparent 65%)}
+.tap-in-screen.is-halloween .channel-halloween{position:absolute;z-index:3;right:14%;top:78px;width:46px;height:46px;pointer-events:none;opacity:.82;filter:drop-shadow(0 2px 2px #0008)}
 .tap-in-tab{position:absolute;top:0;right:0;padding:15px 60px 17px 75px;border-radius:0 0 0 70px;background:linear-gradient(#6fa88a,#44765b);color:#d6ebd9;font:14px "Mono",monospace;letter-spacing:-.04em}
 .tap-in-art{position:relative;aspect-ratio:1.86;border:3px solid #98b7a0;border-radius:24px;overflow:hidden;box-shadow:0 10px 45px #0007,inset 0 0 20px #fff1;animation:tap-art-in .28s ease-out}
 .tap-in-art .channel-title{font-size:clamp(26px,5vw,60px)}

@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "license": "CC0-1.0",
+  "project": "Illicit / cod.city",
+  "source": "https://kenney.nl/assets/input-prompts",
+  "archive": {
+    "file": "kenney_input-prompts_1.5_5038.zip",
+    "sha256": "ac2fcf599080b0f3ba2d174c9474db6df1a0e96ff0662580e2da79a122ab78a1"
+  },
+  "files": [
+    {
+      "file": "xbox-a.webp",
+      "route": "/web/ui/prompts/xbox-a.webp",
+      "sha256": "702993fb3e49d26052a3613418305ba1b60f653466a285ecb3b8ed01349d985e",
+      "bytes": 666,
+      "sourceFile": "Xbox Series/Default/xbox_button_color_a.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "xbox-b.webp",
+      "route": "/web/ui/prompts/xbox-b.webp",
+      "sha256": "faf0c340085f56899c9443387e70afcfa43849b9fa026e5052166f1af254f1dc",
+      "bytes": 780,
+      "sourceFile": "Xbox Series/Default/xbox_button_color_b.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "xbox-plus.webp",
+      "route": "/web/ui/prompts/xbox-plus.webp",
+      "sha256": "e2e3adde9a8311fc99af0166dc29dd570778bea532459fd788934768f2025fc6",
+      "bytes": 520,
+      "sourceFile": "Xbox Series/Default/xbox_button_menu.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "xbox-minus.webp",
+      "route": "/web/ui/prompts/xbox-minus.webp",
+      "sha256": "b2381370009f868351ba81daa044f56a7806c25f1c6ec6a51b774fb5cd01ce93",
+      "bytes": 544,
+      "sourceFile": "Xbox Series/Default/xbox_button_view.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "playstation-a.webp",
+      "route": "/web/ui/prompts/playstation-a.webp",
+      "sha256": "b2203c4cb5ec8def6e3618ebd8e4938210d60a282a8033f88922008058b1004d",
+      "bytes": 692,
+      "sourceFile": "PlayStation Series/Default/playstation_button_color_cross.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "playstation-b.webp",
+      "route": "/web/ui/prompts/playstation-b.webp",
+      "sha256": "308e06b4e4e1001aaa7430219ad931b1d72287c3b3ad2702695e809f88f06732",
+      "bytes": 800,
+      "sourceFile": "PlayStation Series/Default/playstation_button_color_circle.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "playstation-plus.webp",
+      "route": "/web/ui/prompts/playstation-plus.webp",
+      "sha256": "33017b000b15cc8c19416d8420c04ffa78ba4e41ed30592345f6b74d18d0cb05",
+      "bytes": 372,
+      "sourceFile": "PlayStation Series/Default/playstation5_button_options.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "playstation-minus.webp",
+      "route": "/web/ui/prompts/playstation-minus.webp",
+      "sha256": "e9938e2d4023418332c4d0357ef2be2b44f422f246ccdc35edeb7b3cb2b36bf4",
+      "bytes": 410,
+      "sourceFile": "PlayStation Series/Default/playstation5_button_create.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "playstation4-plus.webp",
+      "route": "/web/ui/prompts/playstation4-plus.webp",
+      "sha256": "3bbab98739469b7df829a11b3ab09b342c7e7f94489baa93fc2498ebc433bb35",
+      "bytes": 464,
+      "sourceFile": "PlayStation Series/Default/playstation4_button_options.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "playstation4-minus.webp",
+      "route": "/web/ui/prompts/playstation4-minus.webp",
+      "sha256": "55fc96116cac1c58013b0138de520109a3c8df941663fd2b1d83afdbd9c17833",
+      "bytes": 432,
+      "sourceFile": "PlayStation Series/Default/playstation4_button_share.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "switch-a.webp",
+      "route": "/web/ui/prompts/switch-a.webp",
+      "sha256": "afc706087fab59af36fbf43b26e560633ed625db8c14f2bb2f273f67d6e74051",
+      "bytes": 560,
+      "sourceFile": "Nintendo Switch/Default/switch_button_b.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "switch-b.webp",
+      "route": "/web/ui/prompts/switch-b.webp",
+      "sha256": "5c7f084f81cd4dfbbef0b4fcbd950afaf4486d71c8b36b12bbc7c541f1b88161",
+      "bytes": 588,
+      "sourceFile": "Nintendo Switch/Default/switch_button_a.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "switch-plus.webp",
+      "route": "/web/ui/prompts/switch-plus.webp",
+      "sha256": "40c8bdedd09b5179ec9087f7d8bfbad8f6dfc9073482fb5c2be8f53b8a217920",
+      "bytes": 500,
+      "sourceFile": "Nintendo Switch/Default/switch_button_plus.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "switch-minus.webp",
+      "route": "/web/ui/prompts/switch-minus.webp",
+      "sha256": "42f80a057e769cc74f77320f2c3a746d995e37f07b742f494060e469cb2e1f44",
+      "bytes": 468,
+      "sourceFile": "Nintendo Switch/Default/switch_button_minus.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "keyboard-a.webp",
+      "route": "/web/ui/prompts/keyboard-a.webp",
+      "sha256": "62359d00203942d89d681a4e95d4f5241d4c73a2c7e310cb08c9f8e589dc3e07",
+      "bytes": 452,
+      "sourceFile": "Keyboard & Mouse/Default/keyboard_enter.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "keyboard-b.webp",
+      "route": "/web/ui/prompts/keyboard-b.webp",
+      "sha256": "c638bdc2e4818737ef0c51c6c37925d98668c63b1df00ce09d98378888a6dc9f",
+      "bytes": 410,
+      "sourceFile": "Keyboard & Mouse/Default/keyboard_escape.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "keyboard-plus.webp",
+      "route": "/web/ui/prompts/keyboard-plus.webp",
+      "sha256": "eace0adf1375910df83599d0fb7df70810cf1111a832233ac6323553d3d76f2a",
+      "bytes": 308,
+      "sourceFile": "Keyboard & Mouse/Default/keyboard_plus.png",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "keyboard-minus.webp",
+      "route": "/web/ui/prompts/keyboard-minus.webp",
+      "sha256": "a49810faa70e732fc30530705046c71ab611ef5fe905e87536aa33ba4157e287",
+      "bytes": 292,
+      "sourceFile": "Keyboard & Mouse/Default/keyboard_minus.png",
+      "license": "CC0-1.0"
+    }
+  ]
+}

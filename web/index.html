@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/web/channel-pages.css" />
     <link rel="stylesheet" href="/web/playercard-polish.css" />
     <link rel="stylesheet" href="/web/cod-menu.css" />
+    <link rel="stylesheet" href="/web/pad-glyphs.css" />
     <link rel="stylesheet" href="/web/local-play.css" />
     <link rel="stylesheet" href="/web/brand.css" />
     <link rel="stylesheet" href="/web/home-footer.css" />
@@ -41,7 +42,7 @@
       <div class="boot-mark">
         <strong class="boot-word boot-word-left" aria-hidden="true"><span class="boot-letter">c</span><span class="boot-letter">o</span><span class="boot-letter">d</span></strong>
         <button id="enter-city" class="portal-dot" aria-label="Enter cod.city" aria-describedby="portal-help"><span aria-hidden="true"></span></button>
-        <strong class="boot-word boot-word-right"><span class="boot-letter" aria-hidden="true">c</span><span class="boot-letter boot-i" aria-label="i"><span id="classified-key" class="boot-i-dot" role="button" tabindex="0" aria-label="Open classified archive"></span><span class="boot-i-glyph" aria-hidden="true">i</span></span><span class="boot-letter" aria-hidden="true">t</span><span class="boot-letter" aria-hidden="true">y</span></strong>
+        <strong class="boot-word boot-word-right"><span class="boot-letter" aria-hidden="true">c</span><span class="boot-letter boot-i" aria-label="i"><span id="classified-key" class="boot-i-dot" role="button" tabindex="0" data-sfx="glitch" aria-label="Open classified archive"></span><span class="boot-i-glyph" aria-hidden="true">i</span></span><span class="boot-letter" aria-hidden="true">t</span><span class="boot-letter" aria-hidden="true">y</span></strong>
       </div>
       <p id="portal-help" class="sr-only">Click the dot or press Enter to open the channels.</p>
       <svg id="boot-signal" class="boot-signal" viewBox="0 0 1000 220" preserveAspectRatio="none" aria-hidden="true"><path/><path class="signal-rear-hidden"/><path/><path/><path class="signal-rear-hidden"/><path/><path/><path class="signal-rear-hidden"/><path class="signal-rear-hidden"/></svg>
@@ -75,12 +76,12 @@
     <dialog id="profile-dialog" class="city-dialog" aria-label="iLL profile"><section id="profile-view"></section></dialog>
     <dialog id="customize-dialog" class="city-dialog" aria-label="Customize player"><section id="customize-view"></section></dialog>
     <dialog id="settings-dialog" class="city-dialog compact-dialog" aria-label="User settings">
-      <header class="city-dialog-head"><div><small>iLL · ACCOUNT</small><h1>User settings</h1></div><button data-close="settings-dialog" aria-label="Close settings">×</button></header>
+      <header class="city-dialog-head"><div><small>iLL · ACCOUNT</small><h1>User settings</h1></div><button data-close="settings-dialog" data-sfx="back" aria-label="Close settings">×</button></header>
       <div class="city-dialog-body">
         <form id="account-settings-form">
           <label>Username<input id="settings-username" name="username" maxlength="20" autocomplete="off" required></label>
           <label>Clan tag<input id="settings-clan" name="clan" maxlength="4" pattern="[A-Za-z0-9]{0,4}" autocomplete="off" aria-describedby="clan-format"><small id="clan-format">Up to four letters or numbers</small></label>
-          <button class="city-button primary" type="submit">Save</button>
+          <button class="city-button primary" type="submit" data-sfx="confirm">Save</button>
         </form>
         <p class="fine-print">cod.city display identity · saved on this browser, not your platform account.</p>
         <p id="settings-feedback" role="status" aria-live="polite"></p>
@@ -92,7 +93,7 @@
       <section class="classified-screen">
         <header class="city-dialog-head">
           <div><h1>About Us</h1></div>
-          <button id="classified-close" data-close="classified-dialog" aria-label="Close classified archive">×</button>
+          <button id="classified-close" data-close="classified-dialog" data-sfx="back" aria-label="Close classified archive">×</button>
         </header>
         <div class="classified-bezel">
           <div class="classified-marquee"><span><span class="city-wordmark" role="img" aria-label="cod.city"><span class="city-wordmark-pearl" aria-hidden="true">cod.</span><span class="city-wordmark-mint" aria-hidden="true">city</span></span> // ARCHIVE</span><strong>ABOUT//US</strong></div>

@@ -8,6 +8,7 @@ export const DEFAULT_COSMETIC_UNLOCK_POLICY = Object.freeze({
   pattern: Object.freeze({ counter: 'kills', minimum: 25 }),
   'pack-a-punch': Object.freeze({ counter: 'bestZombieRound', minimum: 10 }),
   emblem: Object.freeze({ counter: 'level', minimum: 5 }),
+  charm: Object.freeze({ free: true }),
 });
 
 const counters = Object.freeze(['matches', 'kills', 'bestZombieRound', 'level']);
@@ -38,6 +39,7 @@ export function cosmeticUnlockKind(item) {
   if (item.kind === 'standard' || /(?:^|\s)standard(?:$|\s)/.test(name)) return 'standard';
   if (item.kind === 'playercard' || item.kind === 'calling-card') return 'calling-card';
   if (item.kind === 'emblem') return 'emblem';
+  if (item.kind === 'charm' || item.unlockKind === 'charm') return 'charm';
   if (/pack[-_ ]?a[-_ ]?punch|packapunch/.test(name)) return 'pack-a-punch';
   if (/solid[-_]camo|camo[-_]gold/.test(name)) return 'solid';
   if (item.kind === 'camo') return 'pattern';
@@ -55,6 +57,7 @@ export function cosmeticAccess(item, { preview = false, progress = null, policy 
   if (preview === true) return { id, unlocked: true, reason: 'preview', preview: true };
   const requirement = kind && policy?.[kind];
   if (kind === 'standard' && requirement?.free === true) return { id, unlocked: true, reason: 'standard', preview: false };
+  if (requirement?.free === true) return { id, unlocked: true, reason: 'free', preview: false };
   if (!requirement || !counters.includes(requirement.counter) || !count(requirement.minimum)) return { id, unlocked: false, reason: 'policy-pending', preview: false };
   const verified = normalizeVerifiedProgress(progress, progress?.account_id);
   const current = verified ? verified[requirement.counter] : null;

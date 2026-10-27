@@ -4,6 +4,7 @@ import { loadViewmodelMotion, WeaponViewmodel } from './game/viewmodel-motion.mj
 import { weaponDisplayName } from './game/armory-catalog.mjs';
 import { WeaponPreviewSequence } from './game/weapon-preview-sequence.mjs';
 import { PROCEDURAL_FINISHES, createProceduralFinishTexture } from './procedural-finishes.mjs';
+import { TEXTURE_FINISHES, loadTextureFinish } from './texture-finishes.mjs';
 const route=r=>typeof r==='string'&&/^\/api\/customization\/files\/[a-z0-9_-]{1,140}$/i.test(r);
 const hash=h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
 const id=s=>typeof s==='string'&&/^[a-z0-9_-]{1,140}$/i.test(s);
@@ -13,7 +14,7 @@ export function validateSkinBindings(entry,surfaceCount=128){
   if(!Array.isArray(bindings)||bindings.length>128||new Set(bindings.map(b=>b.surfaceIndex)).size!==bindings.length||bindings.some(b=>!Number.isInteger(b.surfaceIndex)||b.surfaceIndex<0||b.surfaceIndex>=surfaceCount||!Number.isInteger(b.textureIndex)||b.textureIndex<0||b.textureIndex>=(entry.textures?.length??1)||b.semantic!==14||b.uvSet!==0||b.maskChannel!=='r'||!route(b.maskRoute)||!hash(b.maskSha256)))throw Error('Invalid original paint-mask binding');
   return bindings;
 }
-export function finishAvailable(entry,finish){return !!entry&&(finish?.id==='standard'||finish?.procedural===true||!!(finish?.available&&route(finish.route)&&hash(finish.sha256)));}
+export function finishAvailable(entry,finish){return !!entry&&(finish?.id==='standard'||finish?.procedural===true||finish?.textured===true||!!(finish?.available&&route(finish.route)&&hash(finish.sha256)));}
 // T5 SamplerStateBits_e: clamp U/V at 0x20/0x40; 0x14 is repeat,
 // anisotropic4x + linear mipmaps. Corroboration (not a full Wii shader port):
 // https://github.com/Laupetin/OpenAssetTools/blob/main/src/Common/Game/T5/T5_Assets.h
@@ -36,7 +37,7 @@ export async function loadCustomizationCatalog(fetchImpl=fetch){
   if(c.finishes&&(!Array.isArray(c.finishes)||c.finishes.length>512||c.finishes.some(f=>!id(f.id)||typeof f.name!=='string'||f.available&&f.id!=='standard'&&(!route(f.route)||!hash(f.sha256)))))throw Error('Invalid shared finish catalog');
   if(!previewFeed&&!c.heads)try{const preview=await fetchImpl('/api/backpack-preview/catalog');if(preview.ok)c.heads=(await preview.json()).heads;}catch{}
   c.heads=(c.heads??[]).filter(h=>id(h.id)&&route(h.route)&&hash(h.sha256)&&h.headOnly&&Array.isArray(h.textures)&&h.textures.every(t=>route(t.route)&&hash(t.sha256))).slice(0,32);
-  const original=new Map((c.finishes??[]).map(f=>[f.id,f]));for(const finish of PROCEDURAL_FINISHES)if(!original.has(finish.id))original.set(finish.id,finish);c.finishes=[...original.values()];return c;
+  const original=new Map((c.finishes??[]).map(f=>[f.id,f]));for(const finish of [...PROCEDURAL_FINISHES,...TEXTURE_FINISHES])if(!original.has(finish.id))original.set(finish.id,finish);c.finishes=[...original.values()];return c;
 }
 export function validateWeaponBundle(bundle){
   if(bundle.schema!==1||!Array.isArray(bundle.bindPose)||!bundle.bindPose.length||bundle.bindPose.length>160||!Array.isArray(bundle.surfaces)||!bundle.surfaces.length||bundle.surfaces.length>128||!Number.isInteger(bundle.numRootBones)||bundle.numRootBones<1||bundle.numRootBones>bundle.bindPose.length||bundle.parents?.length!==bundle.bindPose.length-bundle.numRootBones)throw Error('Invalid weapon rig');
@@ -53,10 +54,12 @@ export function validateWeaponBundle(bundle){
 }
 // Cosmetic bridge, not the retail shader: prefer original semantic-14 masks;
 // use the full diffuse surface when a donor has no usable mask. Keep atlas detail.
-export function configureMaskedFinish(material,finishTexture,maskTexture=null){
+export function configureMaskedFinish(material,finishTexture,maskTexture=null,pbr=null){
+  const painted=!!(pbr?.normal&&pbr?.roughness&&pbr?.metalness);
   material.onBeforeCompile=shader=>{
     shader.uniforms.cityFinish={value:finishTexture};shader.uniforms.cityPaintMask={value:maskTexture};shader.uniforms.cityFinishScale={value:finishTexture.userData?.cityTiling??1};
-    shader.fragmentShader='uniform sampler2D cityFinish;\nuniform float cityFinishScale;\n'+(maskTexture?'uniform sampler2D cityPaintMask;\n':'')+shader.fragmentShader;
+    if(painted){shader.uniforms.cityNormal={value:pbr.normal};shader.uniforms.cityRoughness={value:pbr.roughness};shader.uniforms.cityMetalness={value:pbr.metalness};}
+    shader.fragmentShader='uniform sampler2D cityFinish;\nuniform float cityFinishScale;\n'+(maskTexture?'uniform sampler2D cityPaintMask;\n':'')+(painted?'uniform sampler2D cityNormal;\nuniform sampler2D cityRoughness;\nuniform sampler2D cityMetalness;\n':'')+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       #ifdef USE_MAP
         float paintAmount=${maskTexture?'clamp(texture2D(cityPaintMask,vMapUv).r,0.0,1.0)':'1.0'};
@@ -66,7 +69,28 @@ export function configureMaskedFinish(material,finishTexture,maskTexture=null){
         float atlasDetail=clamp(0.65+sqrt(max(dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),0.0))*0.65,0.65,1.3);
         diffuseColor.rgb=mix(diffuseColor.rgb,paintColor*atlasDetail,paintAmount*0.94);
       #endif`);
-  };material.customProgramCacheKey=()=> 'cod-city-shared-finish-v3-'+(maskTexture?'masked':'surface');material.needsUpdate=true;
+    if(painted){
+      shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+        float cityPaintPbr=${maskTexture?'clamp(texture2D(cityPaintMask,vMapUv).r,0.0,1.0)':'1.0'};
+        vec2 cityUv=vMapUv*cityFinishScale;
+        roughnessFactor=mix(roughnessFactor,texture2D(cityRoughness,cityUv).r,cityPaintPbr);
+        metalnessFactor=mix(metalnessFactor,texture2D(cityMetalness,cityUv).r,cityPaintPbr);`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        {
+          vec2 cityUvN=vMapUv*cityFinishScale;
+          float cityPaintN=${maskTexture?'clamp(texture2D(cityPaintMask,vMapUv).r,0.0,1.0)':'1.0'};
+          vec3 mapN=texture2D(cityNormal,cityUvN).xyz*2.0-1.0;
+          mapN.xy*=cityPaintN;
+          vec3 sigmaX=dFdx(-vViewPosition);
+          vec3 sigmaY=dFdy(-vViewPosition);
+          vec3 tangentX=cross(sigmaY,normal);
+          vec3 tangentY=cross(normal,sigmaX);
+          float det=dot(sigmaX,tangentX)*faceDirection;
+          vec3 grad=sign(det)*(mapN.x*tangentX+mapN.y*tangentY);
+          normal=normalize(abs(det)*normal-grad);
+        }`);
+    }
+  };material.customProgramCacheKey=()=> (painted?'cod-city-shared-finish-v4-pbr-':'cod-city-shared-finish-v3-')+(maskTexture?'masked':'surface');material.needsUpdate=true;
 }
 export async function mountCustomizationPreview(canvas,entry,status,isCurrent=()=>true,finish=null,{demo=true,fetchImpl=fetch}={}){
   const THREE=await import('./vendor/three/three.module.js');
@@ -88,12 +112,15 @@ export async function mountCustomizationPreview(canvas,entry,status,isCurrent=()
       const m=s.normals.length?new THREE.MeshStandardMaterial({map,roughness:.85,metalness:.05,side:THREE.DoubleSide}):new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,transparent:true});materials.push(m);surfaceMaterials.push(m);
     }
     if(finish&&finish.id!=='standard'){
-      const paint=finish.procedural?createProceduralFinishTexture(THREE,finish):await image(finish.route,finish.sha256,true,20);if(finish.procedural)textures.push(paint);
+      let paint,pbr=null;
+      if(finish.textured){const loaded=await loadTextureFinish(THREE,finish,fetchImpl);paint=loaded.color;pbr=loaded.pbr;textures.push(...loaded.resources);for(const texture of loaded.resources)if(texture.userData?.bitmap)bitmaps.push(texture.userData.bitmap);}
+      else if(finish.procedural){paint=createProceduralFinishTexture(THREE,finish);textures.push(paint);}
+      else paint=await image(finish.route,finish.sha256,true,20);
       for(const [si,s]of bundle.surfaces.entries()){
         // Reticles and glass remain readable; the painted gun surfaces are shared.
         if(!s.normals.length||/glass|lens|reticle/i.test(bundle.materials?.[si]?.name??''))continue;
         const b=bindings.find(b=>b.surfaceIndex===si),sampler=bundle.materials?.[si]?.links?.find(l=>l.semantic===14)?.samplerState??null;
-        configureMaskedFinish(surfaceMaterials[si],paint,b?await image(b.maskRoute,b.maskSha256,false,sampler):null);
+        configureMaskedFinish(surfaceMaterials[si],paint,b?await image(b.maskRoute,b.maskSha256,false,sampler):null,pbr);
       }
     }
     if(!isCurrent())throw Error('Preview cancelled');renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;

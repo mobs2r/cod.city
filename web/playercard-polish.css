@@ -10,6 +10,12 @@
 .emote-wheel-setup{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 0;padding:10px;border:1px solid #78988166}
 .emote-wheel-setup legend{padding:0 6px;letter-spacing:.12em;font-size:11px;color:#d5e6cf}
 .emote-wheel-setup p{grid-column:1/-1;margin:0 0 4px;color:#9bb4a4;font-size:11px}
+.crosshair-picker{margin:8px 0 0;padding:10px;border:1px solid #78988166}
+.crosshair-picker legend{padding:0 6px;letter-spacing:.12em;font-size:11px;color:#d5e6cf}
+.crosshair-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;max-height:168px;overflow:auto}
+.crosshair-grid button{height:44px;border:1px solid #6d8a78;background:#122019;border-radius:6px;padding:4px;color:#d5e6cf}
+.crosshair-grid button[aria-pressed=true]{border-color:#d6f0c8;background:#2a4636}
+.crosshair-grid img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
 .custom-workspace[data-tab=player] .player-tint{margin:4px 0;gap:10px;grid-template-columns:minmax(0,1fr)}
 .player-accessories{display:flex;flex-wrap:wrap;gap:12px 24px}
 .player-accessories label{flex-direction:row;align-items:center;min-height:32px}

@@ -6,7 +6,7 @@ import { normalizeCustomization } from './customization.mjs';
 import { retargetGloveParts } from './player-gloves.mjs';
 import {retargetPlayerHead,fitHoodedHead} from './player-heads.mjs';
 import {humanEyeCoordinates,configureHumanEyes} from './player-eyes.mjs';
-import { withoutPlayerBackpack } from './player-backpack.mjs';
+import { withoutPlayerBackpack, mountPlayerCharm } from './player-backpack.mjs';
 import {configureZombieEyes,zombieEyeMaterial} from './game/zombie-eyes.mjs';
 import {eyeSurfaceCenters,createEyeGlow} from './game/eye-glow.mjs';
 import {fitSupportHand,fitGripWrist} from './hand-ik.mjs';
@@ -27,9 +27,9 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
   const THREE = await import('./vendor/three/three.module.js');
   const get = async (route, hash) => { const r = await fetchImpl(route, { cache: 'no-store' }); if (!r.ok) throw Error('Player asset unavailable'); const bytes = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(bytes) !== hash) throw Error('Player asset verification failed'); if (!isCurrent()) throw Error('Preview cancelled'); return bytes; };
   const data = validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(entry.route, entry.sha256))));
-  let renderer, frame = 0, alive = true, skeleton, heldWeapon, root,eyeGlow,dust=null;
+  let renderer, frame = 0, alive = true, skeleton, heldWeapon, root,eyeGlow,dust=null, charm=null;
   const textures = [], bitmaps = [], geometries = [], materials = [], hemAnimators = [], events = new AbortController();
-  const dispose = () => { alive = false; cancelAnimationFrame(frame); events.abort(); root?.removeFromParent();eyeGlow?.dispose();dust?.geometry.dispose();dust?.material.dispose(); heldWeapon?.dispose(); skeleton?.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); bitmaps.forEach(b => b.close()); renderer?.dispose(); };
+  const dispose = () => { alive = false; cancelAnimationFrame(frame); events.abort(); root?.removeFromParent();charm?.dispose();eyeGlow?.dispose();dust?.geometry.dispose();dust?.material.dispose(); heldWeapon?.dispose(); skeleton?.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); bitmaps.forEach(b => b.close()); renderer?.dispose(); };
   try {
     for (const t of entry.textures) { const bitmap = await createImageBitmap(new Blob([await get(t.route, t.sha256)], { type: 'image/png' })); bitmaps.push(bitmap); const texture = new THREE.Texture(bitmap); texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false; texture.needsUpdate = true; textures.push(texture); }
     const scene = worldScene ?? new THREE.Scene(); root = new THREE.Group();root.visible=!deferVisibility; scene.add(root);
@@ -98,7 +98,8 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     if (!isCurrent()) throw Error('Preview cancelled');
     const q = new THREE.Quaternion(), pos = new THREE.Vector3(), scale = new THREE.Vector3(1, 1, 1), weaponMatrix = new THREE.Matrix4(),leftGrip=new THREE.Matrix4(), focusTarget = new THREE.Vector3(), leftWrist = new THREE.Vector3();
     const leftWristBone = data.bones.indexOf('j_wrist_le');
-    const setAppearance = value => { const a = normalizeCustomization(value);eyeGlow?.setColor(a.zombieEyeColor); for (const p of partMeshes) { p.mesh.visible = p.part==='hood'||a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a);p.mesh.material.userData?.setZombieEyeColor?.(a.zombieEyeColor); } };
+    charm = mountPlayerCharm({ THREE, root, bones, boneNames: data.bones, boneInverses: skeleton.boneInverses, bundle: data, fetchImpl, firstPerson });
+    const setAppearance = value => { const a = normalizeCustomization(value);charm?.setId(a.charm);eyeGlow?.setColor(a.zombieEyeColor); for (const p of partMeshes) { p.mesh.visible = p.part==='hood'||a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a);p.mesh.material.userData?.setZombieEyeColor?.(a.zombieEyeColor); } };
     const setFocus = area => { focusGloves = area === 'gloves'; };
     const updateHem=(dt,state={})=>{const speed=Math.hypot(state.vel?.[0]??0,state.vel?.[1]??0);for(const {hem,attribute} of hemAnimators){attribute.array.set(hem.step(dt,speed));attribute.needsUpdate=true;}};
     let dissolveActive=false,dustBase=null;
@@ -141,10 +142,12 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
       const duration=OPERATOR_EMOTES.find(e=>e.id===emote.id).seconds,blend=Math.min(1,emote.elapsed/.2,(duration-emote.elapsed)/.2),blendQ=new THREE.Quaternion(),blendP=new THREE.Vector3(),currentQ=new THREE.Quaternion(),currentP=new THREE.Vector3(),currentScale=new THREE.Vector3();
       pose.forEach((m,i)=>{m.decompose(blendP,blendQ,scale);bones[i].matrix.decompose(currentP,currentQ,currentScale);bones[i].matrix.compose(currentP.lerp(blendP,blend),currentQ.slerp(blendQ,blend),currentScale);bones[i].matrixWorldNeedsUpdate=true;});
       if(eyeGlow){const i=data.bones.indexOf('j_head');eyeGlow.root.matrix.multiplyMatrices(bones[i].matrix,skeleton.boneInverses[i]);eyeGlow.root.matrixWorldNeedsUpdate=true;}
+      charm?.update();
     }
     function updatePose(now,clip='pb_stand_alert',loop=true) {
       if (motion?.clips.has(clip)) { const pose = mapPose(motion.sample(clip, (now - start) / 1000,{loop})); bones.forEach((b, i) => { const o = i * 8; q.fromArray(pose, o).normalize(); pos.fromArray(pose, o + 4); b.matrix.compose(pos, q, scale); b.matrixWorldNeedsUpdate = true; }); }
       if(eyeGlow){const i=data.bones.indexOf('j_head');if(i>=0){eyeGlow.root.matrix.multiplyMatrices(bones[i].matrix,skeleton.boneInverses[i]);eyeGlow.root.matrixWorldNeedsUpdate=true;}}
+      charm?.update();
       if (heldWeapon) {
         weaponMatrix.copy(bones[weaponBone].matrix);
         // Armory meshes are first-person geometry, not world-model geometry.

@@ -31,12 +31,17 @@ export const OPEN_SOURCE_LICENSES = Object.freeze([
   Object.freeze({ name: 'Mesh2Motion emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-Mesh2Motion.txt', note: 'Operator emote animation data.' }),
   Object.freeze({ name: 'Quaternius emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-Quaternius.txt', note: 'Extra operator emotes. Animations by Quaternius.' }),
   Object.freeze({ name: 'KayKit emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-KayKit.txt', note: 'Extra operator emotes. KayKit Character Animations by Kay Lousberg.' }),
+  Object.freeze({ name: 'Kenney game icons, prompts, crosshairs and graveyard kit', license: 'CC0-1.0', path: 'web/emblem/LICENSE-Kenney.txt', note: 'Emblem icons, controller glyphs, crosshairs and backpack charms. Also web/ui/prompts/LICENSE-Kenney.txt, web/ui/crosshairs/LICENSE-Kenney.txt and web/cosmetics/halloween/LICENSE-Kenney.txt.' }),
+  Object.freeze({ name: 'Kenney UI and game audio', license: 'CC0-1.0', path: 'web/audio/kenney/LICENSE-Kenney.txt', note: 'Menu clicks, placeholder effects, announcer, jingles, and prototype footsteps by Kenney (kenney.nl).' }),
+  Object.freeze({ name: 'ambientCG, cgbookcase and Poly Haven finishes', license: 'CC0-1.0', path: 'web/finishes/LICENSE-ambientCG.txt', note: 'Weapon finish maps. Also web/finishes/LICENSE-cgbookcase.txt and web/finishes/LICENSE-PolyHaven.txt.' }),
+  Object.freeze({ name: 'Poly Pizza charms', license: 'CC0-1.0', path: 'web/cosmetics/halloween/LICENSE-PolyPizza.txt', note: 'Backpack charms credited per model URL.' }),
+  Object.freeze({ name: 'KayKit Halloween Bits and Skeletons', license: 'CC0-1.0', path: 'web/cosmetics/halloween/LICENSE-KayKit.txt', note: 'Pumpkin, candle, bone and skull charms. KayKit, kaylousberg.com.' }),
 ]);
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 export function publicChannelMarkup(id) {
-  const back = '<div class="tap-in-actions"><button id="channel-back" class="city-button">Back</button></div>';
+  const back = '<div class="tap-in-actions"><button id="channel-back" class="city-button" data-sfx="back">Back</button></div>';
   if (id === 'info') {
     return `<article class="public-channel"><p class="public-brand">${cityWordmark()}</p><h1>iNFO</h1>
       <p>cod.city is a browser-based, fan-made, golden-age FPS. It is not published by the makers of those games, and it does not ship their discs.</p>
