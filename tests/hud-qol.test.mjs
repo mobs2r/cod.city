@@ -5,10 +5,10 @@ import { projectWorldPoint, friendlyMarkers } from '../web/game/teammate-markers
 import { classifyKill, feedNameStyle } from '../web/game/kill-feed.mjs';
 import { scoreboardMarkup } from '../web/game/scoreboard.mjs';
 import { createClientCvars, execCvarLine, readCvars } from '../web/game/client-cvars.mjs';
-import { defaultEmoteWheel, normalizeEmoteWheel, wheelSlotFromAngle, saveEmoteWheel, readEmoteWheel } from '../web/game/emote-wheel.mjs';
+import { defaultEmoteWheel, normalizeEmoteWheel, emoteWheelPages, wheelSlotFromAngle, saveEmoteWheel, readEmoteWheel } from '../web/game/emote-wheel.mjs';
 import { lineupCosmeticPlan, paintLineupIdentity } from '../web/game/lineup-cosmetics.mjs';
 import { emoteImageUrl, relayNameStyle, emoteLibrary } from '../web/game/chat-protocol.mjs';
-import { createEmotePlayback } from '../web/operator-emotes.mjs';
+import { createEmotePlayback, OPERATOR_EMOTES } from '../web/operator-emotes.mjs';
 
 const memory = () => {
   const bag = new Map();
@@ -106,7 +106,12 @@ test('emote wheel keeps eight known slots and a tap is the first slot', () => {
   const wheel = defaultEmoteWheel();
   assert.equal(wheel.length, 8);
   assert.equal(wheel[0], 'greeting');
-  assert.deepEqual(normalizeEmoteWheel(['salute', 'nope']), ['salute', 'salute', 'bow', 'pushup', 'jumping-jacks', 'victory', 'dance-simple', 'greeting']);
+  assert.deepEqual(wheel, OPERATOR_EMOTES.slice(0, 8).map(emote => emote.id));
+  assert.deepEqual(normalizeEmoteWheel(['salute', 'nope']), ['salute', ...defaultEmoteWheel().slice(1)]);
+  const pages = emoteWheelPages();
+  assert.ok(pages.length > 1);
+  assert.equal(pages.flat().length, OPERATOR_EMOTES.length);
+  assert.equal(new Set(pages.flat()).size, OPERATOR_EMOTES.length);
   assert.equal(wheelSlotFromAngle(0, 0), 0);
   assert.equal(wheelSlotFromAngle(100, 0), 2);
   const storage = memory();

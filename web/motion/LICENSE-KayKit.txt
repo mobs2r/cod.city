@@ -1,0 +1,13 @@
+KayKit : Character Animations (1.1)
+Created/distributed by Kay Lousberg (www.kaylousberg.com)
+
+License: (Creative Commons Zero, CC0)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+This content is free to use in personal, educational and commercial projects.
+Credit, when given, is "Kay Lousberg, www.kaylousberg.com".
+
+Source zip: KayKit_Character_Animations_1.1.zip
+sha256 65882f31f905ad2e953819648a59287cdeab8f623908d5ef701971d3758be20f
+
+Project: Illicit / cod.city

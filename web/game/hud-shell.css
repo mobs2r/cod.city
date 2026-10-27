@@ -54,6 +54,9 @@
 .emote-wheel[hidden]{display:none}
 .emote-wheel button{position:absolute;transform:translate(-50%,-50%);min-width:92px;min-height:36px;padding:6px 8px;border:1px solid #b7ffd655;background:#123228dd;color:#e9fff4;font:700 11px/1.2 Arial,sans-serif;letter-spacing:.04em;cursor:pointer}
 .emote-wheel button[aria-checked=true]{background:#2f6a52;border-color:#e7ffe2;color:#fff}
+.emote-wheel-pages{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:6px;align-items:center;z-index:2}
+.emote-wheel-pages button{position:static;transform:none;min-width:32px;min-height:32px;padding:4px 6px}
+.emote-wheel-pages span{min-width:2.6em;text-align:center;color:#e9fff4;font:700 12px/1 Arial,sans-serif}
 .emote-wheel-setup{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 0;padding:10px;border:1px solid #78988166}
 .emote-wheel-setup legend{padding:0 6px;letter-spacing:.12em;font-size:11px;color:#d5e6cf}
 .emote-wheel-setup p{grid-column:1/-1;margin:0 0 4px;color:#9bb4a4;font-size:11px}

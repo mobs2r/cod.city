@@ -2,4 +2,9 @@ All 3d models, blend files, rigs, animations
 
 CC0 1.0 Universal
 By marking the work with a CC0 public domain dedication, the creator is giving up their copyright and allowing reusers to distribute, remix, adapt, and build upon the material in any medium or format, even for commercial purposes.
+
 Source: https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/653a9698f5f315523072f1c3ff3496100401317b/
+human-base-animations.glb sha256 406eb0a8dc4ab366e623b79b6e3005a4951392e1bda78ae39c1099d31147733c
+human-addon-animations.glb sha256 a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95
+human-mocap-animations.glb sha256 814593d62522f5be8d6bd32df2a8fa3c7feb90a8e1a1ba43f4aaf0048555280d
+Project: Illicit / cod.city
