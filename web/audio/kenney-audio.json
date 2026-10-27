@@ -680,17 +680,6 @@
       "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
     },
     {
-      "id": "bed",
-      "group": "menu",
-      "file": "computerNoise_000.ogg",
-      "bytes": 119024,
-      "sha256": "1527944e16eb14b48ee03fe3e7ce6aae94262833a4e1f83928d451a7414fe4e1",
-      "license": "CC0-1.0",
-      "source": "kenney_sci-fi-sounds.zip",
-      "sourcePath": "Audio/computerNoise_000.ogg",
-      "sourceZipSha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04"
-    },
-    {
       "id": "door-open",
       "group": "menu",
       "file": "doorOpen_000.ogg",

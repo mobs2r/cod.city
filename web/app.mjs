@@ -92,11 +92,6 @@ function menuContext() {
   } catch { return null; }
 }
 const menuVoice = createVoiceBoard(menuContext);
-function syncHomeBed() {
-  const body = document.body.classList;
-  menuVoice.bed(state.entered && !body.contains('in-match') && !body.contains('match-loading') && !body.contains('in-game'));
-}
-new MutationObserver(syncHomeBed).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 const uiClipAt = new Map();
 const MENU_SFX = new Set(['hover', 'click', 'back', 'maximize', 'error', 'confirm', 'glitch', 'scroll', 'drop']);
 function menuSfxKind(explicit) {
@@ -130,7 +125,8 @@ function clickSound() {
 function uiClip(kind) {
   if (!MENU_SFX.has(kind)) return;
   const now = performance.now();
-  if (now - (uiClipAt.get(kind) ?? -Infinity) < 50) return;
+  const gap = kind === 'hover' ? 80 : 50;
+  if (now - (uiClipAt.get(kind) ?? -Infinity) < gap) return;
   uiClipAt.set(kind, now);
   playOrSynth(kind);
 }
@@ -149,7 +145,6 @@ const bootPortal = mountBootPortal({
   onStart: clickSound,
   onEntered() {
     state.entered = true;
-    syncHomeBed();
     $('#mode-list').querySelector('[data-mode]')?.focus({ preventScroll: true });
   },
 });
