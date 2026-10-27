@@ -48,6 +48,16 @@
 .match-scoreboard .sb-name{box-shadow:inset 3px 0 var(--sb-player, transparent)}
 .match-scoreboard tr[data-you=true] td{background:#d7c49a22}
 .match-scoreboard tr[data-dead=true]{opacity:.55}
+.match-scoreboard:not([hidden]){pointer-events:auto}
+.sb-name{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sb-copy{min-width:44px;min-height:44px;padding:6px 10px;border:1px solid #d7c49a;background:#142028;color:#f3ecdc;font:600 12px/1.2 Arial,sans-serif;cursor:pointer}
+.sb-copy:focus,.xh-copy button:focus{outline:2px solid #ffe08a;outline-offset:2px}
+.xh-copy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:45;width:min(420px,86vw);display:grid;gap:10px;padding:16px;background:#0c1412f2;border:1px solid #d7c49a;color:#e7e2d4;pointer-events:auto}
+.xh-copy[hidden]{display:none}
+.xh-copy canvas{width:100%;height:140px;background:#121816}
+.xh-copy .xh-actions{display:flex;flex-wrap:wrap;gap:8px}
+.xh-copy button{min-width:44px;min-height:44px;padding:8px 12px;border:1px solid #d7c49a;background:#142028;color:#f3ecdc}
+.xh-copy textarea{width:100%;font:12px/1.4 Consolas,monospace;background:#070c0a;color:#e7e2d4}
 .cl-showpos,.cl-showfps{position:absolute;left:12px;top:12px;margin:0;color:#c8f5c8;font:12px/1.35 Consolas,"Courier New",monospace;text-shadow:0 1px 2px #000;white-space:pre}
 .cl-showfps{top:auto;bottom:12px;left:12px}
 .dev-console{position:absolute;left:0;right:0;bottom:0;height:min(42%,360px);display:flex;flex-direction:column;background:#070809f2;border-top:1px solid #e8e8e844;color:#e6e6e6;font:13px/1.45 Consolas,"Courier New",monospace;pointer-events:auto;z-index:40}

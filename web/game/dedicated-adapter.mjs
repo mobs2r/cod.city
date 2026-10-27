@@ -364,6 +364,7 @@ export function createDedicatedAdapter() {
         alive: (p.health ?? 1) > 0 && p.out !== true, downed: !!drawn.downed || (drawn.health ?? p.health ?? 1) <= 0,
         position: drawn.position, you: p.id === you, friendly: p.id !== you && (zombies || (!ffa && p.team != null && p.team === me?.team)),
         nameStyle: p.nameStyle ?? (p.id === you ? identity?.nameStyle ?? null : null), weapon: p.weapon?.weapon ?? p.weapon ?? '',
+        ...(p.crosshair ? { crosshair: p.crosshair } : {}), ...(p.pc == null ? {} : { pc: p.pc }),
       }; });
       const allies = players.filter(p => p.side === 'allies').reduce((sum, p) => sum + (p.kills || 0), 0);
       const axis = players.filter(p => p.side === 'axis').reduce((sum, p) => sum + (p.kills || 0), 0);

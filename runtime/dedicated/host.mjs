@@ -69,6 +69,7 @@ export function createDedicatedHost({ loadArena, standings, serverName = '', now
         return true;
       }
       if (message.type === 'color' && Object.keys(message).every(k => ['type', 'matchId', 'color'].includes(k))) return match.setColor(members.get(connection), message.color);
+      if (message.type === 'crosshair' && Object.keys(message).every(k => ['type', 'matchId', 'crosshair'].includes(k))) return match.setCrosshair(members.get(connection), message.crosshair);
       if (message.type !== 'input' || !started || Object.keys(message).some(k => !['type', 'matchId', 'input'].includes(k))) return false;
       return match.input(members.get(connection), message.input);
     },

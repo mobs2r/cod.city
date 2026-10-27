@@ -98,9 +98,7 @@ export function createDedicatedHud(hud, { now = () => performance.now() } = {}) 
       hud.dataset.over = String(v.over);
       reticle.style.left = `${50 + clamp(number(pointer?.x), -1, 1) * 50}%`;
       reticle.style.top = `${50 + clamp(number(pointer?.y), -1, 1) * 50}%`;
-      const speed = Math.hypot(...(player.velocity ?? [0, 0, 0]).slice(0, 2));
-      reticle.style.setProperty('--reticle-gap', `${5 + Math.min(8, speed / 30)}px`);
-      reticle.hidden = v.over || v.dead || player.sprint || player.mantling || player.dive !== 'none' || frame.camera.adsBlend > .6;
+      reticle.hidden = v.over || v.dead || player.sprint || player.mantling || player.dive !== 'none';
       hint.hidden = !v.hint; revive.hidden = !v.revive; revive.firstElementChild.style.transform = `scaleX(${v.revive})`;
       banner.hidden = v.over || now() >= bannerUntil; report.hidden = !v.over;
       feedback.render(pointer, v.over || v.dead ? null : player.weapon);

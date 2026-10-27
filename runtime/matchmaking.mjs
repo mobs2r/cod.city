@@ -10,6 +10,7 @@ import { directorCommand, directorActionResult, directorVoiceSignal } from '../w
 import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
 import { streakSnapshot, streakHitMessage } from '../web/game/streak-protocol.mjs';
 import { relayPlayerColor } from '../web/game/player-color.mjs';
+import { acceptCrosshairCode } from '../web/game/crosshair-style.mjs';
 
 export const PLAYLISTS = Object.freeze({
   tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
@@ -88,7 +89,26 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       countdown: lobby.countdownEnd ? Math.max(0, Math.ceil((lobby.countdownEnd - now()) / 1000)) : null, map: lobby.map, note: lobby.note, test: lobby.test,
       matchId: lobby.matchId ?? undefined };
   }
-  const publicPlayer = (m, viewer) => ({ id: m.id, name: m.profile.name, clan: m.profile.clan, level: m.profile.level, team: m.team, you: m.id === viewer.id, host: m.host, role: m.role });
+  const publicPlayer = (m, viewer) => {
+    const row = { id: m.id, name: m.profile.name, clan: m.profile.clan, level: m.profile.level, team: m.team, you: m.id === viewer.id, host: m.host, role: m.role };
+    if (!m.bot && Number.isInteger(m.pc)) row.pc = m.pc;
+    if (!m.bot && m.crosshair) row.crosshair = m.crosshair;
+    return row;
+  };
+  function shareCrosshair(client, code) {
+    const accepted = acceptCrosshairCode(code);
+    if (!accepted || client.crosshair === accepted) return;
+    client.crosshair = accepted;
+    client.crosshairOnSnapshot = '';
+    const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null;
+    if (!lobby) { push(client); return; }
+    broadcast(lobby);
+    if (!lobby.matchId) return;
+    for (const member of lobby.members) {
+      if (member === client || member.bot || member.conn.closed) continue;
+      member.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'player_info', data: { crosshair: accepted }, t: now() });
+    }
+  }
   const push = client => { if (!client.bot && !client.conn.closed) client.conn.send({ type: 'state', ...stateFor(client) }); };
   const broadcast = lobby => lobby.members.forEach(push);
 
@@ -231,11 +251,20 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       for (const m of targets) if (!m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
       return;
     }
-    const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+    const rawCrosshair = message.kind === 'state' && typeof message.data?.crosshair === 'string' ? message.data.crosshair : '';
+    const data = JSON.parse(JSON.stringify(message.data, (k, v) => k === 'crosshair' && message.kind === 'state' ? undefined : typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
     if (message.kind === 'state' && data && Object.prototype.hasOwnProperty.call(data, 'pc')) {
       const pc = relayPlayerColor({ pc: data.pc });
       if (pc == null || pc === client.pc || now() - (client.pcAt ?? -Infinity) < 40) delete data.pc;
       else { client.pc = pc; client.pcAt = now(); data.pc = pc; }
+    }
+    if (message.kind === 'state' && data) {
+      const sent = acceptCrosshairCode(rawCrosshair);
+      if (sent && sent !== client.crosshair) { client.crosshair = sent; client.crosshairOnSnapshot = ''; }
+      if (client.crosshair && client.crosshair !== client.crosshairOnSnapshot) {
+        data.crosshair = client.crosshair;
+        client.crosshairOnSnapshot = client.crosshair;
+      }
     }
     // Kill frames are client reports. They are relayed to other players and
     // are not counted toward account XP.
@@ -373,6 +402,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       } else if (message.type === 'cancel') { if (client.phase === 'searching') { client.phase = 'idle'; push(client); } }
       else if (message.type === 'leave') { leave(client); push(client); }
       else if (message.type === 'relay') relay(client, message);
+      else if (message.type === 'player_info') shareCrosshair(client, message.crosshair);
       // players, kick, ban, end, and announce are not socket messages. A client
       // frame cannot apply them; the signed web request is the only path.
     },

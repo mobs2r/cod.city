@@ -982,7 +982,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       const players = [{ id: coop?.localId ?? 'local', name: me.name ?? 'You', clan: me.clan ?? '', color: unpackPlayerColor(colors.pc), you: true, friendly: false, alive: !gameOver, downed: !!playerHealth.downed, position: local?.position ?? null, score: economy?.points ?? 0, kills: 0, deaths: 0, nameStyle: me.nameStyle ?? null, side: 'allies', team: 0 }];
       for (const mate of coop?.session?.teammates?.() ?? []) {
         const person = styled.get(mate.id);
-        players.push({ id: mate.id, name: mate.name || person?.name || 'Teammate', clan: person?.clan ?? '', color: unpackPlayerColor(mate.pc), you: false, friendly: !mate.out, alive: !mate.out, downed: !!mate.downed, position: mate.pos, score: mate.points ?? 0, kills: 0, deaths: 0, nameStyle: person?.nameStyle ?? null, side: 'allies', team: 0 });
+        players.push({ id: mate.id, name: mate.name || person?.name || 'Teammate', clan: person?.clan ?? '', color: unpackPlayerColor(mate.pc), you: false, friendly: !mate.out, alive: !mate.out, downed: !!mate.downed, position: mate.pos, score: mate.points ?? 0, kills: 0, deaths: 0, nameStyle: person?.nameStyle ?? null, side: 'allies', team: 0, ...(mate.crosshair ? { crosshair: mate.crosshair } : {}), ...(mate.pc == null ? {} : { pc: mate.pc }) });
       }
       return { playlist: 'zombies', ffa: true, clock: round ? `ROUND ${round}` : '', scores: null, feed: [], players };
     },

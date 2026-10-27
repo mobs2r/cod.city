@@ -37,6 +37,7 @@ test('cl_playercolor and cl_color share a GMod-style value', () => {
   assert.equal(parsePlayerColorCvar('default'), '');
   assert.equal(parsePlayerColorCvar('red'), undefined);
   const storage = memory();
+  storage.setItem('cod.city.cvars.v1', JSON.stringify({ crosshairProfiles: { rifle: null }, crosshairUndo: 'CX1-AEAAAAAAAAAA' }));
   const cvars = createClientCvars(storage);
   assert.equal(cvars.exec('cl_playercolor #0af').lines[0].text.includes('#00aaff'), true);
   assert.equal(cvars.get('cl_color'), '#00aaff');
@@ -46,6 +47,14 @@ test('cl_playercolor and cl_color share a GMod-style value', () => {
   assert.equal(execCvarLine(readCvars(storage), 'cl_color not-a-colour').changed, false);
   assert.equal(readCvars(storage).cl_playercolor, '#00aaff');
   assert.equal(readStoredPlayerColor(storage), '#00aaff');
+  const kept = JSON.parse(storage.getItem('cod.city.cvars.v1'));
+  assert.deepEqual(kept.crosshairProfiles, { rifle: null });
+  assert.equal(kept.crosshairUndo, 'CX1-AEAAAAAAAAAA');
+  writeStoredPlayerColor(storage, '#112233');
+  const rewritten = JSON.parse(storage.getItem('cod.city.cvars.v1'));
+  assert.deepEqual(rewritten.crosshairProfiles, { rifle: null });
+  assert.equal(rewritten.crosshairUndo, 'CX1-AEAAAAAAAAAA');
+  assert.equal(rewritten.cvars.cl_playercolor, '#112233');
   writeStoredPlayerColor(storage, '');
   assert.equal(readStoredPlayerColor(storage), null);
 });

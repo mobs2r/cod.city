@@ -8,6 +8,7 @@ import { DEDICATED_HZ } from '../../web/game/net-clock.mjs';
 import { createGunDropWorld, dropDespawnPolicy, eyeThrow, handsThrow, viewForward } from '../../web/game/gun-drops.mjs';
 import { createGrenadeWorld, grenadeRelease } from '../../web/game/grenade-physics.mjs';
 import { packPlayerColor } from '../../web/game/player-color.mjs';
+import { acceptCrosshairCode } from '../../web/game/crosshair-style.mjs';
 
 export { DEDICATED_HZ };
 const DT = 1 / DEDICATED_HZ, INPUT_TIMEOUT = 15, RESPAWN_TICKS = 180;
@@ -175,6 +176,12 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
       p.pc = pc;
       return true;
     },
+    setCrosshair(playerId, value) {
+      const p = roster.get(playerId), crosshair = acceptCrosshairCode(value);
+      if (!p || !crosshair) return false;
+      p.crosshair = crosshair;
+      return true;
+    },
     input(playerId, value) {
       const p = roster.get(playerId), input = dedicatedInput(value);
       if (phase !== 'active' || !p || !input || input.seq <= p.seq || input.seq > p.seq + 128 || p.accepted >= 4) return false;
@@ -295,7 +302,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
       grenades: grenadeWorld?.snapshot() ?? [],
       scores: rules ? [...rules.scores] : null, completedRounds, zombies: ai?.snapshot() ?? null,
       gunDrops: gunWorld.snapshot(),
-      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, motion: p.movement.checkpoint?.() ?? null, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, ...(ai?.playerSnapshot?.(p.id) ?? {}), ...(p.pc == null ? {} : { pc: p.pc }) })) }; },
+      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, motion: p.movement.checkpoint?.() ?? null, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, ...(ai?.playerSnapshot?.(p.id) ?? {}), ...(p.pc == null ? {} : { pc: p.pc }), ...(p.crosshair ? { crosshair: p.crosshair } : {}) })) }; },
     takeEvents() { return events.splice(0); },
     receipt() { return receipt; },
     dispose() { abort('disposed'); ai?.dispose(); },

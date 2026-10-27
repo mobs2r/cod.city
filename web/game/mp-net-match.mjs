@@ -71,7 +71,7 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
     if (!msg || msg.from === localId || (net && !net.players.some(p => p.id === msg.from))) return;
     const r = remote(msg.from), d = msg.data ?? {};
     if (msg.kind === 'color') { const pc = relayPlayerColor(d); if (pc != null) r.pc = pc; }
-    else if (msg.kind === 'state') { const s = readState(d); if (s) { if (s.pc != null) r.pc = s.pc; r.state = s; if (!s.alive) r.alive = false; ensureActor(r); } }
+    else if (msg.kind === 'state') { const s = readState(d); if (s) { if (s.pc != null) r.pc = s.pc; if (s.crosshair) r.crosshair = s.crosshair; r.state = s; if (!s.alive) r.alive = false; ensureActor(r); } }
     else if (msg.kind === 'hit' && d.target === localId && alive && !isDirector(localId)) {
       if (roundSurvival && !isDirector(msg.from)) return;
       // The host runs the multiplayer bots: its hits may name the bot that fired (mp-bot-match.mjs).
