@@ -12,6 +12,7 @@ import { cosmeticObject } from './cosmetic-glb.mjs';
 import { sha256Hex } from './runtime/slice-loader.mjs';
 import { resolveCustomizeStage, stageCaption, readCustomizeBudget } from './customize-favorites.mjs';
 import { detectCustomizePlugins } from './customize-sections.mjs';
+import { headAllowsSkinTone } from './game/head-models.mjs';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -98,7 +99,7 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
   function applySkin() {
     if (!rig?.root || !THREE) return;
     const plugin = pluginSet?.skinTone;
-    const tone = look.skinTone || null;
+    const tone = headAllowsSkinTone(look.head) ? (look.skinTone || null) : null;
     if (plugin?.configureSkinTone && plugin?.applySkinTone) {
       let hooked = false;
       rig.root.traverse(node => {
@@ -172,7 +173,7 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
     rig = null;
     const player = catalog?.players?.find(entry => entry.id === look.model) ?? catalog?.players?.[0];
     if (!player) return;
-    const heads = [...(catalog.players ?? []), ...(catalog.heads ?? []), ...HEAD_COSMETICS];
+    const heads = [...(catalog.players ?? []), ...(catalog.heads ?? []), ...(catalog.characterHeads ?? []), ...HEAD_COSMETICS];
     const status = canvas.ownerDocument.createElement('p');
     const fetchImpl = createEditorAssetFetch({ preview: () => true });
     const weapon = weaponEntry(catalog, weaponId);

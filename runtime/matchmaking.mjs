@@ -11,6 +11,7 @@ import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
 import { streakSnapshot, streakHitMessage } from '../web/game/streak-protocol.mjs';
 import { relayPlayerColor } from '../web/game/player-color.mjs';
 import { acceptCrosshairCode } from '../web/game/crosshair-style.mjs';
+import { acceptPlayerLook } from '../web/game/look-sync.mjs';
 
 export const PLAYLISTS = Object.freeze({
   tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
@@ -93,6 +94,8 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     const row = { id: m.id, name: m.profile.name, clan: m.profile.clan, level: m.profile.level, team: m.team, you: m.id === viewer.id, host: m.host, role: m.role };
     if (!m.bot && Number.isInteger(m.pc)) row.pc = m.pc;
     if (!m.bot && m.crosshair) row.crosshair = m.crosshair;
+    if (!m.bot && m.st != null) row.st = m.st;
+    if (!m.bot && m.hd && m.hd !== 'outfit') row.hd = m.hd;
     return row;
   };
   function shareCrosshair(client, code) {
@@ -108,6 +111,31 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       if (member === client || member.bot || member.conn.closed) continue;
       member.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'player_info', data: { crosshair: accepted }, t: now() });
     }
+  }
+  function relayLook(client, look) {
+    const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null;
+    client.st = look.st;
+    client.hd = look.hd;
+    client.lookKey = `${look.st ?? ''}|${look.hd}`;
+    client.lookAt = now();
+    client.lookPending = null;
+    if (lobby?.matchId) {
+      const data = { st: look.st, hd: look.hd };
+      for (const member of lobby.members) if (member !== client && !member.bot && !member.conn.closed) member.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'player_info', data, t: now() });
+    }
+    if (lobby) broadcast(lobby); else push(client);
+  }
+  function shareLook(client, message) {
+    if (client.bot) return;
+    const look = acceptPlayerLook(message);
+    if (!look) return;
+    const key = `${look.st ?? ''}|${look.hd}`;
+    if (client.lookKey === key && !client.lookPending) return;
+    if (now() - (client.lookAt ?? -Infinity) < 40) { client.lookPending = look; return; }
+    relayLook(client, look);
+  }
+  function flushLooks() {
+    for (const client of clients.values()) if (client.lookPending && now() - (client.lookAt ?? -Infinity) >= 40) relayLook(client, client.lookPending);
   }
   const push = client => { if (!client.bot && !client.conn.closed) client.conn.send({ type: 'state', ...stateFor(client) }); };
   const broadcast = lobby => lobby.members.forEach(push);
@@ -401,14 +429,19 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         client.phase = 'searching'; client.searchStart = now(); client.note = ''; push(client);
       } else if (message.type === 'cancel') { if (client.phase === 'searching') { client.phase = 'idle'; push(client); } }
       else if (message.type === 'leave') { leave(client); push(client); }
+      else if (message.type === 'player_info') {
+        const keys = Object.keys(message).filter(key => key !== 'type');
+        if (keys.length && keys.every(key => key === 'st' || key === 'hd')) shareLook(client, message);
+        else if (keys.length === 1 && keys[0] === 'crosshair') shareCrosshair(client, message.crosshair);
+      }
       else if (message.type === 'relay') relay(client, message);
-      else if (message.type === 'player_info') shareCrosshair(client, message.crosshair);
       // players, kick, ban, end, and announce are not socket messages. A client
       // frame cannot apply them; the signed web request is the only path.
     },
     disconnect(conn) { const client = clients.get(conn); if (!client) return; leave(client); clients.delete(conn); },
     // Once per second: search timers, local test fill, lobby countdowns.
     tick() {
+      flushLooks();
       for (const c of clients.values()) {
         if (c.phase !== 'searching') continue;
         if (c.local && !PLAYLISTS[c.playlist.id]?.coop && !PLAYLISTS[c.playlist.id]?.director && testFill(c) && now() - c.searchStart >= TEST_FILL_AFTER * 1000) {

@@ -16,6 +16,7 @@ import {resolveWeaponCosmetic} from '../weapon-cosmetics.mjs';
 import {createOperatorDeath,stepOperatorDeath,deathDissolve} from './operator-death.mjs';
 import {mountOperatorFlashlight} from './operator-flashlight.mjs';
 import {emoteCameraPose} from './emote-camera.mjs';
+import {wornLook} from './look-sync.mjs';
 // Purely visual. It never grants a perk, item, weapon or entitlement.
 export async function createOperatorBodies({THREE,scene,canvas=null,appearance={},groundTrace=null,fetchImpl=fetch,onError=()=>{},onEmoteState=()=>{}}){
  const catalog=await loadCustomizationCatalog(fetchImpl),assetFetch=createEditorAssetFetch({preview:()=>catalog.previewFeed,fetchImpl}),body=catalog.players.find(p=>p.id===OPERATOR_BODY);
@@ -25,11 +26,22 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  const flashlight=mountOperatorFlashlight({THREE,scene,canvas});
  if(typeof document!=='undefined')document.addEventListener('keydown',event=>{if(document.documentElement?.dataset?.emoteOwner==='shell'||!document.pointerLockElement||event.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName??'')||event.repeat||!['KeyB','KeyN'].includes(event.code)||!live.get('local-emote')?.rig.emoteReady)return;event.preventDefault();if(event.code==='KeyN'){const wheel=readEmoteWheel(globalThis.localStorage);const at=wheel.indexOf(playback.selected.id);playback.select(wheel[(at+1)%wheel.length])||playback.cycle();}else if(playback.state)playback.cancel();else playback.play();toast??=document.body.appendChild(document.createElement('div'));toast.className='operator-emote-hint';paintEmoteHint(toast,playback.selected.id,`${playback.selected.name} · B play/cancel · N next`);clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast?.remove();toast=null;},2400);},{signal:events.signal});
  const get=async(route,hash)=>{const r=await assetFetch(route),b=new Uint8Array(await r.arrayBuffer());if(await sha256Hex(b)!==hash)throw Error('Belt bottle verification failed');return b;};
+ function headMesh(id){
+  if(!id||id==='outfit')return null;
+  const row=[...catalog.players,...(catalog.heads??[]),...(catalog.characterHeads??[])].find(h=>h.id===id);
+  return row?.route&&row.sha256?row:null;
+ }
+ function paint(id,value){
+  const look=wornLook(id,value??{});
+  const a=operatorAppearance({...(value??{}),head:look.head||value?.head});
+  a.skinTone=look.skinTone??null;
+  return a;
+ }
  async function ensure(id,value,local){
   if(disposed||live.has(id)||pending.has(id)||performance.now()<(retryAt.get(id)??0))return;pending.add(id);
-  const a=operatorAppearance(value);
+  const a=paint(id,value);
   try{
-   const rig=await mountPlayerPreview(null,body,{textContent:'',hidden:true},()=>!disposed,a,{firstPerson:local,deferVisibility:true,head:local?null:[...catalog.players,...(catalog.heads??[])].find(h=>h.id===a.head),gloves:catalog.players.find(p=>p.id===a.gloves),hideBackpack:true,worldScene:scene,fetchImpl:assetFetch});
+   const rig=await mountPlayerPreview(null,body,{textContent:'',hidden:true},()=>!disposed,a,{firstPerson:local,deferVisibility:true,head:local?null:headMesh(a.head),gloves:catalog.players.find(p=>p.id===a.gloves),hideBackpack:true,worldScene:scene,fetchImpl:assetFetch});
    if(disposed){rig.dispose();return;}rig.root.name='cod-city-operator:'+id;const belt=new THREE.Group();belt.name='perk-belt';rig.root.add(belt);belt.matrixAutoUpdate=false;
    live.set(id,{rig,belt,perks:[],key:'',weaponKey:'',generation:0,appearance:a,appearanceKey:JSON.stringify(a),death:null,cape:!local&&a.cape.style!=='none'?mountLoadoutCape(THREE,rig,a.cape.style):null});
   }catch(error){retryAt.set(id,performance.now()+5000);if(!disposed)onError(error);}finally{pending.delete(id);}
@@ -54,7 +66,7 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
   const dead=state.dead===true||state.alive===false;
   if(!dead)deaths.delete(id);
   else {if(!deaths.has(id))deaths.set(id,createOperatorDeath(state,groundTrace));stepOperatorDeath(deaths.get(id),dt,groundTrace);}
-  if(!live.has(id)){void ensure(id,value,local);return false;}const r=live.get(id),a=operatorAppearance(value);
+  if(!live.has(id)){void ensure(id,value,local);return false;}const r=live.get(id),a=paint(id,value);
   if(JSON.stringify(a)!==r.appearanceKey){remove(id);void ensure(id,value,local);return false;}
   const death=deaths.get(id);
   const dissolve=death?deathDissolve(death.age):0;

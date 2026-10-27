@@ -17,6 +17,14 @@
 .crosshair-grid button{height:44px;border:1px solid #6d8a78;background:#122019;border-radius:6px;padding:4px;color:#d5e6cf}
 .crosshair-grid button[aria-pressed=true]{border-color:#d6f0c8;background:#2a4636}
 .crosshair-grid img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.skin-tone-picker{margin:8px 0 0;padding:10px;border:1px solid #78988166}
+.skin-tone-picker legend{padding:0 6px;letter-spacing:.12em;font-size:11px;color:#d5e6cf}
+.skin-tone-picker p{margin:0 0 8px;color:#9bb4a4;font-size:11px}
+.skin-tone-swatches{display:flex;flex-wrap:wrap;gap:6px}
+.skin-tone-swatches button{width:28px;height:28px;border-radius:50%;border:1px solid #ffffff40;background:var(--swatch);padding:0}
+.skin-tone-swatches button[aria-pressed=true]{outline:2px solid #fff;outline-offset:1px}
+.skin-tone-custom{flex-direction:row;align-items:center;justify-content:space-between}
+.skin-tone-custom input{width:42px;height:32px;padding:0;border:0;background:transparent}
 .custom-workspace[data-tab=player] .player-tint{margin:4px 0;gap:10px;grid-template-columns:minmax(0,1fr)}
 .player-accessories{display:flex;flex-wrap:wrap;gap:12px 24px}
 .player-accessories label{flex-direction:row;align-items:center;min-height:32px}

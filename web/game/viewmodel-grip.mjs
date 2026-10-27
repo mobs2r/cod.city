@@ -43,16 +43,18 @@ export function fingerCurl(action, aim = 0, clipTime = 0, side = 'right') {
 export function createViewmodelGrip(THREE, { gloveMap = null, sleeveMap = null, gloveColor = {}, sleeveColor = {}, tint } = {}) {
   const root = new THREE.Group(), resources = [];
   root.name = 'cod-city-fallback-grip';
-  const material = (map, color, custom) => {
+  const material = (map, color, custom, part, name) => {
     const value = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : color, depthTest: true, depthWrite: true });
+    value.name = name;
+    value.userData.viewmodelPart = part;
     if (custom) tint?.(value, custom);
     resources.push(value);
     return value;
   };
-  const sleeveMat = material(sleeveMap, 0x6b5b48, sleeveColor);
-  const gloveMat = material(gloveMap, 0x3e4a40, gloveColor);
-  const fingerMat = material(gloveMap, 0x4a564c, gloveColor);
-  const tipMat = material(gloveMap, 0x2c3832, gloveColor);
+  const sleeveMat = material(sleeveMap, 0x6b5b48, sleeveColor, 'uniform', 'viewmodel_sleeve');
+  const gloveMat = material(gloveMap, 0x3e4a40, gloveColor, 'gloves', 'viewmodel_glove');
+  const fingerMat = material(gloveMap, 0x4a564c, gloveColor, 'gloves', 'viewmodel_glove_finger');
+  const tipMat = material(gloveMap, 0x2c3832, gloveColor, 'gloves', 'viewmodel_glove_tip');
   const tube = new THREE.CylinderGeometry(1, 1, 1, 12);
   const palmGeo = new THREE.BoxGeometry(1, 1, 1);
   const knuckleGeo = new THREE.SphereGeometry(1, 10, 8);

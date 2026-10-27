@@ -1,3 +1,5 @@
+import { acceptHeadId } from './head-models.mjs';
+import { skinToneHex } from './skin-tone.mjs';
 // Console commands and the extra cvars. Cheat commands need sv_cheats or an
 // admin. Server and match commands need the host or an admin. A public match
 // never grants either to a normal player. Nothing here copies Source.
@@ -80,6 +82,17 @@ export const EXTRA_CVARS = Object.freeze([
   { name: 'mp_buy_anywhere', kind: 'bool', fallback: 0, gate: 'server', help: 'Buy-anywhere flag. This ruleset has no buy menu, so the value is stored only.' },
   { name: 'bot_difficulty', kind: 'int', min: 0, max: 3, fallback: 1, gate: 'server', help: 'Bot difficulty index: 0 recruit, 1 regular, 2 hardened, 3 mixed.' },
   { name: 'bot_quota', kind: 'int', min: 0, max: 18, fallback: 0, gate: 'server', help: 'Bot fill count for a host that is running bots. 0 leaves the lobby size.' },
+  { name: 'cl_skintone', kind: 'text', fallback: '', help: 'Bare-skin tint. Hex, a preset name, or a 24-bit colour. Empty or default restores the texture. 0 is black.', normalize(value) {
+    if (value == null || value === '') return '';
+    const hex = skinToneHex(value);
+    if (hex === undefined) return undefined;
+    return hex ?? '';
+  } },
+  { name: 'cl_head', kind: 'text', fallback: 'outfit', help: 'Head model id from the loaded game data. outfit restores the operative.', normalize(value) {
+    const text = String(value ?? '').trim().toLowerCase();
+    if (!text || text === 'default' || text === 'outfit') return 'outfit';
+    return acceptHeadId(text) ?? undefined;
+  } },
 ]);
 
 const COMMANDS = Object.freeze([
