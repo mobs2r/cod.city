@@ -6,7 +6,7 @@ import { createKinoPmove } from './kino-pmove.mjs';
 import { weaponMoveScale } from './weapon-speed.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
-import { brushAxis } from '../../runtime/dedicated/brush-bounds.mjs';
+import { anglesToAxis as brushAxis } from './kino-renderer.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
 import { verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 

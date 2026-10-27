@@ -24,7 +24,7 @@ import { createRemoteInterpolation } from './remote-interpolation.mjs';
 import { createClientPrediction } from './client-prediction.mjs';
 import { startDedicatedMovement } from './dedicated-predict.mjs';
 import { dedicatedCommand } from './dedicated-client.mjs';
-import { commandFor, idleInput } from '../../runtime/dedicated/input.mjs';
+import { commandFor, idleInput } from './dedicated-edges.mjs';
 import { DEDICATED_DT } from './net-clock.mjs';
 import { weaponMoveScale } from './weapon-speed.mjs';
 
