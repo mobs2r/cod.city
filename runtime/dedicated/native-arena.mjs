@@ -16,6 +16,7 @@ import { weaponMoveScale } from '../../web/game/weapon-speed.mjs';
 import { ladderVolumesFromSession, withLadderVolumes } from '../../web/game/map-ladders.mjs';
 import { readNativeStaticModels } from '../../web/runtime/native-world.mjs';
 import { createEntityCollision } from '../../web/game/kino-entity-collision.mjs';
+import { partitionSndBrushes } from '../../web/game/snd-brushes.mjs';
 import { createDedicatedZombiesSystems } from './zombies-systems.mjs';
 import { createMotionLibrary } from '../../web/game/ai/zombie-motion.mjs';
 import { hitPlayerHulls } from './player-hulls.mjs';
@@ -94,7 +95,10 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
     const brushModels = readDedicatedBrushBounds(database.memory, worldAsset.address);
     const clip = createEntityCollision({ traceWorld: r => collision.trace(r), traceModel: r => collision.traceModel(r), brushModels, anglesToAxis: brushAxis });
     const vec = text => String(text ?? '0 0 0').split(/\s+/).map(Number);
-    const brushEntities = map?.brushEntities ?? entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? '')).map(e => ({ model: Number(e.model.slice(1)), origin: vec(e.origin), angles: vec(e.angles) }));
+    const rawBrushes = map?.brushEntities ?? entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? ''));
+    const sndSplit = partitionSndBrushes(rawBrushes, { map: mapId, gametype: mode });
+    const kept = new Set(sndSplit.kept);
+    const brushEntities = rawBrushes.filter(e => kept.has(e)).map(e => ({ model: Number(String(e.model).replace('*', '')), origin: Array.isArray(e.origin) ? e.origin : vec(e.origin), angles: Array.isArray(e.angles) ? e.angles : vec(e.angles) }));
     for (const e of brushEntities) clip.add('brush:' + e.model, { model: e.model, origin: e.origin, angles: e.angles });
     let staticModels = [];
     try { staticModels = readNativeStaticModels(database.memory, worldAsset.address); } catch { staticModels = []; }

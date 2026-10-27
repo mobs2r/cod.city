@@ -6,6 +6,7 @@ import { dedicatedInput, idleInput, commandFor } from './input.mjs';
 import { createHullHistory } from './hull-history.mjs';
 import { DEDICATED_HZ } from '../../web/game/net-clock.mjs';
 import { createGunDropWorld, dropDespawnPolicy, eyeThrow, handsThrow, viewForward } from '../../web/game/gun-drops.mjs';
+import { createGrenadeWorld, grenadeRelease } from '../../web/game/grenade-physics.mjs';
 
 export { DEDICATED_HZ };
 const DT = 1 / DEDICATED_HZ, INPUT_TIMEOUT = 15, RESPAWN_TICKS = 180;
@@ -42,6 +43,8 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   const id = randomUUID(), roster = new Map();
   let tick = 0, phase = 'active', reason = null, completedRounds = 0, ai = null, receipt = null;
   const events = [], history = createHullHistory();
+  const grenadeWorld = zombies ? null : createGrenadeWorld();
+  const grenadeStock = new Map(players.map(p => [p.id, { lethal: 1, tactical: 1 }]));
   const emit = (type, data) => { events.push({ tick, type, ...data }); if (events.length > 256) events.shift(); };
   const living = () => [...roster.values()].filter(p => p.health > 0);
   const stateOf = p => ({ id: p.id, ...p.movement.getState(), health: p.health, maxHealth: p.maxHealth ?? 100, downed: p.health <= 0, targetable: !p.out });
@@ -188,7 +191,9 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
               if (tick < p.respawnAt) continue;
               if (!rules.respawn(p.id)) continue;
               p.movement = arena.createMovement(p, players.findIndex(v => v.id === p.id), true);
-              p.health = 100; p.input = idleInput(p.seq); p.previous = idleInput(); p.edges.clear(); equip(p); emit('respawn', { player: p.id });
+              p.health = 100; p.input = idleInput(p.seq); p.previous = idleInput(); p.edges.clear(); equip(p);
+              grenadeStock.set(p.id, { lethal: 1, tactical: 1 });
+              emit('respawn', { player: p.id });
             }
           }
           const current = tick - p.receivedAt > INPUT_TIMEOUT ? idleInput(p.seq, p.input.yaw, p.input.pitch) : p.input;
@@ -234,6 +239,42 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
             }
           }
           if (rules?.phase === 'ended') finish('completed');
+          const command = commands.get(p.id);
+          if (grenadeWorld && command && p.health > 0) {
+            const stock = grenadeStock.get(p.id) ?? { lethal: 0, tactical: 0 };
+            const pressedLethal = !!command.pressed?.throwLethal, pressedTactical = !!command.pressed?.throwTactical;
+            if ((pressedLethal && stock.lethal > 0) || (pressedTactical && stock.tactical > 0)) {
+              const body = p.movement.getState();
+              const released = grenadeRelease({
+                eye: [body.position[0], body.position[1], body.position[2] + (body.eyeHeight ?? 60)],
+                yaw: command.yaw ?? p.previous?.yaw ?? 0, pitch: command.pitch ?? p.previous?.pitch ?? 0,
+                playerVelocity: body.velocity, primary: !!command.fire, secondary: !!command.ads,
+              });
+              grenadeWorld.throw({
+                owner: p.id, slot: pressedLethal ? 'lethal' : 'tactical', name: pressedLethal ? 'Frag' : 'Concussion',
+                origin: released.origin, velocity: released.velocity, fuse: pressedLethal ? 3.2 : 2.1,
+                radius: pressedLethal ? 220 : 180, damage: pressedLethal ? 150 : 15,
+                effect: pressedLethal ? 'damage' : 'concussion',
+              });
+              if (pressedLethal) stock.lethal--; else stock.tactical--;
+              grenadeStock.set(p.id, stock);
+            }
+          }
+        }
+        if (grenadeWorld && phase === 'active') {
+          for (const event of grenadeWorld.step(DT, request => arena.trace(request))) {
+            emit('grenade', { id: event.id, owner: event.owner, effect: event.effect, origin: event.origin });
+            if (event.effect !== 'damage' && event.effect !== 'concussion') continue;
+            for (const target of roster.values()) {
+              if (target.health <= 0) continue;
+              const body = target.movement.getState();
+              const point = [body.position[0], body.position[1], body.position[2] + 36];
+              const distance = Math.hypot(point[0] - event.origin[0], point[1] - event.origin[1], point[2] - event.origin[2]);
+              if (distance > event.radius) continue;
+              const scale = 1 - distance / event.radius;
+              damagePlayer(target.id, Math.max(1, Math.round(event.damage * scale)), event.owner, 'grenade', { weapon: event.name });
+            }
+          }
         }
         if (phase === 'active') {
           gunWorld.step(DT);
@@ -244,6 +285,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
       } catch (error) { abort('simulation_error'); throw error; }
     },
     snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, remaining: rules?.remaining ?? null,
+      grenades: grenadeWorld?.snapshot() ?? [],
       scores: rules ? [...rules.scores] : null, completedRounds, zombies: ai?.snapshot() ?? null,
       gunDrops: gunWorld.snapshot(),
       players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, motion: p.movement.checkpoint?.() ?? null, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, ...(ai?.playerSnapshot?.(p.id) ?? {}) })) }; },

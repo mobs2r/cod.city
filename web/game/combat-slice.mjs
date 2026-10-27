@@ -7,7 +7,7 @@ import { createRadarState, drawRadar } from './combat-radar.mjs';
 import { createStreaks, createRcXd, stepRcXd, createPredator, stepPredator, blastTargets, vehicleCamera, streakTable, streakWeapon, RCXD, PREDATOR, driveRcXd, steerPredator, rcxdRay, damageRcXd, sameTeam } from './killstreaks.mjs';
 import { createGrenadeSim } from './class-grenades.mjs';
 import { killerCard, mountKillcam } from './killcam.mjs';
-import { viewForward } from './kino-weapon.mjs';
+import { grenadeRelease, throwMode } from './grenade-physics.mjs';
 import { streakSnapshot } from './streak-protocol.mjs';
 
 const BOT_KEY = /^bot\d{1,3}$/;
@@ -204,9 +204,11 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
   let grenadeSerial = 0;
   function throwGrenade(slot, packet, player) {
     const eye = [player.position[0], player.position[1], player.position[2] + (player.eyeHeight ?? 60)];
-    const dir = viewForward(packet.yaw ?? 0, packet.pitch ?? 0);
-    const vel = player.velocity ?? [0, 0, 0];
-    const thrown = grenades.throw(slot, { origin: eye, velocity: dir.map((n, i) => n * 920 + (vel[i] ?? 0) + (i === 2 ? 200 : 0)) });
+    const released = grenadeRelease({
+      eye, yaw: packet.yaw ?? 0, pitch: packet.pitch ?? 0, playerVelocity: player.velocity ?? [0, 0, 0],
+      mode: packet.throwStyle || throwMode({ primary: !!packet.fire, secondary: !!packet.ads }),
+    });
+    const thrown = grenades.throw(slot, { origin: released.origin, velocity: released.velocity, mode: released.mode });
     if (thrown) { grenadeSerial++; audio?.shot({ weapon: 'special', local: true, minInterval: 0 }); say(slot === 'lethal' ? grenades.defs.lethal.name.toUpperCase() : grenades.defs.tactical.name.toUpperCase(), 1); }
     syncButtons();
   }
@@ -312,6 +314,9 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
   return {
     audio,
     grenadeState() { return { lethal: grenades.defs.lethal.id, stock: grenades.stock().lethal, serial: grenadeSerial }; },
+    liveGrenades() { return grenades.projectiles; },
+    grenadeTrails() { return grenades.trails(); },
+    grenadePreview(flight) { return grenades.preview(flight, trace); },
     get blocksPlayer() { return !!vehicle?.alive; },
     setAuthority(next) { authority = !!next; },
     noteKill,

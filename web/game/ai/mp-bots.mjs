@@ -154,10 +154,32 @@ export async function createMpBots(world, options = {}) {
     emit('mp_bot_spawn', { id: b.id, origin: b.pos.slice() });
   }
   // How many bots: the lobby minus the humans (bots fill empty slots; humans joining take one over).
+  let rosterExtra = 0, rosterStopped = false;
   function fillSlots() {
-    const want = Math.max(0, (options.lobbySize ?? 12) - humans().length);
+    if (rosterStopped) return;
+    const want = Math.max(0, (options.lobbySize ?? 12) + rosterExtra - humans().length);
     while (bots.size < want) addBot(bots.size);
     if (bots.size > want) for (const b of [...bots.values()].reverse()) { if (bots.size <= want) break; removeBot(b); }
+  }
+  function addOne() { rosterStopped = false; rosterExtra++; fillSlots(); }
+  function kickOne(id) {
+    const numeric = Number(String(id ?? '').replace(/^bot/, ''));
+    const target = bots.get(numeric) ?? [...bots.values()].at(-1);
+    if (!target) return false;
+    rosterExtra = Math.max(rosterExtra - 1, humans().length - (options.lobbySize ?? 12));
+    removeBot(target);
+    return true;
+  }
+  function stopBots() { rosterStopped = true; rosterExtra = 0; for (const b of [...bots.values()]) removeBot(b); }
+  const DIFF_ORDER = ['recruit', 'regular', 'hardened'];
+  function setDifficultyIndex(index) {
+    const name = DIFF_ORDER[index] ?? 'regular';
+    options.difficulty = name;
+    for (const b of bots.values()) {
+      const tier = BOT_DIFFICULTY[name];
+      if (!tier) continue;
+      b.difficulty = name; b.tier = tier; b.reaction = tier.reaction; b.yawRate = tier.yawRate; b.sightRange = tier.sight;
+    }
   }
   function removeBot(b) { b.removed = true; bots.delete(b.id); if (b.handle) { byHandle.delete(b.handle.id); try { b.handle.remove(); } catch {} } if (b.goalNode >= 0) claimed.delete(b.goalNode); }
 
@@ -380,6 +402,7 @@ export async function createMpBots(world, options = {}) {
     snapshot() { return { t: Math.round(time * 1000) / 1000, mode, scores: { ...scores }, ended, winner, objective: objective?.state ?? null, bots: [...bots.values()].map(b => ({ id: b.id, name: b.name, team: b.team, difficulty: b.difficulty, weapon: b.def.weapon, appearance: b.appearance ?? null, handle: b.handle?.id ?? null, pos: b.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(b.yaw), health: Math.max(0, Math.round(b.health)), dead: b.state === 'dead', anim: { vel: b.vel.map(v => Math.round(v)), stance: b.anim.stance, fire: !!b.anim.fire, reload: !!b.anim.reload, melee: !!b.anim.melee }, kills: stats['bot' + b.id]?.kills ?? 0, deaths: stats['bot' + b.id]?.deaths ?? 0 })), grenades: grenades.map(g => ({ to: g.to, in: Math.max(0, g.explodeAt - time) })) }; },
     get state() { return { mode, time, scores: { ...scores }, ended, winner, stats: JSON.parse(JSON.stringify(stats)), bots: [...bots.values()].map(b => ({ id: b.id, team: b.team, difficulty: b.difficulty, state: b.state, pos: b.pos.map(Math.round), target: b.botTarget?.id ?? null, node: b.node, path: b.path?.length ?? null, roam: b.roam })) }; },
     get bots() { return [...bots.values()]; },
+    addOne, kickOne, stopBots, setDifficultyIndex,
     dispose() { for (const b of [...bots.values()]) removeBot(b); },
   };
 }

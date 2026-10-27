@@ -55,6 +55,8 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
     const draw = now => {
       if (disposed) return;
       try {
+      const cap = shell?.fpsMax?.() ?? 0;
+      if (cap >= 30 && previousTime !== null && (now - previousTime) / 1000 < 1 / Math.min(300, cap)) { frame = requestAnimationFrame(draw); return; }
       const dt = previousTime === null ? 0 : Math.min(.05, Math.max(0, (now - previousTime) / 1000)); previousTime = now;
       if (!input.wiimote) { const remote = wiiDevices.primary(now); if (remote) input.setWiimote(remote); }
       // IR aiming does not require a mouse pointer lock. A resumes; +/Home

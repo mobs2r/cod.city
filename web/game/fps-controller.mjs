@@ -23,7 +23,8 @@ export class FPSController {
     this.fovKick = 0;
     this.state = movementState(movement.getState());
     this.yaw = angle(yaw); this.pitch = clamp(pitch, -pitchLimit, pitchLimit);
-    this.eyeHeight = this.state.eyeHeight; this.adsBlend = 0; this.ads = false;
+    this.eyeHeight = this.state.eyeHeight; this.viewOriginZ = this.state.position[2]; this.adsBlend = 0; this.ads = false;
+    this.thirdPerson = false; this.timescale = 1;
     this.accumulator = 0; this.elapsed = 0; this.droppedSeconds = 0;
     this.pending = new Set(); this.previousHeld = {}; this.inputResetSerial = null;
     this.desiredStance = this.state.stance; this.holdStance = null; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
@@ -42,6 +43,12 @@ export class FPSController {
     this.hipFov = value;
     return true;
   }
+  setThirdPerson(on) { this.thirdPerson = !!on; return this.thirdPerson; }
+  setTimescale(scale) {
+    if (!Number.isFinite(scale) || scale < 0.1 || scale > 5) return false;
+    this.timescale = scale;
+    return true;
+  }
   advance(command = {}, dt = 0) {
     if (this.disposed || this.failed) throw new Error('FPS controller is unavailable; recreate it after a movement failure.');
     if (!Number.isFinite(dt) || dt < 0 || ![command.moveX ?? 0, command.moveY ?? 0, command.yawDelta ?? 0, command.pitchDelta ?? 0].every(Number.isFinite)) throw new Error('Invalid FPS command/timestep.');
@@ -58,7 +65,8 @@ export class FPSController {
     const held = Object.fromEntries(ACTIONS.map(name => [name, !!command[name]]));
     for (const name of ACTIONS) if (command.pressed?.[name] ?? (held[name] && !this.previousHeld[name])) this.pending.add(name);
     this.previousHeld = held;
-    const elapsed = Math.min(dt, this.maxFrame); this.droppedSeconds += dt - elapsed; this.accumulator += elapsed;
+    const scaled = dt * this.timescale;
+    const elapsed = Math.min(scaled, this.maxFrame); this.droppedSeconds += scaled - elapsed; this.accumulator += elapsed;
     const actions = []; let steps = 0;
     try {
       while (this.accumulator + 1e-10 >= this.fixedStep && steps < this.maxSteps) {
@@ -128,6 +136,10 @@ export class FPSController {
     const response = this.ads ? this.adsInSeconds : this.adsOutSeconds;
     this.adsBlend = clamp(this.adsBlend + (this.ads ? 1 : -1) * elapsed / response, 0, 1);
     this.eyeHeight += (this.state.eyeHeight - this.eyeHeight) * -Math.expm1(-3 * elapsed / this.eyeResponseSeconds);
+    const originZ = this.state.position[2], dz = originZ - this.viewOriginZ;
+    const stepping = this.state.grounded && this.state.dive === 'none' && (this.state.slide ?? 'none') === 'none' && Math.abs(dz) <= 20;
+    if (stepping) this.viewOriginZ += dz * -Math.expm1(-3 * elapsed / this.eyeResponseSeconds);
+    else this.viewOriginZ = originZ;
     // Speed FOV kick: a few degrees wider while sprinting, more mid-dive.
     const kick = this.state.dive === 'start' || this.state.dive === 'airborne' ? this.diveFovKick : this.state.slide && this.state.slide !== 'none' ? this.diveFovKick * .45 : this.state.sprint ? this.sprintFovKick : 0;
     this.fovKick += (kick - this.fovKick) * -Math.expm1(-3 * elapsed / this.fovKickSeconds);
@@ -135,10 +147,13 @@ export class FPSController {
   }
   snapshot(steps, actions, paused) {
     const c = Math.cos(this.pitch), s = Math.sin(this.pitch);
+    const forward = [c * Math.cos(this.yaw), c * Math.sin(this.yaw), -s];
+    const eye = [this.state.position[0], this.state.position[1], this.viewOriginZ + this.eyeHeight];
+    const position = this.thirdPerson ? eye.map((n, i) => n - forward[i] * 80 + (i === 2 ? 18 : 0)) : eye;
     return { steps, paused, elapsed: this.elapsed, droppedSeconds: this.droppedSeconds, interpolation: this.accumulator / this.fixedStep,
       state: { ...this.state, position: this.state.position.slice(), velocity: this.state.velocity.slice() },
-      camera: { yaw: this.yaw, pitch: this.pitch, position: [this.state.position[0], this.state.position[1], this.state.position[2] + this.eyeHeight],
-        forward: [c * Math.cos(this.yaw), c * Math.sin(this.yaw), -s], fov: this.hipFov + this.fovKick * (1 - this.adsBlend) + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
+      camera: { yaw: this.yaw, pitch: this.pitch, position,
+        forward, fov: this.hipFov + this.fovKick * (1 - this.adsBlend) + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
       viewmodel: { command: { ads: this.ads }, state: { empty: !!this.state.empty, sprint: this.state.sprint && !this.state.ladder, dive: this.state.dive, ladder: !!this.state.ladder,
         fireAccepted: actions.some(a => a.fireAccepted), reloadAccepted: actions.some(a => a.reloadAccepted) }, adsBlend: this.adsBlend }, actions };
   }
