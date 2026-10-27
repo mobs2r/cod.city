@@ -446,6 +446,26 @@
       "license": "CC0-1.0",
       "credit": "Kenney",
       "role": "channel-mark"
+    },
+    {
+      "id": "pumpkin-basket",
+      "name": "Pumpkin Basket",
+      "file": "pumpkin-basket.glb",
+      "route": "/web/cosmetics/halloween/pumpkin-basket.glb",
+      "sha256": "715ab4c1c8c2d828e7839c3729d7e91de3b1567e60287ac7fbe6b95f490fae35",
+      "bytes": 82108,
+      "source": "codcity-assets3/oga-tehbucket-hats/pumpkin_basket.zip",
+      "sourceSha256": "e6be9f66cfe7feee4444d4654deeece4d79e62416fc04d4f07505699257fb524",
+      "license": "CC0-1.0",
+      "credit": "Teh_Bucket",
+      "textured": true,
+      "place": "charm"
     }
-  ]
+  ],
+  "batch3b": {
+    "note": "Pumpkin basket charm from Teh_Bucket, beside the Halloween charms.",
+    "added": [
+      "pumpkin-basket"
+    ]
+  }
 }

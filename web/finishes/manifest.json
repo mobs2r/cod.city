@@ -133,6 +133,55 @@
       "zip": "Fabric061_1K-JPG.zip",
       "sha256": "537a84d3a91d50bc907d2e86f4f024041643eb6a04c10b115cdf308f29508eb2",
       "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "Metal041B",
+      "zip": "Metal041B_1K-JPG.zip",
+      "sha256": "787bd97e7adfdc9cbf2f393cbeac9464759642194e5b4f6d4c408a85ee9ee3ab",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "PaintedMetal004",
+      "zip": "PaintedMetal004_1K-JPG.zip",
+      "sha256": "02c243e8e8441f0ee24e68645f5d8c9bd6d8ee0a3b9bfa3d952840902653f978",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "PaintedMetal013",
+      "zip": "PaintedMetal013_1K-JPG.zip",
+      "sha256": "4411d866bae2da2765ba16648577c12e0482bd6bc376e46f6665fb8cd8b7655f",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "Fabric066",
+      "zip": "Fabric066_1K-JPG.zip",
+      "sha256": "bcd274190979010b2056cab1b10d0420da6e2f58a8e1cf37bc527d8a67772684",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "Leather026",
+      "zip": "Leather026_1K-JPG.zip",
+      "sha256": "6af2f446f9855c641da2a072f128d30965431ffae3306d22d75dbfff99c04646",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "Leather030",
+      "zip": "Leather030_1K-JPG.zip",
+      "sha256": "0cdd772843bcaefb15fcec99b49c8d6436ab2f1535f39bf3a00ae65bc1e2aa06",
+      "vt": "clean"
+    },
+    {
+      "library": "ambientcg",
+      "set": "Paint004",
+      "zip": "Paint004_1K-JPG.zip",
+      "sha256": "3f254af8a2eebc65d94be7020cb26dcef004ef8cae8b2069b49c1a4a24a96764",
+      "vt": "clean"
     }
   ],
   "files": [
@@ -843,12 +892,315 @@
       "source": "https://ambientcg.com/view?id=Fabric061",
       "library": "ambientCG",
       "set": "Fabric061"
+    },
+    {
+      "role": "color",
+      "file": "Metal041B_color.webp",
+      "route": "/web/finishes/maps/Metal041B_color.webp",
+      "sha256": "5a3e9beef3ef91a39d12cbdb915df9f280aa26b482a496d00012e6ce9bdaf430",
+      "bytes": 55142,
+      "from": "Metal041B_1K-JPG.zip:Metal041B_1K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Metal041B",
+      "library": "ambientCG",
+      "set": "Metal041B"
+    },
+    {
+      "role": "normal",
+      "file": "Metal041B_normal.webp",
+      "route": "/web/finishes/maps/Metal041B_normal.webp",
+      "sha256": "96af01762748064ee5ec0025748f0780c4589fbdc3ce6b536d4cf979ffdcc560",
+      "bytes": 932,
+      "from": "Metal041B_1K-JPG.zip:Metal041B_1K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Metal041B",
+      "library": "ambientCG",
+      "set": "Metal041B"
+    },
+    {
+      "role": "roughness",
+      "file": "Metal041B_roughness.webp",
+      "route": "/web/finishes/maps/Metal041B_roughness.webp",
+      "sha256": "bd681a90b127f12f569f5615019090e3511866fd90130fc60ce40546190ae761",
+      "bytes": 49420,
+      "from": "Metal041B_1K-JPG.zip:Metal041B_1K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Metal041B",
+      "library": "ambientCG",
+      "set": "Metal041B"
+    },
+    {
+      "role": "metalness",
+      "file": "Metal041B_metalness.webp",
+      "route": "/web/finishes/maps/Metal041B_metalness.webp",
+      "sha256": "1cc328fb3d090957b5312553223f81638c46ffa5dda870a1df98549b5e71aa76",
+      "bytes": 67520,
+      "from": "Metal041B_1K-JPG.zip:Metal041B_1K-JPG_Metalness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Metal041B",
+      "library": "ambientCG",
+      "set": "Metal041B"
+    },
+    {
+      "role": "color",
+      "file": "PaintedMetal004_color.webp",
+      "route": "/web/finishes/maps/PaintedMetal004_color.webp",
+      "sha256": "b7b5c985bfe37f93c6d17b063f03468a4cec02184e95f7c41130b905005b7ed3",
+      "bytes": 61770,
+      "from": "PaintedMetal004_1K-JPG.zip:PaintedMetal004_1K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=PaintedMetal004",
+      "library": "ambientCG",
+      "set": "PaintedMetal004"
+    },
+    {
+      "role": "normal",
+      "file": "PaintedMetal004_normal.webp",
+      "route": "/web/finishes/maps/PaintedMetal004_normal.webp",
+      "sha256": "b09a70d5411e169281932c5b0ed4b5e750487bd9467eba68e2736c0dbba10127",
+      "bytes": 8930,
+      "from": "PaintedMetal004_1K-JPG.zip:PaintedMetal004_1K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=PaintedMetal004",
+      "library": "ambientCG",
+      "set": "PaintedMetal004"
+    },
+    {
+      "role": "roughness",
+      "file": "PaintedMetal004_roughness.webp",
+      "route": "/web/finishes/maps/PaintedMetal004_roughness.webp",
+      "sha256": "7a3062e06ccb1c4be1d3e5a16b0de458ff986a3f91c1a3822fc049d69de66f3d",
+      "bytes": 29424,
+      "from": "PaintedMetal004_1K-JPG.zip:PaintedMetal004_1K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=PaintedMetal004",
+      "library": "ambientCG",
+      "set": "PaintedMetal004"
+    },
+    {
+      "role": "metalness",
+      "file": "PaintedMetal004_metalness.webp",
+      "route": "/web/finishes/maps/PaintedMetal004_metalness.webp",
+      "sha256": "c9024e33444b68abe4b46868d722367f3b09a079c9947017756c6eb5c358b0b1",
+      "bytes": 49576,
+      "from": "PaintedMetal004_1K-JPG.zip:PaintedMetal004_1K-JPG_Metalness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=PaintedMetal004",
+      "library": "ambientCG",
+      "set": "PaintedMetal004"
+    },
+    {
+      "role": "color",
+      "file": "PaintedMetal013_color.webp",
+      "route": "/web/finishes/maps/PaintedMetal013_color.webp",
+      "sha256": "62ac92ad8bb03b9794d95f0a4daa291407bf23cf27c48c6f4442247f5eb0cf0d",
+      "bytes": 78292,
+      "from": "PaintedMetal013_1K-JPG.zip:PaintedMetal013_1K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=PaintedMetal013",
+      "library": "ambientCG",
+      "set": "PaintedMetal013"
+    },
+    {
+      "role": "normal",
+      "file": "PaintedMetal013_normal.webp",
+      "route": "/web/finishes/maps/PaintedMetal013_normal.webp",
+      "sha256": "7c04353a227dc129d746d832cb376684731639e9a2f270ccf627a309ab734477",
+      "bytes": 38038,
+      "from": "PaintedMetal013_1K-JPG.zip:PaintedMetal013_1K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=PaintedMetal013",
+      "library": "ambientCG",
+      "set": "PaintedMetal013"
+    },
+    {
+      "role": "roughness",
+      "file": "PaintedMetal013_roughness.webp",
+      "route": "/web/finishes/maps/PaintedMetal013_roughness.webp",
+      "sha256": "a1dd57d2155aecf46d06155d18cb72531ab00878c5cf613eea262311996e8e56",
+      "bytes": 67648,
+      "from": "PaintedMetal013_1K-JPG.zip:PaintedMetal013_1K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=PaintedMetal013",
+      "library": "ambientCG",
+      "set": "PaintedMetal013"
+    },
+    {
+      "role": "metalness",
+      "file": "PaintedMetal013_metalness.webp",
+      "route": "/web/finishes/maps/PaintedMetal013_metalness.webp",
+      "sha256": "0221b734a45b342a5e364cbc4f414e072188b0c782c15d5e12f62e1f995c9811",
+      "bytes": 93916,
+      "from": "PaintedMetal013_1K-JPG.zip:PaintedMetal013_1K-JPG_Metalness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=PaintedMetal013",
+      "library": "ambientCG",
+      "set": "PaintedMetal013"
+    },
+    {
+      "role": "color",
+      "file": "Fabric066_color.webp",
+      "route": "/web/finishes/maps/Fabric066_color.webp",
+      "sha256": "682b5da83374f90a61fd9cb56f181e423334986d7c941f84b8902f99743e884c",
+      "bytes": 86682,
+      "from": "Fabric066_1K-JPG.zip:Fabric066_1K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Fabric066",
+      "library": "ambientCG",
+      "set": "Fabric066"
+    },
+    {
+      "role": "normal",
+      "file": "Fabric066_normal.webp",
+      "route": "/web/finishes/maps/Fabric066_normal.webp",
+      "sha256": "674794c722ceac672c050472bcc342ac8a1ff7a3402a8803fe2516762be67229",
+      "bytes": 29138,
+      "from": "Fabric066_1K-JPG.zip:Fabric066_1K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Fabric066",
+      "library": "ambientCG",
+      "set": "Fabric066"
+    },
+    {
+      "role": "roughness",
+      "file": "Fabric066_roughness.webp",
+      "route": "/web/finishes/maps/Fabric066_roughness.webp",
+      "sha256": "a6865aa9af39e29730b40184231344960fa0aa8e18a27c8c4a8fa950197422b8",
+      "bytes": 11946,
+      "from": "Fabric066_1K-JPG.zip:Fabric066_1K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Fabric066",
+      "library": "ambientCG",
+      "set": "Fabric066"
+    },
+    {
+      "role": "color",
+      "file": "Leather026_color.webp",
+      "route": "/web/finishes/maps/Leather026_color.webp",
+      "sha256": "0fc70d00abd3a1bad576e69ba122cb6935fbfbb4bf1502fc9a711e4e71967eda",
+      "bytes": 6714,
+      "from": "Leather026_1K-JPG.zip:Leather026_1K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather026",
+      "library": "ambientCG",
+      "set": "Leather026"
+    },
+    {
+      "role": "normal",
+      "file": "Leather026_normal.webp",
+      "route": "/web/finishes/maps/Leather026_normal.webp",
+      "sha256": "4f8027deef7cb1399b162f5f02d08779c4300032b7d0c188337d73d3c48c7b16",
+      "bytes": 9786,
+      "from": "Leather026_1K-JPG.zip:Leather026_1K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather026",
+      "library": "ambientCG",
+      "set": "Leather026"
+    },
+    {
+      "role": "roughness",
+      "file": "Leather026_roughness.webp",
+      "route": "/web/finishes/maps/Leather026_roughness.webp",
+      "sha256": "c1dc06cb2978895c63280b3022c2ee99bdeed265ca7a5fdab96b0935464979a7",
+      "bytes": 13228,
+      "from": "Leather026_1K-JPG.zip:Leather026_1K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather026",
+      "library": "ambientCG",
+      "set": "Leather026"
+    },
+    {
+      "role": "color",
+      "file": "Leather030_color.webp",
+      "route": "/web/finishes/maps/Leather030_color.webp",
+      "sha256": "cc53f8a0edbc82ca60ec20ba29a1a6496d83c7624fbf137cb1ba5ba0714ba023",
+      "bytes": 25272,
+      "from": "Leather030_1K-JPG.zip:Leather030_1K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather030",
+      "library": "ambientCG",
+      "set": "Leather030"
+    },
+    {
+      "role": "normal",
+      "file": "Leather030_normal.webp",
+      "route": "/web/finishes/maps/Leather030_normal.webp",
+      "sha256": "4047e6db075fb50e4bfabf58e0ee9796ead11669e7a30bb902d248bdf94e148a",
+      "bytes": 2972,
+      "from": "Leather030_1K-JPG.zip:Leather030_1K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather030",
+      "library": "ambientCG",
+      "set": "Leather030"
+    },
+    {
+      "role": "roughness",
+      "file": "Leather030_roughness.webp",
+      "route": "/web/finishes/maps/Leather030_roughness.webp",
+      "sha256": "244e4527b3e6dbb9aa1f8de6ca4a5858e2de0ba6fa4b7f4589b9179954c915d0",
+      "bytes": 87856,
+      "from": "Leather030_1K-JPG.zip:Leather030_1K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Leather030",
+      "library": "ambientCG",
+      "set": "Leather030"
+    },
+    {
+      "role": "color",
+      "file": "Paint004_color.webp",
+      "route": "/web/finishes/maps/Paint004_color.webp",
+      "sha256": "db57367a44e87e501bed4dd7ee6e6a79e96398ad2a689b528bceb349f2a3cc1d",
+      "bytes": 1198,
+      "from": "Paint004_1K-JPG.zip:Paint004_1K-JPG_Color.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Paint004",
+      "library": "ambientCG",
+      "set": "Paint004"
+    },
+    {
+      "role": "normal",
+      "file": "Paint004_normal.webp",
+      "route": "/web/finishes/maps/Paint004_normal.webp",
+      "sha256": "6bc08def9fa6eaf8488c6cf5bdf2b89f5181d5ff7009dfb5d7670ea5f1628d2c",
+      "bytes": 20000,
+      "from": "Paint004_1K-JPG.zip:Paint004_1K-JPG_NormalGL.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Paint004",
+      "library": "ambientCG",
+      "set": "Paint004"
+    },
+    {
+      "role": "roughness",
+      "file": "Paint004_roughness.webp",
+      "route": "/web/finishes/maps/Paint004_roughness.webp",
+      "sha256": "03a8ecde3e6265ba424e928c28d08740a455a42e4c6cf3131bf6ce5b57587077",
+      "bytes": 33268,
+      "from": "Paint004_1K-JPG.zip:Paint004_1K-JPG_Roughness.jpg",
+      "license": "CC0-1.0",
+      "source": "https://ambientcg.com/view?id=Paint004",
+      "library": "ambientCG",
+      "set": "Paint004"
     }
   ],
   "batch3": {
     "note": "Metal032 from this bundle was skipped because web/finishes already ships it.",
     "skipped": [
       "Metal032"
+    ]
+  },
+  "batch3b": {
+    "note": "Leather037 from this bundle was skipped because web/finishes already ships it.",
+    "skipped": [
+      "Leather037"
+    ],
+    "added": [
+      "city-diamond-plate",
+      "city-chipped-enamel",
+      "city-panel-paint",
+      "city-field-weave",
+      "city-rough-hide",
+      "city-creased-leather",
+      "city-flat-coat"
     ]
   }
 }

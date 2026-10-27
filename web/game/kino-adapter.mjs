@@ -38,6 +38,7 @@ import { createActorService, loadKinoActorData } from './kino-actors.mjs';
 import { MASK_SHOT } from './kino-weapon.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
 import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
+import { cueCityStrike } from './cc0-impact-sfx.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { matchNet } from './match-net.mjs';
 import { createKinoCoop, isKinoCoopNet, TEAM_POWERUP_REASONS } from './kino-coop.mjs';
@@ -854,7 +855,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       if (gameOver) return;
       recorder?.tick(dt);
       presentation?.tick(dt,inventory.current?.name);
-      for (const hit of inventory.takeHits()) { if (hit.actor) { pendingActorHits.push(hit); if (hit.point) effects?.blood?.(hit.point); } else renderer.addImpact(hit); }
+      for (const hit of inventory.takeHits()) { cueCityStrike({ retailAudio: audio, gunAudio: guns.get(), weapon: hit.weapon, hit, sounds: stats?.[hit.weapon]?.sounds }); if (hit.actor) { pendingActorHits.push(hit); if (hit.point) effects?.blood?.(hit.point); } else renderer.addImpact(hit); }
       updateFocus(frame.state, frame.camera); lastCamera = frame.camera;
     },
     render(frame) {

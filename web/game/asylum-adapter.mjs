@@ -22,6 +22,7 @@ import {mountLocalOperator} from './operator-bodies.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
 import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
+import { cueCityStrike } from './cc0-impact-sfx.mjs';
 import { createDamageFeedback } from './damage-feedback.mjs';
 import { damageIndicatorAngle } from './survival-world.mjs';
 import { ladderVolumesFromSession, withLadderVolumes } from './map-ladders.mjs';
@@ -343,7 +344,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       else if (inventory.state.phase === 'dropping') { if (shown?.viewmodel.supports('putaway') && shown.viewmodel.action !== 'putaway') shown.viewmodel.play('putaway', { duration: Math.max(.05, (inventory.current?.stats.dropTime || 300) / 1000) }); }
       else if (held !== shownWeapon) presentWeapon(held);
       else if (shown) shown.viewmodel.command(frame.viewmodel.command, frame.viewmodel.state);
-      for (const hit of inventory.takeHits()) { if (hit.actor) pendingActorHits.push(hit); else renderer.addImpact(hit); }
+      for (const hit of inventory.takeHits()) { cueCityStrike({ retailAudio: audio, gunAudio: guns.get(), weapon: hit.weapon, hit, sounds: stats?.[hit.weapon]?.sounds }); if (hit.actor) pendingActorHits.push(hit); else renderer.addImpact(hit); }
       const p = pmove.getState();
       updateFocus(p.position, p.eyeHeight, frame.camera);
       if (command?.pressed?.use && focus && !player.downed&&!pillRun?.busy) {

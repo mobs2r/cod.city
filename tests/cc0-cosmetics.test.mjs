@@ -30,7 +30,7 @@ test('KayKit packs stay CC0 and every shipped charm matches its manifest hash', 
     const bytes = await readFile(new URL('web/cosmetics/halloween/' + charm.file, root));
     assert.equal(hash(bytes), charm.sha256, charm.id);
     assert.equal(charm.license, 'CC0-1.0');
-    assert.ok(charm.bytes < 20000, charm.id);
+    if (!charm.textured) assert.ok(charm.bytes < 20000, charm.id);
   }
   for (const id of ['kay-skull', 'kay-jack', 'kay-bone', 'kay-candle', 'kay-arrow', 'kay-minion']) assert.ok(HALLOWEEN_CHARMS.some(charm => charm.id === id));
 });

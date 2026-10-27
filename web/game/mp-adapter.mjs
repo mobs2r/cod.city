@@ -16,6 +16,7 @@ import { createKinoPmove } from './kino-pmove.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath, viewForward } from './kino-weapon.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
 import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
+import { cueCityStrike } from './cc0-impact-sfx.mjs';
 import { playKenney } from '../kenney-audio.mjs';
 import { createVoiceBoard } from '../kenney-voice.mjs';
 import { createDirectorStingers } from './director-stingers.mjs';
@@ -799,6 +800,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       recorder?.tick(dt);
       presentation?.tick(dt,inventory.current?.name);
       for (const hit of inventory.takeHits()) {
+        cueCityStrike({ gunAudio: combat?.audio ?? guns.get(), weapon: hit.weapon, hit, sounds: stats?.[hit.weapon]?.sounds });
         if (hit.actor?.vehicle) {
           if (hit.actor.replica) { try { net?.relay('mpstreak_hit', { id: hit.actor.actorId, owner: hit.actor.owner, damage: hit.damage }); } catch {} }
           else combat?.damageOwned(hit.actor.actorId, hit.damage);
