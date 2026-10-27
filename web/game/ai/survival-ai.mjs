@@ -13,6 +13,7 @@ import { createInfantry, stepInfantry, killInfantry, stepGrenades, INFANTRY } fr
 import { createAnimPlayer, loadZombieMotion } from './zombie-motion.mjs';
 import { infantryAnimState } from './infantry-visual.mjs';
 import { createChopper, stepChopper, chopperHit, CHOPPER } from './survival-chopper.mjs';
+import { actorStepSize, stepOnStairs, stairCandidate, advanceStairBake, routePoint, arriveRoute, stairTraceTurn } from './stair-step.mjs';
 
 const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -128,9 +129,33 @@ export async function createAI(world, options = {}) {
     if (a.anim && a.anim.clip !== 'zombie_dog_run') a.anim.play('zombie_dog_run', { loop: true, blend: .1 });
     a.repath -= dt;
     if (!a.path || a.repath <= 0) { a.repath = .5; const goal = graph.nearest(t.position, { maxDist: 600, maxDz: 160 }); a.path = graph.findPath(a.node, goal, { allow }); a.pathIndex = startIndex(a, a.path); }
-    const step = target => { const dx = target[0] - a.pos[0], dy = target[1] - a.pos[1], d = Math.hypot(dx, dy); if (d < 1e-3) return; const s = Math.min(d, a.speed * dt) / d; a.pos[0] += dx * s; a.pos[1] += dy * s; a.pos[2] += (target[2] - a.pos[2]) * s; a.yaw = yawTo(a.pos, target); };
-    if (a.path && a.pathIndex < a.path.length) { const o = nodes[a.path[a.pathIndex]].origin; if (d2(a.pos, o) < 16) { a.node = a.path[a.pathIndex]; a.pathIndex++; } else step(o); }
-    else step(t.position);
+    const stepSize = actorStepSize(world);
+    const step = target => {
+      const dx = target[0] - a.pos[0], dy = target[1] - a.pos[1], d = Math.hypot(dx, dy);
+      if (d < 1e-3) return;
+      const gap = Math.abs(target[2] - a.pos[2]);
+      const travel = Math.min(d, a.speed * dt);
+      if (gap > 6 && traceBudget > 0 && stairTraceTurn(a.id, Math.floor(time * 60))) {
+        const moved = stepOnStairs(trace, a.pos, target, { stepSize, distance: travel });
+        if (moved?.traced) {
+          if (!moved.blocked) { a.pos = moved.position; a.yaw = yawTo(a.pos, target); }
+          return;
+        }
+      }
+      if (gap > stepSize) return;
+      const s = travel / d;
+      a.pos[0] += dx * s; a.pos[1] += dy * s; a.pos[2] += (target[2] - a.pos[2]) * s;
+      a.yaw = yawTo(a.pos, target);
+    };
+    if (a.path && a.pathIndex < a.path.length) {
+      const n = a.path[a.pathIndex], o = nodes[n].origin;
+      const prev = a.path[a.pathIndex - 1] ?? a.node, link = prev >= 0 ? graph.linkTo(prev, n) : null;
+      if (link && !link.negotiation && link.steps === undefined && traceBudget > 0 && stairCandidate(nodes[prev]?.origin, o, stepSize)) advanceStairBake(trace, link, nodes[prev].origin, o, stepSize);
+      const route = routePoint(a, link, o, n);
+      if (d2(a.pos, route.point) < 16) {
+        if (!(route.via && !arriveRoute(a, route.steps))) { a.node = n; a.pathIndex++; a.routeVia = 0; a.routeLink = null; }
+      } else step(route.point);
+    } else step(t.position);
   }
 
   // ---- damage ----

@@ -13,6 +13,7 @@ import { infantryAnimState } from './infantry-visual.mjs';
 import { originalMultiplayerSpawns } from '../../runtime/native-mp-ents.mjs';
 import { createObjective, OBJECTIVE_RULES } from './mp-objectives.mjs';
 import { slideBotMove, strafeWish, clampToDisc, pickCoverNode, pickDetourNode } from './mp-bot-combat.mjs';
+import { actorStepSize } from './stair-step.mjs';
 import { botAppearance } from '../bot-cosmetics.mjs';
 
 export const BOT_DIFFICULTY = Object.freeze({
@@ -87,7 +88,7 @@ export async function createMpBots(world, options = {}) {
     graph, allow, trace, random, claimed, grenades, emit, time: () => time,
     resolveMove(a, from, to) {
       if (!world.trace) return to;
-      const slid = slideBotMove(world.trace, from, to, a.stance ?? 'stand');
+      const slid = slideBotMove(world.trace, from, to, a.stance ?? 'stand', false, actorStepSize(world));
       const want = Math.hypot(to[0] - from[0], to[1] - from[1]);
       const got = Math.hypot(slid[0] - from[0], slid[1] - from[1]);
       a.moveBlocked = want > 0.8 && got < want * 0.4;

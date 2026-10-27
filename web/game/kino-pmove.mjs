@@ -412,11 +412,36 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     }
   }
 
+  // A sweep leaves the feet about a clip epsilon above the floor, and a
+  // step-down can leave them on the plane or a unit inside the tread. A
+  // zero-length box with mins.z = 0 is then startSolid: the position test
+  // counts the floor plane, so the stand check treats the floor as a ceiling
+  // and crouch never releases. Shift the sample up by the same skin ground
+  // traces use, and keep the head at the real hull top. A low ceiling still
+  // overlaps that box. rescue pulls a slightly embedded origin up onto the
+  // floor it is already standing on; it does not climb onto a higher plane.
+  function hullClear(maxZ, rescue) {
+    const skin = 0.25;
+    const top = Math.max(skin + 1, maxZ - skin);
+    const at = z => [ps.origin[0], ps.origin[1], z];
+    const blocked = z => { const t = playerTrace(at(z), at(z), [15, 15, top], MINS); return !!(t.startSolid || t.allSolid); };
+    if (!blocked(ps.origin[2] + skin)) return true;
+    if (!rescue) return false;
+    const lifted = ps.origin[2] + skin + 1;
+    if (blocked(lifted)) return false;
+    const from = at(lifted), end = at(ps.origin[2] - 1);
+    const drop = playerTrace(from, end, [15, 15, top], MINS);
+    if (drop.startSolid || drop.allSolid || drop.fraction >= 1 || (drop.normal?.[2] ?? 0) < MIN_WALK_NORMAL) return false;
+    const landed = from[2] + (end[2] - from[2]) * drop.fraction;
+    if (landed > ps.origin[2] + 1.05) return false;
+    ps.origin[2] = landed;
+    return true;
+  }
+
   // PM_CheckDuck subset: rising stances need hull clearance at the current origin.
   function checkStance(desired) {
     if (!STANCE_HULL[desired] || desired === ps.stance) return;
-    const rising = STANCE_HULL[desired].maxsZ > maxsZ;
-    if (rising) { const t = playerTrace(ps.origin, ps.origin, [15, 15, STANCE_HULL[desired].maxsZ], MINS); if (t.startSolid || t.allSolid) return; }
+    if (STANCE_HULL[desired].maxsZ > maxsZ && !hullClear(STANCE_HULL[desired].maxsZ, true)) return;
     ps.stance = desired; maxsZ = STANCE_HULL[desired].maxsZ;
   }
 
@@ -590,10 +615,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       if (dive === 'none' && slide === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) launchDive();
       if (slide === 'none' && dive === 'none' && packet.slideRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= (c.diveStartupMs ?? 0) && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .75) launchSlide();
       checkStance(dive !== 'none' ? 'prone' : slide !== 'none' ? 'crouch' : packet.stance ?? ps.stance);
-      if (squeeze && dive === 'none') {
-        const fit = playerTrace(ps.origin, ps.origin, maxs(), MINS);
-        if (!fit.startSolid && !fit.allSolid) squeeze = false;
-      }
+      if (squeeze && dive === 'none' && hullClear(maxsZ, false)) squeeze = false;
       // Arcade: sprint (or jump) out of the belly slide straight to standing,
       // keeping the slide's momentum, so the next dive can chain right away.
       if (dive === 'recover' && c.diveSprintOutMs >= 0 && ps.time - landedAt >= c.diveSprintOutMs && cmd.forwardmove > 0 && ((packet.sprintHeld ?? packet.sprint) || cmd.jump)) {
@@ -628,12 +650,20 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         friction(c.diveSlideFriction > 0 ? c.diveSlideFriction : c.friction); slideMove(!pml.walking);
         if (ps.time - landedAt >= c.diveSlideMs + c.diveRecoverMs) {
           dive = 'none'; lastDiveEnd = ps.time;
-          const fit = playerTrace(ps.origin, ps.origin, [15, 15, STANCE_HULL.prone.maxsZ], MINS);
-          squeeze = !!(fit.startSolid || fit.allSolid);
+          squeeze = !hullClear(STANCE_HULL.prone.maxsZ, false);
         }
       } else if (pml.walking) walkMove(cmd); else airMove(cmd);
       groundTrace();
       if ((dive === 'start' || dive === 'airborne') && pml.walking) { dive = 'recover'; landedAt = ps.time; }
+      // Rise again after the move when the command is still asking to stand.
+      // Walking out from under a header, or a slide that ended on this tick,
+      // does not wait an extra frame. Lowering is left to the start of the
+      // next tick so a sprint-out or jump that just stood up is not undone
+      // by a prone/crouch command that was only the dive or the slide.
+      if (dive === 'none' && slide === 'none') {
+        const asked = packet.stance ?? ps.stance;
+        if ((STANCE_HULL[asked]?.maxsZ ?? 0) > maxsZ) checkStance(asked);
+      }
       if (!ps.origin.every(Number.isFinite) || !ps.velocity.every(Number.isFinite)) throw new Error('Kino Pmove produced a non-finite player state.');
       return finish();
     },

@@ -525,3 +525,92 @@ test('a dolphin dive shrinks the hull and passes a gap a prone player cannot', (
   for (let i = 0; i < 120; i++) blocked = walker.step(packet({ moveY: 1, stance: 'prone' }), 1 / 60);
   assert.ok(blocked.position[0] < 410, `prone hull must stop at the frame, at ${blocked.position}`);
 });
+
+// A position test that treats the clip skin (0.125) as solid, the way CM_BoxTrace
+// counts a point on the floor plane. Sweeps still use boxWorld, so spawning works.
+function skinFloor(boxes) {
+  const base = boxWorld(boxes);
+  return query => {
+    const hit = base(query);
+    const still = query.start[0] === query.end[0] && query.start[1] === query.end[1] && query.start[2] === query.end[2];
+    if (!still || hit.startSolid) return hit;
+    const mins = query.mins ?? [0, 0, 0], maxs = query.maxs ?? [0, 0, 0];
+    const feet = query.start[2] + mins[2];
+    for (const box of boxes) {
+      if (feet < box.max[2] || feet - box.max[2] > 0.125) continue;
+      const xy = [0, 1].every(i => query.start[i] > box.min[i] - maxs[i] && query.start[i] < box.max[i] - mins[i]);
+      if (xy) return { fraction: 0, normal: [0, 0, 1], startSolid: true, allSolid: true, contents: 1, surfaceFlags: 0 };
+    }
+    return hit;
+  };
+}
+const skinned = (boxes, origin, constants = PMOVE_ARCADE) => createKinoPmove({ trace: skinFloor(boxes), accelerate, clipVelocity: clipVelocityCoD, spawn: { origin: origin ?? [0, 0, 40], angles: [0, 0, 0] }, constants });
+
+test('standing up ignores the floor clip skin on an open floor', () => {
+  const pm = skinned([FLOOR]);
+  let s = pm.step(packet({ stance: 'crouch' }), 1 / 60);
+  assert.equal(s.stance, 'crouch');
+  s = pm.step(packet({ stance: 'stand' }), 1 / 60);
+  assert.equal(s.stance, 'stand', 'open floor must not count as a ceiling');
+  assert.equal(s.eyeHeight, STANCE_HULL.stand.view);
+});
+
+test('a stand request is retried after the ceiling, a slide, a dive and a stair', () => {
+  const boxes = [FLOOR, { min: [40, -400, 55], max: [140, 400, 140] }];
+  const pm = skinned(boxes);
+  let s = pm.step(packet({ stance: 'crouch', moveY: 1 }), 1 / 60);
+  for (let i = 0; i < 25; i++) s = pm.step(packet({ stance: 'crouch', moveY: 1 }), 1 / 60);
+  assert.ok(s.position[0] > 45 && s.position[0] < 130, `should be under the header ${s.position}`);
+  s = pm.step(packet({ stance: 'stand' }), 1 / 60);
+  assert.equal(s.stance, 'crouch');
+  for (let i = 0; i < 80 && s.stance !== 'stand'; i++) s = pm.step(packet({ stance: 'stand', moveY: 1 }), 1 / 60);
+  assert.equal(s.stance, 'stand', `stood once clear at ${s.position}`);
+
+  const slide = skinned([FLOOR]);
+  sprintUp(slide, 30);
+  s = slide.step(packet({ moveY: 1, slideRequested: true, stance: 'crouch' }), 1 / 60);
+  assert.equal(s.slide, 'slide');
+  for (let i = 0; i < 80 && s.slide !== 'none'; i++) s = slide.step(packet({ moveY: 1, stance: 'crouch' }), 1 / 60);
+  assert.equal(s.slide, 'none');
+  s = slide.step(packet({ stance: 'stand' }), 1 / 60);
+  assert.equal(s.stance, 'stand', 'a finished slide stands when the command does');
+
+  const dive = skinned([FLOOR]);
+  sprintUp(dive, 30);
+  s = dive.step(packet({ moveY: 1, stance: 'prone', diveRequested: true }), 1 / 60);
+  for (let i = 0; i < 120 && s.dive !== 'none'; i++) s = dive.step(packet({ stance: 'prone' }), 1 / 60);
+  assert.equal(s.dive, 'none');
+  assert.equal(s.stance, 'prone');
+  s = dive.step(packet({ stance: 'stand' }), 1 / 60);
+  assert.equal(s.stance, 'stand', 'standing after a dive is not stuck on the floor skin');
+
+  const stairs = [FLOOR];
+  for (let i = 0; i < 4; i++) stairs.push({ min: [40 + i * 16, -400, 0], max: [56 + i * 16, 400, (i + 1) * 12] });
+  stairs.push({ min: [104, -400, 0], max: [500, 400, 48] });
+  const climber = skinned(stairs);
+  s = climber.step(packet({ stance: 'crouch', moveY: 1 }), 1 / 60);
+  for (let i = 0; i < 90; i++) s = climber.step(packet({ stance: 'crouch', moveY: 1 }), 1 / 60);
+  assert.ok(s.position[2] > 10, `climbed crouched ${s.position}`);
+  s = climber.step(packet({ stance: 'stand' }), 1 / 60);
+  assert.equal(s.stance, 'stand', `stood on the tread ${s.position}`);
+});
+
+test('releasing a keyboard crouch hold stands after a slide; a toggle slide stays crouched', () => {
+  const held = new FPSController({ movement: skinned([FLOOR]), fixedStep: 1 / 60 });
+  let frame;
+  for (let i = 0; i < 30; i++) frame = held.advance({ moveY: 1, sprint: true }, 1 / 60);
+  frame = held.advance({ moveY: 1, sprint: true, crouch: true, crouchHold: true, pressed: { crouch: true, crouchHold: true } }, 1 / 60);
+  assert.equal(frame.state.slide, 'slide');
+  for (let i = 0; i < 90; i++) frame = held.advance({ moveY: 1 }, 1 / 60);
+  assert.equal(frame.state.slide, 'none');
+  assert.equal(frame.state.stance, 'stand');
+  assert.equal(held.desiredStance, 'stand');
+
+  const toggled = new FPSController({ movement: skinned([FLOOR]), fixedStep: 1 / 60 });
+  for (let i = 0; i < 30; i++) toggled.advance({ moveY: 1, sprint: true }, 1 / 60);
+  toggled.advance({ moveY: 1, sprint: true, crouch: true, pressed: { crouch: true } }, 1 / 60);
+  for (let i = 0; i < 90; i++) frame = toggled.advance({ moveY: 1 }, 1 / 60);
+  assert.equal(frame.state.slide, 'none');
+  assert.equal(frame.state.stance, 'crouch');
+  assert.equal(toggled.desiredStance, 'crouch');
+});
