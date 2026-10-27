@@ -14,7 +14,7 @@ export function createCapeCloth(rest, { columns = 24, rows = 32, pinnedRows = 7 
   let accumulator = 0;
   const reset = anchors => { accumulator = 0; for (let i = 0; i < points.length; i++) { points[i] = anchors[i].slice(); previous[i] = anchors[i].slice(); } };
   return { points, reset,
-    step(dt, anchors, { time = 0, collide = () => {} } = {}) {
+    step(dt, anchors, { time = 0, collide = () => {}, iterations = 6 } = {}) {
       if (!Number.isFinite(dt) || dt < 0 || dt > .5) { reset(anchors); return points; }
       accumulator += dt;
       while (accumulator + 1e-10 >= 1 / 120) {
@@ -26,7 +26,8 @@ export function createCapeCloth(rest, { columns = 24, rows = 32, pinnedRows = 7 
           for (let k = 0; k < 3; k++) p[k] += (p[k]-previous[i][k]) * .985 + force[k] / (120*120);
           previous[i] = old;
         }
-        for (let pass = 0; pass < 6; pass++) {
+        const passes = Math.max(1, Math.min(8, iterations || 6));
+        for (let pass = 0; pass < passes; pass++) {
           for (const [a,b,length,stiffness] of links) {
             const pa=points[a],pb=points[b],dx=pb[0]-pa[0],dy=pb[1]-pa[1],dz=pb[2]-pa[2],distance=Math.hypot(dx,dy,dz);
             if (distance < 1e-8) continue;
