@@ -115,11 +115,11 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   if (typeof trace !== 'function' || typeof accelerate !== 'function' || typeof clipVelocity !== 'function') throw new Error('Kino Pmove needs the original trace and movement routines.');
   if (!spawn || spawn.origin?.length !== 3 || !spawn.origin.every(Number.isFinite)) throw new Error('Kino Pmove needs an original spawn.');
   const c = { ...PMOVE_DEFAULTS, ...constants };
-  const ps = { origin: spawn.origin.slice(), velocity: [0, 0, 0], stance: 'stand', groundEntity: false, jumping: false, pmTime: 0, jumpOriginZ: 0, jumpTime: -1e9, sprint: false, time: 0, traces: 0 };
+  const ps = { origin: spawn.origin.slice(), velocity: [0, 0, 0], stance: 'stand', groundEntity: false, jumping: false, pmTime: 0, jumpOriginZ: 0, jumpTime: -1e9, sprint: false, time: 0, traces: 0, stepZ: 0 };
   let pml = null, maxsZ = STANCE_HULL.stand.maxsZ;
   let dive = 'none', diveAt = 0, landedAt = 0, lastDiveEnd = -Infinity, sprintMs = 0, lastJumpPress = -Infinity;
   let slide = 'none', slideAt = 0, ladderGrace = 0, onLadder = false, ladderNormal = null, mantleLock = 0, squeeze = false;
-  let mantle = null, noclipOn = false;
+  let mantle = null, noclipOn = false, stairCoyote = false;
   const maxs = () => [15, 15, maxsZ];
   // The dive hull stays on through the belly slide, and afterwards until the
   // stance hull fits, so a window the dive entered does not expand into the frame.
@@ -303,18 +303,63 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     if (ps.pmTime) ps.velocity = primal;
     return bump !== 0;
   }
+  function settleStep(t) {
+    // A flat tread must not keep a hop. Riser clips can leave upward speed;
+    // ramps still follow ProjectVelocity.
+    if (t.walkable && (t.normal?.[2] ?? 0) >= 0.95) ps.velocity[2] = 0;
+    else ps.velocity = projectVelocity(ps.velocity, t.normal);
+  }
+  function noteStep(beforeZ) {
+    const dz = ps.origin[2] - beforeZ;
+    if (Math.abs(dz) >= 1) ps.stepZ = dz;
+  }
+  // Straight down, then a lifted retry when that hit is a riser. Only a
+  // walkable plane within `dist` counts. The lift cannot land above `from`.
+  function landDown(from, dist) {
+    const dest = z => [from[0], from[1], z];
+    const take = (top, end, hit) => {
+      if (hit.startSolid || hit.allSolid || hit.fraction >= 1 || !hit.walkable) return null;
+      const landed = lerp(top, end, hit.fraction);
+      if (landed[2] > from[2] + 0.05 || from[2] - landed[2] > dist + 0.05) return null;
+      return { origin: landed, trace: hit };
+    };
+    const floor = dest(from[2] - dist);
+    const down = playerTrace(from, floor);
+    const direct = take(from, floor, down);
+    if (direct) return direct;
+    if (down.startSolid || down.allSolid) return null;
+    const lift = playerTrace(from, dest(from[2] + dist));
+    if (lift.startSolid || lift.allSolid || lift.fraction <= 0) return null;
+    const top = lerp(from, dest(from[2] + dist), lift.fraction);
+    return take(top, floor, playerTrace(top, floor));
+  }
+  function acceptLanding(snap, beforeZ, keepZ) {
+    ps.origin = snap.origin;
+    if (Number.isFinite(keepZ)) ps.velocity[2] = keepZ;
+    settleStep(snap.trace);
+    noteStep(beforeZ);
+    ps.groundEntity = true; pml.groundPlane = pml.walking = true; pml.groundTrace = snap.trace;
+  }
   function stepSlideMove(gravity) {
     let fStepAmount = 0, jumping = false;
     const hadGround = pml.groundPlane;
     if (!hadGround && ps.jumping && ps.pmTime) jumpClear();
     const startO = ps.origin.slice(), startV = ps.velocity.slice();
     const bumps = slideMove(gravity);
+    // Prone stays on the short cap. Crouch uses the full step, same as stand;
+    // the shorter hull is what lets a crouch fit, not a taller step.
     let stepSize = ps.stance === 'prone' ? Math.min(10, c.jumpStepSize) : c.jumpStepSize;
-    const settleStep = t => {
-      // A flat stair or lip should not turn the downward snap into a hop.
-      if (t.walkable && (t.normal?.[2] ?? 0) >= 0.95 && ps.velocity[2] < 0) ps.velocity[2] = 0;
-      else ps.velocity = projectVelocity(ps.velocity, t.normal);
-    };
+    const downReach = c.jumpStepSize;
+    // One tick after leaving the floor, still snap down onto a walkable tread.
+    // A rising jump is left alone.
+    if (!ps.groundEntity && stairCoyote) {
+      const canSnap = !ps.jumping && ps.velocity[2] <= 0;
+      stairCoyote = false;
+      if (canSnap) {
+        const snap = landDown(ps.origin, downReach);
+        if (snap) { acceptLanding(snap, ps.origin[2], ps.velocity[2]); return; }
+      }
+    }
     if (!ps.groundEntity) {
       if (ps.jumping && ps.pmTime) jumpClear();
       if (bumps && ps.jumping) {
@@ -332,28 +377,35 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       const up = [startO[0], startO[1], startO[2] + stepSize + 1];
       const t = playerTrace(startO, up);
       fStepAmount = (stepSize + 1) * t.fraction - 1;
-      if (fStepAmount >= 1) { ps.origin = [up[0], up[1], startO[2] + fStepAmount]; ps.velocity = startV.slice(); slideMove(gravity); }
-      else fStepAmount = 0;
+      if (fStepAmount >= 1 && !t.startSolid && !t.allSolid) {
+        ps.origin = [up[0], up[1], startO[2] + fStepAmount];
+        ps.velocity = startV.slice();
+        slideMove(gravity);
+      } else fStepAmount = 0;
     }
     if (hadGround || fStepAmount !== 0) {
-      const downDist = fStepAmount + (hadGround ? c.jumpStepSize : 0);
-      const down = [ps.origin[0], ps.origin[1], ps.origin[2] - downDist];
-      const t = playerTrace(ps.origin, down);
-      if (t.fraction >= 1) { if (fStepAmount !== 0) ps.origin[2] -= fStepAmount; }
+      const downDist = fStepAmount + (hadGround ? downReach : 0);
+      const snap = landDown(ps.origin, downDist);
+      if (!snap) { if (fStepAmount !== 0) ps.origin[2] -= fStepAmount; }
       else {
-        if (!t.walkable && t.normal[2] < .3) { ps.origin = downO; ps.velocity = downV; return; }
-        ps.origin = lerp(ps.origin, down, t.fraction); settleStep(t);
+        ps.origin = snap.origin;
+        // Keep the ground slide's vertical speed, then drop it on a flat tread.
+        if (fStepAmount !== 0) ps.velocity[2] = downV[2];
+        settleStep(snap.trace);
       }
     }
-    const before = flat[0] * startV[0] + flat[1] * startV[1] + .001, after = (ps.origin[0] - startO[0]) * startV[0] + (ps.origin[1] - startO[1]) * startV[1];
-    if (before >= after || jumping && ps.origin[2] >= ps.jumpOriginZ + c.jumpHeight) {
+    const downDistSq = flat[0] * flat[0] + flat[1] * flat[1];
+    const upDx = ps.origin[0] - startO[0], upDy = ps.origin[1] - startO[1];
+    const upDistSq = upDx * upDx + upDy * upDy;
+    if (downDistSq > upDistSq + 0.01 || jumping && ps.origin[2] >= ps.jumpOriginZ + c.jumpHeight) {
       ps.origin = downO; ps.velocity = downV;
       if (hadGround) {
-        const down = [ps.origin[0], ps.origin[1], ps.origin[2] - c.jumpStepSize], t = playerTrace(ps.origin, down);
-        if (t.fraction < 1 && (t.normal?.[2] ?? 0) >= 0.7) { ps.origin = lerp(ps.origin, down, t.fraction); settleStep(t); }
-        else if (t.fraction < 1) { ps.origin = lerp(ps.origin, down, t.fraction); ps.velocity = clip(ps.velocity, t.normal); }
+        const snap = landDown(ps.origin, downReach);
+        if (snap) acceptLanding(snap, downO[2], downV[2]);
       }
+      return;
     }
+    noteStep(downO[2]);
     if (jumping && ps.origin[2] - downO[2] > 0) {
       const heightDiff = ps.jumpOriginZ + c.jumpHeight - ps.origin[2];
       if (heightDiff >= .1) ps.velocity[2] = Math.min(ps.velocity[2], Math.sqrt(heightDiff * 2 * c.gravity)); else ps.velocity[2] = 0;
@@ -476,6 +528,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     step(packet, dt) {
       if (!(dt > 0 && dt <= .066)) throw new Error('Kino Pmove expects a command slice of at most 66 ms.');
       ps.time += dt * 1000;
+      ps.stepZ = 0;
       if (ps.pmTime) { ps.pmTime = Math.max(0, ps.pmTime - dt * 1000); if (!ps.pmTime && ps.groundEntity) jumpClear(); }
       pml = { frametime: dt, pitch: packet.pitch ?? 0, forward: packet.forward ?? [Math.cos(packet.yaw), Math.sin(packet.yaw), 0], right: packet.right ?? [Math.sin(packet.yaw), -Math.cos(packet.yaw), 0], groundPlane: false, walking: false, groundTrace: null };
       if (noclipOn) {
@@ -485,6 +538,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         ps.velocity = [f[0] * my * speed + r[0] * mx * speed, f[1] * my * speed + r[1] * mx * speed, ((f[2] ?? 0) * my + up) * speed];
         ps.origin = [0, 1, 2].map(i => ps.origin[i] + ps.velocity[i] * dt);
         ps.groundEntity = false; pml.walking = pml.groundPlane = false; onLadder = false;
+        stairCoyote = false;
         return this.getState();
       }
       const jumpPressed = !!(packet.jumpRequested ?? packet.jump);
@@ -493,6 +547,8 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       const jump = jumpPressed || ps.time - lastJumpPress <= c.jumpBufferMs || c.autoBunnyhop && !!packet.jump;
       const cmd = { forwardmove: Math.round(Math.max(-1, Math.min(1, packet.moveY ?? 0)) * 127), rightmove: Math.round(Math.max(-1, Math.min(1, packet.moveX ?? 0)) * 127), jump, ads: !!packet.ads };
       groundTrace();
+      const beganWalking = !!pml.walking;
+      const finish = () => { stairCoyote = beganWalking; return this.getState(); };
       // Jump on a ladder hops backward off the face and does not mantle it.
       if (onLadder && packet.jumpRequested) {
         const n = ladderNormal ?? [-pml.forward[0], -pml.forward[1], 0];
@@ -503,7 +559,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         ladderGrace = ps.time + 320; mantleLock = ps.time + 280; jumpClear();
         slideMove(true);
         groundTrace();
-        return this.getState();
+        return finish();
       }
       // Held jump is for auto-hop only. A mantle requires a fresh press after
       // releasing jump, so skimming a ledge cannot interrupt a bunnyhop.
@@ -518,7 +574,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         else { ps.origin = next; if (mantle.elapsed >= mantle.duration) mantle = null; }
         ps.velocity = [0, 0, 0]; ps.sprint = false; onLadder = false; ladderNormal = null;
         groundTrace();
-        return this.getState();
+        return finish();
       }
       if (packet.jumpRequested) ladderGrace = ps.time + 280;
       onLadder = false;
@@ -528,7 +584,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         if (ps.stance !== 'stand') checkStance('stand');
         ladderMove(cmd, ladder);
         groundTrace();
-        return this.getState();
+        return finish();
       }
       ladderNormal = null;
       if (dive === 'none' && slide === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) launchDive();
@@ -558,12 +614,14 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
           if (ps.stance === 'stand' && jumpCheck(cmd)) {
             slide = 'none'; ps.sprint = false;
             airMove(cmd); groundTrace();
-            return this.getState();
+            return finish();
           }
         }
         steerDive(c.slideSteer ?? 2.6);
         friction(c.slideFriction ?? 1.35);
-        slideMove(!pml.walking);
+        // A grounded slide takes the same stair step as a walk, so a curb
+        // does not eat the boost. In the air it stays a plain slide.
+        if (pml.walking) stepSlideMove(false); else slideMove(true);
         const slow = Math.hypot(ps.velocity[0], ps.velocity[1]) < (c.slideMinSpeed ?? 100);
         if (slow || ps.time - slideAt >= (c.slideDurationMs ?? 720)) slide = 'none';
       } else if (dive === 'recover') {
@@ -577,14 +635,14 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       groundTrace();
       if ((dive === 'start' || dive === 'airborne') && pml.walking) { dive = 'recover'; landedAt = ps.time; }
       if (!ps.origin.every(Number.isFinite) || !ps.velocity.every(Number.isFinite)) throw new Error('Kino Pmove produced a non-finite player state.');
-      return this.getState();
+      return finish();
     },
     getState() {
       // The collision hull goes prone immediately for clearance, but the eye
       // follows the launch arc before settling into the low landing pose.
       const diveAir = dive === 'start' || dive === 'airborne';
       const eyeHeight = diveAir ? STANCE_HULL.prone.view + (STANCE_HULL.stand.view - STANCE_HULL.prone.view) * Math.max(0, 1 - (ps.time - diveAt) / 420) : STANCE_HULL[ps.stance].view;
-      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, slide, ladder: onLadder, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && slide === 'none' && !mantle, eyeHeight };
+      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, slide, ladder: onLadder, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && slide === 'none' && !mantle, eyeHeight, stepZ: ps.stepZ || 0 };
     },
     // JSON-safe resume blob. Dedicated snapshots carry it so a client can
     // drop acknowledged inputs and replay the rest from the server pose.
@@ -594,7 +652,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         origin: ps.origin.slice(), velocity: ps.velocity.slice(), stance: ps.stance, groundEntity: !!ps.groundEntity,
         jumping: !!ps.jumping, pmTime: ps.pmTime, jumpOriginZ: ps.jumpOriginZ, jumpTime: num(ps.jumpTime), sprint: !!ps.sprint, time: ps.time, maxsZ,
         dive, diveAt, landedAt, lastDiveEnd: num(lastDiveEnd), sprintMs, lastJumpPress: num(lastJumpPress), slide, slideAt, ladderGrace,
-        onLadder: !!onLadder, ladderNormal: ladderNormal ? ladderNormal.slice() : null, mantleLock, squeeze: !!squeeze,
+        onLadder: !!onLadder, ladderNormal: ladderNormal ? ladderNormal.slice() : null, mantleLock, squeeze: !!squeeze, stairCoyote: !!stairCoyote,
         mantle: mantle ? JSON.parse(JSON.stringify(mantle)) : null,
       };
     },
@@ -618,6 +676,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       ladderGrace = Number.isFinite(state.ladderGrace) ? state.ladderGrace : 0; onLadder = !!state.onLadder;
       ladderNormal = Array.isArray(state.ladderNormal) && state.ladderNormal.length === 3 ? state.ladderNormal.slice() : null;
       mantleLock = Number.isFinite(state.mantleLock) ? state.mantleLock : 0; squeeze = !!state.squeeze;
+      stairCoyote = !!state.stairCoyote; ps.stepZ = 0;
       mantle = state.mantle ? JSON.parse(JSON.stringify(state.mantle)) : null;
       pml = { walking: ps.groundEntity, groundPlane: ps.groundEntity };
     },
@@ -634,8 +693,8 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       for (const lift of [1, 32, 64, 128, 256, 512]) {
         const start = [origin[0], origin[1], origin[2] + lift], end = [origin[0], origin[1], origin[2] - 512], t = playerTrace(start, end);
         if (t.startSolid || t.allSolid || t.fraction === 1) continue;
-        ps.origin = lerp(start, end, t.fraction); ps.velocity = [0, 0, 0]; ps.groundEntity = false;
-        dive = 'none'; slide = 'none'; onLadder = false; ladderNormal = null; mantle = null; squeeze = false; sprintMs = 0;
+        ps.origin = lerp(start, end, t.fraction); ps.velocity = [0, 0, 0]; ps.groundEntity = false; ps.stepZ = 0;
+        dive = 'none'; slide = 'none'; onLadder = false; ladderNormal = null; mantle = null; squeeze = false; sprintMs = 0; stairCoyote = false;
         return ps.origin.slice();
       }
       throw new Error('No collision floor within 512 units of the teleport spot.');

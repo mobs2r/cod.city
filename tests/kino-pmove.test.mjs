@@ -153,12 +153,104 @@ test('steps up to 18 units, refuses taller ledges and jumps 39 units', () => {
   const step = make([FLOOR, { min: [60, -500, 0], max: [500, 500, 16] }]);
   let s; for (let i = 0; i < 90; i++) s = step.step(packet({ moveY: 1 }), 1 / 60);
   assert.ok(s.position[2] > 15.9 && s.position[0] > 100, `step: ${s.position}`);
+  assert.ok(Math.abs(s.velocity[2]) < 1, `step hop ${s.velocity}`);
+  assert.ok(Math.hypot(s.velocity[0], s.velocity[1]) > 180, `step kept speed ${s.velocity}`);
   const ledge = make([FLOOR, { min: [60, -500, 0], max: [500, 500, 30] }]);
   for (let i = 0; i < 90; i++) s = ledge.step(packet({ moveY: 1 }), 1 / 60);
   assert.ok(s.position[0] < 46, `ledge: ${s.position}`);
   const jump = make([FLOOR]); let peak = 0;
   for (let i = 0; i < 80; i++) { s = jump.step(packet({ jumpRequested: i === 0 }), 1 / 60); peak = Math.max(peak, s.position[2]); }
   assert.ok(peak > 36 && peak < 41, `peak ${peak}`); assert.ok(s.grounded);
+});
+
+test('crouch uses the full step, prone stays short, and a stair flight does not hop', () => {
+  const boxes = [FLOOR, { min: [50, -500, 0], max: [500, 500, 16] }];
+  const crouch = make(boxes);
+  let s;
+  for (let i = 0; i < 140; i++) s = crouch.step(packet({ stance: 'crouch', moveY: 1 }), 1 / 60);
+  assert.ok(s.position[2] > 15.9 && s.position[0] > 80, `crouch step ${s.position}`);
+  const proneLow = make([FLOOR, { min: [30, -500, 0], max: [500, 500, 8] }]);
+  for (let i = 0; i < 360; i++) s = proneLow.step(packet({ stance: 'prone', moveY: 1 }), 1 / 60);
+  assert.ok(s.position[2] > 7.5 && s.position[0] > 50, `prone low ${s.position}`);
+  const proneHigh = make([FLOOR, { min: [30, -500, 0], max: [500, 500, 16] }]);
+  for (let i = 0; i < 360; i++) s = proneHigh.step(packet({ stance: 'prone', moveY: 1 }), 1 / 60);
+  assert.ok(s.position[0] < 20 && s.position[2] < 2, `prone high ${s.position}`);
+  const stairs = [FLOOR];
+  for (let i = 0; i < 4; i++) stairs.push({ min: [40 + i * 16, -500, 0], max: [56 + i * 16, 500, (i + 1) * 12] });
+  stairs.push({ min: [104, -500, 0], max: [500, 500, 48] });
+  const flight = make(stairs);
+  let hopped = false;
+  for (let i = 0; i < 160; i++) {
+    s = flight.step(packet({ moveY: 1 }), 1 / 60);
+    if (s.velocity[2] > 30) hopped = true;
+  }
+  assert.equal(hopped, false);
+  assert.ok(s.grounded && s.position[2] > 47 && s.position[0] > 140, `flight ${s.position}`);
+  assert.ok(Math.abs(s.velocity[2]) < 1 && Math.hypot(s.velocity[0], s.velocity[1]) > 180);
+});
+
+test('stepping down stairs stays grounded and a taller cliff is a fall', () => {
+  const stairs = [{ min: [-5000, -5000, -64], max: [0, 5000, 0] }];
+  for (let i = 0; i < 4; i++) stairs.push({ min: [i * 12, -400, -80], max: [(i + 1) * 12, 400, -8 * (i + 1)] });
+  stairs.push({ min: [48, -400, -120], max: [400, 400, -32] });
+  const down = make(stairs);
+  let s, hop = false;
+  for (let i = 0; i < 120; i++) {
+    s = down.step(packet({ moveY: 1 }), 1 / 60);
+    if (s.position[0] > 20 && s.position[0] < 70 && !s.grounded) hop = true;
+  }
+  assert.equal(hop, false);
+  assert.ok(s.position[2] < -30 && s.position[2] > -36 && s.grounded, `down ${s.position}`);
+  assert.ok(Math.abs(s.velocity[2]) < 1);
+  const cliff = make([
+    { min: [-5000, -5000, -64], max: [24, 5000, 0] },
+    { min: [24, -5000, -400], max: [800, 5000, -40] },
+  ]);
+  let fell = false;
+  for (let i = 0; i < 90; i++) {
+    s = cliff.step(packet({ moveY: 1 }), 1 / 60);
+    if (!s.grounded && s.position[2] < -20) fell = true;
+  }
+  assert.equal(fell, true);
+  assert.ok(s.grounded && s.position[2] < -35 && s.position[2] > -45, `cliff landing ${s.position}`);
+});
+
+test('a face steeper than the walk slope is not a stair', () => {
+  const boxes = [
+    { min: [-5000, -5000, -64], max: [36, 5000, 0] },
+    { min: [36, -5000, -80], max: [400, 5000, -12] },
+  ];
+  const base = boxWorld(boxes);
+  const pm = createKinoPmove({
+    trace: query => {
+      const hit = base(query);
+      if (hit.fraction < 1 && hit.normal[2] > 0 && query.start[0] > 50) return { ...hit, normal: [0.866, 0, 0.5] };
+      return hit;
+    },
+    accelerate, clipVelocity: clipVelocityCoD, spawn: { origin: [0, 0, 40], angles: [0, 0, 0] }, constants: PMOVE_RETAIL,
+  });
+  let s, stuck = 0;
+  for (let i = 0; i < 100; i++) {
+    s = pm.step(packet({ moveY: 1 }), 1 / 60);
+    if (s.grounded && s.position[0] > 55) stuck++;
+  }
+  assert.equal(stuck, 0);
+  assert.equal(s.grounded, false);
+});
+
+test('a grounded slide climbs a curb instead of stopping on it', () => {
+  const pm = arcade([FLOOR, { min: [200, -400, 0], max: [500, 400, 12] }]);
+  let s = sprintUp(pm, 25);
+  assert.ok(s.position[0] < 180 && s.position[2] < 2, `still on the floor ${s.position}`);
+  s = pm.step(packet({ moveY: 1, slideRequested: true, stance: 'crouch' }), 1 / 60);
+  assert.equal(s.slide, 'slide');
+  let climbed = false;
+  for (let i = 0; i < 50; i++) {
+    s = pm.step(packet({ moveY: 1, stance: 'crouch' }), 1 / 60);
+    if (s.slide === 'slide' && s.position[2] > 11 && s.position[0] > 215) climbed = true;
+    assert.ok(s.velocity[2] < 30, `slide hop ${s.velocity}`);
+  }
+  assert.equal(climbed, true);
 });
 
 test('stances change hull/eye height and standing up needs clearance', () => {

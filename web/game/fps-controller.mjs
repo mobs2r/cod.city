@@ -23,7 +23,7 @@ export class FPSController {
     this.fovKick = 0;
     this.state = movementState(movement.getState());
     this.yaw = angle(yaw); this.pitch = clamp(pitch, -pitchLimit, pitchLimit);
-    this.eyeHeight = this.state.eyeHeight; this.viewOriginZ = this.state.position[2]; this.adsBlend = 0; this.ads = false;
+    this.eyeHeight = this.state.eyeHeight; this.viewOriginZ = this.state.position[2]; this.stairEase = 0; this.adsBlend = 0; this.ads = false;
     this.thirdPerson = false; this.timescale = 1;
     this.accumulator = 0; this.elapsed = 0; this.droppedSeconds = 0;
     this.pending = new Set(); this.previousHeld = {}; this.inputResetSerial = null;
@@ -68,6 +68,7 @@ export class FPSController {
     const scaled = dt * this.timescale;
     const elapsed = Math.min(scaled, this.maxFrame); this.droppedSeconds += scaled - elapsed; this.accumulator += elapsed;
     const actions = []; let steps = 0;
+    this.frameStepZ = 0; this.stairAware = false;
     try {
       while (this.accumulator + 1e-10 >= this.fixedStep && steps < this.maxSteps) {
         const pressed = Object.fromEntries(ACTIONS.map(name => [name, this.pending.has(name)]));
@@ -116,6 +117,7 @@ export class FPSController {
         }
         const priorDive = this.state.dive, priorSlide = this.state.slide ?? 'none';
         this.state = movementState(result ?? this.movement.getState());
+        if (Number.isFinite(this.state.stepZ)) { this.stairAware = true; this.frameStepZ += this.state.stepZ; }
         if (this.state.slide && this.state.slide !== 'none') this.desiredStance = 'crouch';
         else if (this.state.dive !== 'none') this.desiredStance = 'prone';
         // A dive that ends standing (sprint/jump out) keeps the player up.
@@ -137,8 +139,21 @@ export class FPSController {
     this.adsBlend = clamp(this.adsBlend + (this.ads ? 1 : -1) * elapsed / response, 0, 1);
     this.eyeHeight += (this.state.eyeHeight - this.eyeHeight) * -Math.expm1(-3 * elapsed / this.eyeResponseSeconds);
     const originZ = this.state.position[2], dz = originZ - this.viewOriginZ;
-    const stepping = this.state.grounded && this.state.dive === 'none' && (this.state.slide ?? 'none') === 'none' && Math.abs(dz) <= 20;
-    if (stepping) this.viewOriginZ += dz * -Math.expm1(-3 * elapsed / this.eyeResponseSeconds);
+    const easeOk = this.state.grounded && this.state.dive === 'none' && (this.state.slide ?? 'none') === 'none';
+    // Stair-aware movement eases only the snap, so a ramp does not lag the
+    // eye. Adapters that do not report stepZ keep the previous grounded ease.
+    if (this.stairAware) {
+      const speed = Math.hypot(this.state.velocity[0] ?? 0, this.state.velocity[1] ?? 0);
+      const tau = speed > 250 ? Math.max(0.03, this.eyeResponseSeconds * (250 / speed)) : this.eyeResponseSeconds;
+      if (!easeOk) this.stairEase = 0;
+      else if (Math.abs(this.frameStepZ) >= 1 && Math.abs(this.frameStepZ) <= 20) this.stairEase = clamp(this.stairEase - this.frameStepZ, -20, 20);
+      if (this.stairEase) {
+        const blend = -Math.expm1(-3 * elapsed / tau);
+        this.stairEase += -this.stairEase * blend;
+        if (Math.abs(this.stairEase) < 0.05) this.stairEase = 0;
+      }
+      this.viewOriginZ = originZ + this.stairEase;
+    } else if (easeOk && Math.abs(dz) <= 20) this.viewOriginZ += dz * -Math.expm1(-3 * elapsed / this.eyeResponseSeconds);
     else this.viewOriginZ = originZ;
     // Speed FOV kick: a few degrees wider while sprinting, more mid-dive.
     const kick = this.state.dive === 'start' || this.state.dive === 'airborne' ? this.diveFovKick : this.state.slide && this.state.slide !== 'none' ? this.diveFovKick * .45 : this.state.sprint ? this.sprintFovKick : 0;

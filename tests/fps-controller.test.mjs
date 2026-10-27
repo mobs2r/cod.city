@@ -137,6 +137,30 @@ test('sprint and dolphin dive are requests; actual dive state suppresses ADS', (
   assert.equal(backward.calls[0].command.diveRequested, false); assert.equal(backward.calls[0].command.sprint, false);
 });
 
+test('a reported stair snap eases the eye, and a slope with no snap tracks the feet', () => {
+  let stepped = false;
+  const stairs = adapter(() => {
+    if (!stepped) { stepped = true; return { position: [10, 20, 46], stepZ: 16, velocity: [320, 0, 0], grounded: true }; }
+    return { position: [10, 20, 46], stepZ: 0, velocity: [320, 0, 0], grounded: true };
+  });
+  const easing = new FPSController({ movement: stairs });
+  const first = easing.advance({}, 1 / 60);
+  assert.ok(first.camera.position[2] > 92 && first.camera.position[2] < 105, `eased ${first.camera.position[2]}`);
+  let caught;
+  for (let i = 0; i < 50; i++) caught = easing.advance({}, 1 / 60);
+  assert.ok(Math.abs(caught.camera.position[2] - 106) < 0.6, `caught up ${caught.camera.position[2]}`);
+  let z = 30;
+  const slope = new FPSController({ movement: adapter(() => ({ position: [10, 20, z], stepZ: 0, velocity: [180, 0, 0], grounded: true })) });
+  z = 36;
+  const tracked = slope.advance({}, 1 / 60);
+  assert.ok(Math.abs(tracked.camera.position[2] - 96) < 0.05, `slope ${tracked.camera.position[2]}`);
+  let legacyZ = 30;
+  const legacy = new FPSController({ movement: adapter(() => ({ position: [10, 20, legacyZ], grounded: true })) });
+  legacyZ = 40;
+  const blended = legacy.advance({}, 1 / 60);
+  assert.ok(blended.camera.position[2] > 90 && blended.camera.position[2] < 100, `legacy ${blended.camera.position[2]}`);
+});
+
 test('ADS and eye-height smoothing match across render rates and use actual state', () => {
   const outputs = [];
   for (const fps of [30, 144]) {
