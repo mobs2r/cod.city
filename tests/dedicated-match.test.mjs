@@ -9,6 +9,7 @@ const run = (match, n) => { for (let i = 0; i < n; i++) match.step(); };
 
 test('dedicated inputs reject authoritative fields, malformed numbers and action types', () => {
   assert.ok(dedicatedInput({ seq: 0, moveY: 1, fire: true }));
+  assert.ok(dedicatedInput({ seq: 0, drop: true, pickup: true }));
   for (const value of [{ seq: 0, kills: 9000 }, { seq: 0, position: [1, 2, 3] }, { seq: 0, dt: .1 }, { seq: 0, weapon: 'ray_gun' }, { seq: 0, moveY: 1.01 }, { seq: 0, yaw: NaN }, { seq: 0, pitch: Infinity }, { seq: 0, fire: 1 }, { seq: 0, stance: 'fly' }, { seq: -1 }, { seq: 1.5 }, []]) assert.equal(dedicatedInput(value), null);
 });
 
@@ -89,6 +90,52 @@ test('head location comes from server trace; mutable snapshots and settings do n
   m.input('p1', { seq: 0, fire: true }); m.step();
   assert.equal(m.snapshot().players[1].health, 0); assert.equal(m.snapshot().players[0].kills, 1);
   assert.equal(m.snapshot().players[0].position[0], 0);
+});
+
+test('a dropped gun stays out of the rewind targets', async () => {
+  const seen = [];
+  const f = fixture();
+  const hit = f.arena.hitPlayers;
+  f.arena.hitPlayers = (request, targets) => { seen.push(targets.map(target => target.id)); return hit(request, targets); };
+  const m = await make(f);
+  m.input('p2', { seq: 0, drop: true });
+  m.step();
+  const snap = m.snapshot();
+  const gunId = snap.gunDrops[0].id;
+  assert.equal('motion' in snap.players[0], true);
+  m.input('p1', { seq: 0, fire: true, viewTick: 1 });
+  m.step();
+  const ids = seen.flat();
+  assert.equal(ids.includes(gunId), false);
+  assert.equal(ids.includes('p2'), true);
+  assert.equal(m.snapshot().gunDrops.some(gun => gun.id === gunId), true);
+});
+
+test('a kill drops that gun with its ammo, and a player out of reach cannot take it', async () => {
+  const m = await make();
+  m.input('p1', { seq: 0, fire: true }); m.step();
+  m.input('p1', { seq: 1, fire: true }); run(m, 7);
+  const dead = m.snapshot();
+  assert.equal(dead.players[1].health, 0);
+  const drop = dead.gunDrops.find(gun => gun.owner === 'p2');
+  assert.ok(drop); assert.equal(drop.weapon, 'test_rifle'); assert.equal(drop.clip, 10); assert.equal(drop.stock, 20);
+  const clip = dead.players[0].weapon.clip;
+  m.input('p1', { seq: 2, pickup: true }); m.step();
+  assert.equal(m.snapshot().players[0].weapon.clip, clip);
+  assert.equal(m.snapshot().gunDrops.some(gun => gun.id === drop.id), true);
+});
+
+test('zombies keep dropped guns until the server starts the next round', async () => {
+  const f = fixture();
+  const m = await make(f, { mode: 'zombies', players: [players[0]] });
+  m.input('p1', { seq: 0, drop: true }); m.step();
+  assert.equal(m.snapshot().gunDrops.length, 1);
+  assert.equal(m.snapshot().gunDrops[0].clip, 10);
+  assert.equal(m.snapshot().players[0].weapon.weapon, null);
+  run(m, 120);
+  assert.equal(m.snapshot().gunDrops.length, 1, 'round-based drops ignore the timer');
+  f.zombieHost.emit('round_start', { round: 2 });
+  assert.equal(m.snapshot().gunDrops.length, 0);
 });
 
 test('only completed simulation produces a receipt; disconnects and faults cannot settle', async () => {

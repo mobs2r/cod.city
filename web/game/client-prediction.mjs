@@ -7,6 +7,21 @@ import { DEDICATED_DT, RECONCILE_SMOOTH_MS, RECONCILE_SNAP_DISTANCE } from './ne
 
 const cloneCommand = command => ({ ...command, pressed: command.pressed ? { ...command.pressed } : undefined });
 
+// Drop and pickup change the shared inventory. The server snapshot is the
+// confirmation. The command stored for replay keeps movement and other edges,
+// but a second pass over the same press must not drop or pick up again.
+const SERVER_GUN_ACTIONS = ['drop', 'pickup'];
+export function predictionMovementCommand(command) {
+  if (!command || typeof command !== 'object') return command;
+  const pressed = command.pressed ? { ...command.pressed } : undefined;
+  const next = { ...command, pressed };
+  for (const key of SERVER_GUN_ACTIONS) {
+    next[key] = false;
+    if (pressed) pressed[key] = false;
+  }
+  return next;
+}
+
 export function createClientPrediction({
   step,
   capture,

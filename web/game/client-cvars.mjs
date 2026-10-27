@@ -17,6 +17,7 @@ export const CVAR_DEFS = Object.freeze([
   { name: 'cl_drawhud', kind: 'bool', fallback: 1, help: 'Draw the combat HUD.' },
   { name: 'cl_drawnames', kind: 'bool', fallback: 1, help: 'Draw friendly nameplates.' },
   { name: 'cl_crosshair', kind: 'bool', fallback: 1, help: 'Draw the crosshair.' },
+  { name: 'cl_gun_outline', kind: 'bool', fallback: 1, help: 'Glow outline on dropped guns you can see.' },
   { name: 'cl_showscores', kind: 'bool', fallback: 0, help: 'Keep the scoreboard open. Tab still holds it.' },
   { name: 'cl_invert_mouse', kind: 'bool', fallback: 0, help: 'Invert mouse pitch.' },
   { name: 'developer', kind: 'bool', fallback: 0, help: 'Print cvar changes in the console.' },

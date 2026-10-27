@@ -5,10 +5,11 @@ import { locationMultiplier } from '../../web/game/mp-net-match.mjs';
 import { dedicatedInput, idleInput, commandFor } from './input.mjs';
 import { createHullHistory } from './hull-history.mjs';
 import { DEDICATED_HZ } from '../../web/game/net-clock.mjs';
+import { createGunDropWorld, dropDespawnPolicy, eyeThrow, handsThrow, viewForward } from '../../web/game/gun-drops.mjs';
 
 export { DEDICATED_HZ };
 const DT = 1 / DEDICATED_HZ, INPUT_TIMEOUT = 15, RESPAWN_TICKS = 180;
-const EDGE_BUTTONS = ['fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment', 'jump', 'dive', 'slide'];
+const EDGE_BUTTONS = ['fire', 'reload', 'melee', 'switchWeapon', 'use', 'drop', 'pickup', 'throwLethal', 'throwTactical', 'placeEquipment', 'jump', 'dive', 'slide'];
 const receipts = new WeakMap();
 const clone = value => structuredClone(value);
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
@@ -36,6 +37,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   // match's weapon damage, roster or eligibility after creation.
   stats = clone(stats); players = clone(players);
   const eligible = arena.competitiveReady === true;
+  const gunWorld = createGunDropWorld({ policy: dropDespawnPolicy(mode), trace: request => arena.trace(request) });
   const rules = zombies ? null : new MultiplayerRules(mode, players);
   const id = randomUUID(), roster = new Map();
   let tick = 0, phase = 'active', reason = null, completedRounds = 0, ai = null, receipt = null;
@@ -52,6 +54,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     emit('damage', { target: p.id, attacker: attackerId, damage: amount, health: p.health });
     if (p.health > 0) return false;
     p.deaths++; p.respawnAt = tick + RESPAWN_TICKS;
+    if (!zombies) dropHeldGuns(p);
     if (!zombies && rules.kill(attackerId, p.id, kind)) { if (attacker && attacker !== p) attacker.kills++; }
     const weapon = typeof detail.weapon === 'string' ? detail.weapon : (attacker?.inventory?.state?.weapon ?? '');
     const location = typeof detail.location === 'string' ? detail.location : '';
@@ -72,8 +75,9 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   }
   function weaponTrace(shooter, request) {
     // World geometry is tested where it is now. Other players are tested where
-    // the shooter was drawing them, at most 200 ms ago. The raycast receives
-    // copies, so the live bodies stay on the present tick when it returns.
+    // the shooter was drawing them, at most 200 ms ago. Dropped guns are world
+    // props, not rewind hulls. The raycast receives copies, so the live bodies
+    // stay on the present tick when it returns.
     const wall = arena.trace(request);
     if (wall.startSolid || wall.allSolid) return wall;
     const present = [...roster.values()].filter(p => p.id !== shooter.id && p.health > 0).map(stateOf);
@@ -104,6 +108,40 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   function equip(p) {
     p.inventory = createInventory({ stats, random, trace: request => weaponTrace(p, request), onShot: shot => emit('shot', { player: p.id, weapon: shot.weapon, ...shotVisual(shot) }) });
     p.inventory.give(weapon);
+    p.gunsDropped = false;
+  }
+  function dropHeldGuns(p) {
+    if (!p || p.gunsDropped) return;
+    const guns = p.inventory?.releaseEveryGun?.() ?? [];
+    p.gunsDropped = true;
+    if (!guns.length) return;
+    const pose = p.movement.getState();
+    const yaw = p.command?.yaw ?? p.previous?.yaw ?? 0, pitch = p.command?.pitch ?? p.previous?.pitch ?? 0;
+    const forward = viewForward(yaw, pitch);
+    guns.forEach((gun, index) => gunWorld.launch(handsThrow({ ...pose, forward, yaw, pitch }, index), gun, { owner: p.id, quiet: 0 }));
+  }
+  function handleGuns(p, command) {
+    if (!p || p.health <= 0 || p.gunsDropped) return;
+    const pose = p.movement.getState();
+    const yaw = command.yaw ?? 0, pitch = command.pitch ?? 0, forward = viewForward(yaw, pitch);
+    const here = { ...pose, forward, yaw, pitch };
+    if (command.pressed?.drop && !p.inventory.drinking && !p.inventory.inLastStand) {
+      const gun = p.inventory.releaseHeld();
+      if (gun) gunWorld.launch(eyeThrow(here), gun, { owner: p.id });
+    }
+    if (p.inventory.drinking || p.inventory.inLastStand || tick - (p.gunTakeAt ?? -999) < 12) return;
+    const near = gunWorld.nearby(pose.position).find(drop => !(drop.quiet && drop.owner === p.id) && p.inventory.canAutoTake(drop));
+    if (near) { p.inventory.applyGunDrop(gunWorld.take(near.id), 'auto'); p.gunTakeAt = tick; return; }
+    if (!command.pressed?.pickup && !command.pressed?.use) return;
+    const eye = [pose.position[0], pose.position[1], pose.position[2] + (pose.eyeHeight ?? 60)];
+    const look = gunWorld.aimed(eye, forward);
+    if (!look) return;
+    const result = p.inventory.canAutoTake(look) ? p.inventory.applyGunDrop(look, 'auto') : p.inventory.exchangeHeld(look);
+    if (!result?.took) return;
+    gunWorld.take(look.id);
+    if (result.dropped) gunWorld.launch(eyeThrow(here), result.dropped, { owner: p.id });
+    if (command.pressed) command.pressed.use = false;
+    p.gunTakeAt = tick;
   }
   for (const [index, player] of players.entries()) {
     const p = { ...player, name: String(player.name ?? 'Player').slice(0, 40), health: 100, hurtAt: -9999, kills: 0, deaths: 0, headshots: 0,
@@ -120,6 +158,8 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
         completedRounds = data.round;
       }
       if (type === 'game_over') finish('defeated');
+      if (type === 'player_bled_out') dropHeldGuns(roster.get(data?.player));
+      if (type === 'round_start' && gunWorld.policy.dropDespawn === 'roundEnd') gunWorld.clearRound();
       emit(type, data);
     }, random,
   });
@@ -168,6 +208,8 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
           p.movement.step(command, DT); commands.set(p.id, command);
           if (p.health > 0 && tick - p.hurtAt > (zombies ? 150 : 300)) p.health = zombies ? (p.maxHealth ?? 100) : Math.min(100, p.health + 25 * DT);
         }
+        // Roster bodies only. A dropped gun is not a player and must not enter
+        // the lag-compensation history.
         history.record(tick, [...roster.values()].map(p => {
           const s = p.movement.getState();
           return { id: p.id, position: s.position, velocity: s.velocity, stance: s.stance, yaw: p.previous?.yaw ?? 0, pitch: p.previous?.pitch ?? 0, health: p.health, downed: p.health <= 0 };
@@ -175,6 +217,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
         for (const p of roster.values()) {
           if ((p.health <= 0 && !ai?.canAct?.(p)) || !commands.has(p.id) || phase !== 'active') continue;
           p.inventory.step(commands.get(p.id), DT, p.movement.getState());
+          handleGuns(p, commands.get(p.id));
           for (const hit of p.inventory.takeHits()) {
             if (!hit.actor || phase !== 'active') continue;
             const location = hit.actor.hitLocation;
@@ -193,6 +236,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
           if (rules?.phase === 'ended') finish('completed');
         }
         if (phase === 'active') {
+          gunWorld.step(DT);
           ai?.step(DT); rules?.tick(DT);
           if (zombies && !living().length && ![...roster.values()].some(p => p.reviveAt)) finish('defeated');
           if (rules?.phase === 'ended') finish('completed');
@@ -201,6 +245,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     },
     snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, remaining: rules?.remaining ?? null,
       scores: rules ? [...rules.scores] : null, completedRounds, zombies: ai?.snapshot() ?? null,
+      gunDrops: gunWorld.snapshot(),
       players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, motion: p.movement.checkpoint?.() ?? null, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, ...(ai?.playerSnapshot?.(p.id) ?? {}) })) }; },
     takeEvents() { return events.splice(0); },
     receipt() { return receipt; },

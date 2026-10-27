@@ -20,6 +20,8 @@ import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
+import { createPlayerGunDrops } from './gun-drops.mjs';
+import { applyCarryLook, createGunDropView } from './gun-drop-view.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
 import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
 import { cueCityStrike } from './cc0-impact-sfx.mjs';
@@ -94,15 +96,15 @@ function hudMarkup(stage=ASYLUM_PREVIEW_STAGE,title='Asylum') {
     <div class="kino-banner" data-banner hidden><span data-banner-text></span></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${stage.label} · ${title}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use (hold to rebuild) · F flashlight · Q switch · V melee · Space jump / mantle · Ctrl crouch · Sprint + Ctrl slide · Z prone · Sprint + Z dive · Shift sprint · Esc pause</span>
-      <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · + pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use (hold to rebuild) · F flashlight · Q switch · G drop gun · V melee · Space jump / mantle · Ctrl crouch · Sprint + Ctrl slide · Z prone · Sprint + Z dive · Shift sprint · Esc pause</span>
+      <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1+2 drop gun · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
 }
 
 export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   const nuketown=remix==='nuketown',stage=nuketown?NUKETOWN_ZOMBIES_STAGE:ASYLUM_PREVIEW_STAGE,title=nuketown?NUKETOWN_ZOMBIES.name:'Asylum',mapId=nuketown?NUKETOWN_ZOMBIES.mapId:ASYLUM_MAP_ID;
-  let session, nativeMovement, pmove, inventory, renderer, rigs, hud, hitFeedback, THREE, stats, clip, actorService = null, ai = null, loading = null, loadingFraction = 0;
+  let session, nativeMovement, pmove, inventory, renderer, rigs, hud, hitFeedback, THREE, stats, clip, actorService = null, ai = null, loading = null, loadingFraction = 0, playerGuns = null, gunView = null, gunRevision = -1;
   let economy, offhand, barriers, doors, box, data, effects, feedback, recorder, finishResult = () => null, endScreen = null, spawn = null, inputRef = null;
   let disposed = false, gameOver = false, shown = null, shownWeapon = null, presenting = null, started = false, lastCamera = null, lastRender = null, lastHudKey = '', round = 0, useHeld = 0, focus = null;
   let props = null, looseProps = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
@@ -140,7 +142,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     if(event==='player_revived'){player.downed=false;player.health=player.maxHealth;player.lastDamage=player.t;}
     hudEvents.handle(event, payload);
     if (event === 'round_end') { recorder?.round(payload.round); pillRun?.trigger('round_end', payload); }
-    if (event === 'round_start') {barriers?.resetRound();audio?.play(payload.dogs?SND.dogRoundStart:SND.roundStart,{maxDelay:5});}
+    if (event === 'round_start') {barriers?.resetRound();audio?.play(payload.dogs?SND.dogRoundStart:SND.roundStart,{maxDelay:5});playerGuns?.onRoundStart();}
     if (event === 'round_end') audio?.play(SND.roundOver,{maxDelay:5});
     if(event==='powerup')audio?.play(POWERUP_ANNOUNCERS[payload.name],{maxDelay:5});
     if(event==='enemy_death')audio?.play(enemySound(payload.kind,'death'),{position:payload.origin,maxDelay:1});
@@ -148,7 +150,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     if(event==='dog_spawn')audio?.play(SND.hellhoundSpawn,{position:payload.origin,maxDelay:2});
     if(event==='quad_explode'){effects?.gas(payload.origin,payload.gasRadius,payload.gasTime);audio?.play(SND.quadExplode,{position:payload.origin,maxDelay:2});}
     if (event === 'round_start' || event === 'round_end') { round = payload.round ?? round; const el = hud?.querySelector('[data-round]'); if (el) { el.hidden = !round; el.innerHTML=roundMarkup(round);el.dataset.phase=event; } }
-    if (event === 'game_over') showGameOver(payload.round ?? round);
+    if (event === 'game_over') { playerGuns?.onDeath(); showGameOver(payload.round ?? round); }
   }
   function showGameOver(reached) {
     if (gameOver) return; gameOver = true; useHeld = 0;
@@ -177,6 +179,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     if (presenting === name) presenting = null;
     if (disposed || inventory.current?.name !== name) return;
     shown = entry; shownWeapon = name; renderer.setViewmodel(entry.rig.root);
+    if (inventory.current?.name === name) applyCarryLook(entry.rig.root, inventory.current.cosmetic);
     entry.viewmodel.play(entry.viewmodel.supports('pullout') ? 'pullout' : 'idle', stats[name]?.raiseTime > 0 ? { duration: stats[name].raiseTime / 1000 } : {});
   };
   const movement = {
@@ -264,6 +267,11 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       const first = await rigs.load(START_WEAPON);
       setLoading('Building original map renderer…', .88);
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
+      playerGuns = createPlayerGunDrops({ mode: 'zombies', trace: worldTrace, inventory, pose: () => { const p = pmove.getState(); return { position: p.position, yaw: lastCamera?.yaw ?? 0, pitch: lastCamera?.pitch ?? 0, eyeHeight: p.eyeHeight, alive: !gameOver, downed: !!player.downed }; } });
+      gunView = createGunDropView({ THREE, scene: renderer.scene, trace: worldTrace, loadGun: async drop => {
+        const entry = await rigs.load(stats[drop.weapon]?.rig ?? drop.weapon, { finish: drop.finish && drop.finish !== 'standard' ? drop.finish : null, world: true });
+        return { root: entry.rig.root, dispose: () => entry.dispose() };
+      } });
       if(nuketown){placeNativeSkybox({renderer,session,worldspawn:entities.worldspawn});const statics=await placeNativeStaticModels({renderer,session,world,loose:isLooseProp});looseProps=createLooseProps({trace:worldTrace,placements:statics.loose??[]});}
       operatorBody=mountLocalOperator({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:worldTrace,onEmoteState:hidden=>renderer.setWeaponHidden(hidden)});
       effects = createKinoEffects({ THREE, scene: renderer.scene });
@@ -336,6 +344,8 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     },
     step(command, dt, rules, frame) {
       if (gameOver) return;
+      playerGuns?.step(command, dt);
+      if (playerGuns && playerGuns.revision !== gunRevision) { gunRevision = playerGuns.revision; shownWeapon = null; }
       const bottle=inventory.bottle;
       if(bottle){const entry=bottleView?.step(bottle);shown=entry;shownWeapon=entry?.id??null;renderer.setViewmodel(entry?.rig.root??null);return;}
       bottleView?.step(null);
@@ -374,7 +384,8 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       const v = hudEvents.view(), banner = v.banner?.text ?? '';
       const pillEl=hud?.querySelector('[data-pill]');if(pillEl){pillEl.textContent=pillRun?.label??'';pillEl.hidden=!pillEl.textContent;}
       const perkRow=hud?.querySelector('[data-perks]');if(perkRow){const ids=(perks?.owned??[]).join(',');if(perkRow.dataset.owned!==ids){perkRow.dataset.owned=ids;perkRow.replaceChildren(...(perks?.owned??[]).map(id=>{const tag=document.createElement('span');tag.textContent=PERKS[id].short;tag.title=PERKS[id].name;return tag;}));}}
-      const hint = player.t < noticeUntil ? notice : focus ? focus.hint(ctx()) : barriers?.hint(pmove.getState()) ?? '';
+      const hint = player.t < noticeUntil ? notice : focus ? focus.hint(ctx()) : playerGuns?.hint || barriers?.hint(pmove.getState()) || '';
+      try { gunView?.sync(playerGuns?.snapshot() ?? [], frame.camera); } catch (error) { console.error(error); }
       const w = inventory.state, key = [w.weapon, w.clip, w.stock, economy?.points, hint, banner].join(':');
       if (hud && key !== lastHudKey) {
         lastHudKey = key;
@@ -401,6 +412,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     },
     dispose() {
       if (disposed) return; disposed = true; loading?.done(); loading = null;
+      playerGuns?.dispose(); gunView?.dispose();
       endScreen?.dispose();
       audio?.dispose();guns.dispose();bottleView?.dispose();operatorBody?.dispose();hitFeedback?.dispose();pillDispenser?.dispose();pillRun?.dispose();projectiles?.clear();
       try { ai?.dispose(); } catch (error) { console.error(error); }

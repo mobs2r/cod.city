@@ -8,6 +8,6 @@ export const idleInput = (seq = -1, yaw = 0, pitch = 0) => ({ seq, yaw, pitch, m
 // Edges are derived once per simulation tick. Packet flooding cannot create
 // extra semi-auto shots or repeated jump/melee actions within a tick.
 export function commandFor(current, previous) {
-  const pressed = Object.fromEntries(['fire', 'reload', 'melee', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment'].map(key => [key, !!current[key] && !previous[key]]));
+  const pressed = Object.fromEntries(['fire', 'reload', 'melee', 'switchWeapon', 'use', 'drop', 'pickup', 'throwLethal', 'throwTactical', 'placeEquipment'].map(key => [key, !!current[key] && !previous[key]]));
   return { ...current, pressed, jumpRequested: !!current.jump && !previous.jump, diveRequested: !!current.dive && !previous.dive, slideRequested: !!current.slide && !previous.slide };
 }

@@ -1,7 +1,7 @@
 // Wire format for dedicated matches. Identity comes from the authenticated
 // connection, never this packet. No positions, hits, damage or scores.
 // viewTick is the server tick the client was drawing, not a client clock.
-const buttons = ['sprint', 'ads', 'fire', 'reload', 'melee', 'jump', 'dive', 'slide', 'switchWeapon', 'use', 'throwLethal', 'throwTactical', 'placeEquipment'];
+const buttons = ['sprint', 'ads', 'fire', 'reload', 'melee', 'jump', 'dive', 'slide', 'switchWeapon', 'use', 'drop', 'pickup', 'throwLethal', 'throwTactical', 'placeEquipment'];
 const keys = new Set(['seq', 'moveX', 'moveY', 'yaw', 'pitch', 'aimYaw', 'aimPitch', 'stance', 'viewTick', ...buttons]);
 export function dedicatedInput(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(k => !keys.has(k))) return null;
