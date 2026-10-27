@@ -30,6 +30,7 @@ export const OPEN_SOURCE_LICENSES = Object.freeze([
   Object.freeze({ name: 'KisakBlack movement adaptation', license: 'GPL-3.0-only', path: 'web/vendor/kisakblack/LICENSE', note: 'Source-level movement mechanics adapted in web/game/cod-mechanics.mjs. Not a game client and not retail assets.' }),
   Object.freeze({ name: 'Mesh2Motion emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-Mesh2Motion.txt', note: 'Operator emote animation data.' }),
   Object.freeze({ name: 'Quaternius emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-Quaternius.txt', note: 'Extra operator emotes. Animations by Quaternius.' }),
+  Object.freeze({ name: 'KayKit emote clips', license: 'CC0-1.0', path: 'web/motion/LICENSE-KayKit.txt', note: 'Extra operator emotes. KayKit Character Animations by Kay Lousberg.' }),
 ]);
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
