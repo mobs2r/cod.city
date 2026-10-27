@@ -108,9 +108,11 @@ try {
   }
   await size(1280, 720);
   await session.send('Page.navigate', { url: base });
-  await waitFor('document.querySelector("#enter-city") != null');
+  await waitFor('document.querySelector("#enter-city") != null && document.querySelectorAll("[data-mode]").length > 3', 15000);
+  const boot = await evaluate(`({ hidden: document.hidden, channels: document.querySelectorAll('[data-mode]').length, inert: document.querySelector('#game-shell')?.hasAttribute('inert') })`);
+  console.log('BOOT', JSON.stringify(boot));
   await evaluate('document.querySelector("#enter-city").click()');
-  await waitFor('document.querySelector("#game-shell") && !document.querySelector("#game-shell").hasAttribute("inert")');
+  await waitFor('document.querySelector("#game-shell") && !document.querySelector("#game-shell").hasAttribute("inert")', 8000);
   await waitFor('!!document.querySelector("[data-mode=customize]")');
   await evaluate('document.querySelector("[data-mode=customize]").click()');
   await waitFor('!!document.querySelector("#channel-start") && !!document.querySelector("#customize-tile-preview")');
@@ -155,6 +157,9 @@ try {
   if (logs.length) console.log('LOGS', logs.slice(0, 12).join('\n'));
   session.close();
   browser.close();
+} catch (error) {
+  console.error(String(error));
+  failed = true;
 } finally {
   chrome.kill('SIGKILL');
 }

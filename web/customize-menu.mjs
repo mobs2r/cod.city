@@ -346,13 +346,13 @@ export function mountCustomizationMenu(parent, storage, onClose = () => {}, { pr
     locker = data.locker;
     if (category === 'outfit') renderPanel();
   }).catch(() => {});
+  const clock = { seen: 0 };
   const timer = setInterval(() => {
     const revision = plugins.crosshairStyle?.crosshairRevision?.();
-    if (revision == null || revision === timer.seen) return;
-    timer.seen = revision;
+    if (revision == null || revision === clock.seen) return;
+    clock.seen = revision;
     paintCrosshair();
   }, 400);
-  timer.seen = 0;
 
   return function dispose() {
     if (disposed) return;
