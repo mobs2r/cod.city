@@ -84,8 +84,25 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     return { fraction: body.fraction, startSolid: false, allSolid: false, normal: [0, 0, 1], contents: 0x2000000, surfaceFlags: 0,
       actor: { id: body.actorId, hitLocation: body.hitLocation } };
   }
+  function shotVisual(shot) {
+    const vec = value => Array.isArray(value) && value.length >= 3 && value.slice(0, 3).every(n => Number.isFinite(n)) ? value.slice(0, 3) : null;
+    const hits = [];
+    for (const hit of Array.isArray(shot?.hits) ? shot.hits : []) {
+      const point = vec(hit?.point);
+      if (!point || hits.length >= 8) continue;
+      hits.push({
+        point,
+        normal: vec(hit.normal) ?? [0, 0, 1],
+        surface: typeof hit.surface === 'string' ? hit.surface.slice(0, 40) : '',
+        material: typeof hit.material === 'string' ? hit.material.slice(0, 80) : '',
+        actor: !!hit.actor,
+        cosmetic: !!hit.cosmetic,
+      });
+    }
+    return { origin: vec(shot?.origin), dir: vec(shot?.dir), hits };
+  }
   function equip(p) {
-    p.inventory = createInventory({ stats, random, trace: request => weaponTrace(p, request), onShot: shot => emit('shot', { player: p.id, weapon: shot.weapon }) });
+    p.inventory = createInventory({ stats, random, trace: request => weaponTrace(p, request), onShot: shot => emit('shot', { player: p.id, weapon: shot.weapon, ...shotVisual(shot) }) });
     p.inventory.give(weapon);
   }
   for (const [index, player] of players.entries()) {

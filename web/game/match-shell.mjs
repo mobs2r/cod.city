@@ -1,4 +1,5 @@
 import { createClientCvars } from './client-cvars.mjs';
+import { noteFeelCvars } from './feel-settings.mjs';
 import { mountDevConsole } from './dev-console.mjs';
 import { mountScoreboard } from './scoreboard.mjs';
 import { mountTeammateMarkers } from './teammate-markers.mjs';
@@ -39,6 +40,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     root.classList.toggle('hud-hidden', cvars.get('cl_drawhud') === 0);
     for (const cross of parent.querySelectorAll('.kino-crosshair, .dedicated-reticle')) cross.style.visibility = cvars.get('cl_crosshair') === 0 ? 'hidden' : '';
     applyCrosshair(doc);
+    noteFeelCvars(cvars.values(), { pointer: !!input?.pointerMode });
   };
   cvars.subscribe(apply); apply();
   const wheel = keyboard ? mountEmoteWheel(root, { play: id => adapter?.playEmote?.(id), slots: () => readEmoteWheel(globalThis.localStorage) }) : null;

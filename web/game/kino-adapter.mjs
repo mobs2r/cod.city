@@ -39,6 +39,7 @@ import { MASK_SHOT } from './kino-weapon.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
 import { cueCityGunshot as cueGunshot, cueCityReload as cueReload } from './cc0-gun-sfx.mjs';
 import { cueCityStrike } from './cc0-impact-sfx.mjs';
+import { noteFootstep } from './feel-audio.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { matchNet } from './match-net.mjs';
 import { createKinoCoop, isKinoCoopNet, TEAM_POWERUP_REASONS } from './kino-coop.mjs';
@@ -239,7 +240,7 @@ export function createKinoAdapter({pillApi=null}={}) {
     const motion = weaponMovement.step(packet, { ...player, ...w }, inventory.current?.stats, dt);
     viewAds=motion.adsBlend;
     renderer?.setViewmodelMotion(motion);
-    if (motion.ladderStep || motion.footstep) cueStep({ retailAudio: audio, alias: motion.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint });
+    if (motion.ladderStep || motion.footstep) { cueStep({ retailAudio: audio, alias: motion.sprint ? SND.gearSprint : SND.gearRun, gunAudio: guns.get(), kind: motion.ladderStep ? 'ladder' : 'foot', sprint: !!motion.sprint }); noteFootstep({ trace: request => clip.trace(request), position: player.position, sprint: !!motion.sprint, ladder: !!motion.ladderStep }); }
     if (motion.landed) audio?.play(SND.gearLand, { volume: .65 });
     const bottle = inventory.bottle;
     if (bottle) {
@@ -687,7 +688,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         if(p.actor){const r=ai?.damageActor(p.actor.actorId,{amount:p.stats.damage,weapon:p.weapon,mod:'MOD_PROJECTILE',hitLocation:p.actor.hitLocation,point:p.origin,...(p.owner&&p.owner!==coop?.localId?{playerId:p.owner}:{})});if(!p.owner||p.owner===coop?.localId){feedback?.hit(r?.killed,p.actor.hitLocation);if(r?.killed)recorder?.kill(p.actor);}else if(r?.killed)coop?.grenadeResult(p.owner,{hits:1,kills:1});}
         blast({weapon:p.weapon,origin:p.origin.map((n,i)=>n+p.normal[i]*2),radius:p.stats.explosionRadius,inner:p.stats.explosionInnerDamage,outer:p.stats.explosionOuterDamage,mod:'MOD_PROJECTILE_SPLASH',owner:p.owner});
       }});
-      inventory = createInventory({ stats, wiiCarry: true, trace: request => shotTrace(request),onProjectile:p=>{projectiles.launch({...p,owner:coop?.localId??null});coop?.projectile({weapon:p.weapon,origin:p.origin,dir:p.dir});}, onShot: shot => { lastShot = shot; debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; cueGunshot({ retailAudio: audio, alias: s?.fireSoundPlayer ?? s?.fireSound, gunAudio: guns.get(), weapon: shot.weapon, local: true }); } });
+      inventory = createInventory({ stats, wiiCarry: true, trace: request => shotTrace(request),onProjectile:p=>{projectiles.launch({...p,owner:coop?.localId??null});coop?.projectile({weapon:p.weapon,origin:p.origin,dir:p.dir});}, onShot: shot => { lastShot = shot; debugFire.shot(shot); renderer?.muzzleFlash(shot.weapon, shot); fire('player_fire', { origin: shot.origin, dir: shot.dir, weapon: shot.weapon }); const s = stats[shot.weapon]?.sounds; cueGunshot({ retailAudio: audio, alias: s?.fireSoundPlayer ?? s?.fireSound, gunAudio: guns.get(), weapon: shot.weapon, local: true }); } });
       inventory.give(START_WEAPON);
       // Mystery Box, power and Pack-a-Punch.
       power = createKinoPower(kinoMap);

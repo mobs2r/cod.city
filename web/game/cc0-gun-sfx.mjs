@@ -3,6 +3,7 @@
 // A clip that has not decoded yet falls through to the synthesized shot.
 // Project: Illicit / cod.city.
 import { cueGunshot, cueReload, gunClass, isSuppressed } from './gun-audio.mjs';
+import { noteGunTail } from './feel-audio.mjs';
 
 const bags = new WeakMap();
 const warming = new WeakMap();
@@ -106,11 +107,15 @@ export function cc0ReloadId(weapon = '') {
 }
 
 export function cueCityGunshot(args = {}) {
-  if (args.alias && args.retailAudio?.has?.(args.alias)) return cueGunshot(args);
-  const id = cc0ShotId(args.weapon, { distant: args.distant === true, suppressed: args.suppressed });
-  const local = args.local !== false;
-  if (id && playClip(args.gunAudio?.context, id, { local, position: local ? null : args.position, volume: local ? 0.7 : 0.45 })) return 'cc0';
-  return cueGunshot(args);
+  let played;
+  if (args.alias && args.retailAudio?.has?.(args.alias)) played = cueGunshot(args);
+  else {
+    const id = cc0ShotId(args.weapon, { distant: args.distant === true, suppressed: args.suppressed });
+    const local = args.local !== false;
+    played = id && playClip(args.gunAudio?.context, id, { local, position: local ? null : args.position, volume: local ? 0.7 : 0.45 }) ? 'cc0' : cueGunshot(args);
+  }
+  if (!args.suppressed && !isSuppressed(args.weapon)) noteGunTail(args);
+  return played;
 }
 
 export function cueCityReload(args = {}) {

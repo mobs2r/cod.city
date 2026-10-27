@@ -60,7 +60,12 @@ function warm(context) {
   return bag;
 }
 
-function playClip(context, id, { local = true, position = null, volume = 0.5 } = {}) {
+let feelBullet = null;
+export function setFeelBulletImpact(handler) {
+  feelBullet = handler && typeof handler.play === 'function' ? handler : null;
+}
+
+function playClip(context, id, { local = true, position = null, volume = 0.5, destination = null, rate = 1 } = {}) {
   if (!context || context.state === 'closed' || failed.has(id)) return false;
   const now = context.currentTime;
   if (now - (lastPlayed.get(context) ?? -1) < 0.05) return false;
@@ -72,6 +77,8 @@ function playClip(context, id, { local = true, position = null, volume = 0.5 } =
     const source = context.createBufferSource(), gain = context.createGain();
     gain.gain.setValueAtTime(volume, context.currentTime);
     source.buffer = ready;
+    if (Number.isFinite(rate) && rate > 0 && rate !== 1) source.playbackRate.value = rate;
+    const out = destination || context.destination;
     if (!local && position) {
       const panner = context.createPanner();
       panner.panningModel = 'equalpower';
@@ -82,8 +89,8 @@ function playClip(context, id, { local = true, position = null, volume = 0.5 } =
       const audio = [position[0], position[2], -position[1]];
       if (panner.positionX) { panner.positionX.value = audio[0]; panner.positionY.value = audio[1]; panner.positionZ.value = audio[2]; }
       else panner.setPosition(...audio);
-      source.connect(gain).connect(panner).connect(context.destination);
-    } else source.connect(gain).connect(context.destination);
+      source.connect(gain).connect(panner).connect(out);
+    } else source.connect(gain).connect(out);
     source.start();
     return true;
   } catch {
@@ -130,15 +137,20 @@ export function cueCityStrike({ retailAudio, gunAudio, weapon = '', hit = null, 
   const actor = !!hit?.actor;
   if (isMelee) {
     const alias = retailAlias(retailAudio, [sounds?.meleeSwipeSoundPlayer, sounds?.meleeImpactSoundPlayer]);
-    if (alias) { retailAudio.play(alias, { position: hit?.point ?? null, volume: 0.55 }); return 'retail'; }
+    if (alias) { retailAudio.play(alias, { position: hit?.point ?? null, volume: 0.55 }); feelBullet?.claim?.(hit); return 'retail'; }
   } else if (!actor) {
     const alias = retailAlias(retailAudio, SURFACE_ALIASES[surface] || SURFACE_ALIASES.metal);
-    if (alias) { retailAudio.play(alias, { position: hit?.point ?? null, volume: 0.62 }); return 'retail'; }
+    if (alias) { retailAudio.play(alias, { position: hit?.point ?? null, volume: 0.62 }); feelBullet?.claim?.(hit); return 'retail'; }
+    if (feelBullet?.play?.(hit)) return 'feel';
   } else return 'silent';
   if (isMelee && !hit) return 'silent';
   const id = strikeClipId({ melee: isMelee, weapon: hit?.weapon || weapon, surface, actor });
   if (!id) return 'silent';
   const local = !hit?.point;
-  if (playClip(gunAudio?.context, id, { local, position: local ? null : hit.point, volume: isMelee ? 0.55 : 0.42 })) return 'cc0';
+  if (playClip(gunAudio?.context, id, { local, position: local ? null : hit.point, volume: isMelee ? 0.55 : 0.42 })) { feelBullet?.claim?.(hit); return 'cc0'; }
   return 'silent';
+}
+
+export function playCityImpact(context, id, options) {
+  return playClip(context, id, options);
 }

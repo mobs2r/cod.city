@@ -20,6 +20,19 @@ export const CVAR_DEFS = Object.freeze([
   { name: 'cl_showscores', kind: 'bool', fallback: 0, help: 'Keep the scoreboard open. Tab still holds it.' },
   { name: 'cl_invert_mouse', kind: 'bool', fallback: 0, help: 'Invert mouse pitch.' },
   { name: 'developer', kind: 'bool', fallback: 0, help: 'Print cvar changes in the console.' },
+  { name: 'r_quality', kind: 'float', min: 0, max: 2, fallback: 1, help: 'Picture quality. 0 low, 1 auto, 2 high. Low skips bloom, antialiasing, shells, and reverb.' },
+  { name: 'r_postprocess', kind: 'bool', fallback: 1, help: 'Filmic colour grade and vignette. Off while quality is low.' },
+  { name: 'r_bloom', kind: 'bool', fallback: 1, help: 'Soft glow on muzzle flash and bright lights.' },
+  { name: 'r_aa', kind: 'float', min: 0, max: 2, fallback: 1, help: 'Edge smoothing. 0 off, 1 FXAA, 2 SMAA. Off while quality is low.' },
+  { name: 'r_vignette', kind: 'bool', fallback: 1, help: 'Darken the corners a little.' },
+  { name: 'r_impacts', kind: 'bool', fallback: 1, help: 'Bullet hole decals and impact sounds.' },
+  { name: 'r_particles', kind: 'bool', fallback: 1, help: 'Dust, sparks, and splinters. Off while quality is low.' },
+  { name: 'r_tracers', kind: 'bool', fallback: 1, help: 'Bullet tracers.' },
+  { name: 'r_shells', kind: 'bool', fallback: 1, help: 'Ejected shells. Off while quality is low.' },
+  { name: 'r_camkick', kind: 'bool', fallback: 1, help: 'Visual camera kick. Shots still land on the crosshair. Off for the Wii pointer.' },
+  { name: 'r_muzzle', kind: 'bool', fallback: 1, help: 'Muzzle flash sprite and light pop.' },
+  { name: 'snd_feel', kind: 'bool', fallback: 1, help: 'Extra impact, hit marker, footstep, and gun-tail layer.' },
+  { name: 'snd_reverb', kind: 'bool', fallback: 1, help: 'Distance reverb on the gun tail. Off while quality is low.' },
 ]);
 const BY_NAME = new Map(CVAR_DEFS.map(def => [def.name, def]));
 

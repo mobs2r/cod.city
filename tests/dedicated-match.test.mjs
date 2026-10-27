@@ -26,6 +26,18 @@ test('inputs cannot advance time, replay, teleport, or speed movement by floodin
   assert.equal(m.receipt(), null);
 });
 
+test('a shot event keeps the ray and the rewound hit for tracers and impacts', async () => {
+  const m = await make();
+  m.input('p1', { seq: 0, fire: true, viewTick: 0 });
+  m.step();
+  const shot = m.takeEvents().find(e => e.type === 'shot');
+  assert.equal(shot.player, 'p1');
+  assert.equal(shot.weapon, 'test_rifle');
+  assert.equal(shot.origin.length, 3);
+  assert.equal(shot.dir.length, 3);
+  assert.equal(shot.hits.some(hit => hit.actor && hit.point.length === 3), true);
+});
+
 test('shared weapon cadence and traces own damage, deaths, ammo and respawns', async () => {
   const m = await make();
   m.input('p1', { seq: 0, fire: true }); m.step();

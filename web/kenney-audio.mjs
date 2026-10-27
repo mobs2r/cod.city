@@ -59,6 +59,12 @@ export function startKenney(context, id, { volume, destination, loop = false, pl
     source.loop = loop === true;
     if (Number.isFinite(playbackRate) && playbackRate > 0) source.playbackRate.setValueAtTime(playbackRate, context.currentTime);
     source.connect(gain).connect(destination || context.destination);
+    try {
+      source.addEventListener('ended', () => {
+        try { source.disconnect(); } catch { /* already stopped */ }
+        try { gain.disconnect(); } catch { /* already stopped */ }
+      });
+    } catch { /* the clip still plays if the source cannot listen */ }
     source.start();
     return source;
   } catch {
