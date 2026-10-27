@@ -1,0 +1,716 @@
+{
+  "schema": 1,
+  "license": "CC0-1.0",
+  "credit": "Kenney (kenney.nl)",
+  "project": "Illicit / cod.city",
+  "aliases": {
+    "melee": "hurt"
+  },
+  "sources": [
+    {
+      "zip": "kenney_interface-sounds.zip",
+      "sha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "zip": "kenney_ui-audio.zip",
+      "sha256": "946fc23a63d535d693eb31b2eabb80c8c28d6351e2186b344ceb71b2cb1d5eb6"
+    },
+    {
+      "zip": "kenney_impact-sounds.zip",
+      "sha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "zip": "kenney_sci-fi-sounds.zip",
+      "sha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04"
+    },
+    {
+      "zip": "kenney_rpg-audio.zip",
+      "sha256": "6dbeaf8544da958d8f2adcb4a4a4b76c1ade34a05f8ab9edccd327da7375f38b"
+    },
+    {
+      "zip": "kenney_digital-audio.zip",
+      "sha256": "24e6ce28b76a6d8c89cff4d331e0965ff5c3de8a73c612028e9d363cc64e4f06"
+    },
+    {
+      "zip": "kenney_voiceover-pack.zip",
+      "sha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "zip": "kenney_music-jingles.zip",
+      "sha256": "b729ba57959bd58793d2c5cafa348aaf2655d354f3da35ec4729e03ec77197b8"
+    }
+  ],
+  "files": [
+    {
+      "id": "hover",
+      "group": "menu",
+      "file": "tick_004.ogg",
+      "bytes": 5031,
+      "sha256": "0253d5f7d8d2afbbc370eac2a4539bb844239f0c98343e516d376b137c06d27c",
+      "license": "CC0-1.0",
+      "source": "kenney_interface-sounds.zip",
+      "sourcePath": "Audio/tick_004.ogg",
+      "sourceZipSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "click",
+      "group": "menu",
+      "file": "click1.ogg",
+      "bytes": 4983,
+      "sha256": "59175ac17cd49a68dd736285738441287636112a84a6f7ce0d89921bda5a5360",
+      "license": "CC0-1.0",
+      "source": "kenney_ui-audio.zip",
+      "sourcePath": "Audio/click1.ogg",
+      "sourceZipSha256": "946fc23a63d535d693eb31b2eabb80c8c28d6351e2186b344ceb71b2cb1d5eb6"
+    },
+    {
+      "id": "back",
+      "group": "menu",
+      "file": "back_001.ogg",
+      "bytes": 6997,
+      "sha256": "07db973f79f6ae0f2edc34561e7592e24d0577455919fb602cb8ecc0da991dcf",
+      "license": "CC0-1.0",
+      "source": "kenney_interface-sounds.zip",
+      "sourcePath": "Audio/back_001.ogg",
+      "sourceZipSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "maximize",
+      "group": "menu",
+      "file": "maximize_001.ogg",
+      "bytes": 12111,
+      "sha256": "fd3e75e1de2f2fda90aceeacaeb0427ac8bddd3b07a6ce2a8f9ba923df3771f9",
+      "license": "CC0-1.0",
+      "source": "kenney_interface-sounds.zip",
+      "sourcePath": "Audio/maximize_001.ogg",
+      "sourceZipSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "error",
+      "group": "menu",
+      "file": "error_001.ogg",
+      "bytes": 7373,
+      "sha256": "46e67425d16339772e8d328fb36a49426c9467418686e11beeb71ff84b0f6433",
+      "license": "CC0-1.0",
+      "source": "kenney_interface-sounds.zip",
+      "sourcePath": "Audio/error_001.ogg",
+      "sourceZipSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "confirm",
+      "group": "menu",
+      "file": "confirmation_001.ogg",
+      "bytes": 8968,
+      "sha256": "063564703b6094d70718a3e787a55cc9141611e4ecd6b6637f8828f79b4a8c3a",
+      "license": "CC0-1.0",
+      "source": "kenney_interface-sounds.zip",
+      "sourcePath": "Audio/confirmation_001.ogg",
+      "sourceZipSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "glitch",
+      "group": "menu",
+      "file": "glitch_001.ogg",
+      "bytes": 5121,
+      "sha256": "da78c642bbd95da2c364ed0e991ebbfc5a4c0d281165d932b5819e0dd31a39d2",
+      "license": "CC0-1.0",
+      "source": "kenney_interface-sounds.zip",
+      "sourcePath": "Audio/glitch_001.ogg",
+      "sourceZipSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "scroll",
+      "group": "menu",
+      "file": "scroll_001.ogg",
+      "bytes": 21633,
+      "sha256": "320c6aafb2c7a503eae508dc443b72d7f7c0a317bfd16813157ed400cd04cf16",
+      "license": "CC0-1.0",
+      "source": "kenney_interface-sounds.zip",
+      "sourcePath": "Audio/scroll_001.ogg",
+      "sourceZipSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "drop",
+      "group": "menu",
+      "file": "drop_001.ogg",
+      "bytes": 5859,
+      "sha256": "692ee3a6f1821402ca649ff735bee9591dc4846c8098fc7d6a90fd15fa57c1af",
+      "license": "CC0-1.0",
+      "source": "kenney_interface-sounds.zip",
+      "sourcePath": "Audio/drop_001.ogg",
+      "sourceZipSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "shot",
+      "group": "game",
+      "file": "impactMetal_heavy_002.ogg",
+      "bytes": 5634,
+      "sha256": "b914c8f1eb7c0f34bb165d7c77f4be0351f6be0660c13c53e65424e262e2c093",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/impactMetal_heavy_002.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "ray",
+      "group": "game",
+      "file": "laserSmall_000.ogg",
+      "bytes": 7286,
+      "sha256": "72b589eadd41781257ac859e4f4d030222e623390e4a1a83f6d05329a6e026f1",
+      "license": "CC0-1.0",
+      "source": "kenney_sci-fi-sounds.zip",
+      "sourcePath": "Audio/laserSmall_000.ogg",
+      "sourceZipSha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04"
+    },
+    {
+      "id": "thunder",
+      "group": "game",
+      "file": "lowFrequency_explosion_001.ogg",
+      "bytes": 9408,
+      "sha256": "cdda50600a4928f2f1b8371224d53c171ac799c1cf2c30b11999508985250b3b",
+      "license": "CC0-1.0",
+      "source": "kenney_sci-fi-sounds.zip",
+      "sourcePath": "Audio/lowFrequency_explosion_001.ogg",
+      "sourceZipSha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04"
+    },
+    {
+      "id": "reload",
+      "group": "game",
+      "file": "beltHandle1.ogg",
+      "bytes": 10820,
+      "sha256": "2ef665bd8b65dbe669f4560be38a6d8f04a162e618b15a49e3e71b58e558aab0",
+      "license": "CC0-1.0",
+      "source": "kenney_rpg-audio.zip",
+      "sourcePath": "Audio/beltHandle1.ogg",
+      "sourceZipSha256": "6dbeaf8544da958d8f2adcb4a4a4b76c1ade34a05f8ab9edccd327da7375f38b"
+    },
+    {
+      "id": "hit",
+      "group": "game",
+      "file": "highUp.ogg",
+      "bytes": 6135,
+      "sha256": "cbc1c3c7ccf5d7903818144a4c3f5b2ed2385095792f29d8d7c76360ba4fa559",
+      "license": "CC0-1.0",
+      "source": "kenney_digital-audio.zip",
+      "sourcePath": "Audio/highUp.ogg",
+      "sourceZipSha256": "24e6ce28b76a6d8c89cff4d331e0965ff5c3de8a73c612028e9d363cc64e4f06"
+    },
+    {
+      "id": "hurt",
+      "group": "game",
+      "file": "impactPunch_medium_000.ogg",
+      "bytes": 8800,
+      "sha256": "486988aa2d6440ffc4c62a0e8ccf3c23673ba84424bd4723378d451b7255eb5c",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/impactPunch_medium_000.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "buy",
+      "group": "game",
+      "file": "handleCoins2.ogg",
+      "bytes": 13094,
+      "sha256": "4b857968d64f9ac9336a10ffac6694d7547e1f01566ad6857b30bc8db3ee6c32",
+      "license": "CC0-1.0",
+      "source": "kenney_rpg-audio.zip",
+      "sourcePath": "Audio/handleCoins2.ogg",
+      "sourceZipSha256": "6dbeaf8544da958d8f2adcb4a4a4b76c1ade34a05f8ab9edccd327da7375f38b"
+    },
+    {
+      "id": "round",
+      "group": "game",
+      "file": "powerUp2.ogg",
+      "bytes": 5577,
+      "sha256": "83786b43d828a399e14ac20604b63a60ca05385977f5477d00304c2adc696204",
+      "license": "CC0-1.0",
+      "source": "kenney_digital-audio.zip",
+      "sourcePath": "Audio/powerUp2.ogg",
+      "sourceZipSha256": "24e6ce28b76a6d8c89cff4d331e0965ff5c3de8a73c612028e9d363cc64e4f06"
+    },
+    {
+      "id": "target",
+      "group": "game",
+      "file": "impactBell_heavy_004.ogg",
+      "bytes": 6529,
+      "sha256": "49fe4fafa2001bd0d312976796824571ca8429851f285997e1327d17bb34fd00",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/impactBell_heavy_004.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "voice-1",
+      "group": "voice",
+      "file": "voice-1.ogg",
+      "bytes": 7331,
+      "sha256": "58ecc2a3d1528f75ee74d1fed84586afbafce5134a27e1ba1dcc3dcd42074d4d",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/1.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-2",
+      "group": "voice",
+      "file": "voice-2.ogg",
+      "bytes": 7352,
+      "sha256": "9a1577f2e8f3ca95d959bf542553aceb69c4a4d6872d21e862dbf30992472454",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/2.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-3",
+      "group": "voice",
+      "file": "voice-3.ogg",
+      "bytes": 8228,
+      "sha256": "83de2bbeae91edb680df856a947a7f781a737bc20702ebe29acd388541e68b62",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/3.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-4",
+      "group": "voice",
+      "file": "voice-4.ogg",
+      "bytes": 8122,
+      "sha256": "2f42f3f53c59e3bf9c04a1f0e80911b706a1928462b2c4f255b0510fae71a770",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/4.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-5",
+      "group": "voice",
+      "file": "voice-5.ogg",
+      "bytes": 8242,
+      "sha256": "d1722ed4735469edf5271f8b578e331e9a54f9a62e3e8162591a1b54b65a4630",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/5.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-6",
+      "group": "voice",
+      "file": "voice-6.ogg",
+      "bytes": 8716,
+      "sha256": "5a80c1af8ee5e6ed0e90406cca5012b129571068918b86c2248891ced1409231",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/6.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-7",
+      "group": "voice",
+      "file": "voice-7.ogg",
+      "bytes": 8860,
+      "sha256": "814fbcff692186336a01e4bba085b8fbd6273993c639f1f8657ef723ccbdd918",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/7.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-8",
+      "group": "voice",
+      "file": "voice-8.ogg",
+      "bytes": 7240,
+      "sha256": "17c1ee85df6e488cda27fa983968b5ebfe62b4ee830402332d90cc4c650a40a0",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/8.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-9",
+      "group": "voice",
+      "file": "voice-9.ogg",
+      "bytes": 7407,
+      "sha256": "b4af936b4a8d5b89483373119bd304eee7091b9fd42edbb2d31fbb782f3901e5",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/9.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-10",
+      "group": "voice",
+      "file": "voice-10.ogg",
+      "bytes": 7849,
+      "sha256": "cc322a3a06323264862301664dcfd4e0dc53d27f65d5717d2d3977f62be433b4",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/10.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-round",
+      "group": "voice",
+      "file": "voice-round.ogg",
+      "bytes": 7918,
+      "sha256": "8af1256ac2ab1a917e71a60c7593ef6b2b59b789a2d021de5df6e1e86d060e5c",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/round.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-ready",
+      "group": "voice",
+      "file": "voice-ready.ogg",
+      "bytes": 7644,
+      "sha256": "64e189a22bcf6768a46d34bdade886e7698502d1e2864a9407c29638199c5f1c",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/ready.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-set",
+      "group": "voice",
+      "file": "voice-set.ogg",
+      "bytes": 7085,
+      "sha256": "bf1995b0ea70de3c8c1c3a64e52abc9d841f13f614e93b6a79406ad94752baca",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/set.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-go",
+      "group": "voice",
+      "file": "voice-go.ogg",
+      "bytes": 7537,
+      "sha256": "35c7b85d74935a2718e067ba26cdddbb114ccea23fa7253ad2586a9065f1bec1",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/go.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-hurry",
+      "group": "voice",
+      "file": "voice-hurry.ogg",
+      "bytes": 7779,
+      "sha256": "f5b03e3c048fa951ab41be56b4441e3714c44e98e3f33327a065692c1e8c9411",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/hurry_up.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-final",
+      "group": "voice",
+      "file": "voice-final.ogg",
+      "bytes": 9952,
+      "sha256": "0b0841531f750dd6dcfb40a52eddbe51d0097f4a976a523e559c11a1d48aad6d",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/final_round.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-time",
+      "group": "voice",
+      "file": "voice-time.ogg",
+      "bytes": 9289,
+      "sha256": "4dec7ee8c5d797fd5ef80ce43445ecca13457ce14a9802b3452826d771850b6f",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/time_over.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-win",
+      "group": "voice",
+      "file": "voice-win.ogg",
+      "bytes": 9533,
+      "sha256": "21ee1909734144ee0ad29fbdf8eda5c06fd360862f46ab89234d2d23af3fdead",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/you_win.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-lose",
+      "group": "voice",
+      "file": "voice-lose.ogg",
+      "bytes": 11538,
+      "sha256": "6544b106f384eea4dd4c3e885b708c0b2781311381db317527d47118ed15a0c0",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/you_lose.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-over",
+      "group": "voice",
+      "file": "voice-over.ogg",
+      "bytes": 11850,
+      "sha256": "cfa5557052e6ee604fe53925ef79edc2901f7c8288f51a7429b1cabab4da311d",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/game_over.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-level",
+      "group": "voice",
+      "file": "voice-level.ogg",
+      "bytes": 8599,
+      "sha256": "a8f24cc9397f943d5c16244bac4f79338355f620a66b7c41088c0c46017779eb",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/level_up.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-record",
+      "group": "voice",
+      "file": "voice-record.ogg",
+      "bytes": 10900,
+      "sha256": "ec6af44ac1ed9af043ce3b460ebf31fcf0f7ee88d296d21c94794439f1ef2080",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/new_highscore.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-mission-won",
+      "group": "voice",
+      "file": "voice-mission-won.ogg",
+      "bytes": 11493,
+      "sha256": "e6afa79a7e648291280d57454d7d09091c5a5af8b5865c9087bac233c567adb0",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/mission_completed.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-mission-lost",
+      "group": "voice",
+      "file": "voice-mission-lost.ogg",
+      "bytes": 10178,
+      "sha256": "294f2ae0df520a5e669bd2c4b5e070c457a05a2593bf60aa56a6f9d793a8f105",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/mission_failed.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-reloading",
+      "group": "voice",
+      "file": "voice-reloading.ogg",
+      "bytes": 8972,
+      "sha256": "0f6a6336b0bda452e84f691faf1f4abf706125cbefd799752db1d57f45dbe52d",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/war_reloading.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-grenade",
+      "group": "voice",
+      "file": "voice-grenade.ogg",
+      "bytes": 11582,
+      "sha256": "f4134f3c3dd2572906c4d0832d4014c5983b2b8725d045563fcfc67ecfed1e3a",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/war_fire_in_the_hole.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-destroyed",
+      "group": "voice",
+      "file": "voice-destroyed.ogg",
+      "bytes": 11668,
+      "sha256": "c247516343dad0eb8df3402c2be0377f4abc1d555a6e9d6a51d17e59ceb98ea3",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/war_target_destroyed.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-cover",
+      "group": "voice",
+      "file": "voice-cover.ogg",
+      "bytes": 7230,
+      "sha256": "3f0db8b18a7f0d93dc7d8c0baea556886f3f23aa4fd2b15b284a16c0b96da5dd",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/war_cover_me.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "voice-go-go",
+      "group": "voice",
+      "file": "voice-go-go.ogg",
+      "bytes": 9655,
+      "sha256": "f8ca2d8e7713a471e9b5ad16806d4ad726c6ad76d6c70d64ccb73735b416dc40",
+      "license": "CC0-1.0",
+      "source": "kenney_voiceover-pack.zip",
+      "sourcePath": "Male/war_go_go_go.ogg",
+      "sourceZipSha256": "a5194df2f05f7ec439a8d4c1a7c20ba12ffe700d363a0733ae6fa826846af458"
+    },
+    {
+      "id": "jingle-clear",
+      "group": "jingle",
+      "file": "jingles_NES14.ogg",
+      "bytes": 11717,
+      "sha256": "d1ccfd0aa466abe7240e7fb011390513c244884288b98366799bc763c6cff62d",
+      "license": "CC0-1.0",
+      "source": "kenney_music-jingles.zip",
+      "sourcePath": "Audio/8-Bit jingles/jingles_NES14.ogg",
+      "sourceZipSha256": "b729ba57959bd58793d2c5cafa348aaf2655d354f3da35ec4729e03ec77197b8"
+    },
+    {
+      "id": "jingle-perk",
+      "group": "jingle",
+      "file": "jingles_HIT16.ogg",
+      "bytes": 8445,
+      "sha256": "8b17f8af468e06cc158d5afb3853fde2e4baf9dc072b7f65b9a0fe8cb083ef2c",
+      "license": "CC0-1.0",
+      "source": "kenney_music-jingles.zip",
+      "sourcePath": "Audio/Hit jingles/jingles_HIT16.ogg",
+      "sourceZipSha256": "b729ba57959bd58793d2c5cafa348aaf2655d354f3da35ec4729e03ec77197b8"
+    },
+    {
+      "id": "jingle-over",
+      "group": "jingle",
+      "file": "jingles_STEEL09.ogg",
+      "bytes": 11145,
+      "sha256": "6eba3198a05a3388be4a1edc2d11135ac2b924d8418704e94636d3e0af3c2854",
+      "license": "CC0-1.0",
+      "source": "kenney_music-jingles.zip",
+      "sourcePath": "Audio/Steel jingles/jingles_STEEL09.ogg",
+      "sourceZipSha256": "b729ba57959bd58793d2c5cafa348aaf2655d354f3da35ec4729e03ec77197b8"
+    },
+    {
+      "id": "foot-concrete-a",
+      "group": "foot",
+      "file": "footstep_concrete_000.ogg",
+      "bytes": 5808,
+      "sha256": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/footstep_concrete_000.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "foot-concrete-b",
+      "group": "foot",
+      "file": "footstep_concrete_001.ogg",
+      "bytes": 6308,
+      "sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/footstep_concrete_001.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "foot-wood-a",
+      "group": "foot",
+      "file": "footstep_wood_000.ogg",
+      "bytes": 5949,
+      "sha256": "5f1c252942a220d658121bd9417448cd19649ded9fff2ff15f6e50899373ce8e",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/footstep_wood_000.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "foot-wood-b",
+      "group": "foot",
+      "file": "footstep_wood_001.ogg",
+      "bytes": 5929,
+      "sha256": "e4f68e1c9fd55b4dc8ca89ed2bbab6f200171bc54bdc18aa96b80d8e7336f462",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/footstep_wood_001.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "foot-grass-a",
+      "group": "foot",
+      "file": "footstep_grass_004.ogg",
+      "bytes": 7800,
+      "sha256": "086fd4ab3546a507ea5f5c759a9a10e535c95ade13705c238bc0eeffd7d4e8ba",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/footstep_grass_004.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "foot-grass-b",
+      "group": "foot",
+      "file": "footstep_grass_003.ogg",
+      "bytes": 8129,
+      "sha256": "0546e1d8ab2def714425701a18bd34c5ee2794b12e858e5b595aabcf38a34137",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/footstep_grass_003.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "foot-carpet-a",
+      "group": "foot",
+      "file": "footstep_carpet_000.ogg",
+      "bytes": 6353,
+      "sha256": "b9524658b52a99a20590f8feefc103088637fd13ea8ec35811aee785e1f2f330",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/footstep_carpet_000.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "foot-carpet-b",
+      "group": "foot",
+      "file": "footstep_carpet_001.ogg",
+      "bytes": 6411,
+      "sha256": "9af3c3f76705107339e72036e4053bdca3eaa50ad31c8c929f42ce8d40e5d781",
+      "license": "CC0-1.0",
+      "source": "kenney_impact-sounds.zip",
+      "sourcePath": "Audio/footstep_carpet_001.ogg",
+      "sourceZipSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    },
+    {
+      "id": "bed",
+      "group": "menu",
+      "file": "computerNoise_000.ogg",
+      "bytes": 119024,
+      "sha256": "1527944e16eb14b48ee03fe3e7ce6aae94262833a4e1f83928d451a7414fe4e1",
+      "license": "CC0-1.0",
+      "source": "kenney_sci-fi-sounds.zip",
+      "sourcePath": "Audio/computerNoise_000.ogg",
+      "sourceZipSha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04"
+    },
+    {
+      "id": "door-open",
+      "group": "menu",
+      "file": "doorOpen_000.ogg",
+      "bytes": 19616,
+      "sha256": "5b7e07eccd4413ad9ef3720c2d14f9cc699f4c50111e9b2f48bd60e6f1a164c3",
+      "license": "CC0-1.0",
+      "source": "kenney_sci-fi-sounds.zip",
+      "sourcePath": "Audio/doorOpen_000.ogg",
+      "sourceZipSha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04"
+    },
+    {
+      "id": "door-close",
+      "group": "menu",
+      "file": "doorClose_000.ogg",
+      "bytes": 20369,
+      "sha256": "c9134651ebbd7c016f90393aee495ff8120bd343bb7569b689a7506987ebd6c2",
+      "license": "CC0-1.0",
+      "source": "kenney_sci-fi-sounds.zip",
+      "sourcePath": "Audio/doorClose_000.ogg",
+      "sourceZipSha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04"
+    }
+  ]
+}

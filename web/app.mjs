@@ -47,6 +47,8 @@ import { mountXpFeedback } from './game/xp-feedback.mjs';
 import { challengeRows, prestigeReady, weaponRank } from './game/progression.mjs';
 import { playerUnlocks } from './player-unlocks.mjs';
 import { mountLockerMenu } from './locker-menu.mjs';
+import { playKenney } from './kenney-audio.mjs';
+import { createVoiceBoard } from './kenney-voice.mjs';
 
 const $ = selector => document.querySelector(selector);
 const LAUNCH_TIMEOUT_MS = 180000; // native loads take ~10-40 s; past this the launch is reported as stalled
@@ -81,14 +83,33 @@ const initialMaps = {
   survival: [{ id: 'SM8E52:mp_underground', mapId: 'mp_underground', source: 'SM8E52', name: 'Underground (coming soon)' }],
   coop: SOURCES.map(source => ({ id: source.discId + ':campaign', mapId: 'campaign', source: source.discId, name: source.title })),
 };
-let audio, lastClickSound = -Infinity;
-function clickSound() {
-  const now = performance.now();
-  if (now - lastClickSound < 50) return; // One sound per action, including programmatic menu handlers.
-  lastClickSound = now;
+let audio, lastClickSound = -Infinity, uiPointer = null, swallowClicksUntil = 0, countdownCue = null;
+function menuContext() {
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)();
     audio.resume().catch(() => {});
+    return audio;
+  } catch { return null; }
+}
+const menuVoice = createVoiceBoard(menuContext);
+function syncHomeBed() {
+  const body = document.body.classList;
+  menuVoice.bed(state.entered && !body.contains('in-match') && !body.contains('match-loading') && !body.contains('in-game'));
+}
+new MutationObserver(syncHomeBed).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+const uiClipAt = new Map();
+const MENU_SFX = new Set(['hover', 'click', 'back', 'maximize', 'error', 'confirm', 'glitch', 'scroll', 'drop']);
+function menuSfxKind(explicit) {
+  const marked = uiPointer?.target?.closest?.('[data-sfx]')?.dataset.sfx;
+  uiPointer = null;
+  if (MENU_SFX.has(explicit)) return explicit;
+  return MENU_SFX.has(marked) ? marked : 'click';
+}
+function playOrSynth(kind) {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume().catch(() => {});
+    if (playKenney(audio, kind)) return;
     const oscillator = audio.createOscillator(), volume = audio.createGain();
     oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(720, audio.currentTime);
     oscillator.frequency.exponentialRampToValueAtTime(360, audio.currentTime + .045);
@@ -96,14 +117,39 @@ function clickSound() {
     oscillator.connect(volume).connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + .07);
   } catch { /* A blocked sound device must never block navigation. */ }
 }
+function clickSound() {
+  const now = performance.now();
+  if (!arguments[0] && now < swallowClicksUntil) { uiPointer = null; return; }
+  if (now - lastClickSound < 50) { uiPointer = null; return; } // One sound per action, including programmatic menu handlers.
+  lastClickSound = now;
+  const kind = menuSfxKind(arguments[0]);
+  if (now - (uiClipAt.get(kind) ?? -Infinity) < 50) return;
+  uiClipAt.set(kind, now);
+  playOrSynth(kind);
+}
+function uiClip(kind) {
+  if (!MENU_SFX.has(kind)) return;
+  const now = performance.now();
+  if (now - (uiClipAt.get(kind) ?? -Infinity) < 50) return;
+  uiClipAt.set(kind, now);
+  playOrSynth(kind);
+}
+function swallowClick() { swallowClicksUntil = performance.now() + 120; }
 document.addEventListener('click', event => {
-  if (event.target.closest?.('button:not(:disabled),a[href]')) clickSound();
+  if (event.target.closest?.('button:not(:disabled),a[href],[data-sfx]')) { uiPointer = event; clickSound(); }
 }, { capture: true });
+document.addEventListener('pointerover', event => {
+  if (event.pointerType === 'touch' || document.body.classList.contains('moving-channel')) return;
+  const el = event.target.closest?.('button:not(:disabled),a[href],[role="button"]');
+  if (!el || el.contains(event.relatedTarget)) return;
+  uiClip('hover');
+});
 const bootPortal = mountBootPortal({
   splash: $('#boot-screen'), shell: $('#game-shell'), button: $('#enter-city'), signal: $('#boot-signal'),
   onStart: clickSound,
   onEntered() {
     state.entered = true;
+    syncHomeBed();
     $('#mode-list').querySelector('[data-mode]')?.focus({ preventScroll: true });
   },
 });
@@ -112,6 +158,7 @@ const channels = mountChannels($('#mode-list'), {
   accessible: id => modeOpen(id),
   lockedLabel: () => 'Sign in with the required discs to unlock',
   announce: message => { $('#channel-announcement').textContent = message; },
+  onSfx: uiClip, swallowClick,
 });
 channels.render(HOME_CHANNELS);
 document.addEventListener('error', event => {
@@ -121,11 +168,13 @@ document.addEventListener('error', event => {
 function showDialog(id, trigger) {
   clickSound();
   const dialog = document.getElementById(id);
+  const opening = !dialog.open;
   dialog.returnFocus = trigger ?? document.activeElement;
   dialog.returnFocusID = dialog.returnFocus?.id;
   dialog.returnChannel = dialog.returnFocus?.dataset?.mode;
-  if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); }
+  if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); uiClip('glitch'); }
   if (!dialog.open) dialog.showModal();
+  if (opening) menuVoice.door(true);
   dialog.style.setProperty('--dialog-height', dialog.clientHeight + 'px');
   if (document.activeElement === dialog || !dialog.contains(document.activeElement)) dialog.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled)')?.focus({ preventScroll: true });
 }
@@ -153,6 +202,7 @@ const dialogSizing = new ResizeObserver(entries => { for (const { target } of en
 dialogs.forEach(dialog => dialogSizing.observe(dialog));
 for (const dialog of dialogs) {
   dialog.addEventListener('close', () => {
+    menuVoice.door(false);
     const trigger = dialog.returnFocus?.isConnected ? dialog.returnFocus : dialog.returnChannel ? $('#mode-list').querySelector('[data-mode="' + dialog.returnChannel + '"]') : document.getElementById(dialog.returnFocusID);
     trigger?.focus({ preventScroll: true });
   });
@@ -249,8 +299,11 @@ function careerMarkup() {
   return '<section class="career-panel"><h2>Career</h2>' + prestige + (weapons ? '<ul>' + weapons + '</ul>' : '<p>Weapon levels start with your first elimination.</p>') + (done.length ? '<p>Unlocked: ' + done.join(', ') + '</p>' : '') + (open.length ? '<p>' + open.join(' · ') + '</p>' : '') + button + '</section>';
 }
 function settleAndReport(result) {
+  const same = result?.mode === 'zombies' ? (state.profile?.zombieRecords ?? []).filter(row => row.map === result.map && row.partySize === (result.partySize || 1)) : [];
+  const prior = same.reduce((best, row) => Math.max(best, row.rounds || 0), 0);
   const settled = settleMatch(state.profile, result);
   state.profile = settled.profile;
+  if (result?.mode === 'zombies' && result.completed && !settled.receipt.duplicate && !settled.receipt.assisted && result.rounds > prior) menuVoice.line('record');
   channels.render(HOME_CHANNELS);
   const receipt = { ...settled.receipt, saved: persistProfile() };
   if (state.account?.verified) { receipt.account = 'saving'; void saveAccountResult(result); }
@@ -488,7 +541,7 @@ function renderModeView() {
 // Find Match -> main -> channel banner (DiRECTOR has no banner or Find Match screen, so its
 // main screen closes the menu).
 function menuBack() {
-  clickSound();
+  clickSound('back');
   if (state.menuOverlay) {
     state.menuOverlay = state.menuOverlay === 'clan' ? 'social' : null; state.socialNote = '';
     renderModeView(); focusCodMenu($('#mode-view')); return;
@@ -570,7 +623,13 @@ matchmaking.subscribe(mm => {
     if (mm.matchId === state.netMatch) { const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host})=>({id,name,team,role,host}))); }
   }
   const inMenu = $('#mode-dialog').open && ['lobby', 'reserved'].includes(state.modePage);
-  if ((mm.signInRequired || mm.unavailable) && state.menuScreen === 'searching') state.menuScreen = 'notice';
+  if (mm.phase === 'lobby' && mm.countdown != null && mm.countdown !== countdownCue) {
+    countdownCue = mm.countdown;
+    if (mm.countdown === 3) menuVoice.line('ready');
+    else if (mm.countdown === 2) menuVoice.line('set');
+    else if (mm.countdown === 1) menuVoice.line('go');
+  } else if (mm.phase !== 'lobby') countdownCue = null;
+  if ((mm.signInRequired || mm.unavailable) && state.menuScreen === 'searching') { if (mm.signInRequired) uiClip('error'); state.menuScreen = 'notice'; }
   if (mm.phase === 'lobby' && state.menuScreen === 'searching') state.menuScreen = 'lobby';
   if (mm.phase === 'starting' && !state.launching && !state.session && !state.netMatch) {
     {
@@ -605,7 +664,7 @@ function endNetMatch() {
   if (wasDedicated || matchmaking.state.phase !== 'idle') matchmaking.leave();
 }
 async function launchMode(mode) {
-  if (!modeOpen(mode)) { openProfile(); return; }
+  if (!modeOpen(mode)) { uiClip('error'); openProfile(); return; }
   if (state.launching || !availability(mode).available || (!state.netMatch && comingSoon(mode))) return;
   state.launching = true; renderModeView();
   const menuWasOpen = $('#mode-dialog').open;
@@ -765,11 +824,11 @@ function renderProfile() {
   const rank = currentRank(), entry = state.profile.classes[state.editingClass];
   const locked = !unlocks().classes;
   const identityLabel = devAccount() ? '2iLL · LOCAL DEV ACCOUNT' : 'iLL · PLAYER PROFILE';
-  $('#profile-view').innerHTML = '<header class="city-dialog-head"><div><small>' + identityLabel + '</small><h1>' + escapeHTML(state.profile.name) + '</h1></div><button data-close="profile-dialog" aria-label="Close profile">×</button></header><nav class="profile-tabs" aria-label="Profile sections"><button data-profile-tab="overview" aria-pressed="' + (state.profileTab === 'overview') + '">Overview</button><button data-profile-tab="classes" aria-pressed="' + (state.profileTab === 'classes') + '">Create a class</button></nav>' +
+  $('#profile-view').innerHTML = '<header class="city-dialog-head"><div><small>' + identityLabel + '</small><h1>' + escapeHTML(state.profile.name) + '</h1></div><button data-close="profile-dialog" data-sfx="back" aria-label="Close profile">×</button></header><nav class="profile-tabs" aria-label="Profile sections"><button data-profile-tab="overview" aria-pressed="' + (state.profileTab === 'overview') + '">Overview</button><button data-profile-tab="classes" aria-pressed="' + (state.profileTab === 'classes') + '">Create a class</button></nav>' +
     '<div class="city-dialog-body">' + (state.profileTab === 'inventory' ? '<section id="owned-locker" aria-label="Inventory and prestige"></section>' : state.profileTab === 'overview'
       ? '<div class="rank-panel">' + icon('rank') + '<div><small>LEVEL</small><strong>' + rank.level + '</strong><span>' + (rank.next ? rank.xp + ' / ' + rank.next + ' XP' : 'MAX LEVEL') + '</span></div><div class="xp-track"><i style="width:' + (rank.progress * 100) + '%"></i></div></div><button id="edit-user-settings" class="city-button">User settings</button><div class="profile-stats">' + [['Matches', 'matches'], ['Kills', 'kills'], ['Deaths', 'deaths'], ['Wins', 'wins']].map(([label, key]) => '<div><b>' + state.profile.stats[key] + '</b><span>' + label + '</span></div>').join('') + '</div>' + careerMarkup() + '<p class="fine-print">' + (devAccount() ? '2iLL local development identity · provider checks are bypassed only on this loopback build.' : 'One shared preview rank, earned through completed matches and saved on this browser. Separate from your Illicit account and points.') + '</p>'
       : locked ? '<p class="rank-panel">Create a class unlocks at level 4. Current level: ' + unlocks().level + '.</p>'
-      : '<div class="class-editor"><nav aria-label="Custom classes">' + state.profile.classes.map((item, index) => '<button data-class-index="' + index + '" aria-pressed="' + (index === state.editingClass) + '">' + escapeHTML(item.name) + (index === state.profile.selectedClass ? '<i>Equipped</i>' : '') + '</button>').join('') + '</nav><form id="class-form"><label>Class name<input id="class-name" maxlength="24" value="' + escapeHTML(entry.name) + '" required></label>' + ['primary', 'secondary'].map(slot => '<label>' + (slot === 'primary' ? 'Primary weapon' : 'Secondary weapon') + '<select id="class-' + slot + '">' + CLASS_WEAPONS.map(weapon => '<option value="' + weapon.id + '"' + (weapon.id === entry[slot] ? ' selected' : '') + '>' + escapeHTML(weapon.name) + '</option>').join('') + '</select></label>').join('') + '<label>Lethal grenade<select id="class-lethal">' + CLASS_LETHALS.map(grenade => '<option value="' + grenade.id + '"' + (grenade.id === entry.lethal ? ' selected' : '') + '>' + escapeHTML(grenade.name) + '</option>').join('') + '</select></label><label>Tactical grenade<select id="class-tactical">' + CLASS_TACTICALS.map(grenade => '<option value="' + grenade.id + '"' + (grenade.id === entry.tactical ? ' selected' : '') + '>' + escapeHTML(grenade.name) + '</option>').join('') + '</select></label><fieldset class="streak-picks"><legend>Killstreaks</legend>' + [3, 4, 5].map((kills, index) => '<label>' + kills + ' kills<select id="class-streak-' + index + '">' + CLASS_STREAKS.map(streak => '<option value="' + streak.id + '"' + (streak.id === (entry.streaks?.[index] ?? ['uav', 'rcxd', 'predator'][index]) ? ' selected' : '') + '>' + escapeHTML(streak.name) + '</option>').join('') + '</select></label>').join('') + '</fieldset><button class="city-button primary" type="submit">Save & equip</button></form></div><p class="fine-print">Shared by Multiplayer and Campaign wherever mission rules permit. Killstreaks are the 3, 4 and 5 kill rewards in multiplayer. Zombies and Survival start with their own progression weapons. This is a saved loadout selection, not a claim that every weapon is playable yet.</p>') +
+      : '<div class="class-editor"><nav aria-label="Custom classes">' + state.profile.classes.map((item, index) => '<button data-class-index="' + index + '" aria-pressed="' + (index === state.editingClass) + '">' + escapeHTML(item.name) + (index === state.profile.selectedClass ? '<i>Equipped</i>' : '') + '</button>').join('') + '</nav><form id="class-form"><label>Class name<input id="class-name" maxlength="24" value="' + escapeHTML(entry.name) + '" required></label>' + ['primary', 'secondary'].map(slot => '<label>' + (slot === 'primary' ? 'Primary weapon' : 'Secondary weapon') + '<select id="class-' + slot + '">' + CLASS_WEAPONS.map(weapon => '<option value="' + weapon.id + '"' + (weapon.id === entry[slot] ? ' selected' : '') + '>' + escapeHTML(weapon.name) + '</option>').join('') + '</select></label>').join('') + '<label>Lethal grenade<select id="class-lethal">' + CLASS_LETHALS.map(grenade => '<option value="' + grenade.id + '"' + (grenade.id === entry.lethal ? ' selected' : '') + '>' + escapeHTML(grenade.name) + '</option>').join('') + '</select></label><label>Tactical grenade<select id="class-tactical">' + CLASS_TACTICALS.map(grenade => '<option value="' + grenade.id + '"' + (grenade.id === entry.tactical ? ' selected' : '') + '>' + escapeHTML(grenade.name) + '</option>').join('') + '</select></label><fieldset class="streak-picks"><legend>Killstreaks</legend>' + [3, 4, 5].map((kills, index) => '<label>' + kills + ' kills<select id="class-streak-' + index + '">' + CLASS_STREAKS.map(streak => '<option value="' + streak.id + '"' + (streak.id === (entry.streaks?.[index] ?? ['uav', 'rcxd', 'predator'][index]) ? ' selected' : '') + '>' + escapeHTML(streak.name) + '</option>').join('') + '</select></label>').join('') + '</fieldset><button class="city-button primary" type="submit" data-sfx="confirm">Save & equip</button></form></div><p class="fine-print">Shared by Multiplayer and Campaign wherever mission rules permit. Killstreaks are the 3, 4 and 5 kill rewards in multiplayer. Zombies and Survival start with their own progression weapons. This is a saved loadout selection, not a claim that every weapon is playable yet.</p>') +
     '<p id="profile-feedback" class="profile-feedback" role="status" aria-live="polite"></p></div>';
   $('#profile-view .profile-tabs').insertAdjacentHTML('beforeend', '<button data-profile-tab="inventory" aria-pressed="' + (state.profileTab === 'inventory') + '">Inventory & Prestige</button>');
   if (state.profileTab === 'inventory') disposeLocker = mountLockerMenu($('#owned-locker'), { storage, onProgress: progress => { state.accountProgress = progress; } });
@@ -806,7 +865,7 @@ $('#account-settings-form').addEventListener('submit', event => {
   const name = $('#settings-username').value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
   if (!name) { $('#settings-feedback').textContent = 'Enter a username.'; $('#settings-username').focus(); return; }
   state.profile = normalizeProfile({ ...state.profile, name, clan: $('#settings-clan').value });
-  const saved = persistProfile(); clickSound();
+  const saved = persistProfile(); clickSound('confirm');
   $('#settings-username').value = state.profile.name;
   $('#settings-clan').value = state.profile.clan;
   $('#settings-feedback').textContent = saved ? 'Saved on this browser.' : 'Storage unavailable. Changes last for this session only.';
@@ -930,6 +989,6 @@ async function connectOmertaAccount() {
     }
   } catch { /* Omerta being unavailable leaves the local shell usable. */ }
 }
-mountXpFeedback({ xp: () => state.profile.xp });
+mountXpFeedback({ xp: () => state.profile.xp, onLevel: () => menuVoice.line('level') });
 await connectOmertaAccount();
 await loadCatalog();

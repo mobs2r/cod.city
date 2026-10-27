@@ -172,6 +172,7 @@ const mime = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".wasm": "application/wasm",
+  ".ogg": "audio/ogg",
 };
 
 const sliceFiles = new Map([
