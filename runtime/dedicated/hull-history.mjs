@@ -8,6 +8,12 @@ import { poseAt } from '../../web/game/net-sample.mjs';
 
 const vec = value => Array.isArray(value) && value.length === 3 ? value.slice() : [0, 0, 0];
 
+// A player body has a health value and a position. A dropped gun has a weapon
+// name, a clip and an origin. Recording one would put a loose prop into the
+// rewind set, so those records are skipped even if a caller also sets health.
+const isPlayerBody = p => p?.id != null && Number.isFinite(p.health) && Array.isArray(p.position) && p.position.length === 3
+  && typeof p.weapon !== 'string' && p.clip == null && p.origin == null;
+
 export function createHullHistory({ hz = DEDICATED_HZ, historyMs = HULL_HISTORY_MS, compensateMs = LAG_COMP_MS } = {}) {
   const depth = Math.max(1, Math.ceil(historyMs / 1000 * hz));
   const maxBack = compensateMs / 1000 * hz;
@@ -20,7 +26,7 @@ export function createHullHistory({ hz = DEDICATED_HZ, historyMs = HULL_HISTORY_
       if (!Number.isInteger(tick) || tick < 0) return;
       const row = {
         tick,
-        players: (players ?? []).filter(p => p?.id).map(p => ({
+        players: (players ?? []).filter(isPlayerBody).map(p => ({
           id: p.id,
           position: vec(p.position),
           velocity: vec(p.velocity),

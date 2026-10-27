@@ -84,15 +84,30 @@ export function methodOfDeath(stats, { splash = false, melee = false } = {}) {
 
 const BURSTS = { 2: 2, 3: 3, 4: 4 };
 const validStats = s => s && Number.isInteger(s.clipSize) && s.clipSize >= 0 && Number.isFinite(s.fireTime) && Number.isFinite(s.damage);
+const DEFAULT_COSMETIC = Object.freeze({ finish: 'standard', seed: 0, wear: 0 });
+export function cosmeticOf(value) {
+  const finish = typeof value?.finish === 'string' && /^[a-z0-9_-]{1,64}$/i.test(value.finish) ? value.finish : DEFAULT_COSMETIC.finish;
+  const seed = Number.isFinite(value?.seed) ? Math.min(1000, Math.max(0, Math.round(value.seed))) : 0;
+  const wear = Number.isFinite(value?.wear) ? Math.min(1, Math.max(0, value.wear)) : 0;
+  return { finish, seed, wear };
+}
 
-export function createWeapon(name, stats, { random = Math.random } = {}) {
+export function createWeapon(name, stats, { random = Math.random, cosmetic = null, ammo = null } = {}) {
   if (!validStats(stats)) throw new Error(`Original stats for ${name} are missing.`);
   const clipSize = stats.clipSize, maxStock = stats.maxRounds ?? stats.maxAmmo;
-  const w = { name, stats, clip: clipSize, stock: Math.min(maxStock, stats.startRounds ?? stats.startAmmo), burstLeft: 0, cooldown: 0, triggerHeld: false, raisedOnce: false };
+  const w = { name, stats, clip: clipSize, stock: Math.min(maxStock, stats.startRounds ?? stats.startAmmo), burstLeft: 0, cooldown: 0, triggerHeld: false, raisedOnce: false, cosmetic: cosmeticOf(cosmetic) };
+  if (ammo && Number.isFinite(ammo.clip)) w.clip = Math.min(clipSize, Math.max(0, Math.floor(ammo.clip)));
+  if (ammo && Number.isFinite(ammo.stock)) w.stock = Math.min(maxStock, Math.max(0, Math.floor(ammo.stock)));
   return {
     name, stats,
     get clip() { return w.clip; }, get stock() { return w.stock; },
     get maxStock() { return maxStock; },
+    get cosmetic() { return { ...w.cosmetic }; },
+    setCosmetic(value) { w.cosmetic = cosmeticOf(value); return { ...w.cosmetic }; },
+    setAmmo(clip, stock) {
+      if (Number.isFinite(clip)) w.clip = Math.min(clipSize, Math.max(0, Math.floor(clip)));
+      if (Number.isFinite(stock)) w.stock = Math.min(maxStock, Math.max(0, Math.floor(stock)));
+    },
     get raisedOnce() { return w.raisedOnce; }, markRaised() { w.raisedOnce = true; },
     refill() { w.stock = maxStock; },
     ammoFull() { return w.stock >= maxStock && w.clip >= clipSize; },
@@ -114,6 +129,18 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
   // perk_weapRateMultiplier); 1 without the perk.
   let reloadScale = 1, rateScale = 1, switchScale = 1, meleeScale = 1, meleeDamageScale = 1, pillUnlimitedAmmo = false, pillFireWhileSprint = false, pillStockFire = false;
   const statsFor = name => { const s = stats[name]; if (!s) throw new Error(`Unknown original weapon ${name}.`); return s; };
+  const firearm = name => { try { const s = statsFor(name); return s.weaponType !== 1 && s.weaponType !== 7 && s.clipSize > 0; } catch { return false; } };
+  const payloadOf = wpn => ({ weapon: wpn.name, clip: wpn.clip, stock: wpn.stock, cosmetic: wpn.cosmetic });
+  function detach(wpn) {
+    const i = weapons.indexOf(wpn);
+    if (i >= 0) {
+      attachments.delete(wpn);
+      weapons.splice(i, 1);
+      if (i === current) { current = weapons.length ? Math.min(i, weapons.length - 1) : -1; alternate = false; reload = null; pendingSwitch = null; if (current >= 0) startRaise(); else phase = 'idle'; }
+      else if (i < current) current--;
+    }
+    if (lastStandSaved) { const j = lastStandSaved.weapons.indexOf(wpn); if (j >= 0) lastStandSaved.weapons.splice(j, 1); }
+  }
   const primary = () => weapons[current] ?? null;
   const cur = () => alternate ? attachments.get(primary()) ?? primary() : primary();
   const startRaise = () => { const wpn = cur(); if (!wpn) { phase = 'idle'; return; } timer = (!wpn.raisedOnce && wpn.stats.firstRaiseTime ? wpn.stats.firstRaiseTime : wpn.stats.raiseTime) / 1000; wpn.markRaised(); phase = 'raising'; };
@@ -170,7 +197,8 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
   return {
     // Only wall/box acquisition calls this path. PaP, debug grants and ammo
     // refills retain ordinary inventory rules. These are deliberate Wii quirks.
-    give: name => give(name),
+    give(name, cosmetic = null) { const result = give(name); if (cosmetic) weapons.find(w => w.name === name)?.setCosmetic(cosmetic); return result; },
+    paint(name, cosmetic) { const owned = weapons.find(w => w.name === name); return owned ? owned.setCosmetic(cosmetic) : null; },
     giveUpgrade: (name, slotsBefore = slots) => give(name, { carry: weapons.length < slotsBefore ? 'pap-return' : null }),
     acquire(name, { grenade = null } = {}) {
       if (!wiiCarry || lastStandSaved || this.drinking || weapons.some(w => w.name === name)) return give(name);
@@ -184,11 +212,11 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
     toggleUnderbarrel,
     get underbarrel() { return { available: attachments.has(primary()), active: alternate && attachments.has(primary()) }; },
     takeHits() { return hits.splice(0); },
-    get weapons() { return weapons.map(w => ({ name: w.name, clip: w.clip, stock: w.stock, maxStock: w.maxStock })); },
+    get weapons() { return weapons.map(w => ({ name: w.name, clip: w.clip, stock: w.stock, maxStock: w.maxStock, cosmetic: w.cosmetic })); },
     get current() { return cur(); },
     // Presentation only: bottles never occupy a primary weapon/inventory slot.
     get bottle() { return phase === 'occupied' && bottle ? { ...bottle, elapsed: Math.max(0, Math.min(bottle.duration, bottle.duration - occupied)) } : null; },
-    get state() { const w = cur(); return { weapon: w?.name ?? null, clip: w?.clip ?? 0, clipSize: w?.stats.clipSize ?? 0, stock: w?.stock ?? 0, phase, shots, empty: !!w && w.clip === 0, slots: weapons.map(x => x.name) }; },
+    get state() { const w = cur(); return { weapon: w?.name ?? null, clip: w?.clip ?? 0, clipSize: w?.stats.clipSize ?? 0, stock: w?.stock ?? 0, phase, shots, empty: !!w && w.clip === 0, slots: weapons.map(x => x.name), cosmetic: w ? w.cosmetic : { ...DEFAULT_COSMETIC } }; },
     refillAll() { for (const w of [...weapons,...attachments.values()]) { w.refill(); w.state.clip = w.stats.clipSize; } },
     // full_ammo_powerup: GiveMaxAmmo(weapon) for every weapon held: reserve to
     // max, clips unchanged. Returns the weapons refilled.
@@ -243,6 +271,60 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
       if (/^ray_gun/.test(pistol.name)) { pistol.state.clip = clipSize; pistol.state.stock = 0; } else { if (!owned) pistol.state.clip = clipSize; pistol.state.stock = clipSize * 2; }
       weapons.length = 0; weapons.push(pistol); current = 0; reload = null; pendingSwitch = null; melee = null; returnTo = null; occupied = 0; bottle = null; startRaise();
       return pistol.name;
+    },
+    // The held firearm leaves with its mag, reserve and paint. Grenades, the knife and a perk bottle stay put.
+    releaseHeld() {
+      if (this.drinking || lastStandSaved) return null;
+      const wpn = primary();
+      if (!wpn || !firearm(wpn.name)) return null;
+      const payload = payloadOf(wpn);
+      detach(wpn);
+      return payload;
+    },
+    releaseEveryGun() {
+      const loose = [], seen = new Set();
+      for (const wpn of [...weapons, ...(lastStandSaved?.weapons ?? []), ...attachments.values()]) {
+        if (seen.has(wpn) || !firearm(wpn.name)) continue;
+        seen.add(wpn); loose.push(payloadOf(wpn));
+      }
+      weapons.length = 0; attachments.clear(); lastStandSaved = null; current = -1; alternate = false;
+      phase = 'idle'; reload = null; pendingSwitch = null; melee = null; bottle = null; occupied = 0; returnTo = null;
+      return loose;
+    },
+    canAutoTake(drop) {
+      if (!drop || this.drinking || lastStandSaved || weapons.length >= slots || !firearm(drop.weapon)) return false;
+      return !weapons.some(w => w.name === drop.weapon);
+    },
+    receiveGun(drop, { switchNow = false } = {}) {
+      if (!this.canAutoTake(drop)) return null;
+      const wpn = createWeapon(drop.weapon, statsFor(drop.weapon), { random, cosmetic: drop.cosmetic, ammo: { clip: drop.clip, stock: drop.stock } });
+      weapons.push(wpn);
+      if (switchNow || current < 0) { current = weapons.indexOf(wpn); alternate = false; reload = null; pendingSwitch = null; startRaise(); }
+      return wpn;
+    },
+    exchangeHeld(drop) {
+      if (!drop || !firearm(drop.weapon) || this.drinking || lastStandSaved) return null;
+      const owned = weapons.find(w => w.name === drop.weapon);
+      if (owned) {
+        const next = cosmeticOf(drop.cosmetic);
+        const same = owned.clip === Math.floor(drop.clip) && owned.stock === Math.floor(drop.stock) && owned.cosmetic.finish === next.finish && owned.cosmetic.seed === next.seed && owned.cosmetic.wear === next.wear;
+        if (same) return { took: false, dropped: null };
+        const dropped = payloadOf(owned);
+        owned.setAmmo(drop.clip, drop.stock); owned.setCosmetic(next);
+        current = weapons.indexOf(owned); alternate = false; startRaise();
+        return { took: true, dropped, weapon: owned };
+      }
+      if (weapons.length < slots) { const weapon = this.receiveGun(drop, { switchNow: current < 0 }); return weapon ? { took: true, dropped: null, weapon } : null; }
+      const dropped = this.releaseHeld();
+      if (!dropped) return null;
+      const weapon = this.receiveGun(drop, { switchNow: true });
+      return weapon ? { took: true, dropped, weapon } : { took: false, dropped: null };
+    },
+    applyGunDrop(drop, mode = 'auto') {
+      if (mode === 'swap') return this.exchangeHeld(drop);
+      if (!this.canAutoTake(drop)) return null;
+      const weapon = this.receiveGun(drop, { switchNow: current < 0 });
+      return weapon ? { took: true, dropped: null, weapon } : null;
     },
     endLastStand() {
       if (!lastStandSaved) return false;

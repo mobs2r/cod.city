@@ -5,6 +5,8 @@ import { createKinoRenderer } from './kino-renderer.mjs';
 import {createOperatorBodies} from './operator-bodies.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
+import { gunAimPrompt, lookAtGun, viewForward } from './gun-drops.mjs';
+import { createGunDropView } from './gun-drop-view.mjs';
 import { viewmodelFov } from './viewmodel-framing.mjs';
 import { createActorService, loadKinoActorData } from './kino-actors.mjs';
 import { loadMpActorData } from './mp-adapter.mjs';
@@ -23,7 +25,7 @@ import { POWERUP_MODELS } from './ai/zombie-powerups.mjs';
 import { createDedicatedHud, createWeaponPresentationEvents } from './dedicated-presentation.mjs';
 import { KINO_SOUND_EVENTS as SND, animationSoundAliases } from './kino-sound-events.mjs';
 import { createRemoteInterpolation } from './remote-interpolation.mjs';
-import { createClientPrediction } from './client-prediction.mjs';
+import { createClientPrediction, predictionMovementCommand } from './client-prediction.mjs';
 import { startDedicatedMovement } from './dedicated-predict.mjs';
 import { dedicatedCommand } from './dedicated-client.mjs';
 import { commandFor, idleInput } from './dedicated-edges.mjs';
@@ -31,11 +33,13 @@ import { DEDICATED_DT } from './net-clock.mjs';
 import { weaponMoveScale } from './weapon-speed.mjs';
 
 // The view predicts the local body on the server's movement step and draws
-// everyone else from the interpolation buffer. Hits, inventory, AI, points
-// and the match result stay on the server. Inputs still use the existing
-// keyboard/controller/Wii layer, including pointer-relative aim and diving.
+// everyone else from the interpolation buffer. Hits, inventory, dropped guns,
+// AI, points and the match result stay on the server. A drop or pickup is
+// confirmed by the snapshot; replaying unacked movement does not apply it
+// again. Inputs still use the existing keyboard/controller/Wii layer,
+// including pointer-relative aim and diving.
 export function createDedicatedAdapter() {
-  let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii;
+  let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii, gunView;
   const guns = bindGunAudio();
   let operatorBodies=null, identity=null, killFeed=[];
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null, swayBlend = 0;
@@ -46,7 +50,7 @@ export function createDedicatedAdapter() {
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
   const checkOpen = () => { if (disposed) throw Error('Dedicated launch cancelled.'); };
   function releaseGraphics() {
-    zombieView?.dispose(); for (const r of remotes.values()) r.handle?.remove();
+    gunView?.dispose(); zombieView?.dispose(); for (const r of remotes.values()) r.handle?.remove();
     movementSim?.dispose(); movementSim = null;
     operatorBodies?.dispose();actors?.dispose(); audio?.dispose(); rigs?.dispose(); renderer?.dispose(); session?.dispose();
   }
@@ -63,7 +67,22 @@ export function createDedicatedAdapter() {
   }
   function predict(packet, seq) {
     if (!predictor || !Number.isInteger(seq) || predictor.held) return;
-    predictor.push(seq, serverCommand(packet, seq));
+    // The packet sent to the server still has drop and pickup. The body that
+    // gets replayed does not, so one press cannot spawn a second gun.
+    predictor.push(seq, predictionMovementCommand(serverCommand(packet, seq)));
+  }
+  // Use while looking at a server gun asks the server to take it. The eye is
+  // the predicted body. The gun list is the snapshot, never a local drop.
+  function droppedGunIntent(packet) {
+    const drops = client?.snapshot?.gunDrops;
+    if (!packet?.pressed?.use || !Array.isArray(drops) || !drops.length) return packet;
+    const pose = movementSim?.getState() ?? client?.player;
+    if (!pose?.position) return packet;
+    const yaw = packet.yaw ?? client?.player?.yaw ?? 0;
+    const pitch = packet.pitch ?? client?.player?.pitch ?? 0;
+    const eye = [pose.position[0], pose.position[1], pose.position[2] + (pose.eyeHeight ?? client?.player?.eyeHeight ?? 60)];
+    if (!lookAtGun(drops, eye, viewForward(yaw, pitch))) return packet;
+    return { ...packet, pickup: true, use: false, pressed: { ...(packet.pressed ?? {}), use: false, pickup: true } };
   }
   function resetInput() {
     command = { yaw: command.yaw, pitch: command.pitch, moveX: 0, moveY: 0 };
@@ -186,7 +205,7 @@ export function createDedicatedAdapter() {
     get presentation() { return { weapon: shownName, action: shown?.viewmodel.action, hands: shown?.rig.root.userData, audio: audio?.diagnostics }; },
     previewStage: { id: 'dedicated-browser-preview', summary: 'server-owned gameplay test; no ranked awards', deferred: ['combatLoop', 'originalActorsRendered', 'verifiedPlayableMap'] },
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: true, playlists: ['tdm', 'ffa', 'zombies'] },
-    movement: { step(packet) { command = packet; predict(packet, client.input(packet)); return state(); }, getState: state, resetInput },
+    movement: { step(packet) { command = droppedGunIntent(packet); predict(command, client.input(command)); return state(); }, getState: state, resetInput },
     async initialize(config, slice, { canvas, netLink = matchNet() } = {}) {
       initializing = true;
       try {
@@ -208,6 +227,13 @@ export function createDedicatedAdapter() {
       checkOpen();
       shown = first; shownName = name;
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
+      gunView = createGunDropView({ THREE, scene: renderer.scene, trace: request => session.trace(request),
+        players: () => (client?.snapshot?.players ?? []).filter(p => p.id !== client.you && p.position).map(p => ({ position: p.position })),
+        loadGun: async drop => {
+          const name = stats[drop.weapon]?.rig ?? stats[drop.weapon]?.rigStandIn ?? drop.weapon;
+          const entry = await rigs.load(name, { finish: drop.finish && drop.finish !== 'standard' ? drop.finish : null, world: true });
+          return { root: entry.rig.root, dispose: () => entry.dispose() };
+        } });
       void createOperatorBodies({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>session.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator visual unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
       await placeNativeStaticModels({ renderer, session, world });
@@ -335,8 +361,10 @@ export function createDedicatedAdapter() {
       const local={...p,position:feet,velocity:frame.state.velocity,stance:frame.state.stance,sprint:frame.state.sprint,dive:frame.state.dive,yaw:frame.camera.yaw,pitch:frame.camera.pitch};
       operatorBodies?.step(dt,{...visual(local),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>visual(shownPlayer(other))));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
+      try { gunView?.sync(snapshot.gunDrops ?? [], camera); } catch (error) { console.error(error); }
       renderer.render(camera); audio?.listen(camera.position, camera.forward); guns.listen(camera.position, camera.forward);
-      hudView.render(snapshot, p, frame, { status: client.status, result: client.result });
+      const prompt = gunAimPrompt(snapshot.gunDrops, camera.position, camera.forward, p.weapon?.slots);
+      hudView.render(snapshot, prompt ? { ...p, hint: prompt } : p, frame, { status: client.status, result: client.result });
     },
     dispose() {
       if (disposed) return; disposed = true; guns.dispose(); interpolation.forget(); unsubscribe?.(); detachWii?.(); client?.dispose(); loading?.done(); hud?.remove();

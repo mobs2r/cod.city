@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClientPrediction } from '../web/game/client-prediction.mjs';
+import { createClientPrediction, predictionMovementCommand } from '../web/game/client-prediction.mjs';
 import { DEDICATED_DT, DEDICATED_HZ, RECONCILE_SMOOTH_MS, RECONCILE_SNAP_DISTANCE } from '../web/game/net-clock.mjs';
 import { DEDICATED_HZ as matchHz } from '../runtime/dedicated/match.mjs';
 import { createKinoPmove } from '../web/game/kino-pmove.mjs';
@@ -49,6 +49,33 @@ test('small misses ease out over about 100 ms and large ones snap', () => {
 
   prediction.reconcile({ seq: 3, position: [4 * stepOf + RECONCILE_SNAP_DISTANCE + 5, 0, 0], health: 100 }, 2000, 8);
   assert.deepEqual(prediction.offset(2000), [0, 0, 0]);
+});
+
+test('replaying unacked movement does not drop or pick up a second time', () => {
+  const applied = [];
+  const sim = body();
+  const prediction = createClientPrediction({
+    step(command) { applied.push(command); sim.step(command); },
+    capture: () => sim.capture(),
+    restore: server => sim.restore(server),
+    blockReplay: () => false,
+  });
+  const thrown = { moveY: 1, drop: true, pickup: true, pressed: { drop: true, pickup: true, fire: true } };
+  prediction.push(0, predictionMovementCommand(thrown));
+  prediction.push(1, predictionMovementCommand({ moveY: 1, pressed: { fire: false, drop: false, pickup: false } }));
+  assert.equal(thrown.drop, true);
+  assert.equal(thrown.pressed.pickup, true);
+  prediction.reconcile({ seq: -1, position: [0, 0, 0], health: 100 }, 0, 4);
+  assert.equal(applied.length, 4);
+  for (const command of applied) {
+    assert.equal(command.drop, false);
+    assert.equal(command.pickup, false);
+    assert.equal(command.pressed?.drop, false);
+    assert.equal(command.pressed?.pickup, false);
+  }
+  assert.equal(applied[0].pressed.fire, true);
+  assert.equal(applied[2].pressed.fire, true);
+  assert.ok(Math.abs(sim.x - 2 * stepOf) < 1e-9);
 });
 
 test('a downed player stops replaying inputs until the server says they are up', () => {

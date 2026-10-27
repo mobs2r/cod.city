@@ -7,8 +7,9 @@ import {DEFAULT_BINDINGS,STANDARD_PAD,FPSInput} from '../web/game/fps-input.mjs'
 test('F leaves E for interact; pad D-up toggles the light',()=>{
   assert.equal(DEFAULT_BINDINGS.use,'KeyE');
   assert.equal(DEFAULT_BINDINGS.flashlight,'KeyF');
+  assert.equal(DEFAULT_BINDINGS.throwLethal,'KeyC');
   assert.deepEqual(DEFAULT_BINDINGS.crouch,['ControlLeft','ControlRight']);
-  assert.equal(Object.values(DEFAULT_BINDINGS).flat().includes('KeyC'),false);
+  assert.equal(DEFAULT_BINDINGS.crouch.includes('KeyC'),false);
   assert.equal(STANDARD_PAD.flashlight,12);
   const input=new FPSInput();input.active=true;input.keys.add('KeyF');
   const first=input.sample(1/60);assert.equal(first.pressed.flashlight,true);assert.equal(first.use,false);

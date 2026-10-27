@@ -19,6 +19,20 @@ test('equipment has independent keyboard, pad and Wii edges without accidental f
   state.buttons.down = false; input.sample(.016); state.buttons.down = true;
   assert.equal(input.sample(.016).pressed.throwLethal, true);
 });
+test('G drops the held gun, C throws the lethal, and the pad and Wii have a drop', () => {
+  const input = new FPSInput(); input.active = true; input.keys.add('KeyG');
+  const dropped = input.sample(.016); assert.equal(dropped.pressed.drop, true); assert.equal(dropped.throwLethal, false);
+  input.keys.clear(); input.sample(.016); input.keys.add('KeyC');
+  assert.equal(input.sample(.016).pressed.throwLethal, true);
+  input.keys.clear(); input.sample(.016);
+  const pad = { mapping: 'standard', axes: [], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === 8 })) };
+  assert.equal(input.sample(.016, pad).pressed.drop, true);
+  input.sample(.016, { mapping: 'standard', axes: [], buttons: [] });
+  let calibrated = 0;
+  input.setWiimote({ state: { connected: true, buttons: { one: true, two: true }, nunchuk: { stick: [0, 0] } }, calibrate() { calibrated += 1; } });
+  const chord = input.sample(.016);
+  assert.equal(chord.pressed.drop, true); assert.equal(chord.sprint, false); assert.equal(calibrated, 0);
+});
 test('3 draws the knife and 4 draws the frag without throwing either one', () => {
   const input = new FPSInput(); input.active = true; input.keys.add('Digit3');
   const knife = input.sample(.016); assert.equal(knife.pressed.readyKnife, true); assert.equal(knife.pressed.underbarrel, false);

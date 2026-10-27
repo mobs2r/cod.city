@@ -41,6 +41,15 @@ test('hull history keeps about a second and will not rewind further than 200 ms'
   assert.equal(midway.targets({ tick: 5, viewTick: 5, skipId: 'p1' }).length, 0);
 });
 
+test('a dropped gun is not stored as a rewind hull, even with a fake health value', () => {
+  const history = createHullHistory();
+  history.record(1, [
+    { id: 'p2', position: [0, 0, 0], velocity: [0, 0, 0], stance: 'stand', health: 100 },
+    { id: 'g1', position: [80, 0, 0], origin: [80, 0, 0], velocity: [0, 0, 0], health: 100, weapon: 'test_rifle', clip: 10, stock: 20 },
+  ]);
+  assert.deepEqual(history.targets({ tick: 1, viewTick: 1, skipId: 'p1' }).map(body => body.id), ['p2']);
+});
+
 function movingArena({ wall = false, hold = false } = {}) {
   const positions = new Map([['p1', [0, 0, 0]], ['p2', [100, 0, 0]]]);
   let moved = 0;
