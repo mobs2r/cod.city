@@ -8,6 +8,7 @@ import { VIEWMODEL_OFFSET } from './kino-renderer.mjs';
 import { createPillPalm, appendPillPalm } from './pill-palm.mjs';
 import { applyQuat, measurePosedSights, weaponAdsProfile, applyAdsProfile, pitchQuat } from './sight-alignment.mjs';
 import { createViewmodelGrip } from './viewmodel-grip.mjs';
+import { resolveAttachBone, VIEW_HAND_MODELS } from '../runtime/wii-viewmodel.mjs';
 
 export function handAimBlend({ action, ads, clipTime }, duration) {
   const fraction = duration > 0 ? Math.max(0, Math.min(1, clipTime / duration)) : Number(ads);
@@ -27,7 +28,12 @@ const ARM = /^j_(?:shoulder|elbow|wrist|thumb|index|mid|ring|pinky)/;
 const HAND = /^j_(?:wrist|thumb|index|mid|ring|pinky)_/;
 const FINGER = /^j_(?:thumb|index|mid|ring|pinky)_/;
 const COLOR_MAP = 2695565377;
-const VIEW_HANDS = 'viewhands_usmc';
+
+function weaponTagIndex(boneNames) {
+  const tag = resolveAttachBone(boneNames);
+  if (tag.index < 0) throw Error('Original weapon attachment missing');
+  return tag.index;
+}
 
 function shiftAlongNormals(positions, normals, distance) {
   const out = positions.slice();
@@ -348,7 +354,8 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
   let grip=null;
   const dispose = () => { grip?.dispose();root.removeFromParent();palm.root.removeFromParent(); skeleton.dispose(); resources.forEach(r => r.dispose()); bitmaps.forEach(b => b.close()); };
   try {
-    const retailNamed = retailHands?.name === VIEW_HANDS || retailHands?.model?.name === VIEW_HANDS;
+    const retailName = retailHands?.model?.name || retailHands?.name;
+    const retailNamed = VIEW_HAND_MODELS.includes(retailName);
     const retail = (retailNamed ? retailHandParts(THREE, retailHands, pack.boneNames, pack.bind, idle, resources) : [])
       .map(part => filterHandTriangles(part, pack.boneNames, true)).filter(Boolean);
     const playerMotion = await loadMpPlayerMotion(fetcher);
@@ -390,7 +397,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
         sum.applyMatrix4(unpose).toArray(s.positions, v * 3); sumN.transformDirection(unpose).toArray(s.normals, v * 3);
         s.skinIndex.splice(v * 4, 4, wrist, 0, 0, 0); s.skinWeight.splice(v * 4, 4, 1, 0, 0, 0);
       }
-      const tagged = pack.boneNames.indexOf('tag_weapon');
+      const tagged = weaponTagIndex(pack.boneNames);
       if (tagged < 0) throw Error('Original weapon attachment missing');
       const minimumHandX = idle[tagged * 8 + 4] - VIEWMODEL_OFFSET[0] + 4;
       const parts = retargetGloveParts(THREE, shellGloves(selected, { hasHand: retail.length > 0 }), donor, target)
@@ -428,7 +435,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       appendPillPalm({THREE,group:palm.root,parts:openParts,bundle,maps,resources,
         tint:(material,part)=>{if(part!=='skin')configurePlayerColor(THREE,material)(source.appearance.accessoryColors[part]??source.appearance);}});
     }
-    const weaponTag = pack.boneNames.indexOf('tag_weapon'); if (weaponTag < 0) throw Error('Original weapon attachment missing');
+    const weaponTag = weaponTagIndex(pack.boneNames);
     const weaponRoot = rig.root;
     root.position.set(0, 0, 0); root.quaternion.identity(); root.add(weaponRoot);
     weaponRoot.matrixAutoUpdate = false;
@@ -550,7 +557,7 @@ export async function attachViewmodelHands({ THREE, catalog, entry, appearance, 
       bones.forEach((b, i) => { const at = i * 8; b.matrix.compose(p.fromArray(pose, at + 4), q.fromArray(pose, at).normalize(), one); b.matrixWorldNeedsUpdate = true; });
       weaponRoot.matrix.copy(bones[weaponTag].matrix); weaponRoot.matrixWorldNeedsUpdate = true;
       root.updateMatrixWorld(true);
-      grip?.setAim(aim,meshes,root,VIEWMODEL_OFFSET,rig.meshes);
+      grip?.setAim(aim,meshes,root,VIEWMODEL_OFFSET,rig.meshes,frame);
     };
     root.userData = { ...weaponRoot.userData, hands: true, gloveStyle: source.gloves.id, gloveColor: source.appearance.accessoryColors.gloves };
     rig.root = root;

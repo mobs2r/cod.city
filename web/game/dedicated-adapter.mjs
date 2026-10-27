@@ -11,7 +11,7 @@ import { integrateGrenade } from './grenade-physics.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { gunAimPrompt, lookAtGun, viewForward } from './gun-drops.mjs';
 import { createGunDropView } from './gun-drop-view.mjs';
-import { viewmodelFov } from './viewmodel-framing.mjs';
+import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
 import { createActorService, loadKinoActorData } from './kino-actors.mjs';
 import { loadMpActorData } from './mp-adapter.mjs';
 import { createKinoSnapshotView, loadKinoCoopMotions, kinoCoopBody } from './kino-coop-view.mjs';
@@ -372,6 +372,7 @@ export function createDedicatedAdapter() {
     },
     setCaptured(captured) { if (hud) { hud.querySelector('[data-capture]').hidden = captured; hud.parentElement?.classList.toggle('is-captured', captured); } if (!captured) resetInput(); else audio?.resume(); },
     setPlayerColor(hex) { chosen = packPlayerColor(hex); client?.setPlayerColor?.(hex); },
+    applyConsole(values, flags) { renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags)); },
     step() {},
     render(frame) {
       if (failure) throw failure;

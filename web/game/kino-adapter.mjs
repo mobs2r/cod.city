@@ -54,7 +54,7 @@ import { createKinoAudio } from './kino-audio.mjs';
 import { KINO_SOUND_EVENTS as SND, POWERUP_ANNOUNCERS, enemySound } from './kino-sound-events.mjs';
 import { createWeaponProjectiles } from './weapon-projectiles.mjs';
 import { roundMarkup } from './round-ticker.mjs';
-import { viewmodelFov } from './viewmodel-framing.mjs';
+import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
 import { createPillRun } from './zombie-pills.mjs';
 import {bindWeaponRigs,sharedBoxMap} from './shared-weapons.mjs';
 import { createPillDispenser } from './pill-dispenser.mjs';
@@ -68,7 +68,8 @@ import { createThrowables, radiusDamageAt } from './kino-throwables.mjs';
 import { createGrenadeActions } from './kino-grenades.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 import { createWeaponRig } from './weapon-rig.mjs';
-import { attachViewmodelHands } from './viewmodel-hands.mjs';
+import { attachViewmodelHands, isUsableRetailViewhands } from './viewmodel-hands.mjs';
+import { VIEW_HAND_MODELS, describeViewmodelSkeleton } from '../runtime/wii-viewmodel.mjs';
 import { loadViewmodelMotion, WeaponViewmodel } from './viewmodel-motion.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
 import { loadCustomizationCatalog, validateWeaponBundle, configureOriginalSampler } from '../customization-preview.mjs';
@@ -99,10 +100,21 @@ export function createRigLibrary(THREE, appearance = {}, { session = null, stats
   function retailViewhands() {
     if (retailResolved) return retailHands;
     retailResolved = true; retailHands = null;
-    try {
-      const character = session?.loadCharacter?.('viewhands_usmc');
-      if (character && (character.name === 'viewhands_usmc' || character.model?.name === 'viewhands_usmc') && character.model?.surfaces?.length) retailHands = character;
-    } catch { retailHands = null; }
+    for (const name of VIEW_HAND_MODELS) {
+      try {
+        const character = session?.loadCharacter?.(name);
+        if (isUsableRetailViewhands(character)) {
+          const names = character.model?.boneNames;
+          if (Array.isArray(names) && names.every(name => typeof name === 'string' && /^[A-Za-z0-9_]+$/.test(name))) {
+            try {
+              character.rig = describeViewmodelSkeleton({ boneNames: names, parents: character.model.parents, numRootBones: character.model.numRootBones, bindPose: character.model.bindPose });
+            } catch { /* a usable mesh with an unexpected bone header still draws */ }
+          }
+          retailHands = character;
+          break;
+        }
+      } catch { /* streamed .xgm or a title that does not ship this viewhands name */ }
+    }
     return retailHands;
   }
   const get = async (url, sha) => { const r = await fetcher(url, { cache: 'no-store' }); if (!r.ok) throw new Error('Original weapon asset unavailable.'); const b = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(b) !== sha) throw new Error('Original weapon asset hash mismatch.'); return b; };
@@ -988,6 +1000,7 @@ export function createKinoAdapter({pillApi=null}={}) {
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver); if (captured) audio?.resume(); },
     setPlayerColor(hex) { colors.set(hex); },
+    applyConsole(values, flags) { renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags)); },
     // Wii input options for the shared FPS input (match-runtime calls this).
     attachInput(input) {
       inputRef = input;
