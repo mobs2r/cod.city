@@ -8,10 +8,15 @@ import { createInventory } from '../web/game/kino-weapon.mjs';
 // Analytic swept-AABB world for controller tests. The browser adapter uses the
 // original CM_BoxTrace; this fixture only exercises the Pmove orchestration.
 function boxWorld(boxes) {
-  return ({ start, end, mins = [0, 0, 0], maxs = [0, 0, 0] }) => {
+  return ({ start, end, mins = [0, 0, 0], maxs = [0, 0, 0], mask = 0xffffffff }) => {
     let fraction = 1, normal = [0, 0, 0], startSolid = false;
     const d = [0, 1, 2].map(i => end[i] - start[i]);
     for (const box of boxes) {
+      // Boxes without contents are geometry every mask can hit. A set contents
+      // value (body, playerclip) is skipped when the probe's mask excludes it.
+      // Ladder volumes are queried with CONTENTS_LADDER only, so they must not
+      // be treated as solid-only.
+      if (box.contents !== undefined && (box.contents & mask) === 0) continue;
       const lo = box.min.map((n, i) => n - maxs[i]), hi = box.max.map((n, i) => n - mins[i]);
       if ([0, 1, 2].every(i => start[i] > lo[i] && start[i] < hi[i])) { startSolid = true; continue; }
       let enter = -Infinity, exit = Infinity, axis = -1, sign = 0;
@@ -524,4 +529,42 @@ test('a dolphin dive shrinks the hull and passes a gap a prone player cannot', (
   let blocked;
   for (let i = 0; i < 120; i++) blocked = walker.step(packet({ moveY: 1, stance: 'prone' }), 1 / 60);
   assert.ok(blocked.position[0] < 410, `prone hull must stop at the frame, at ${blocked.position}`);
+});
+
+test('uncrouch stands in the open even when a full hull kisses the floor or the player body', () => {
+  const floor = boxWorld([FLOOR]);
+  const trace = req => {
+    const full = (req.mins?.[2] ?? 0) <= 0 && (req.maxs?.[2] ?? 0) >= 70;
+    const still = Math.hypot((req.end?.[0] ?? 0) - req.start[0], (req.end?.[1] ?? 0) - req.start[1], (req.end?.[2] ?? 0) - req.start[2]) < 1e-6;
+    if (full && still && (req.mask & 0x2000000)) return { fraction: 0, normal: [0, 0, 1], startSolid: true, allSolid: true, contents: 0x2000000, surfaceFlags: 0 };
+    return floor(req);
+  };
+  const pm = createKinoPmove({ trace, accelerate, clipVelocity: clipVelocityCoD, spawn: { origin: [0, 0, 40], angles: [0, 0, 0] }, constants: PMOVE_ARCADE });
+  let s = pm.step(packet({ stance: 'crouch' }), 1 / 60);
+  assert.equal(s.stance, 'crouch');
+  s = pm.step(packet({ stance: 'stand' }), 1 / 60);
+  assert.equal(s.stance, 'stand');
+  assert.equal(s.eyeHeight, STANCE_HULL.stand.view);
+  s = pm.step(packet({ stance: 'crouch' }), 1 / 60);
+  const epoch = s.spawnEpoch;
+  pm.noteSpawn(epoch + 1);
+  assert.equal(pm.getState().spawnEpoch, epoch + 1);
+  assert.equal(pm.getState().stance, 'stand');
+  const landed = pm.teleport([20, 0, 40]);
+  assert.ok(Math.abs(landed[2]) < 2);
+  assert.ok(pm.getState().spawnEpoch > epoch + 1);
+  assert.equal(pm.getState().stance, 'stand');
+});
+
+test('a slide stands on the tick it ends when the player asks to stand', () => {
+  const pm = arcade([FLOOR]);
+  let s = sprintUp(pm);
+  s = pm.step(packet({ moveY: 1, slideRequested: true, stance: 'crouch' }), 1 / 60);
+  assert.equal(s.slide, 'slide');
+  assert.equal(s.stance, 'crouch');
+  let guard = 0;
+  while (s.slide !== 'none' && guard++ < 120) s = pm.step(packet({ moveY: 1, stance: 'stand' }), 1 / 60);
+  assert.ok(guard < 120);
+  assert.equal(s.slide, 'none');
+  assert.equal(s.stance, 'stand');
 });

@@ -13,6 +13,7 @@ import { createInfantry, stepInfantry, killInfantry, stepGrenades, INFANTRY } fr
 import { createAnimPlayer, loadZombieMotion } from './zombie-motion.mjs';
 import { infantryAnimState } from './infantry-visual.mjs';
 import { createChopper, stepChopper, chopperHit, CHOPPER } from './survival-chopper.mjs';
+import { SV_STEPSIZE, stepOnStairs, densifyRoute, shouldSkipNode } from './stair-move.mjs';
 
 const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -112,7 +113,7 @@ export async function createAI(world, options = {}) {
   const alive = () => [...actors.values()].filter(a => a.state !== 'dead' && !a.def.friendly).length;
 
   // A fresh path starts at the last node reached; skip it when it is behind.
-  const startIndex = (a, path) => path && path.length > 1 && d2(a.pos, nodes[path[1]].origin) < d2(nodes[path[0]].origin, nodes[path[1]].origin) ? 1 : 0;
+  const startIndex = (a, path) => path && path.length > 1 && shouldSkipNode(a.pos, nodes[path[0]].origin, nodes[path[1]].origin) ? 1 : 0;
   // Dogs: path to the player, bite in range.
   function stepDog(a, dt) {
     const t = env.target(a); if (!t) return;
@@ -128,9 +129,31 @@ export async function createAI(world, options = {}) {
     if (a.anim && a.anim.clip !== 'zombie_dog_run') a.anim.play('zombie_dog_run', { loop: true, blend: .1 });
     a.repath -= dt;
     if (!a.path || a.repath <= 0) { a.repath = .5; const goal = graph.nearest(t.position, { maxDist: 600, maxDz: 160 }); a.path = graph.findPath(a.node, goal, { allow }); a.pathIndex = startIndex(a, a.path); }
-    const step = target => { const dx = target[0] - a.pos[0], dy = target[1] - a.pos[1], d = Math.hypot(dx, dy); if (d < 1e-3) return; const s = Math.min(d, a.speed * dt) / d; a.pos[0] += dx * s; a.pos[1] += dy * s; a.pos[2] += (target[2] - a.pos[2]) * s; a.yaw = yawTo(a.pos, target); };
-    if (a.path && a.pathIndex < a.path.length) { const o = nodes[a.path[a.pathIndex]].origin; if (d2(a.pos, o) < 16) { a.node = a.path[a.pathIndex]; a.pathIndex++; } else step(o); }
-    else step(t.position);
+    const step = (target, anchor = null) => {
+      const dz = target[2] - a.pos[2];
+      const stair = Math.abs(dz) > 6 || (anchor && Math.abs(target[2] - anchor[2]) > 6);
+      if (!stair) {
+        const dx = target[0] - a.pos[0], dy = target[1] - a.pos[1], d = Math.hypot(dx, dy); if (d < 1e-3) return;
+        const s = Math.min(d, a.speed * dt) / d; a.pos[0] += dx * s; a.pos[1] += dy * s; a.pos[2] += dz * s;
+      } else {
+        const moved = stepOnStairs(a.pos, target, { speed: a.speed, dt, stepSize: SV_STEPSIZE, anchor });
+        a.pos = moved.pos;
+      }
+      a.yaw = yawTo(a.pos, target);
+    };
+    if (a.path && a.pathIndex < a.path.length) {
+      const o = nodes[a.path[a.pathIndex]].origin;
+      if (d2(a.pos, o) < 16) { a.node = a.path[a.pathIndex]; a.pathIndex++; }
+      else {
+        const prev = a.path[a.pathIndex - 1];
+        const prevO = prev !== undefined ? nodes[prev].origin : a.pos;
+        if (Math.abs(o[2] - prevO[2]) > 6 || Math.abs(o[2] - a.pos[2]) > 6) {
+          if (a.steer?.key !== a.pathIndex) a.steer = { key: a.pathIndex, samples: densifyRoute([prevO, o], { spacing: 22 }), i: 0 };
+          while (a.steer.i < a.steer.samples.length - 1 && d2(a.pos, a.steer.samples[a.steer.i]) <= 12) a.steer.i++;
+          step(a.steer.samples[a.steer.i], a.steer.i > 0 ? a.steer.samples[a.steer.i - 1] : prevO);
+        } else step(o);
+      }
+    } else step(t.position);
   }
 
   // ---- damage ----

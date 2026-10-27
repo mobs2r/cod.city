@@ -28,6 +28,7 @@
 // them and enables the bunnyhop / air strafe / dive chaining extensions.
 
 import { findMantle, mantlePosition } from './mantle.mjs';
+import { CONTENTS_BODY } from './clip-brushes.mjs';
 
 // Retail Black Ops tuning. Pass as `constants` for KisakBlack parity runs.
 export const PMOVE_RETAIL = Object.freeze({
@@ -119,7 +120,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
   let pml = null, maxsZ = STANCE_HULL.stand.maxsZ;
   let dive = 'none', diveAt = 0, landedAt = 0, lastDiveEnd = -Infinity, sprintMs = 0, lastJumpPress = -Infinity;
   let slide = 'none', slideAt = 0, ladderGrace = 0, onLadder = false, ladderNormal = null, mantleLock = 0, squeeze = false;
-  let mantle = null, noclipOn = false, stairCoyote = false;
+  let mantle = null, noclipOn = false, stairCoyote = false, spawnEpoch = 1;
   const maxs = () => [15, 15, maxsZ];
   // The dive hull stays on through the belly slide, and afterwards until the
   // stance hull fits, so a window the dive entered does not expand into the frame.
@@ -412,12 +413,27 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     }
   }
 
-  // PM_CheckDuck subset: rising stances need hull clearance at the current origin.
+  // PM_CheckDuck subset. Only the shell above the current hull is tested, and
+  // CONTENTS_BODY is left out of the mask. A full standing hull at the feet is
+  // startSolid on the floor (ground traces already lift 0.25 for that) and on
+  // the player's own body brush, so a clear ceiling used to refuse the stand.
+  function clearanceBlocked(desiredZ) {
+    const mask = c.mask & ~CONTENTS_BODY;
+    const blocked = t => !!t && (t.startSolid || t.allSolid || (t.fraction < 1 && (t.normal?.[2] ?? 0) <= 0));
+    const probe = origin => { ps.traces++; return trace({ start: origin, end: origin, mins: [-15, -15, maxsZ], maxs: [15, 15, desiredZ], mask }); };
+    if (!blocked(probe(ps.origin))) return false;
+    return blocked(probe([ps.origin[0], ps.origin[1], ps.origin[2] + 1]));
+  }
   function checkStance(desired) {
     if (!STANCE_HULL[desired] || desired === ps.stance) return;
     const rising = STANCE_HULL[desired].maxsZ > maxsZ;
-    if (rising) { const t = playerTrace(ps.origin, ps.origin, [15, 15, STANCE_HULL[desired].maxsZ], MINS); if (t.startSolid || t.allSolid) return; }
+    if (rising && clearanceBlocked(STANCE_HULL[desired].maxsZ)) return;
     ps.stance = desired; maxsZ = STANCE_HULL[desired].maxsZ;
+  }
+  function resetLegs() {
+    dive = 'none'; slide = 'none'; squeeze = false; mantle = null; onLadder = false; ladderNormal = null; stairCoyote = false;
+    ps.stepZ = 0; ps.velocity = [0, 0, 0]; ps.sprint = false; sprintMs = 0;
+    checkStance('stand');
   }
 
   function placeSpawn() {
@@ -548,7 +564,17 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       const cmd = { forwardmove: Math.round(Math.max(-1, Math.min(1, packet.moveY ?? 0)) * 127), rightmove: Math.round(Math.max(-1, Math.min(1, packet.moveX ?? 0)) * 127), jump, ads: !!packet.ads };
       groundTrace();
       const beganWalking = !!pml.walking;
-      const finish = () => { stairCoyote = beganWalking; return this.getState(); };
+      const finish = () => {
+        stairCoyote = beganWalking;
+        // The slide/dive flag can clear earlier in this tick. A rising request
+        // (key released) stands once the hull is clear. Never lower a stance
+        // here: a dive sprint-out already stood while the packet still says prone.
+        if (dive === 'none' && slide === 'none' && !onLadder && !mantle) {
+          const want = packet.stance ?? ps.stance;
+          if ((STANCE_HULL[want]?.maxsZ ?? 0) > maxsZ) checkStance(want);
+        }
+        return this.getState();
+      };
       // Jump on a ladder hops backward off the face and does not mantle it.
       if (onLadder && packet.jumpRequested) {
         const n = ladderNormal ?? [-pml.forward[0], -pml.forward[1], 0];
@@ -642,7 +668,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       // follows the launch arc before settling into the low landing pose.
       const diveAir = dive === 'start' || dive === 'airborne';
       const eyeHeight = diveAir ? STANCE_HULL.prone.view + (STANCE_HULL.stand.view - STANCE_HULL.prone.view) * Math.max(0, 1 - (ps.time - diveAt) / 420) : STANCE_HULL[ps.stance].view;
-      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, slide, ladder: onLadder, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && slide === 'none' && !mantle, eyeHeight, stepZ: ps.stepZ || 0 };
+      return { position: ps.origin.slice(), velocity: ps.velocity.slice(), grounded: !!(pml?.walking ?? true), stance: ps.stance, sprint: ps.sprint, dive, slide, ladder: onLadder, mantling: !!mantle, mantleProgress: mantle ? mantle.elapsed / mantle.duration : 0, adsAllowed: dive === 'none' && slide === 'none' && !mantle, eyeHeight, stepZ: ps.stepZ || 0, spawnEpoch };
     },
     // JSON-safe resume blob. Dedicated snapshots carry it so a client can
     // drop acknowledged inputs and replay the rest from the server pose.
@@ -652,7 +678,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         origin: ps.origin.slice(), velocity: ps.velocity.slice(), stance: ps.stance, groundEntity: !!ps.groundEntity,
         jumping: !!ps.jumping, pmTime: ps.pmTime, jumpOriginZ: ps.jumpOriginZ, jumpTime: num(ps.jumpTime), sprint: !!ps.sprint, time: ps.time, maxsZ,
         dive, diveAt, landedAt, lastDiveEnd: num(lastDiveEnd), sprintMs, lastJumpPress: num(lastJumpPress), slide, slideAt, ladderGrace,
-        onLadder: !!onLadder, ladderNormal: ladderNormal ? ladderNormal.slice() : null, mantleLock, squeeze: !!squeeze, stairCoyote: !!stairCoyote,
+        onLadder: !!onLadder, ladderNormal: ladderNormal ? ladderNormal.slice() : null, mantleLock, squeeze: !!squeeze, stairCoyote: !!stairCoyote, spawnEpoch,
         mantle: mantle ? JSON.parse(JSON.stringify(mantle)) : null,
       };
     },
@@ -677,6 +703,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       ladderNormal = Array.isArray(state.ladderNormal) && state.ladderNormal.length === 3 ? state.ladderNormal.slice() : null;
       mantleLock = Number.isFinite(state.mantleLock) ? state.mantleLock : 0; squeeze = !!state.squeeze;
       stairCoyote = !!state.stairCoyote; ps.stepZ = 0;
+      if (Number.isInteger(state.spawnEpoch) && state.spawnEpoch > 0) spawnEpoch = state.spawnEpoch;
       mantle = state.mantle ? JSON.parse(JSON.stringify(state.mantle)) : null;
       pml = { walking: ps.groundEntity, groundPlane: ps.groundEntity };
     },
@@ -693,11 +720,19 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       for (const lift of [1, 32, 64, 128, 256, 512]) {
         const start = [origin[0], origin[1], origin[2] + lift], end = [origin[0], origin[1], origin[2] - 512], t = playerTrace(start, end);
         if (t.startSolid || t.allSolid || t.fraction === 1) continue;
-        ps.origin = lerp(start, end, t.fraction); ps.velocity = [0, 0, 0]; ps.groundEntity = false; ps.stepZ = 0;
-        dive = 'none'; slide = 'none'; onLadder = false; ladderNormal = null; mantle = null; squeeze = false; sprintMs = 0; stairCoyote = false;
+        ps.origin = lerp(start, end, t.fraction); ps.groundEntity = false;
+        spawnEpoch++;
+        resetLegs();
         return ps.origin.slice();
       }
       throw new Error('No collision floor within 512 units of the teleport spot.');
+    },
+    // Dedicated respawn keeps the client prediction checkpoint in sync. The
+    // epoch is what tells the controller to drop a crouch that survived death.
+    noteSpawn(epoch) {
+      spawnEpoch = Number.isInteger(epoch) && epoch > 0 ? epoch : spawnEpoch + 1;
+      resetLegs();
+      return spawnEpoch;
     },
   };
 }

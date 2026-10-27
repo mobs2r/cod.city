@@ -4,6 +4,7 @@
 // melee. The Wii AI scripts for MW3/WaW soldiers are compiled into the
 // executables (no GSC source on the discs), so the behaviour values below are
 // BORROWED from the PC IW/Treyarch AI defaults and are marked as such.
+import { SV_STEPSIZE, stepOnStairs, densifyRoute, shouldSkipNode, noteStuck } from './stair-move.mjs';
 export const INFANTRY = Object.freeze({
   runSpeed: 175, walkSpeed: 75, // BORROWED: IW SP AI run/walk speeds (u/s), scaled by the enemy type's speed column
   eyeHeight: 60, crouchEyeHeight: 40,
@@ -101,17 +102,28 @@ function fire(env, a, target, time) {
 }
 
 // A fresh path starts at the last node reached; skip it when it is behind.
-const startIndex = (env, a, path) => path && path.length > 1 && d2(a.pos, env.graph.nodes[path[1]].origin) < d2(env.graph.nodes[path[0]].origin, env.graph.nodes[path[1]].origin) ? 1 : 0;
+const startIndex = (env, a, path) => path && path.length > 1 && shouldSkipNode(a.pos, env.graph.nodes[path[0]].origin, env.graph.nodes[path[1]].origin) ? 1 : 0;
 function face(a, yaw, dt, rate = 300) { const d = angleDiff(a.yaw, yaw), m = rate * dt; a.yaw += Math.abs(d) <= m ? d : Math.sign(d) * m; }
-function moveToward(env, a, p, speed, dt) {
+function moveToward(env, a, p, speed, dt, anchor = null) {
   const dx = p[0] - a.pos[0], dy = p[1] - a.pos[1], dist = Math.hypot(dx, dy); if (dist < 1e-3) return 0;
-  const step = Math.min(dist, speed * dt), f = step / dist;
-  let next = [a.pos[0] + dx * f, a.pos[1] + dy * f, a.pos[2] + (p[2] - a.pos[2]) * f];
-  // Optional. Multiplayer bots slide this step on the player hull. Campaign
-  // and Survival leave it unset and keep the straight step.
-  if (env.resolveMove) { const moved = env.resolveMove(a, a.pos, next); if (Array.isArray(moved) && moved.length >= 3 && moved.every(Number.isFinite)) next = moved; }
-  a.pos[0] = next[0]; a.pos[1] = next[1]; a.pos[2] = next[2];
-  return dist - step;
+  const dz = p[2] - a.pos[2];
+  const stair = !env.resolveMove && (Math.abs(dz) > 6 || (anchor && Math.abs(p[2] - anchor[2]) > 6));
+  if (!stair) {
+    const step = Math.min(dist, speed * dt), f = step / dist;
+    let next = [a.pos[0] + dx * f, a.pos[1] + dy * f, a.pos[2] + dz * f];
+    // Optional. Multiplayer bots slide this step on the player hull. Campaign
+    // and Survival leave it unset and keep the straight step.
+    if (env.resolveMove) { const moved = env.resolveMove(a, a.pos, next); if (Array.isArray(moved) && moved.length >= 3 && moved.every(Number.isFinite)) next = moved; }
+    a.pos[0] = next[0]; a.pos[1] = next[1]; a.pos[2] = next[2];
+    return dist - step;
+  }
+  const stepped = stepOnStairs(a.pos, p, { speed, dt, stepSize: env.stepSize ?? SV_STEPSIZE, anchor, trace: env.trace ?? null, maxTraces: 2 });
+  if (stepped.blocked) {
+    const nudge = noteStuck(a, stepped.moved, dt);
+    if (nudge) { a.pos[0] += nudge.offset[0]; a.pos[1] += nudge.offset[1]; a.path = null; a.repathAt = 0; a.steer = null; return dist; }
+  }
+  a.pos = stepped.pos;
+  return stepped.remaining;
 }
 function followPath(env, a, speed, dt) {
   if (!a.path) return true;
@@ -122,7 +134,19 @@ function followPath(env, a, speed, dt) {
     // actor gets the node's animscript as its traverse; the move itself is the timed lerp below (height included).
     const prev = a.path[a.pathIndex - 1] ?? a.node, link = prev >= 0 ? env.graph.linkTo?.(prev, n) : null;
     a.anim.traverse = link?.negotiation ? env.graph.nodes[prev]?.animscript ?? 'traverse' : null;
-    moveToward(env, a, o, speed, dt); return false;
+    const prevO = prev >= 0 ? env.graph.nodes[prev].origin : a.pos;
+    const stair = !link?.negotiation && (Math.abs(o[2] - prevO[2]) > 6 || Math.abs(o[2] - a.pos[2]) > 6);
+    if (!stair) { moveToward(env, a, o, speed, dt); return false; }
+    const key = `${a.pathIndex}:${prev}:${n}`;
+    if (!a.steer || a.steer.key !== key) {
+      let probes = 0;
+      const trace = env.trace ? req => (probes++ < 2 ? env.trace(req) : null) : null;
+      a.steer = { key, samples: densifyRoute([prevO, o], { spacing: 22, stepSize: env.stepSize ?? SV_STEPSIZE, trace }), i: 0 };
+    }
+    while (a.steer.i < a.steer.samples.length - 1 && d2(a.pos, a.steer.samples[a.steer.i]) <= 12) a.steer.i++;
+    const aim = a.steer.samples[a.steer.i];
+    const anchor = a.steer.i > 0 ? a.steer.samples[a.steer.i - 1] : prevO;
+    moveToward(env, a, aim, speed, dt, anchor); return false;
   }
   a.path = null; return true;
 }

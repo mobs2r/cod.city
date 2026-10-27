@@ -28,11 +28,12 @@ export class FPSController {
     this.accumulator = 0; this.elapsed = 0; this.droppedSeconds = 0;
     this.pending = new Set(); this.previousHeld = {}; this.inputResetSerial = null;
     this.desiredStance = this.state.stance; this.holdStance = null; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
+    this.spawnEpoch = null; this.standAfterSlide = false;
     this.disposed = false; this.failed = false; this.aim = { yaw: 0, pitch: 0 }; this.pointer = null;
   }
   reset() {
     this.accumulator = 0; this.pending.clear(); this.previousHeld = {};
-    this.desiredStance = this.holdStance ?? this.desiredStance; this.holdStance = null; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
+    this.desiredStance = this.holdStance ?? this.desiredStance; this.holdStance = null; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;this.standAfterSlide=false;
     this.ads = false; this.adsBlend = 0;
     this.movement.resetInput?.();
   }
@@ -73,8 +74,20 @@ export class FPSController {
       while (this.accumulator + 1e-10 >= this.fixedStep && steps < this.maxSteps) {
         const pressed = Object.fromEntries(ACTIONS.map(name => [name, this.pending.has(name)]));
         this.pending.clear();
+        // A respawn, teleport or round reset bumps spawnEpoch. Adopt the first
+        // value without wiping a crouch; a later change stands when the key is up.
+        const epoch = this.movement.getState()?.spawnEpoch;
+        if (epoch !== undefined && epoch !== null) {
+          if (this.spawnEpoch === null) this.spawnEpoch = epoch;
+          else if (epoch !== this.spawnEpoch) {
+            this.spawnEpoch = epoch;
+            if (!held.crouchHold) { this.desiredStance = 'stand'; this.holdStance = null; this.standAfterSlide = false; }
+          }
+        }
         // Keyboard Ctrl holds a crouch; controller/Wii C can still long-hold
         // into prone. A stationary Ctrl press never requests a slide.
+        // Capture the pre-slide stance. Saving it after the slide forces crouch
+        // made releasing Ctrl restore crouch, so the player could not stand.
         this.crouchHeld = held.crouch&&!held.crouchHold ? this.crouchHeld + this.fixedStep : 0;
         if (!held.crouch) this.longCrouch = false;
         const longProne = !this.longCrouch && this.crouchHeld + 1e-10 >= this.proneHoldSeconds;
@@ -83,15 +96,19 @@ export class FPSController {
         // Sprint + Ctrl slides. Sprint + Z dolphin-dives; Z otherwise prones.
         const slideRequested = canBoost && pressed.crouch;
         const diveRequested = canBoost && pressed.prone;
-        if(!held.crouchHold&&this.holdStance!==null){this.desiredStance=this.holdStance;this.holdStance=null;}
+        if (held.crouchHold && this.holdStance === null && this.state.dive === 'none') this.holdStance = this.desiredStance;
+        if(!held.crouchHold&&this.holdStance!==null){
+          const back = this.holdStance; this.holdStance = null; this.desiredStance = back;
+          if (back === 'stand' && (this.state.slide ?? 'none') !== 'none') this.standAfterSlide = true;
+        }
         if(!held.crouchHold)this.diveHoldConsumed=false;
         if(diveRequested&&held.crouchHold)this.diveHoldConsumed=true;
         if (slideRequested) { this.desiredStance = 'crouch'; this.longCrouch = true; }
         else if (diveRequested) this.desiredStance = 'prone';
         else if (pressed.prone || longProne) this.desiredStance = this.state.stance === 'prone' && !longProne ? 'stand' : 'prone';
         else if (pressed.crouch&&!held.crouchHold) this.desiredStance = this.state.stance === 'crouch' ? 'stand' : 'crouch';
+        if (this.standAfterSlide && !held.crouchHold && !held.crouch) this.desiredStance = 'stand';
         if (held.crouchHold&&!this.diveHoldConsumed&&this.state.dive==='none') {
-          if (this.holdStance === null) this.holdStance = this.desiredStance;
           this.desiredStance = 'crouch';
         }
         if(!held.jump)this.proneJumpConsumed=false;
@@ -121,10 +138,18 @@ export class FPSController {
         if (this.state.slide && this.state.slide !== 'none') this.desiredStance = 'crouch';
         else if (this.state.dive !== 'none') this.desiredStance = 'prone';
         // A dive that ends standing (sprint/jump out) keeps the player up.
-        // A timed-out slide ends crouched; jumping out adopts the actual
-        // standing/airborne stance reported by Pmove.
-        else if (priorDive !== 'none') this.desiredStance = this.state.stance;
-        else if (priorSlide !== 'none') this.desiredStance = this.state.stance;
+        // A held crouch released during a slide stands once the slide ends.
+        // A toggle slide (crouch without crouchHold) stays crouched. A rejected
+        // uncrouch is not copied back, so the next tick retries when the hull clears.
+        else if (priorDive !== 'none') {
+          if (this.state.stance === 'stand') this.desiredStance = 'stand';
+          else if (this.desiredStance !== 'stand') this.desiredStance = this.state.stance;
+        }
+        else if (priorSlide !== 'none') {
+          if (this.standAfterSlide || this.desiredStance === 'stand') this.desiredStance = 'stand';
+          else this.desiredStance = this.state.stance;
+          this.standAfterSlide = false;
+        }
         if (this.state.fireAccepted || this.state.reloadAccepted) actions.push({ fireAccepted: !!this.state.fireAccepted, reloadAccepted: !!this.state.reloadAccepted });
         this.accumulator = Math.max(0, this.accumulator - this.fixedStep); this.elapsed += this.fixedStep; steps++;
       }

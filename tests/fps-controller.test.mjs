@@ -214,3 +214,56 @@ test('long frames have bounded work; corrupt or asynchronous movement fails clos
   assert.throws(() => new FPSController({ movement: asynchronous }).advance({}, .01), /synchronously/);
   assert.throws(() => controller.advance({ yawDelta: NaN }, .01), /command/);
 });
+
+test('keyboard crouch releases to stand and keeps asking while a ceiling blocks it', () => {
+  let blocked = true;
+  const movement = adapter(command => ({ stance: command.stance === 'stand' && blocked ? 'crouch' : command.stance }));
+  const controller = new FPSController({ movement });
+  controller.advance({ crouch: true, crouchHold: true, pressed: { crouch: true, crouchHold: true } }, 1 / 120);
+  assert.equal(controller.state.stance, 'crouch');
+  controller.advance({}, 1 / 120);
+  assert.equal(movement.calls.at(-1).command.stance, 'stand');
+  assert.equal(controller.state.stance, 'crouch');
+  controller.advance({}, 1 / 120);
+  assert.equal(movement.calls.at(-1).command.stance, 'stand');
+  blocked = false;
+  assert.equal(controller.advance({}, 1 / 120).state.stance, 'stand');
+});
+
+test('releasing crouch during a slide stands afterwards; a toggle slide stays crouched', () => {
+  let phase = 'run';
+  const held = adapter(command => phase === 'slide'
+    ? { stance: 'crouch', slide: 'slide', grounded: true, sprint: false }
+    : { stance: phase === 'done' ? 'stand' : command.stance, slide: 'none', grounded: true, sprint: !!command.sprint });
+  const controller = new FPSController({ movement: held });
+  controller.advance({ moveY: 1, sprint: true }, 1 / 120);
+  phase = 'slide';
+  controller.advance({ moveY: 1, sprint: true, crouch: true, crouchHold: true, pressed: { crouch: true, crouchHold: true } }, 1 / 120);
+  assert.equal(held.calls.at(-1).command.slideRequested, true);
+  controller.advance({ moveY: 1, sprint: true }, 1 / 120);
+  assert.equal(held.calls.at(-1).command.stance, 'stand');
+  phase = 'done';
+  assert.equal(controller.advance({ moveY: 1, sprint: true }, 1 / 120).state.stance, 'stand');
+  let toggleSlide = true;
+  const toggled = adapter((command, state) => (command.slideRequested || state.slide === 'slide') && toggleSlide
+    ? { stance: 'crouch', slide: 'slide', grounded: true }
+    : { stance: command.stance, slide: 'none', grounded: true });
+  const toggle = new FPSController({ movement: toggled });
+  toggle.advance({ moveY: 1, sprint: true }, 1 / 120);
+  toggle.advance({ moveY: 1, sprint: true, crouch: true, pressed: { crouch: true } }, 1 / 120);
+  toggle.advance({ moveY: 1, sprint: true }, 1 / 120);
+  toggleSlide = false;
+  assert.equal(toggle.advance({ moveY: 1, sprint: true }, 1 / 120).state.stance, 'crouch');
+});
+
+test('a spawn epoch change stands when crouch is not held', () => {
+  let epoch = 1;
+  const movement = adapter(command => ({ stance: command.stance, spawnEpoch: epoch }));
+  const controller = new FPSController({ movement });
+  controller.advance({ crouchHold: true }, 1 / 120);
+  controller.advance({ crouchHold: true }, 1 / 120);
+  assert.equal(controller.state.stance, 'crouch');
+  epoch = 2;
+  controller.advance({}, 1 / 120);
+  assert.equal(movement.calls.at(-1).command.stance, 'stand');
+});

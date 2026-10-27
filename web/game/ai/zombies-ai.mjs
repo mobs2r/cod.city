@@ -18,6 +18,7 @@ import { createZoneManager, entranceCandidates, attackSpots } from './zone-manag
 import { createAnimPlayer, loadZombieMotion } from './zombie-motion.mjs';
 import { createPowerups } from './zombie-powerups.mjs';
 import { createRoundState, rollRunCycle, speedUpCycle, killPoints, damagePoints, roundUpScore, MAX_ENEMY_COUNT, ZOMBIE_MELEE_DAMAGE, MELEE_ATTACK_DIST, IGNORE_ATTACKER_TIME, SOLO_REVIVE_TIME, RUN_CHECK_DIST } from './zombie-rules.mjs';
+import { SV_STEPSIZE, stepOnStairs, densifyRoute, shouldSkipNode, noteStuck, canCutCorner } from './stair-move.mjs';
 
 export const BODY_MODEL = 'c_ger_honorguard_body1_zt';
 export const HEAD_MODELS = Object.freeze(['c_ger_zombie_head1', 'c_ger_zombie_head2', 'c_ger_zombie_head3', 'c_ger_zombie_head4']); // c_ger_honorguard_zomb_headalias_zt
@@ -133,8 +134,11 @@ export async function createAI(world, options = {}) {
   const allowFor = z => z.kind === 'quad' ? allowQuad : z.kind === 'dog' ? allowDog : allowChase;
 
   // ---- trace budget ----------------------------------------------------
-  let traceBudget = TRACE_BUDGET;
+  let traceBudget = TRACE_BUDGET, stairTraces = 0;
   const trace = request => { if (!world.trace || traceBudget <= 0) return null; traceBudget--; try { return world.trace(request); } catch { return null; } };
+  // A few real step traces per tick, shared by every zombie. The rest of the
+  // horde follows the geometric tread, which does not need a trace.
+  const stairTrace = request => { if (stairTraces >= 8) return null; stairTraces++; return trace(request); };
   const groundZ = (p, up = 24, down = 72) => {
     const t = trace({ start: [p[0], p[1], p[2] + up], end: [p[0], p[1], p[2] - down], mask: 1 });
     if (!t || t.startSolid || t.allSolid || t.fraction >= 1 || t.normal && t.normal[2]<.65) return null;
@@ -266,23 +270,56 @@ export async function createAI(world, options = {}) {
 
   // ---- movement --------------------------------------------------------
   function face(z, targetYaw, dt, rate = 360) { const d = angleDiff(z.yaw, targetYaw), m = rate * dt; z.yaw += Math.abs(d) <= m ? d : Math.sign(d) * m; }
-  function moveToward(z, target, dt, speed, { snap = false } = {}) {
+  function moveToward(z, target, dt, speed, { stair = false, anchor = null } = {}) {
     const dx = target[0] - z.pos[0], dy = target[1] - z.pos[1], dist = Math.hypot(dx, dy);
     if (dist < 1e-3) return 0;
-    const step = Math.min(dist, speed * dt), f = step / dist;
-    z.pos[0] += dx * f; z.pos[1] += dy * f; z.pos[2] += (target[2] - z.pos[2]) * f;
-    // Navigation nodes are routing hints, not floor heights. Support every
-    // walking actor, not just the final direct chase segment, within budget.
-    if (!['leap','traverse','rise'].includes(z.state) && (z.id + tick) % 4 === 0) { const g = groundZ(z.pos, 24, 64); if (g !== null) z.pos[2] = g; }
+    // Only a real stair link. Node Z is a routing hint, so a flat hallway
+    // whose node sits off the floor must keep the old lerp and ground snap.
+    if (!stair) {
+      const step = Math.min(dist, speed * dt), f = step / dist;
+      z.pos[0] += dx * f; z.pos[1] += dy * f; z.pos[2] += (target[2] - z.pos[2]) * f;
+      // Navigation nodes are routing hints, not floor heights. Support every
+      // walking actor, not just the final direct chase segment, within budget.
+      if (!['leap','traverse','rise'].includes(z.state) && (z.id + tick) % 4 === 0) { const g = groundZ(z.pos, 24, 64); if (g !== null) z.pos[2] = g; }
+      face(z, yawTo(z.pos, target), dt);
+      return dist - step;
+    }
+    const wantTrace = (z.id + tick) % 3 === 0 || (z.stuck ?? 0) > 0;
+    const moved = stepOnStairs(z.pos, target, { speed, dt, stepSize: world.stepSize ?? SV_STEPSIZE, anchor, trace: wantTrace ? stairTrace : null });
+    z.pos = moved.pos;
+    if (moved.blocked) {
+      const nudge = noteStuck(z, moved.moved, dt);
+      if (nudge) { z.pos[0] += nudge.offset[0]; z.pos[1] += nudge.offset[1]; z.path = null; z.repath = 0; z.leg = null; }
+    } else if ((z.stuck ?? 0) > 0) z.stuck = Math.max(0, z.stuck - dt);
     face(z, yawTo(z.pos, target), dt);
-    return dist - step;
+    return moved.remaining;
+  }
+  // Samples along the current link. Negotiation links stay node-to-node.
+  function routePoint(z, idx, target) {
+    const prevId = z.pathIndex > 0 ? z.path[z.pathIndex - 1] : z.node;
+    const prev = prevId >= 0 && nodes[prevId] ? nodes[prevId].origin : z.pos;
+    const nextId = z.path[z.pathIndex + 1];
+    const next = nextId !== undefined ? nodes[nextId].origin : null;
+    const incoming = prevId >= 0 ? graph.linkTo?.(prevId, idx) : null;
+    const outgoing = nextId !== undefined ? graph.linkTo?.(idx, nextId) : null;
+    // Mantles and jump-downs stay on the node. Densifying them would walk the gap.
+    if (incoming?.negotiation || outgoing?.negotiation) return { negotiate: true, stair: false, point: target, anchor: prev };
+    const stair = Math.abs(target[2] - prev[2]) > 6;
+    const sharp = next && !canCutCorner(prev, target, next);
+    if (!stair && !sharp) return { negotiate: false, stair: false, hug: false, point: target, anchor: prev };
+    if (!stair) return { negotiate: false, stair: false, hug: true, point: target, anchor: prev };
+    const key = `${z.pathIndex}:${z.path?.length ?? 0}:${prevId}`;
+    if (!z.leg || z.leg.key !== key) z.leg = { key, samples: densifyRoute([prev, target], { spacing: 22, stepSize: world.stepSize ?? SV_STEPSIZE, trace: world.trace ? stairTrace : null }), i: 0 };
+    while (z.leg.i < z.leg.samples.length - 1 && d2(z.pos, z.leg.samples[z.leg.i]) <= 12) z.leg.i++;
+    return { negotiate: false, stair: true, hug: true, point: z.leg.samples[z.leg.i], anchor: z.leg.i > 0 ? z.leg.samples[z.leg.i - 1] : prev };
   }
   // Follows z.path; starts a traversal on negotiation links. Returns true at the end.
   function followPath(z, dt, allow) {
     if (!z.path) return true;
     while (z.pathIndex < z.path.length) {
       const idx = z.path[z.pathIndex], target = nodes[idx].origin, left = d2(z.pos, target);
-      if (left <= ARRIVE || (z.pathIndex === 0 && z.path.length > 1 && d2(z.pos, nodes[z.path[1]].origin) < d2(nodes[idx].origin, nodes[z.path[1]].origin))) {
+      const ahead = z.path.length > z.pathIndex + 1 ? nodes[z.path[z.pathIndex + 1]].origin : null;
+      if (left <= ARRIVE || (z.pathIndex === 0 && ahead && shouldSkipNode(z.pos, target, ahead))) {
         z.node = idx; z.pathIndex++;
         const next = z.path[z.pathIndex];
         if (next !== undefined) {
@@ -294,8 +331,15 @@ export async function createAI(world, options = {}) {
       }
       // Path offsetting: each zombie runs its own lane (up to 8 units off the node
       // line, inside ARRIVE) so a group on one path spreads instead of filing into a stack.
-      const lane = z.id * 2.399963, next = z.path[z.pathIndex + 1];
-      moveToward(z, next !== undefined && !graph.linkTo(idx, next)?.negotiation ? [target[0] + Math.cos(lane) * 8, target[1] + Math.sin(lane) * 8, target[2]] : target, dt, z.speed);
+      // Stairs and sharp bends get no lane and no chord cut; the samples follow the curve.
+      const leg = routePoint(z, idx, target);
+      if (leg.negotiate) moveToward(z, target, dt, z.speed);
+      else if (leg.stair) moveToward(z, leg.point, dt, z.speed, { stair: true, anchor: leg.anchor });
+      else if (leg.hug) moveToward(z, leg.point, dt, z.speed);
+      else {
+        const lane = z.id * 2.399963, next = z.path[z.pathIndex + 1];
+        moveToward(z, next !== undefined && !graph.linkTo(idx, next)?.negotiation ? [target[0] + Math.cos(lane) * 8, target[1] + Math.sin(lane) * 8, target[2]] : target, dt, z.speed);
+      }
       return false;
     }
     z.path = null; return true;
@@ -525,7 +569,7 @@ export async function createAI(world, options = {}) {
       const path = goalNode >= 0 ? graph.findPath(start, goalNode, { allow: allowFor(z) }) : null;
       if (path) {
         // Skip the start node when it lies behind the zombie (smooth repaths).
-        z.path = path; z.pathIndex = path.length > 1 && d2(z.pos, nodes[path[1]].origin) < d2(nodes[path[0]].origin, nodes[path[1]].origin) ? 1 : 0;
+        z.path = path; z.leg = null; z.pathIndex = path.length > 1 && shouldSkipNode(z.pos, nodes[path[0]].origin, nodes[path[1]].origin) ? 1 : 0;
       } else z.path = null;
     }
     if (z.path) { z.noPathSince = null; if (followPath(z, dt, allowFor(z))) moveToward(z, goal, dt, z.speed, { snap: true }); return; }
@@ -913,7 +957,7 @@ export async function createAI(world, options = {}) {
     // After game over only the poses play out (the idle blend, death anims); nothing else moves.
     if (ended) { if (!Number.isFinite(dt) || dt <= 0 || dt > .25) dt = 1 / 60; for (const z of actors.values()) z.anim.advance(dt); return; }
     if (!Number.isFinite(dt) || dt <= 0 || dt > .25) dt = 1 / 60; // fixed 60 Hz tick
-    tick++; time += dt; traceBudget = TRACE_BUDGET;
+    tick++; time += dt; traceBudget = TRACE_BUDGET; stairTraces = 0;
     updatePlayer(time);
     if (time - zoneAt >= 1 || zoneAt < 0) {
       // manage_zones runs once a second.
