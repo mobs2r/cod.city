@@ -69,7 +69,6 @@ const clips = [
   { id: 'foot-grass-b', group: 'foot', zip: 'kenney_impact-sounds.zip', sourcePath: 'Audio/footstep_grass_003.ogg', file: 'footstep_grass_003.ogg' },
   { id: 'foot-carpet-a', group: 'foot', zip: 'kenney_impact-sounds.zip', sourcePath: 'Audio/footstep_carpet_000.ogg', file: 'footstep_carpet_000.ogg' },
   { id: 'foot-carpet-b', group: 'foot', zip: 'kenney_impact-sounds.zip', sourcePath: 'Audio/footstep_carpet_001.ogg', file: 'footstep_carpet_001.ogg' },
-  { id: 'bed', group: 'menu', zip: 'kenney_sci-fi-sounds.zip', sourcePath: 'Audio/computerNoise_000.ogg', file: 'computerNoise_000.ogg' },
   { id: 'door-open', group: 'menu', zip: 'kenney_sci-fi-sounds.zip', sourcePath: 'Audio/doorOpen_000.ogg', file: 'doorOpen_000.ogg' },
   { id: 'door-close', group: 'menu', zip: 'kenney_sci-fi-sounds.zip', sourcePath: 'Audio/doorClose_000.ogg', file: 'doorClose_000.ogg' },
 ];

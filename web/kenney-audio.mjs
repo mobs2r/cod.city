@@ -3,7 +3,7 @@
 // Credit: Kenney (kenney.nl). Project: Illicit / cod.city.
 const ALIAS = { melee: 'hurt' };
 const GAIN = {
-  hover: .4, click: .45, back: .42, maximize: .5, error: .46, confirm: .48, glitch: .65, scroll: .34, drop: .44,
+  hover: .12, click: .45, back: .42, maximize: .5, error: .46, confirm: .48, glitch: .65, scroll: .34, drop: .44,
   shot: .55, ray: .5, thunder: .7, reload: .46, hit: .4, hurt: .58, buy: .5, round: .46, target: .6,
 };
 const bags = new WeakMap();

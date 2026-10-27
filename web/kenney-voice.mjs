@@ -1,4 +1,4 @@
-// Match announcer, bot callouts, jingles, prototype footsteps, and the CRT bed.
+// Match announcer, bot callouts, jingles, and prototype footsteps.
 // One male Kenney voice for every spoken line. Missing clips stay silent.
 // Credit: Kenney (kenney.nl). Project: Illicit / cod.city.
 import { startKenney } from './kenney-audio.mjs';
@@ -58,7 +58,7 @@ function place(context, position, listener, scale) {
 export function createVoiceBoard(getContext) {
   const radios = new WeakMap();
   let generation = 0, active = 0, current = null, queue = Promise.resolve();
-  let bed = null, bedWanted = false, bedTries = 0, lastCallout = -Infinity;
+  let lastCallout = -Infinity;
   const stepAt = new Map(), stepFlip = new Map();
 
   function context() {
@@ -137,17 +137,6 @@ export function createVoiceBoard(getContext) {
       const side = stepFlip.get(material) ? 'b' : 'a';
       stepFlip.set(material, side === 'a');
       return !!play('foot-' + material + '-' + side, { volume: .18, playbackRate: material === 'grass' ? 2 : 1 });
-    },
-    bed(on) {
-      bedWanted = !!on;
-      if (!on) { try { bed?.stop(); } catch { /* already stopped */ } bed = null; bedTries = 0; return; }
-      if (bed) return;
-      const start = () => {
-        if (!bedWanted || bed) return;
-        bed = play('bed', { volume: .018, loop: true });
-        if (!bed && bedTries < 8) { bedTries++; setTimeout(start, 400); }
-      };
-      start();
     },
     door(open) { play(open ? 'door-open' : 'door-close', { volume: .26 }); },
   };
