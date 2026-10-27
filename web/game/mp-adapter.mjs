@@ -742,7 +742,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
               version: AI_HOOK_VERSION, mode: aiMode, THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, actors: actorService, session,
               mapId: entry.map, map: { id: entry.map, name: entry.map, standIn: survival, title: entry.title },
               trace: sectorTrace, traceWorld: request => session.trace(request), registerNavigation, entities: entities.entities, spawns, triggers: mapTriggers,
-              player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: surv.health, maxHealth: SURVIVAL_PLAYER.maxHealth, downed: surv.downed, role: roleOf(localId), targetable: !practiceFlags.notarget && roleOf(localId) !== 'director' && !surv.reviveAt }; },
+              player: { state: () => { const s = pmove.getState(); return { position: s.position, eyeHeight: s.eyeHeight, stance: s.stance, velocity: s.velocity, health: surv.health, maxHealth: SURVIVAL_PLAYER.maxHealth, downed: surv.downed, role: roleOf(localId), targetable: roleOf(localId) !== 'director' && !surv.reviveAt && !practiceFlags.notarget }; },
                 damage: (amount, info) => roleOf(localId) === 'director' ? { health: surv.health, downed: false } : damageSurvivor(amount, info), shellshock: (seconds, name) => shock.start(seconds, name) },
               economy: { add: (points, reason) => economy.add(points, reason), spend: points => economy.spend(points), get points() { return economy.points; } },
               infantry: sw.infantry, shop: sw.shop, waves: sw.waves,
