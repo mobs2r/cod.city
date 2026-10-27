@@ -27,35 +27,48 @@ function blocked(hit) {
   return Array.isArray(n) && n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > 0.25;
 }
 
-// Slide a wished step along the first solid plane. One 18-unit step-up, matching
-// the player curb step, then back down onto a verified walkable surface.
-// A failed collision query never authorizes walking through a solid prop.
-export function slideBotMove(trace, from, to, stance = 'stand', stepping = false) {
+// Slide a wished step along the first solid plane. One step-up of sv_stepsize
+// (default 18, the same curb the player uses), then back down onto a walkable
+// surface. A clear step also snaps down by that height so a stair descent
+// does not leave the bot floating. A failed collision query never authorizes
+// walking through a solid prop.
+const BOT_STEP = 18;
+function snapDown(trace, pos, hull, step) {
+  if (!(step > 0)) return pos;
+  const end = [pos[0], pos[1], pos[2] - step];
+  const down = boxTrace(trace, pos, end, hull);
+  if (!down || down.startSolid || down.allSolid || down.fraction >= 1 || (down.normal?.[2] ?? 0) < 0.7) return pos;
+  const z = pos[2] + (end[2] - pos[2]) * down.fraction;
+  if (!(z < pos[2] - 0.5)) return pos;
+  return [pos[0], pos[1], z];
+}
+export function slideBotMove(trace, from, to, stance = 'stand', stepping = false, stepSize = BOT_STEP) {
   if (!trace || !from || !to) return (to ?? from).slice();
+  const step = Number.isFinite(stepSize) && stepSize >= 0 && stepSize <= 64 ? stepSize : BOT_STEP;
   const hull = hullOf(stance);
   const delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   const dist = Math.hypot(delta[0], delta[1], delta[2]);
   if (dist < 1e-4) return from.slice();
   const hit = boxTrace(trace, from, to, hull);
   if (!hit) return from.slice();
-  if (!blocked(hit)) return to.slice();
+  if (!blocked(hit)) return stepping ? to.slice() : snapDown(trace, to.slice(), hull, step);
   if (hit.startSolid || hit.allSolid) {
     if (stepping) return from.slice(); // Never climb repeatedly through embedded geometry.
-    const up = [from[0], from[1], from[2] + 18];
+    const up = [from[0], from[1], from[2] + step];
     const lift = boxTrace(trace, from, up, hull);
     if (lift && !lift.startSolid && !lift.allSolid && lift.fraction > 0.25) {
       const raised = from.map((n, i) => n + (up[i] - n) * Math.min(1, lift.fraction));
-      return slideBotMove(trace, raised, [to[0], to[1], raised[2]], stance, true);
+      return slideBotMove(trace, raised, [to[0], to[1], raised[2]], stance, true, step);
     }
     return from.slice();
   }
   if (!stepping) {
-    const stepped = [from[0], from[1], from[2] + 18];
+    const stepped = [from[0], from[1], from[2] + step];
     const up = boxTrace(trace, from, stepped, hull);
     if (up && !up.startSolid && !up.allSolid && up.fraction > 0.9) {
-      const over = slideBotMove(trace, stepped, [to[0], to[1], stepped[2]], stance, true);
+      const over = slideBotMove(trace, stepped, [to[0], to[1], stepped[2]], stance, true, step);
       if (Math.hypot(over[0] - from[0], over[1] - from[1]) > dist * hit.fraction + 1) {
-        const end = [over[0], over[1], from[2] - 18], down = boxTrace(trace, over, end, hull);
+        const end = [over[0], over[1], from[2] - step], down = boxTrace(trace, over, end, hull);
         if (down && !down.startSolid && !down.allSolid && down.fraction < 1 && down.normal?.[2] >= .7) return over.map((n, i) => n + (end[i] - n) * down.fraction);
       }
     }

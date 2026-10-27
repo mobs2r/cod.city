@@ -27,12 +27,12 @@ export class FPSController {
     this.thirdPerson = false; this.timescale = 1;
     this.accumulator = 0; this.elapsed = 0; this.droppedSeconds = 0;
     this.pending = new Set(); this.previousHeld = {}; this.inputResetSerial = null;
-    this.desiredStance = this.state.stance; this.holdStance = null; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
+    this.desiredStance = this.state.stance; this.holdStance = null; this.standAfterHold = false; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
     this.disposed = false; this.failed = false; this.aim = { yaw: 0, pitch: 0 }; this.pointer = null;
   }
   reset() {
     this.accumulator = 0; this.pending.clear(); this.previousHeld = {};
-    this.desiredStance = this.holdStance ?? this.desiredStance; this.holdStance = null; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
+    this.desiredStance = this.holdStance ?? this.desiredStance; this.holdStance = null; this.standAfterHold = false; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
     this.ads = false; this.adsBlend = 0;
     this.movement.resetInput?.();
   }
@@ -83,17 +83,27 @@ export class FPSController {
         // Sprint + Ctrl slides. Sprint + Z dolphin-dives; Z otherwise prones.
         const slideRequested = canBoost && pressed.crouch;
         const diveRequested = canBoost && pressed.prone;
-        if(!held.crouchHold&&this.holdStance!==null){this.desiredStance=this.holdStance;this.holdStance=null;}
+        const slidingNow = (this.state.slide ?? 'none') !== 'none';
+        const divingNow = this.state.dive !== 'none';
+        // Snapshot the stance before a slide rewrites it. Capturing after
+        // that rewrite stored 'crouch', so releasing Ctrl kept asking to
+        // crouch and the stand check never ran again.
+        if (held.crouchHold) this.standAfterHold = false;
+        if ((pressed.crouch && !held.crouchHold) || pressed.prone) this.standAfterHold = false;
+        if (held.crouchHold && this.holdStance === null && !this.diveHoldConsumed && !divingNow) this.holdStance = this.desiredStance;
+        if (!held.crouchHold && this.holdStance !== null) {
+          const back = this.holdStance;
+          this.holdStance = null;
+          if (back === 'stand') this.standAfterHold = true;
+          if (!slidingNow && !divingNow) this.desiredStance = back;
+        }
         if(!held.crouchHold)this.diveHoldConsumed=false;
         if(diveRequested&&held.crouchHold)this.diveHoldConsumed=true;
         if (slideRequested) { this.desiredStance = 'crouch'; this.longCrouch = true; }
         else if (diveRequested) this.desiredStance = 'prone';
         else if (pressed.prone || longProne) this.desiredStance = this.state.stance === 'prone' && !longProne ? 'stand' : 'prone';
         else if (pressed.crouch&&!held.crouchHold) this.desiredStance = this.state.stance === 'crouch' ? 'stand' : 'crouch';
-        if (held.crouchHold&&!this.diveHoldConsumed&&this.state.dive==='none') {
-          if (this.holdStance === null) this.holdStance = this.desiredStance;
-          this.desiredStance = 'crouch';
-        }
+        if (held.crouchHold&&!this.diveHoldConsumed&&this.state.dive==='none') this.desiredStance = 'crouch';
         if(!held.jump)this.proneJumpConsumed=false;
         if(pressed.jump&&this.state.stance==='prone'&&this.state.dive==='none'){this.desiredStance='stand';this.proneJumpConsumed=true;}
         const c = Math.cos(this.yaw), s = Math.sin(this.yaw), wish = [c * moveY + s * moveX, s * moveY - c * moveX, 0], wishMagnitude = Math.hypot(moveX, moveY);
@@ -121,10 +131,12 @@ export class FPSController {
         if (this.state.slide && this.state.slide !== 'none') this.desiredStance = 'crouch';
         else if (this.state.dive !== 'none') this.desiredStance = 'prone';
         // A dive that ends standing (sprint/jump out) keeps the player up.
-        // A timed-out slide ends crouched; jumping out adopts the actual
-        // standing/airborne stance reported by Pmove.
+        // A toggle slide ends crouched. A hold that was already released
+        // asks to stand, and keeps asking on later ticks until clearance
+        // succeeds (a header, a stair, a ladder).
         else if (priorDive !== 'none') this.desiredStance = this.state.stance;
-        else if (priorSlide !== 'none') this.desiredStance = this.state.stance;
+        else if (priorSlide !== 'none') this.desiredStance = this.standAfterHold && !held.crouchHold ? 'stand' : this.state.stance;
+        else if (this.standAfterHold && !held.crouchHold && this.desiredStance !== 'prone') this.desiredStance = 'stand';
         if (this.state.fireAccepted || this.state.reloadAccepted) actions.push({ fireAccepted: !!this.state.fireAccepted, reloadAccepted: !!this.state.reloadAccepted });
         this.accumulator = Math.max(0, this.accumulator - this.fixedStep); this.elapsed += this.fixedStep; steps++;
       }
