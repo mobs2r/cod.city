@@ -19,6 +19,7 @@ import { createKinoPmove } from './kino-pmove.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
+import { createPlayerColorSender, readStoredPlayerColor, wornAppearance } from './player-color.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
 import { createPlayerGunDrops } from './gun-drops.mjs';
 import { applyCarryLook, createGunDropView } from './gun-drop-view.mjs';
@@ -109,7 +110,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   let disposed = false, gameOver = false, shown = null, shownWeapon = null, presenting = null, started = false, lastCamera = null, lastRender = null, lastHudKey = '', round = 0, useHeld = 0, focus = null;
   let props = null, looseProps = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
   const guns = bindGunAudio();
-  let operatorBody=null, localPlayer=null;
+  let operatorBody=null, localPlayer=null, localLook=null, colors=createPlayerColorSender(null, readStoredPlayerColor(globalThis.localStorage));
   let perks=null,bottleView=null,powerSwitch=null,pap=null,barrierStates=null;
   const player = { health: 100, maxHealth: 100, downed: false, lastDamage: -Infinity, t: 0 };
   const flags = new Set(), interactables = [], pendingActorHits = [], hudEvents = createHudEventState(), weaponMovement = createWeaponMovement(), debugFire = createDebugFire();
@@ -225,6 +226,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: false, playlists: [], campaignTriggers: false },
     movement,
     async initialize(config, slice, { canvas, preview = false, test = {}, onResult = () => null } = {}) {
+      localLook = config.player;
       if (config.mode !== 'zombies' || config.mapId !== mapId || config.source !== (nuketown?'SC7E52':'RVYE52')) throw new Error('This adapter does not run the selected Zombies map.');
       localPlayer = config.player ?? null;
       finishResult = onResult; recorder = createMatchRecorder({ mode: 'zombies', map: title, assisted: test.unlimitedPoints === true });
@@ -373,7 +375,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       if (shown) shown.rig.applyPose(shown.viewmodel.update(dt).pose);
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       props?.update(); effects?.update(gameOver ? 0 : dt);
-      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver,dead:!!gameOver});
+      operatorBody?.step(dt,{...pmove.getState(),appearance:wornAppearance(localLook?.appearance,colors.pc,{teams:false}),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver,dead:!!gameOver});
       pillDispenser?.update();renderer.setPillPresentation(shown?.hands?.palm,pillRun?.animation??0,pillRun?.color);
       const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};renderer.render(endScreen?.camera?.(cameraFrame, dt) ?? cameraFrame);
       audio?.listen(frame.camera.position,frame.camera.forward); guns.listen(frame.camera.position, frame.camera.forward);
@@ -397,6 +399,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       }
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver);if(captured)audio?.resume(); },
+    setPlayerColor(hex) { colors.set(hex); },
     toggleFlashlight() { return operatorBody?.toggleFlashlight(); },
     attachInput(input) {
       inputRef = input;

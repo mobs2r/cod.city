@@ -1,13 +1,15 @@
 import { feedNameStyle } from './kill-feed.mjs';
+import { normalizePlayerHex } from './player-color.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function rowMarkup(player) {
   const style = feedNameStyle(player);
+  const accent = normalizePlayerHex(player.color);
   const side = player.side === 'axis' || player.team === 'axis' || player.team === 1 ? 'axis' : player.side === 'allies' || player.team === 'allies' || player.team === 0 ? 'allies' : 'free';
   const name = `${player.clan ? '[' + player.clan + '] ' : ''}${player.name || 'Player'}`;
   return `<tr data-side="${side}" ${player.you ? 'data-you="true"' : ''} ${player.alive === false ? 'data-dead="true"' : ''}>
-    <td class="sb-name" style="color:${escape(style.color)};font-family:&quot;${escape(style.font)}&quot;, Arial, sans-serif">${escape(name)}</td>
+    <td class="sb-name" style="color:${escape(style.color)};font-family:&quot;${escape(style.font)}&quot;, Arial, sans-serif${accent ? `;--sb-player:${accent}` : ''}">${escape(name)}</td>
     <td>${Number(player.score) || 0}</td><td>${Number(player.kills) || 0}</td><td>${Number(player.deaths) || 0}</td><td>${escape(player.ping ?? '—')}</td></tr>`;
 }
 

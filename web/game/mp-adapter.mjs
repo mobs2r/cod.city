@@ -57,6 +57,7 @@ import { createActorService } from './kino-actors.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { matchNet, rulesPlayers } from './match-net.mjs';
 import { createMpNetMatch, roleFromLobby } from './mp-net-match.mjs';
+import { createPlayerColorSender, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
 import { createSurvivalWorld, damageIndicatorAngle, resolveInfantryModels } from './survival-world.mjs';
 import { createDamageFeedback } from './damage-feedback.mjs';
 import {npcAppearance} from './npc-appearance.mjs';
@@ -176,6 +177,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let shown = null, shownWeapon = null, started = false, presenting = null, config = null, spawns = null, loadout = null, rules = null, viewAds = 0;
   let selectedOffhand = null, shownGrenadeSerial = 0, lastGrenadeSerial = 0, grenadeRecover = 0, knifeSwinging = false;
   let loading = null, loadingFraction = 0, net = null, localId = 'local', netMatch = null, actorService = null, feed = [], lastPacket = null;
+  let colors = createPlayerColorSender(null, readStoredPlayerColor(globalThis.localStorage));
   // Survival / DiRECTOR state.
   let ai = null, sw = null, economy = null, effects = null, shock = null, box = null, offhand = null, focus = null, surv = { health: SURVIVAL_PLAYER.maxHealth, t: 0, lastDamage: -Infinity, downed: false, indicator: null };
   let survCoop = null, survEnd = null, resetSurvival = null, inputRef = null; // Survival co-op (survival-coop.mjs) and the end screen
@@ -600,6 +602,8 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       // Other players: original multiplayer bodies (resident in the map zone)
       // animated by the original pb_* clips, over the matchmaking relay.
       net = survival ? null : netLink; localId = net?.you ?? 'local';
+      colors = createPlayerColorSender(netLink ? data => netLink.relay('color', data) : null, readStoredPlayerColor(globalThis.localStorage));
+      colors.announce();
       offMapPropRelay = net?.onRelay(message => {
         if (message.from === localId || message.kind !== 'map_prop') return;
         const { type, id } = message.data ?? {};
@@ -723,7 +727,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
           const npcStyle=()=>{const director=net?.players.find(p=>p.role==='director');return npcAppearance(director&&director.id!==localId?netMatch?.remotes.get(director.id)?.state?.appearance??{}:config.player.appearance);};
           sw = createSurvivalWorld({ actors: actorService, motions: { player: playerMotion, dog: dogMotion }, effects, models: resolved.models,appearance:npcStyle,arsenal, onGunshot: shot => cueGunshot({ gunAudio: combat?.audio ?? guns.get(), weapon: shot.weapon, position: shot.start, local: false }), onHud: state => { this.survivalHud = state; } });
           if (coopNet && !survCoop) survCoop = createSurvivalCoop({ net: coopNet, actors: actorService, playerMotion, sw, bodyFor: i => { const m = i % 2 ? teamBodies?.[1] : teamBodies?.[0]; return m ? { model: m } : null; }, game: {
-            ai: () => ai,emote:()=>operatorBody?.emote,weaponFinish:()=>shown?.finishId,appearance:config.player.appearance, economy: () => economy, damageLocal: (amount, info) => damageSurvivor(amount, info),
+            ai: () => ai,emote:()=>operatorBody?.emote,weaponFinish:()=>shown?.finishId,appearance:config.player.appearance,playerColor:()=>colors.pc, economy: () => economy, damageLocal: (amount, info) => damageSurvivor(amount, info),
             onDown: () => { inventory.lastStand({ fallback: loadout.secondary, values: [] }); fire('player_downed', { coop: true }); if (ai) { try { ai.onPlayerDowned?.(); } catch (error) { console.error(error); } } else fire('player_down_coop', { player: 'local' }); },
             onRevived: by => { inventory.endLastStand(); surv.downed = false; surv.health = SURVIVAL_PLAYER.maxHealth; fire('player_revived', { by }); },
             onBleedOut: () => { playerGuns?.onDeath(); fire('player_bled_out', {}); },
@@ -935,7 +939,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         if (command?.pressed?.use && focus) { const r = focus.use(ctx()); const activity = purchaseStat(r); if (activity) recorder?.activity(activity); if (r && !r.bought && r.reason === 'no_money') useNotice = { text: survival ? 'Not enough money' : 'Not enough points', until: surv.t + 1.5 }; }
       }
       if (command?.pressed?.use && !focus && sw?.hud.intermission !== null && sw?.hud.intermission !== undefined) { try { ai?.skipIntermission?.(); } catch (error) { console.error(error); } }
-      netMatch?.step(dt, { pos: p.position, vel: p.velocity, yaw: (frame.camera?.yaw ?? 0) * 180 / Math.PI, pitch: (frame.camera?.pitch ?? 0) * 180 / Math.PI, stance: p.stance, weapon: inventory.current?.name, ads: !!command?.ads, firing: !!command?.fire, sprint: !!p.sprint,appearance:config.player.appearance,weaponFinish:shown?.finishId,emote:operatorBody?.emote });
+      netMatch?.step(dt, { pos: p.position, vel: p.velocity, yaw: (frame.camera?.yaw ?? 0) * 180 / Math.PI, pitch: (frame.camera?.pitch ?? 0) * 180 / Math.PI, stance: p.stance, weapon: inventory.current?.name, ads: !!command?.ads, firing: !!command?.fire, sprint: !!p.sprint,appearance:config.player.appearance,weaponFinish:shown?.finishId,emote:operatorBody?.emote,pc:colors.pc });
       if (!isDirector && netMatch?.alive && !shown && inventory.current && !presenting) presentWeapon(inventory.current.name);
       lastCamera = frame.camera;
       paintPractice(frame);
@@ -954,7 +958,11 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       if (botMatch) try { botMatch.render(dt); botSw?.render(dt); botLooks?.sync(botMatch.bodies?.() ?? [], dt); } catch (error) { console.error(error); }
       directorNet?.render(dt);
-      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},survCoop?.session.teammates()??[...(netMatch?.remotes.values()??[])].filter(r=>r.state&&roleFromLobby(net)(r.id)!=='director').map(r=>({id:r.id,...r.state,out:!r.alive,dead:!r.alive})));
+      const teams = !survival && !directorMode && config?.playlist !== 'ffa';
+      const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
+      const youTeam = rules?.players?.get?.(localId)?.team ?? 0;
+      const bodies = survCoop?.session.teammates() ?? [...(netMatch?.remotes.values() ?? [])].filter(r => r.state && roleFromLobby(net)(r.id) !== 'director').map(r => ({ id: r.id, ...r.state, pc: r.pc, out: !r.alive, dead: !r.alive }));
+      operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>({...r,appearance:wear(r.appearance,r.pc,rules?.players?.get?.(r.id)?.team??r.team??0)})));
       for(const r of netMatch?.remotes.values()??[])r.handle?.setRendered(!operatorBody?.ready(r.id)||!r.alive);
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
@@ -1009,17 +1017,17 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const push = row => { if (row?.id) rows.set(row.id, { ...(rows.get(row.id) ?? {}), ...row }); };
       const localState = pmove?.getState?.();
       const localCard = styled.get(localId) ?? config?.player ?? {};
-      push({ id: localId, name: config?.player?.name ?? 'You', clan: localCard.clan ?? config?.player?.clan ?? '', team: meRule?.team ?? 0, side: ffa ? localId : mySide, score: meRule?.score ?? 0, kills: meRule?.kills ?? 0, deaths: meRule?.deaths ?? 0, alive: netMatch ? netMatch.alive !== false : meRule?.alive !== false, downed: !!surv?.downed, position: localState?.position ?? null, you: true, friendly: false, nameStyle: localCard.nameStyle ?? config?.player?.nameStyle ?? null, weapon: inventory?.current?.name ?? '' });
+      push({ id: localId, name: config?.player?.name ?? 'You', clan: localCard.clan ?? config?.player?.clan ?? '', color: unpackPlayerColor(colors.pc), team: meRule?.team ?? 0, side: ffa ? localId : mySide, score: meRule?.score ?? 0, kills: meRule?.kills ?? 0, deaths: meRule?.deaths ?? 0, alive: netMatch ? netMatch.alive !== false : meRule?.alive !== false, downed: !!surv?.downed, position: localState?.position ?? null, you: true, friendly: false, nameStyle: localCard.nameStyle ?? config?.player?.nameStyle ?? null, weapon: inventory?.current?.name ?? '' });
       for (const remote of netMatch?.remotes?.values?.() ?? []) {
         if (!remote.state?.pos) continue;
         const rule = rules?.players?.get?.(remote.id);
         const person = styled.get(remote.id) ?? net?.players?.find(p => p.id === remote.id) ?? {};
         const side = ffa ? remote.id : (botMatch?.sideOf?.(remote.id) ?? (rule?.team === 1 ? 'axis' : 'allies'));
-        push({ id: remote.id, name: person.name || remote.id, clan: person.clan ?? '', team: rule?.team ?? (side === 'axis' ? 1 : 0), side, score: rule?.score ?? 0, kills: rule?.kills ?? 0, deaths: rule?.deaths ?? 0, alive: remote.alive !== false && remote.state.alive !== false, downed: false, position: remote.state.pos, you: false, friendly: !ffa && side === mySide, nameStyle: person.nameStyle ?? null, weapon: remote.state.weapon ?? '' });
+        push({ id: remote.id, name: person.name || remote.id, clan: person.clan ?? '', color: unpackPlayerColor(remote.pc), team: rule?.team ?? (side === 'axis' ? 1 : 0), side, score: rule?.score ?? 0, kills: rule?.kills ?? 0, deaths: rule?.deaths ?? 0, alive: remote.alive !== false && remote.state.alive !== false, downed: false, position: remote.state.pos, you: false, friendly: !ffa && side === mySide, nameStyle: person.nameStyle ?? null, weapon: remote.state.weapon ?? '' });
       }
       for (const mate of survCoop?.session?.teammates?.() ?? []) {
         const person = styled.get(mate.id) ?? {};
-        push({ id: mate.id, name: mate.name || person.name || mate.id, clan: person.clan ?? '', team: 0, side: 'allies', score: mate.points ?? 0, kills: 0, deaths: 0, alive: !mate.out, downed: !!mate.downed, position: mate.pos, you: false, friendly: !mate.out, nameStyle: person.nameStyle ?? null, weapon: mate.weapon ?? '' });
+        push({ id: mate.id, name: mate.name || person.name || mate.id, clan: person.clan ?? '', color: unpackPlayerColor(mate.pc), team: 0, side: 'allies', score: mate.points ?? 0, kills: 0, deaths: 0, alive: !mate.out, downed: !!mate.downed, position: mate.pos, you: false, friendly: !mate.out, nameStyle: person.nameStyle ?? null, weapon: mate.weapon ?? '' });
       }
       const snap = botMatch?.snapshot;
       for (const bot of snap?.bots ?? []) {
@@ -1034,6 +1042,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       return { playlist: config?.playlist ?? (survival ? 'survival' : 'tdm'), ffa: !!ffa, clock, scores: shownScores, feed: feed.filter(entry => entry.until > now), players: [...rows.values()] };
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || !!survEnd); },
+    setPlayerColor(hex) { colors.set(hex); },
     consoleGate() {
       const dedicated = !!netMatch && !botMatch;
       const remotes = (net?.players?.length ?? 0) > 1;

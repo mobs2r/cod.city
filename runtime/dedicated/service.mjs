@@ -64,7 +64,7 @@ export function createDedicatedService({ root, directory = null, development = f
       const member = members.get(connection);
       if (!member) return false;
       if (message.type === 'leave' || message.type === 'cancel') { this.disconnect(connection); return true; }
-      if (message.type === 'ready' || message.type === 'input') { if (active.has(member.id)) worker?.postMessage({ type: 'message', id: member.id, data: message }); return true; }
+      if (message.type === 'ready' || message.type === 'input' || message.type === 'color') { if (active.has(member.id)) worker?.postMessage({ type: 'message', id: member.id, data: message }); return true; }
       if (message.type === 'relay' && message.kind === 'chat' && active.has(member.id) && member.matchId) {
         const text = chatText(message.data?.text), channel = message.data?.channel;
         if (!text || !['all', 'team'].includes(channel) || member.chatPending || now() - (member.chatAt ?? -Infinity) < 700) return true;

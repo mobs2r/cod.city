@@ -45,7 +45,9 @@ Gates:
 `cl_righthand`, `r_drawviewmodel`, `cl_crosshair`, `cl_crosshairsize`, `cl_crosshairgap`,
 `cl_crosshairthickness`, `cl_crosshairalpha`, `cl_crosshairdot`, `cl_crosshairstyle`,
 `cl_crosshaircolor_r`, `cl_crosshaircolor_g`, `cl_crosshaircolor_b`,
-`cl_draw_only_deathnotices`, `cl_hud_color`.
+`cl_draw_only_deathnotices`, `cl_hud_color`, `cl_playercolor` / `cl_color`.
+
+`cl_playercolor` (alias `cl_color`) is the player colour: `#rrggbb` or three 0–1 channels, the same shape as GMod's `cl_playercolor`. Empty clears it. The match sends it on join and when it changes.
 
 The crosshair cvars restyle the bars only when they leave the defaults, so the
 stock crosshair stays put.

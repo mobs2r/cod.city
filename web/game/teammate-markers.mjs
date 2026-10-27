@@ -1,3 +1,4 @@
+import { normalizePlayerHex } from './player-color.mjs';
 // Project a world point with the same 4:3-horizontal FOV the match camera uses.
 // Retail axes are Z-up. Positive pitch looks down.
 export function projectWorldPoint(camera, point, width, height) {
@@ -25,7 +26,7 @@ export function projectWorldPoint(camera, point, width, height) {
 export function friendlyMarkers(players, { enabled = true } = {}) {
   if (!enabled) return [];
   return (players ?? []).filter(p => p && p.friendly && p.alive !== false && !p.you && Array.isArray(p.position) && p.position.length >= 3).map(p => ({
-    id: p.id, name: String(p.name || 'Teammate').slice(0, 24), downed: !!p.downed,
+    id: p.id, name: String(p.name || 'Teammate').slice(0, 24), downed: !!p.downed, color: normalizePlayerHex(p.color) ?? '',
     position: [p.position[0], p.position[1], p.position[2] + (p.downed ? 36 : 72)],
   }));
 }
@@ -56,6 +57,10 @@ export function mountTeammateMarkers(parent) {
         }
         const { el, name, tag } = entry;
         el.hidden = false; el.dataset.downed = String(marker.downed); tag.hidden = !marker.downed;
+        const accent = marker.color || '';
+        if (typeof el.style.setProperty === 'function') {
+          if (accent) el.style.setProperty('--tm-player', accent); else el.style.removeProperty('--tm-player');
+        } else if (accent) el.style['--tm-player'] = accent;
         el.style.left = `${at.x}px`; el.style.top = `${at.y}px`;
         if (name.textContent !== marker.name) name.textContent = marker.name;
       }

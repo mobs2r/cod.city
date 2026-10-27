@@ -92,7 +92,7 @@ export function createSurvivalCoop({ net, actors, playerMotion = null, bodyFor, 
       const teammates = session.teammates().map(t => ({ id: t.id, pos: t.pos, downed: t.downed, out: t.out }));
       const revived = lastStand.step(dt, { useHeld: !!packet.use, teammates, self: { position: player.position } });
       if (revived) session.event('revive', { target: revived });
-      session.step(dt, { pos: player.position, vel: player.velocity, yaw, pitch, stance: lastStand.downed ? 'prone' : player.stance, weapon, ads: !!packet.ads, firing, sprint: !!player.sprint, health, downed: lastStand.downed, out: lastStand.out, points: game.economy()?.points ?? 0,emote:game.emote?.(),weaponFinish:game.weaponFinish?.(),appearance:game.appearance },
+      session.step(dt, { pos: player.position, vel: player.velocity, yaw, pitch, stance: lastStand.downed ? 'prone' : player.stance, weapon, ads: !!packet.ads, firing, sprint: !!player.sprint, health, downed: lastStand.downed, out: lastStand.out, points: game.economy()?.points ?? 0,emote:game.emote?.(),weaponFinish:game.weaponFinish?.(),appearance:game.appearance,pc:game.playerColor?.() },
         { snapshot: isHost ? () => game.ai()?.snapshot?.() ?? null : null });
     },
     hit(hit, amount) {

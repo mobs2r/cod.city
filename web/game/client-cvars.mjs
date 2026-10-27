@@ -4,6 +4,7 @@
 import { connectMatchServer, listMatchServers } from './server-directory.mjs';
 import { requestMatchAdmin } from './match-admin-client.mjs';
 import { EXTRA_CVARS, handleConsoleCommand, splitConsoleLines, findCommands, describeGate, cheatsOpen, serverOpen } from './console-commands.mjs';
+import { customizationColor as storedCustomizationColor, mirrorPlayerColor, parsePlayerColorCvar } from './player-color.mjs';
 
 const KEY = 'cod.city.cvars.v1';
 const num = (value, min, max, fallback) => {
@@ -43,11 +44,22 @@ const BASE_CVARS = Object.freeze([
 export const CVAR_DEFS = Object.freeze([...BASE_CVARS, ...EXTRA_CVARS]);
 const BY_NAME = new Map(CVAR_DEFS.map(def => [def.name, def]));
 const CLIP_PAIR = ['cl_draw_clipbrushes', 'r_drawclipbrushes'];
+const COLOR_PAIR = ['cl_color', 'cl_playercolor'];
+
+function assignCvar(state, name, value) {
+  state[name] = value;
+  if (CLIP_PAIR.includes(name)) state[CLIP_PAIR[0]] = state[CLIP_PAIR[1]] = value;
+  if (COLOR_PAIR.includes(name)) state[COLOR_PAIR[0]] = state[COLOR_PAIR[1]] = value;
+}
 
 export function clampCvar(name, value) {
   const def = BY_NAME.get(name);
   if (!def) return undefined;
   if (def.kind === 'bool') return flag(value, def.fallback);
+  if (def.kind === 'color') {
+    const parsed = parsePlayerColorCvar(value ?? '');
+    return parsed === undefined ? def.fallback : parsed;
+  }
   if (def.kind === 'int') return integer(value, def.min, def.max, def.fallback);
   return num(value, def.min, def.max, def.fallback);
 }
@@ -63,6 +75,8 @@ export function readCvars(storage) {
     const bag = saved?.cvars && typeof saved.cvars === 'object' ? saved.cvars : saved;
     if (bag && typeof bag === 'object') for (const def of CVAR_DEFS) if (def.name in bag) values[def.name] = clampCvar(def.name, bag[def.name]);
   } catch { /* keep defaults */ }
+  const savedColor = values.cl_playercolor || values.cl_color || storedCustomizationColor(storage) || '';
+  values.cl_playercolor = values.cl_color = savedColor;
   return values;
 }
 
@@ -97,6 +111,7 @@ function oneLine(state, line, context) {
   if (handled?.increment) {
     const spec = handled.increment;
     const def = BY_NAME.get(spec.name);
+    if (def?.kind === 'color') return { lines: [{ cls: 'error', text: `${def.name} is a colour. Use a hex value or three 0-1 channels.` }], changed: false };
     if (!def || ![spec.min, spec.max, spec.delta].every(Number.isFinite)) return { lines: [{ cls: 'error', text: 'incrementvar <cvar> <min> <max> <delta>' }], changed: false };
     if (!gateAllows(def, state, context.gate)) return { lines: [{ cls: 'error', text: `${def.name} is ${describeGate(def.gate ?? 'cheat')}.` }], changed: false };
     let value = Number(state[def.name]);
@@ -154,22 +169,27 @@ function oneLine(state, line, context) {
       const current = formatValue(def, state[def.name]);
       const index = options.findIndex(option => option === current);
       const next = options[(index + 1) % options.length];
-      state[def.name] = clampCvar(def.name, next);
+      assignCvar(state, def.name, clampCvar(def.name, next));
       return { lines: [{ cls: 'echo', text: `${def.name} ${formatValue(def, state[def.name])}` }], changed: true };
     }
     if (def.kind !== 'bool') return { lines: [{ cls: 'error', text: `toggle ${def.name} needs values to cycle, or a bool cvar.` }], changed: false };
-    state[def.name] = state[def.name] ? 0 : 1;
+    assignCvar(state, def.name, state[def.name] ? 0 : 1);
     return { lines: [{ cls: 'echo', text: `${def.name} ${state[def.name]}` }], changed: true };
   }
   const def = BY_NAME.get(command);
   if (!def) return { lines: [{ cls: 'error', text: `Unknown command: ${head}. Type help.` }], changed: false };
   if (!rest.length) return { lines: [{ cls: 'echo', text: `"${def.name}" = "${formatValue(def, state[def.name])}" ( def. "${def.fallback}" ) — ${def.help}` }], changed: false };
   if (!gateAllows(def, state, context.gate)) return { lines: [{ cls: 'error', text: `${def.name} is locked (${describeGate(def.gate ?? 'cheats-switch')}).` }], changed: false };
+  if (def.kind === 'color') {
+    const parsed = parsePlayerColorCvar(arg);
+    if (parsed === undefined) return { lines: [{ cls: 'error', text: `${def.name} needs a hex colour (#rrggbb) or three 0-1 channels.` }], changed: false };
+    assignCvar(state, def.name, parsed);
+    return { lines: [{ cls: 'echo', text: `${def.name} ${parsed || '""'}` }], changed: true };
+  }
   const next = clampCvar(def.name, rest[0]);
   if (next === undefined || ((def.kind === 'float' || def.kind === 'int') && !Number.isFinite(Number(rest[0])))) return { lines: [{ cls: 'error', text: `${def.name} is out of range (${def.min}–${def.max}).` }], changed: false };
   if (def.kind === 'bool' && flag(rest[0], null) === null) return { lines: [{ cls: 'error', text: `${def.name} is 0 or 1.` }], changed: false };
-  state[def.name] = next;
-  if (CLIP_PAIR.includes(def.name)) state[CLIP_PAIR[0]] = state[CLIP_PAIR[1]] = next;
+  assignCvar(state, def.name, next);
   return { lines: [{ cls: 'echo', text: `${def.name} ${formatValue(def, next)}` }], changed: true };
 }
 
@@ -204,6 +224,7 @@ export function createClientCvars(storage, { onEffect } = {}) {
   } catch { /* keep empty aliases */ }
   const persist = () => {
     try { storage?.setItem(KEY, JSON.stringify({ cvars: state, aliases })); } catch { /* private mode */ }
+    mirrorPlayerColor(storage, state.cl_playercolor);
   };
   const context = () => ({ gate, aliases, defaults: defaultCvars() });
   return {
