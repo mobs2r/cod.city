@@ -22,6 +22,27 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': 
 const CAPE_LABELS = { none: 'No cape', crimson: 'Crimson', midnight: 'Midnight', neon: 'Neon', money: 'Money', gilded: 'Gilded', 'lava-lamp': 'Lava lamp', ectoplasm: 'Ectoplasm', 'black-budget': 'Black budget', 'developer-spectrum': 'Spectrum' };
 const COLOR_SWATCHES = ['#3d6ea5', '#a84b3a', '#d7c27a', '#7d9a72', '#c46b4a', '#8ea4b8', '#202820'];
 
+function cvarText(storage, name) {
+  try {
+    const saved = JSON.parse(storage?.getItem('cod.city.cvars.v1') ?? 'null');
+    const bag = saved?.cvars && typeof saved.cvars === 'object' ? saved.cvars : saved;
+    return typeof bag?.[name] === 'string' ? bag[name] : '';
+  } catch { return ''; }
+}
+
+function writeLookCvar(storage, name, text) {
+  if (!storage?.getItem || !storage?.setItem) return;
+  try {
+    const raw = storage.getItem('cod.city.cvars.v1');
+    let saved = {};
+    try { saved = raw ? JSON.parse(raw) : {}; } catch { saved = {}; }
+    const bag = saved?.cvars && typeof saved.cvars === 'object' ? { ...saved.cvars } : {};
+    bag[name] = text;
+    const aliases = saved?.aliases && typeof saved.aliases === 'object' ? saved.aliases : {};
+    storage.setItem('cod.city.cvars.v1', JSON.stringify({ cvars: bag, aliases }));
+  } catch { /* The customize blob still holds the choice. */ }
+}
+
 function patchCustomization(current, partial = {}) {
   return normalizeCustomization({
     ...current, ...partial,
@@ -66,8 +87,8 @@ export function mountCustomizationMenu(parent, storage, onClose = () => {}, { pr
     value = patchCustomization(value, partial);
     try { value = saveCustomization(storage, value); } catch { /* This session keeps the change in memory. */ }
     if (Object.hasOwn(partial, 'playerColor') && plugins.playerColor?.writeStoredPlayerColor) plugins.playerColor.writeStoredPlayerColor(storage, value.playerColor);
-    if (Object.hasOwn(partial, 'skinTone') && plugins.skinTone?.writeSkinTone) plugins.skinTone.writeSkinTone(storage, value.skinTone);
-    if (Object.hasOwn(partial, 'head') && plugins.skinTone?.writeHead) plugins.skinTone.writeHead(storage, value.head);
+    if (Object.hasOwn(partial, 'skinTone') && plugins.skinTone) writeLookCvar(storage, 'cl_skintone', value.skinTone || '');
+    if (Object.hasOwn(partial, 'head') && plugins.skinTone) writeLookCvar(storage, 'cl_head', value.head || 'outfit');
     if (partial.crosshair) { try { applyCrosshair(doc, storage); } catch { /* The preview still shows the choice. */ } }
     pushLook();
     paintCrosshair();
@@ -160,7 +181,8 @@ export function mountCustomizationMenu(parent, storage, onClose = () => {}, { pr
   function mountCharacter(host) {
     if (!catalog) { host.innerHTML = waiting(); return; }
     const heads = operativeHeads();
-    const tone = plugins.skinTone && pluginOwns(plugins, 'skinTone') ? '' : `<fieldset><legend>Skin tone</legend><div class="customize-choices">${SKIN_TONE_PRESETS.map(item => `<button type="button" data-group="skin" data-id="${item.index}" aria-pressed="${value.skinTone === item.index}"><i class="customize-swatch" style="background:${item.color}"></i><span>${escape(item.name)}</span></button>`).join('')}</div></fieldset>`;
+    const tonePresets = plugins.skinTone?.SKIN_PRESETS?.length ? [{ id: '', name: 'Original', color: '#ffffff' }, ...plugins.skinTone.SKIN_PRESETS.map(item => ({ id: item.hex, name: item.name, color: item.hex }))] : SKIN_TONE_PRESETS;
+    const tone = plugins.skinTone && pluginOwns(plugins, 'skinTone') ? '' : `<fieldset><legend>Skin tone</legend><div class="customize-choices">${tonePresets.map(item => `<button type="button" data-group="skin" data-id="${escape(item.id)}" aria-pressed="${(value.skinTone || '') === item.id}"><i class="customize-swatch" style="background:${escape(item.color)}"></i><span>${escape(item.name)}</span></button>`).join('')}</div></fieldset>`;
     const colorOwned = plugins.playerColor && pluginOwns(plugins, 'playerColor');
     const color = colorOwned ? '' : `<fieldset><legend>Player colour</legend><div class="customize-choices"><button type="button" data-group="player-color" data-id="" aria-pressed="${!value.playerColor}">Original</button>${COLOR_SWATCHES.map(hex => `<button type="button" data-group="player-color" data-id="${hex}" aria-pressed="${value.playerColor === hex}" aria-label="${hex}"><i class="customize-swatch" style="background:${hex}"></i></button>`).join('')}<label class="customize-custom-color">Custom<input type="color" data-field="player-color" value="${value.playerColor || '#d7c27a'}" aria-label="Custom player colour"></label></div></fieldset>`;
     const eyes = /^c_ger_zombie_head[1-4]$/.test(value.head) ? `<label>Zombie eye glow<input type="color" data-field="eyes" value="${escape(value.zombieEyeColor)}"></label>` : '';
@@ -227,7 +249,7 @@ export function mountCustomizationMenu(parent, storage, onClose = () => {}, { pr
   }
 
   function choose(group, id) {
-    if (group === 'skin') save({ skinTone: Number(id) });
+    if (group === 'skin') save({ skinTone: id || null });
     else if (group === 'player-color') save({ playerColor: id || null });
     else if (group === 'uniform') save({ operatorSkin: id });
     else if (group === 'gloves') save({ gloves: id });
@@ -305,10 +327,10 @@ export function mountCustomizationMenu(parent, storage, onClose = () => {}, { pr
     scene.setPlugins(found);
     const stored = found.playerColor?.readStoredPlayerColor?.(storage);
     if (stored && !value.playerColor) value = patchCustomization(value, { playerColor: stored });
-    const tone = found.skinTone?.readSkinTone?.(storage);
-    if (Number.isInteger(tone)) value = patchCustomization(value, { skinTone: tone });
-    const head = found.skinTone?.readHead?.(storage);
-    if (typeof head === 'string' && head) value = patchCustomization(value, { head });
+    const tone = found.skinTone?.skinToneHex?.(cvarText(storage, 'cl_skintone'));
+    if (tone && !value.skinTone) value = patchCustomization(value, { skinTone: tone });
+    const head = cvarText(storage, 'cl_head');
+    if (found.skinTone && head && head !== 'outfit') value = patchCustomization(value, { head });
     pushLook();
     renderCats();
     renderPanel();

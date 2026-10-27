@@ -11,7 +11,7 @@ import { HEAD_COSMETICS } from './cosmetics/heads/catalog.mjs';
 import { cosmeticObject } from './cosmetic-glb.mjs';
 import { sha256Hex } from './runtime/slice-loader.mjs';
 import { resolveCustomizeStage, stageCaption, readCustomizeBudget } from './customize-favorites.mjs';
-import { detectCustomizePlugins, SKIN_TONE_PRESETS } from './customize-sections.mjs';
+import { detectCustomizePlugins } from './customize-sections.mjs';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -98,12 +98,28 @@ export function mountCustomizeScene(canvas, { storage = null, profile = null, ma
   function applySkin() {
     if (!rig?.root || !THREE) return;
     const plugin = pluginSet?.skinTone;
-    const index = look.skinTone ?? 0;
-    if (typeof plugin?.applySkinTone === 'function') { if (plugin.applySkinTone(rig, index, look) !== false) return; }
-    else if (typeof plugin?.apply === 'function') { if (plugin.apply(rig, index, look) !== false) return; }
-    const preset = SKIN_TONE_PRESETS[index] ?? SKIN_TONE_PRESETS[0];
+    const tone = look.skinTone || null;
+    if (plugin?.configureSkinTone && plugin?.applySkinTone) {
+      let hooked = false;
+      rig.root.traverse(node => {
+        if (node.userData?.operatorPart !== 'skin' || !node.material) return;
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of materials) {
+          try {
+            if (!material.userData?.applySkinTone) plugin.configureSkinTone(THREE, material);
+            if (material.userData?.applySkinTone) hooked = true;
+          } catch { /* A plain colour multiply still tints the face. */ }
+        }
+      });
+      if (hooked) {
+        try { plugin.applySkinTone(rig.root, tone || 'original'); return; } catch { /* stand-in below */ }
+      }
+    } else if (typeof plugin?.applySkinTone === 'function') {
+      try { if (plugin.applySkinTone(rig.root, tone || 'original') !== false) return; } catch { /* stand-in below */ }
+    }
+    if (!tone) return;
     skinColor ??= new THREE.Color();
-    skinColor.set(preset.color);
+    skinColor.set(tone);
     rig.root.traverse(node => {
       if (node.userData?.operatorPart === 'skin' && node.material?.color) node.material.color.copy(skinColor);
     });

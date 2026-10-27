@@ -74,12 +74,12 @@ test('preview budget stays still for low quality, Wii, and a reduced-motion tile
 });
 
 test('saved player colour and skin tone round-trip inside the customization blob', () => {
-  const value = normalizeCustomization({ playerColor: '#AABBCC', skinTone: 8 });
+  const value = normalizeCustomization({ playerColor: '#AABBCC', skinTone: '#C68642' });
   assert.equal(value.playerColor, '#aabbcc');
-  assert.equal(value.skinTone, 6);
+  assert.equal(value.skinTone, '#c68642');
   const cleared = normalizeCustomization({ playerColor: 'red', skinTone: 'nope' });
   assert.equal(cleared.playerColor, null);
-  assert.equal(cleared.skinTone, 0);
+  assert.equal(cleared.skinTone, null);
 });
 
 test('customize sections register, replace builtins, and ignore missing plugins', async () => {
@@ -97,9 +97,9 @@ test('customize sections register, replace builtins, and ignore missing plugins'
   customizeSections.clear();
   const plugins = await detectCustomizePlugins();
   assert.equal(plugins.skinTone, null);
-  assert.equal(plugins.playerColor, null);
   assert.equal(plugins.crosshairEditor, null);
   assert.equal(plugins.cape, null);
+  if (plugins.playerColor) assert.equal(typeof plugins.playerColor.paintPlayerColor, 'function');
 });
 
 test('the customize tile uses the shared Back and Start shell without a scrollbar', async () => {

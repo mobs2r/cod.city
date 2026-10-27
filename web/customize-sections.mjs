@@ -2,13 +2,13 @@ const sections = new Map();
 const ID = /^[a-z0-9-]{1,40}$/;
 
 export const SKIN_TONE_PRESETS = Object.freeze([
-  Object.freeze({ index: 0, name: 'Original', color: '#ffffff' }),
-  Object.freeze({ index: 1, name: 'Fair', color: '#f3d2b5' }),
-  Object.freeze({ index: 2, name: 'Light', color: '#e0b08a' }),
-  Object.freeze({ index: 3, name: 'Medium', color: '#c68642' }),
-  Object.freeze({ index: 4, name: 'Tan', color: '#8d5524' }),
-  Object.freeze({ index: 5, name: 'Deep', color: '#5c3317' }),
-  Object.freeze({ index: 6, name: 'Dark', color: '#3b2213' }),
+  Object.freeze({ id: '', name: 'Original', color: '#ffffff' }),
+  Object.freeze({ id: '#f3d2b5', name: 'Fair', color: '#f3d2b5' }),
+  Object.freeze({ id: '#e0b08a', name: 'Light', color: '#e0b08a' }),
+  Object.freeze({ id: '#c68642', name: 'Medium', color: '#c68642' }),
+  Object.freeze({ id: '#8d5524', name: 'Tan', color: '#8d5524' }),
+  Object.freeze({ id: '#5c3317', name: 'Deep', color: '#5c3317' }),
+  Object.freeze({ id: '#3b2213', name: 'Dark', color: '#3b2213' }),
 ]);
 
 export const customizeSections = Object.freeze({
