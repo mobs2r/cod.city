@@ -1,5 +1,6 @@
 // Short, peripheral feedback; the result screen owns career XP.
 import { noteMarker } from './feel-audio.mjs';
+import { noteCrosshairHit } from './crosshair-style.mjs';
 export function createCombatCue(now = () => performance.now()) {
   let expires = 0, killed = false, head = false;
   return {
@@ -32,7 +33,7 @@ export function createCombatFeedback(hud) {
       const keptKill = cue.state.active && cue.state.killed;
       cue.hit(killed, location);
       if (!killed && keptKill) return;
-      if (cue.state.active) noteMarker({ killed: cue.state.killed, head: cue.state.head });
+      if (cue.state.active) { noteMarker({ killed: cue.state.killed, head: cue.state.head }); noteCrosshairHit(cue.state.killed); }
     },
     render(pointer, weapon) {
       el.style.left = pointer ? `calc(50% + ${pointer.x * 50}%)` : '50%';

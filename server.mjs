@@ -14,6 +14,7 @@ import { signMatchReport, verifyMatchReport, rosterWithinLimit } from './runtime
 import { resolveMatchServer } from './runtime/match-servers.mjs';
 import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction, matchAdminRouteResult, clientAddress } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
+export { acceptCrosshairCode, CROSSHAIR_CODE_MAX, CROSSHAIR_INFO_KEY } from './web/game/crosshair-style.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
 import { createAdminSuite } from './runtime/admin/index.mjs';

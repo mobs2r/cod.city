@@ -223,7 +223,12 @@ export function createClientCvars(storage, { onEffect } = {}) {
     if (saved?.aliases && typeof saved.aliases === 'object') Object.assign(aliases, saved.aliases);
   } catch { /* keep empty aliases */ }
   const persist = () => {
-    try { storage?.setItem(KEY, JSON.stringify({ cvars: state, aliases })); } catch { /* private mode */ }
+    let prev = {};
+    try { prev = JSON.parse(storage?.getItem(KEY) ?? 'null') || {}; } catch { prev = {}; }
+    const next = { cvars: state, aliases };
+    if (prev?.crosshairProfiles) next.crosshairProfiles = prev.crosshairProfiles;
+    if (typeof prev?.crosshairUndo === 'string') next.crosshairUndo = prev.crosshairUndo;
+    try { storage?.setItem(KEY, JSON.stringify(next)); } catch { /* private mode */ }
     mirrorPlayerColor(storage, state.cl_playercolor);
   };
   const context = () => ({ gate, aliases, defaults: defaultCvars() });
@@ -237,6 +242,18 @@ export function createClientCvars(storage, { onEffect } = {}) {
     },
     cheats: () => cheatsOpen(gate, state),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    replace(partial) {
+      let changed = false;
+      for (const [name, value] of Object.entries(partial || {})) {
+        if (!(name in state)) continue;
+        const next = clampCvar(name, value);
+        if (next === undefined || state[name] === next) continue;
+        state[name] = next;
+        changed = true;
+      }
+      if (changed) { persist(); for (const fn of listeners) fn(state); }
+      return changed;
+    },
     exec(line) {
       const result = execCvarLine(state, line, context());
       if (result.changed || result.persistAliases) { persist(); for (const fn of listeners) fn(state); }

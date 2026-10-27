@@ -43,6 +43,7 @@ import { autoTransport, createMatchmaking, socketTransport } from './matchmaking
 import { setMatchDirectory } from './game/server-directory.mjs';
 import { setMatchAdmin } from './game/match-admin-client.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
+import { attachCrosshairPublisher, noteRemoteCrosshair, publishStoredCrosshair, resetRemoteCrosshairs } from './game/crosshair-sync.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { settleMatch } from './game/match-results.mjs';
 import { mountXpFeedback } from './game/xp-feedback.mjs';
@@ -430,7 +431,7 @@ function menuActions(modeId) {
       const solo = id === 'director' || !!COOP_PLAYLISTS[id];
       if (!solo) { state.playlist = id; persistSetup(); }
       const playlist = solo ? { id, teams: false } : { id, teams: PLAYLISTS.find(entry => entry.id === id)?.teams !== false };
-      state.launchError = ''; matchmaking.search({ playlist, dedicated: devPreview() && new URLSearchParams(location.search).get('dedicated') === '1', profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); go('searching');
+      state.launchError = ''; matchmaking.search({ playlist, dedicated: devPreview() && new URLSearchParams(location.search).get('dedicated') === '1', profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); publishStoredCrosshair(storage, { immediate: true }); go('searching');
     },
     cancel: () => { matchmaking.cancel(); go(modeId === 'multiplayer' ? 'find' : 'main'); },
     leave: () => { matchmaking.leave(); go('main'); },
@@ -567,6 +568,10 @@ function menuBack() {
 // The lobby follows matchmaking: found players move it from searching to lobby, and a
 // finished countdown starts the match when this build can run multiplayer.
 const matchmaking = createMatchmaking();
+attachCrosshairPublisher(code => {
+  if (matchmaking.state.phase === 'idle' && !state.netMatch) return false;
+  matchmaking.send({ type: 'player_info', crosshair: code });
+});
 let joinedServer = '';
 function noteConsole(cls, text) {
   for (const line of String(text ?? '').split('\n')) document.dispatchEvent(new CustomEvent('codcity:console', { detail: { cls, text: line } }));
@@ -623,6 +628,7 @@ matchmaking.onDedicated(message => {
   if (!map) { client.dispose(); matchmaking.leave(); state.launchError = 'Dedicated map is not mounted in this browser.'; return; }
   state.maps[mode] = map.id; if (mode === 'multiplayer') state.playlist = s.mode;
   setMatchNet({ matchId: client.id, you: client.you, players: s.players, map: { id: s.mapId }, playlist: s.mode, dedicated: client, relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+  publishStoredCrosshair(storage, { immediate: true });
   state.netMatch = client.id;
   if (!availability(mode).available) { state.launchError = 'Dedicated presentation is not available in this build.'; client.dispose(); endNetMatch(); return; }
   launchMode(mode);
@@ -630,7 +636,10 @@ matchmaking.onDedicated(message => {
 matchmaking.subscribe(mm => {
   if (state.netMatch && matchNet()?.playlist === 'director') {
     if (mm.phase === 'idle') { document.querySelector('.city-match')?.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action: 'leave' } })); return; }
-    if (mm.matchId === state.netMatch) { const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host})=>({id,name,team,role,host}))); }
+    if (mm.matchId === state.netMatch) {
+      for (const player of mm.players) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
+      const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host,crosshair,pc})=>({id,name,team,role,host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {})})));
+    }
   }
   const inMenu = $('#mode-dialog').open && ['lobby', 'reserved'].includes(state.modePage);
   if (mm.phase === 'lobby' && mm.countdown != null && mm.countdown !== countdownCue) {
@@ -663,13 +672,15 @@ function startNetMatch(mm, mode = 'multiplayer') {
   const you = mm.players.find(player => player.you)?.id;
   if (!mm.matchId || !you) return;
   setMatchNet({ matchId: mm.matchId, you, map: mm.map, playlist: mm.playlist?.id ?? null,
-    players: mm.players.map(({ id, name, team, role, host }) => ({ id, name, team, role, host })), relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+    players: mm.players.map(({ id, name, team, role, host, crosshair, pc }) => ({ id, name, team, role, host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {}) })), relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+  for (const player of mm.players) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
   state.netMatch = mm.matchId;
+  publishStoredCrosshair(storage, { immediate: true });
 }
 function endNetMatch() {
   if (!state.netMatch) return;
   const wasDedicated = !!matchNet()?.dedicated; matchNet()?.dedicated?.dispose();
-  state.netMatch = null; setMatchNet(null);
+  state.netMatch = null; setMatchNet(null); resetRemoteCrosshairs();
   if (state.playlist === 'director') state.playlist = 'tdm';
   if (wasDedicated || matchmaking.state.phase !== 'idle') matchmaking.leave();
 }

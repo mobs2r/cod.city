@@ -1023,11 +1023,11 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         const rule = rules?.players?.get?.(remote.id);
         const person = styled.get(remote.id) ?? net?.players?.find(p => p.id === remote.id) ?? {};
         const side = ffa ? remote.id : (botMatch?.sideOf?.(remote.id) ?? (rule?.team === 1 ? 'axis' : 'allies'));
-        push({ id: remote.id, name: person.name || remote.id, clan: person.clan ?? '', color: unpackPlayerColor(remote.pc), team: rule?.team ?? (side === 'axis' ? 1 : 0), side, score: rule?.score ?? 0, kills: rule?.kills ?? 0, deaths: rule?.deaths ?? 0, alive: remote.alive !== false && remote.state.alive !== false, downed: false, position: remote.state.pos, you: false, friendly: !ffa && side === mySide, nameStyle: person.nameStyle ?? null, weapon: remote.state.weapon ?? '' });
+        push({ id: remote.id, name: person.name || remote.id, clan: person.clan ?? '', color: unpackPlayerColor(remote.pc), team: rule?.team ?? (side === 'axis' ? 1 : 0), side, score: rule?.score ?? 0, kills: rule?.kills ?? 0, deaths: rule?.deaths ?? 0, alive: remote.alive !== false && remote.state.alive !== false, downed: false, position: remote.state.pos, you: false, friendly: !ffa && side === mySide, nameStyle: person.nameStyle ?? null, weapon: remote.state.weapon ?? '', ...(remote.crosshair || remote.state.crosshair ? { crosshair: remote.crosshair || remote.state.crosshair } : {}), ...(remote.pc == null ? {} : { pc: remote.pc }) });
       }
       for (const mate of survCoop?.session?.teammates?.() ?? []) {
         const person = styled.get(mate.id) ?? {};
-        push({ id: mate.id, name: mate.name || person.name || mate.id, clan: person.clan ?? '', color: unpackPlayerColor(mate.pc), team: 0, side: 'allies', score: mate.points ?? 0, kills: 0, deaths: 0, alive: !mate.out, downed: !!mate.downed, position: mate.pos, you: false, friendly: !mate.out, nameStyle: person.nameStyle ?? null, weapon: mate.weapon ?? '' });
+        push({ id: mate.id, name: mate.name || person.name || mate.id, clan: person.clan ?? '', color: unpackPlayerColor(mate.pc), team: 0, side: 'allies', score: mate.points ?? 0, kills: 0, deaths: 0, alive: !mate.out, downed: !!mate.downed, position: mate.pos, you: false, friendly: !mate.out, nameStyle: person.nameStyle ?? null, weapon: mate.weapon ?? '', ...(mate.crosshair ? { crosshair: mate.crosshair } : {}), ...(mate.pc == null ? {} : { pc: mate.pc }) });
       }
       const snap = botMatch?.snapshot;
       for (const bot of snap?.bots ?? []) {

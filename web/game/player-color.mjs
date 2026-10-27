@@ -133,7 +133,10 @@ export function writeStoredPlayerColor(storage, hex) {
     bag.cl_playercolor = color || '';
     bag.cl_color = color || '';
     const aliases = saved?.aliases && typeof saved.aliases === 'object' ? saved.aliases : {};
-    storage.setItem(CVAR_KEY, JSON.stringify({ cvars: bag, aliases }));
+    const next = { cvars: bag, aliases };
+    if (saved?.crosshairProfiles && typeof saved.crosshairProfiles === 'object') next.crosshairProfiles = saved.crosshairProfiles;
+    if (typeof saved?.crosshairUndo === 'string') next.crosshairUndo = saved.crosshairUndo;
+    storage.setItem(CVAR_KEY, JSON.stringify(next));
   } catch { /* customization still holds the colour */ }
   return color || null;
 }

@@ -5,7 +5,14 @@ import { mountScoreboard } from './scoreboard.mjs';
 import { mountTeammateMarkers } from './teammate-markers.mjs';
 import { mountEmoteWheel, readEmoteWheel } from './emote-wheel.mjs';
 import { renderKillFeed } from './kill-feed.mjs';
-import { applyCrosshair } from '../crosshairs.mjs';
+import { applyCrosshair, readCrosshair, writeCrosshair } from '../crosshairs.mjs';
+import { syncCrosshairs } from './crosshair-draw.mjs';
+import {
+  acceptCrosshairCode, builtinShape, builtinShapeIndex, cvarBagFromStyle, crosshairRevision, encodeCrosshair, findCrosshairPlayer, friendUnderCrosshair,
+  loadCrosshairState, normalizeStyle, planCrosshairImport, saveCrosshairState, styleForWeapon, styleFromCvarBag, writeCrosshairExtras,
+} from './crosshair-style.mjs';
+import { noteRemoteCrosshair, publishStoredCrosshair, remoteCrosshair } from './crosshair-sync.mjs';
+import { matchNet } from './match-net.mjs';
 import { layoutGrenadeIndicators } from './grenade-indicator.mjs';
 import { cheatsOpen, serverOpen } from './console-commands.mjs';
 import { applyContextItem, contextMenuModel, menuKeyLabel, mountHoldMenu } from './context-menu.mjs';
@@ -55,6 +62,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     if (effect.type === 'status') return { text: adapter?.statusLine?.() ?? 'Local session. Type players for a lobby.' };
     if (effect.type === 'ping') return { text: 'ping local' };
     if (effect.type === 'disconnect' || effect.type === 'retry') return { text: `${effect.type}: leave from the pause menu. The console does not drop a public match.` };
+    if (effect.type === 'crosshair_export' || effect.type === 'crosshair_import' || effect.type === 'crosshair_copy' || effect.type === 'crosshair_undo') return applyCrosshairEffect(effect, cvars);
     return null;
   } });
   const root = doc.createElement('div'); root.className = 'hud-shell'; parent.append(root);
@@ -63,7 +71,10 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
   }
   const markers = mountTeammateMarkers(root);
   const feed = doc.createElement('div'); feed.className = 'hud-killfeed'; feed.hidden = true; root.append(feed);
-  const board = mountScoreboard(root);
+  const board = mountScoreboard(root, {
+    onApply(code) { return applyShared(code) ? 'Applied. Undo puts your crosshair back.' : 'Could not apply that crosshair.'; },
+    onUndo() { const undo = loadCrosshairState(globalThis.localStorage).undo; if (!undo) return 'Nothing to undo.'; return applyShared(undo) ? 'Restored your crosshair.' : 'Could not restore it.'; },
+  });
   const showpos = doc.createElement('pre'); showpos.className = 'cl-showpos'; showpos.hidden = true; root.append(showpos);
   const fps = doc.createElement('div'); fps.className = 'cl-showfps'; fps.hidden = true; root.append(fps);
   const graph = doc.createElement('pre'); graph.className = 'net-graph'; graph.hidden = true; root.append(graph);
@@ -78,7 +89,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     const hud = parent.querySelector('.kino-hud, .dedicated-hud, .mp-hud');
     if (hud) hud.hidden = cvars.get('cl_drawhud') === 0;
     root.classList.toggle('hud-hidden', cvars.get('cl_drawhud') === 0);
-    for (const cross of parent.querySelectorAll('.kino-crosshair, .dedicated-reticle')) cross.style.visibility = cvars.get('cl_crosshair') === 0 ? 'hidden' : '';
+    for (const cross of parent.querySelectorAll('.kino-crosshair, .dedicated-reticle, .fps-crosshair')) cross.style.visibility = cvars.get('cl_crosshair') === 0 ? 'hidden' : '';
     applyCrosshair(doc);
     noteFeelCvars(cvars.values(), { pointer: !!input?.pointerMode });
     const gate = currentGate();
@@ -97,17 +108,62 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     const tint = HUD_COLORS[values.cl_hud_color] ?? '';
     root.style.setProperty('--hud-accent', tint || '#9dffb0');
     root.classList.toggle('hud-death-only', values.cl_draw_only_deathnotices === 1);
-    const classic = values.cl_crosshairsize === 5 && values.cl_crosshairgap === 1 && values.cl_crosshairthickness === 1 && values.cl_crosshairdot === 0;
-    for (const cross of parent.querySelectorAll('.kino-crosshair, .dedicated-reticle')) {
-      if (classic) { cross.style.color = ''; cross.style.opacity = ''; cross.style.transform = ''; }
-      else {
-        cross.style.color = `rgb(${values.cl_crosshaircolor_r},${values.cl_crosshaircolor_g},${values.cl_crosshaircolor_b})`;
-        cross.style.opacity = String(values.cl_crosshairalpha);
-        cross.style.transform = `scale(${Math.max(0.4, values.cl_crosshairsize / 5)})`;
+  };
+  let lastPlayers = [];
+  const storage = globalThis.localStorage;
+  function applyShared(text) {
+    const saved = loadCrosshairState(storage);
+    const plan = planCrosshairImport(styleFromCvarBag(cvars.values()), saved.profiles, text);
+    if (!plan?.code && !plan?.style) return '';
+    writeCrosshairExtras(storage, { profiles: plan.profiles, undo: plan.undo });
+    cvars.replace(cvarBagFromStyle(plan.style));
+    if (plan.shown != null) cvars.replace({ cl_crosshair: plan.shown });
+    const legacy = plan.style.style === 4 ? builtinShape(plan.style.shape).id : 'classic';
+    writeCrosshair(storage, legacy);
+    applyCrosshair(doc);
+    if (plan.code) publishStoredCrosshair(storage, { immediate: true });
+    return plan.code || 'updated';
+  }
+  function applyCrosshairEffect(effect) {
+    if (effect.type === 'crosshair_export') {
+      const code = encodeCrosshair(styleFromCvarBag(cvars.values()), loadCrosshairState(storage).profiles);
+      return { text: code || 'Could not encode that crosshair.' };
+    }
+    if (effect.type === 'crosshair_undo') {
+      const undo = loadCrosshairState(storage).undo;
+      if (!undo) return { text: 'Nothing to undo.' };
+      return { text: applyShared(undo) ? 'Restored the previous crosshair.' : 'Could not restore that crosshair.' };
+    }
+    if (effect.type === 'crosshair_import') {
+      const applied = applyShared(effect.text);
+      return { text: applied ? 'Imported the crosshair. crosshair_undo puts the previous one back.' : 'Could not read that crosshair. Paste a CX1- code or cl_crosshair commands.' };
+    }
+    const player = findCrosshairPlayer(lastPlayers, effect.query);
+    if (!player) return { text: 'No player matches that name or #id.' };
+    if (player.bot) return { text: 'Bots have no crosshair code.' };
+    const code = remoteCrosshair(player.id) || acceptCrosshairCode(player.crosshair) || '';
+    if (!code) return { text: 'That player has no crosshair code.' };
+    return { text: applyShared(code) ? `Copied ${player.name || 'their'} crosshair. crosshair_undo puts yours back.` : 'Could not copy that crosshair.' };
+  }
+  {
+    const choice = readCrosshair(storage);
+    const saved = loadCrosshairState(storage);
+    if (choice.id !== 'classic' && saved.style.style === 0 && !saved.style.shape) {
+      const index = builtinShapeIndex(choice.id);
+      if (index) {
+        const style = normalizeStyle({ ...saved.style, style: 4, shape: index });
+        saveCrosshairState(storage, style, saved.profiles, saved.undo);
+        cvars.replace(cvarBagFromStyle(style));
       }
     }
-  };
-  cvars.subscribe(apply); apply();
+  }
+  cvars.subscribe(() => { apply(); publishStoredCrosshair(storage); });
+  apply();
+  publishStoredCrosshair(storage, { immediate: true });
+  const net = matchNet();
+  for (const player of net?.players || []) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
+  const offRelay = net?.onRelay?.(msg => { if (msg?.kind === 'player_info') noteRemoteCrosshair(msg.from, msg.data?.crosshair); }) ?? null;
+  let seenCrosshair = crosshairRevision();
   const wheel = keyboard ? mountEmoteWheel(root, { play: id => adapter?.playEmote?.(id), slots: () => readEmoteWheel(globalThis.localStorage) }) : null;
   const setBlocking = (next, releasePointer = true) => {
     blocking = next;
@@ -277,7 +333,28 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       const box = canvas?.getBoundingClientRect?.();
       markers.render(playerFrame?.camera, snap.players, { enabled: cvars.get('cl_drawnames') !== 0, width: box?.width, height: box?.height });
       renderKillFeed(feed, snap.feed, snap.players);
+      if (crosshairRevision() !== seenCrosshair) {
+        seenCrosshair = crosshairRevision();
+        cvars.replace(cvarBagFromStyle(loadCrosshairState(storage).style));
+      }
+      const values = cvars.values();
+      const saved = loadCrosshairState(storage);
+      const weapon = snap.players?.find(player => player.you)?.weapon || '';
+      for (const player of snap.players || []) {
+        if (player.you || player.bot) player.crosshair = '';
+        else player.crosshair = remoteCrosshair(player.id) || acceptCrosshairCode(player.crosshair) || '';
+      }
+      lastPlayers = snap.players || [];
+      const crisp = (globalThis.devicePixelRatio ?? 1) < 0.85 || !!input?.pointerMode || !!globalThis.matchMedia?.('(pointer: coarse)')?.matches;
+      const look = styleForWeapon(saved.style, saved.profiles, weapon);
+      const friendly = look.friendly === 1 && friendUnderCrosshair(playerFrame?.camera, snap.players);
+      syncCrosshairs(parent, {
+        style: saved.style, profiles: saved.profiles, weapon,
+        ads: !!(playerFrame?.viewmodel?.command?.ads || (playerFrame?.camera?.adsBlend ?? 0) > 0.5),
+        firing: false, shot: !!playerFrame?.viewmodel?.state?.fireAccepted, friendly, crisp, enabled: values.cl_crosshair !== 0,
+      });
       board.render(snap, cvars.get('cl_showscores') === 1);
+      board.guide?.({ pad: currentPad(), wii: wiiFresh(), suspended: menuOpen });
       const show = cvars.get('cl_showpos') === 1;
       showpos.hidden = !show; if (show) showpos.textContent = formatPos(playerFrame);
       frames++;
@@ -311,7 +388,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       win?.removeEventListener('auxclick', onMenuAux, true);
       if (doc.documentElement.dataset.emoteOwner === 'shell') delete doc.documentElement.dataset.emoteOwner;
       if (input) input.lookSuppressed = false;
-      markers.dispose(); board.dispose(); wheel?.dispose(); menu.dispose(); consoleUi?.dispose(); root.remove();
+      offRelay?.(); markers.dispose(); board.dispose(); wheel?.dispose(); menu.dispose(); consoleUi?.dispose(); root.remove();
     },
   };
 }
