@@ -163,21 +163,30 @@ export function mountCrosshairBox(element) {
   canvas.style.width = `${SIZE}px`; canvas.style.height = `${SIZE}px`;
   element.append(canvas);
   if (doc.documentElement) doc.documentElement.dataset.xhLive = '1';
-  let alive = true, frame = 0, last = '', dirty = false, view = {};
+  let alive = true, frame = 0, dirty = false, view = {};
   let kickUntil = 0, hitUntil = 0, killUntil = 0;
+  let look = null, lookStyle = null, lookProfiles = null, lookWeapon = undefined;
+  let sameAds = false, sameFiring = false, sameFriendly = false, sameCrisp = false, sameEnabled = true, sameClass = undefined;
   const stopHit = onCrosshairHit(killed => {
     const now = performance.now();
     if (killed) killUntil = now + 240;
     else if (killUntil < now) hitUntil = now + 130;
     schedule(now);
   });
+  function currentLook() {
+    const style = view.style;
+    if (look && lookStyle === style && lookProfiles === view.profiles && lookWeapon === view.weapon) return look;
+    lookStyle = style; lookProfiles = view.profiles; lookWeapon = view.weapon;
+    look = styleForWeapon(style, view.profiles, view.weapon);
+    return look;
+  }
   function animated(now) {
-    const look = styleForWeapon(view.style, view.profiles, view.weapon);
-    return dirty || look.rainbow === 1 || look.pulse === 1 || kickUntil > now || hitUntil > now || killUntil > now;
+    const painted = currentLook();
+    return dirty || painted.rainbow === 1 || painted.pulse === 1 || kickUntil > now || hitUntil > now || killUntil > now;
   }
   function draw(now) {
     if (!alive) return;
-    const look = styleForWeapon(view.style || {}, view.profiles, view.weapon);
+    const look = currentLook();
     const kill = killUntil > now, hit = !kill && hitUntil > now;
     const flash = kill && look.kill === 1 ? [look.hitR, 220, 80] : hit && look.hit === 1 ? [look.hitR, look.hitG, look.hitB] : null;
     const expand = (kill && look.kill === 2) ? 1.45 : (hit && look.hit === 2) ? 1.28 : 1;
@@ -205,12 +214,17 @@ export function mountCrosshairBox(element) {
     update(next = {}) {
       if (!alive) return;
       const now = performance.now();
+      const unchanged = next.style === view.style && next.profiles === view.profiles && next.weapon === view.weapon
+        && !!next.ads === sameAds && !!next.firing === sameFiring && !!next.friendly === sameFriendly
+        && !!next.crisp === sameCrisp && next.enabled !== false === sameEnabled && next.weaponClass === sameClass;
       view = next;
-      const look = styleForWeapon(next.style, next.profiles, next.weapon);
-      if (next.shot && (look.style === 3 || look.recoil === 1)) kickUntil = now + 140;
-      const sig = JSON.stringify(look) + [next.ads, next.firing, next.weaponClass, next.friendly, next.crisp, next.enabled].join('|');
-      if (sig === last && !animated(now)) return;
-      last = sig;
+      sameAds = !!next.ads; sameFiring = !!next.firing; sameFriendly = !!next.friendly;
+      sameCrisp = !!next.crisp; sameEnabled = next.enabled !== false; sameClass = next.weaponClass;
+      if (next.shot) {
+        const painted = currentLook();
+        if (painted.style === 3 || painted.recoil === 1) kickUntil = now + 140;
+      }
+      if (unchanged && !animated(now)) return;
       schedule(now);
     },
     dispose() {

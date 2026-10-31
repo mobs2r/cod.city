@@ -100,7 +100,7 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
     const handle = {
       id, model: bodyName, hittable, skeleton: { names: body.model.data.bones, parents: body.model.data.parents, bind: body.model.data.bind },
       origin: origin.slice(), yaw,
-      setTransform(o, y) { const origin = handle.origin; origin[0] = o[0]; origin[1] = o[1]; origin[2] = o[2]; handle.yaw = y; tmpQ.setFromAxisAngle(yawAxis, y * Math.PI / 180); root.matrix.compose(tmpP.set(o[0], o[1], o[2]), tmpQ, one); root.matrixWorldNeedsUpdate = true; root.updateMatrixWorld(true); },
+      setTransform(o, y) { const origin = handle.origin; origin[0] = o[0]; origin[1] = o[1]; origin[2] = o[2]; handle.yaw = y; tmpQ.setFromAxisAngle(yawAxis, y * Math.PI / 180); root.matrix.compose(tmpP.set(o[0], o[1], o[2]), tmpQ, one); root.matrixWorldNeedsUpdate = true; },
       // Model-space pose for the body skeleton; attachments follow by bone name.
       setPose(pose) {
         if (!(pose instanceof Float32Array) || pose.length !== body.bones.length * 8) throw new Error('Actor pose bone count mismatch.');

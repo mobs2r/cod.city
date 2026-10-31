@@ -54,10 +54,15 @@ export function createMotionLibrary(report, buffer) {
     return [0, 1, 2, 3].map(k => ra[k] + (rb[k] - ra[k]) * u);
   }
   // Notifies with time in (t0, t1] (normalized times in the pack).
-  function notifiesBetween(name, t0, t1) {
-    const c = get(name); if (!c.duration) return t1 > t0 ? c.notifies.map(n => n.name) : [];
+  // Pass `into` to append without allocating. The anim player reuses one list.
+  function notifiesBetween(name, t0, t1, into = null) {
+    const out = into ?? [];
+    if (!into) out.length = 0;
+    const c = get(name);
+    if (!c.duration) { if (t1 > t0) for (const n of c.notifies) out.push(n.name); return out; }
     const a = t0 / c.duration, b = t1 / c.duration;
-    return c.notifies.filter(n => n.time > a && n.time <= b).map(n => n.name);
+    for (const n of c.notifies) if (n.time > a && n.time <= b) out.push(n.name);
+    return out;
   }
   const notifyTime = (name, notify) => { const c = get(name), n = c.notifies.find(x => x.name === notify); return n ? n.time * c.duration : null; };
 
@@ -69,6 +74,7 @@ export function createMotionLibrary(report, buffer) {
 // crossfade from the previous one.
 export function createAnimPlayer(lib) {
   const pose = new Float32Array(lib.bones * 8);
+  const fired = [];
   let cur = null, prev = null, fade = 0, fadeTime = .2;
   const p = {
     pose,
@@ -79,12 +85,14 @@ export function createAnimPlayer(lib) {
       cur = { name, time: start, loop, speed }; return p;
     },
     // Advances time and returns the notifies crossed this step.
+    // The same array is reused next tick. Read it before the next advance.
     advance(dt) {
-      if (!cur) return [];
-      const d = lib.duration(cur.name), t0 = cur.time; let fired;
+      fired.length = 0;
+      if (!cur) return fired;
+      const d = lib.duration(cur.name), t0 = cur.time;
       cur.time += dt * cur.speed;
-      if (cur.loop && d > 0 && cur.time >= d) { fired = [...lib.notifiesBetween(cur.name, t0, d), ...lib.notifiesBetween(cur.name, 0, cur.time - d)]; cur.time %= d; }
-      else { if (!cur.loop) cur.time = Math.min(cur.time, d); fired = lib.notifiesBetween(cur.name, t0, cur.time); }
+      if (cur.loop && d > 0 && cur.time >= d) { lib.notifiesBetween(cur.name, t0, d, fired); lib.notifiesBetween(cur.name, 0, cur.time - d, fired); cur.time %= d; }
+      else { if (!cur.loop) cur.time = Math.min(cur.time, d); lib.notifiesBetween(cur.name, t0, cur.time, fired); }
       if (prev) { prev.time += dt * prev.speed; const pd = lib.duration(prev.name); if (prev.loop && pd > 0) prev.time %= pd; else prev.time = Math.min(prev.time, pd); }
       fade = Math.min(1, fade + dt / fadeTime); if (fade >= 1) prev = null;
       return fired;
