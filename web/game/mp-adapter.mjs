@@ -620,7 +620,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         actorData = actors; playerMotion = pm; dogMotion = dm;
         actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
       } catch (error) { console.error('Original actors are unavailable:', error); }
-      if (directorMode) try { zombieActors = await loadDirectorActors({ THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation }); } catch (error) { console.warn('Cross-map zombies unavailable:', error.message); }
+      if (directorMode) try { zombieActors = await loadDirectorActors({ THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation, eyeTracers: true }); } catch (error) { console.warn('Cross-map zombies unavailable:', error.message); }
       // Bodies this map's own zones carry and the decoders can read (CIA, winter or Cuban sets).
       let resolved = { models: {}, missing: ['soldier', 'juggernaut'] };
       if (actorService) resolved = resolveInfantryModels(name => { try { return !!actorData?.[name] && !actorData[name].absent && !!session.database.findAsset(5, name) && !!session.loadCharacter(name); } catch { return false; } });

@@ -1,5 +1,6 @@
 import { createClientCvars } from './client-cvars.mjs';
 import { noteFeelCvars } from './feel-settings.mjs';
+import { noteZombieEyeCvars } from './zombie-eye-tracers.mjs';
 import { mountDevConsole } from './dev-console.mjs';
 import { mountScoreboard } from './scoreboard.mjs';
 import { mountTeammateMarkers } from './teammate-markers.mjs';
@@ -95,6 +96,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     root.classList.toggle('hud-hidden', cvars.get('cl_drawhud') === 0);
     for (const cross of parent.querySelectorAll('.kino-crosshair, .dedicated-reticle, .fps-crosshair')) cross.style.visibility = cvars.get('cl_crosshair') === 0 ? 'hidden' : '';
     applyCrosshair(doc);
+    noteZombieEyeCvars(cvars.get('cl_zombie_eyeglow'), cvars.get('cl_zombie_eyeglow_color'), cvars.get('cl_zombie_eyeglow_trail'));
     noteFeelCvars(cvars.values(), { pointer: !!input?.pointerMode });
     const gate = currentGate();
     cvars.setGate(gate);

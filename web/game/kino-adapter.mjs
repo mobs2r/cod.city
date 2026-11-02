@@ -796,7 +796,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       let actorData = null;
       try {
         actorData = await loadKinoActorData();
-        actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
+        actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation, eyeTracers: true });
       } catch (error) { console.error('Original actors are unavailable.', error); }
       if (coopNet) {
         setLoading('Joining co-op match…', .98);
