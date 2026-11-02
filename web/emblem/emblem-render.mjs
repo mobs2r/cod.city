@@ -1,5 +1,6 @@
 // Emblem to SVG. Image decals come only from the local customization catalogue.
 import { shapeMarkup } from './emblem-shapes.mjs';
+import { acceptEmblemArt } from '../social/emblem-art.mjs';
 
 const assetRoute = route => typeof route === 'string' && /^\/api\/customization\/files\/[a-z0-9_-]+$/i.test(route);
 
@@ -20,7 +21,9 @@ export function layerMarkup(layer, index, assets, prefix) {
 // emblems share one page (editor, playercard, lobby).
 export function renderEmblem(emblem, assets = [], prefix = 'emblem', { transparent = false } = {}) {
   const safePrefix = /^[a-z0-9_-]+$/i.test(prefix) ? prefix : 'emblem';
+  const art = acceptEmblemArt(emblem?.art);
+  const image = art ? '<image href="' + art + '" x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid slice"/>' : '';
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Custom player emblem"><defs><clipPath id="' + safePrefix + '-canvas"><rect width="100" height="100"/></clipPath></defs>'
     + (transparent ? '' : '<rect width="100" height="100" fill="' + emblem.background + '"/>')
-    + '<g clip-path="url(#' + safePrefix + '-canvas)">' + emblem.layers.map((layer, i) => layerMarkup(layer, i, assets, safePrefix)).join('') + '</g></svg>';
+    + '<g clip-path="url(#' + safePrefix + '-canvas)">' + image + emblem.layers.map((layer, i) => layerMarkup(layer, i, assets, safePrefix)).join('') + '</g></svg>';
 }

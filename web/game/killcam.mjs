@@ -3,6 +3,7 @@
 
 import { emblemSVG, normalizeCustomization } from '../customization.mjs';
 import { EMBLEM_SHAPES } from '../emblem/emblem-shapes.mjs';
+import { shouldRenderPlayerEmblem } from '../social/emblem-gate.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function weaponTitle(used) {
@@ -24,7 +25,7 @@ export function killerCard({ name = 'Player', clan = '', appearance = null, seed
 
 const safeRoute = route => typeof route === 'string' && /^\/[a-z0-9_./-]+$/i.test(route) ? route : '';
 
-export function playercardMarkup(card, { prefix = 'killcam', background = '', nameStyle = null } = {}) {
+export function playercardMarkup(card, { prefix = 'killcam', background = '', nameStyle = null, you = false } = {}) {
   const value = normalizeCustomization(card);
   const name = value.playercard.name || 'Player';
   const clan = value.playercard.clan;
@@ -33,7 +34,8 @@ export function playercardMarkup(card, { prefix = 'killcam', background = '', na
   const nameFont = typeof nameStyle?.font === 'string' && /^[a-z][a-z0-9 -]{0,49}$/i.test(nameStyle.font) ? nameStyle.font : '';
   const nameCss = nameColor || nameFont ? ` style="${nameColor ? 'color:' + nameColor + ';' : ''}${nameFont ? 'font-family:&quot;' + escape(nameFont) + '&quot;, Arial, sans-serif;' : ''}"` : '';
   const cardCss = route ? ` style="background-image:url(&quot;${escape(route)}&quot;)"` : '';
-  return `<div class="custom-playercard"${cardCss} data-playercard${route ? ' data-calling-card="true"' : ''}><div class="playercard-emblem">${emblemSVG(value, [], prefix)}</div><div><b${nameCss}>${escape(name)}</b><small>${clan ? '[' + escape(clan) + ']' : 'cod.city'}</small></div></div>`;
+  const emblem = shouldRenderPlayerEmblem({ you: !!you, id: you ? 'you' : prefix }) ? emblemSVG(value, [], prefix) : '';
+  return `<div class="custom-playercard"${cardCss} data-playercard${route ? ' data-calling-card="true"' : ''}><div class="playercard-emblem">${emblem}</div><div><b${nameCss}>${escape(name)}</b><small>${clan ? '[' + escape(clan) + ']' : 'cod.city'}</small></div></div>`;
 }
 
 export function mountKillcam(parent) {

@@ -11,6 +11,8 @@ import { playerStatRows, zombieRecordRows } from './player-stats.mjs';
 import { mapPickerMarkup, mapPreviewMarkup } from './map-previews.mjs';
 import { menuCaps } from './menu-case.mjs';
 import { pillsMarkup, pillsPoppedText } from './game/zombie-pills.mjs';
+import { socialMenu, socialParty } from './social/panel.mjs';
+import { shouldRenderPlayerEmblem, trustedEmblem } from './social/emblem-gate.mjs';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const clockText = seconds => { const s = Math.max(0, Math.floor(seconds || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -121,15 +123,21 @@ function overlayMarkup(view) {
     const field = '<label class="cod-item cod-option cod-field" data-key="clan-tag" data-desc="Up to 4 letters or numbers. It shows before your name in lobbies."><span>Clan tag:</span><input id="clan-tag" maxlength="4" autocomplete="off" spellcheck="false" value="' + escapeHTML(profile.clan) + '"></label>';
     return { header: profile.clan ? 'CLAN' : 'CREATE A CLAN', rows: field + item('clan-save', 'Save', 'Save your clan tag.', ' data-clan-save') + back(), info: [social.note ?? ''] };
   }
-  const rows = item('invite', 'Invite friends', 'Send friends a link to cod.city.', ' data-invite') +
-    item('clan', profile.clan ? 'Clan [' + profile.clan + ']' : 'Create a clan', profile.clan ? 'Change your clan tag.' : 'Pick a clan tag to show before your name.', ' data-go-overlay="clan"') + back('Close', 'Close social.');
-  return { header: 'SOCIAL', rows, info: [social.note ?? ''] };
+  return socialMenu(view) || socialMenu({ ...view, overlay: 'social' });
 }
 
 function partyMarkup(view) {
+  const card = socialParty(view);
+  if (card) return card;
   const { mm, profile, screen } = view;
-  // profile.emblem is markup from emblemSVG (customization.mjs), which escapes its own values.
-  const emblem = entry => '<span class="cod-emblem" aria-hidden="true">' + (entry.you && profile.emblem ? profile.emblem : '') + '</span>';
+  // profile.emblem is markup from emblemSVG (customization.mjs). Other emblems
+  // come from an opt-in profile and still pass the hide/mute gate.
+  const emblem = entry => {
+    const yours = !!entry.you;
+    const mark = yours ? trustedEmblem(profile.emblem) : trustedEmblem(view.social?.marks?.[entry.id] || '');
+    const show = shouldRenderPlayerEmblem({ id: entry.id, you: yours, publicId: entry.publicId });
+    return '<span class="cod-emblem" aria-hidden="true">' + (show ? mark : '') + '</span>';
+  };
   const row = entry => '<li class="' + (entry.you ? 'is-you' : '') + '">' + emblem(entry) + '<span>' + (entry.clan ? '[' + escapeHTML(entry.clan) + '] ' : '') + escapeHTML(entry.name) + '</span>' +
     (entry.role === 'director' ? '<em>Director</em>' : entry.host ? '<em>Host</em>' : '') + '<i class="cod-rank" aria-hidden="true"></i><b>' + entry.level + '</b></li>';
   if (screen === 'local' && view.local) {
@@ -202,7 +210,7 @@ export function renderCodMenu(root, view, actions) {
     '<footer class="cod-foot"><div class="cod-ticker" aria-label="Ticker"><div class="cod-ticker-track">' + ticker + '</div></div>' +
     '<nav class="cod-prompts" aria-label="Buttons"><button type="button" data-menu-back data-sfx="back">' + button('B') + 'Back</button>' +
     '<button type="button" data-menu-stats data-pad-plus aria-pressed="' + (view.overlay === 'stats') + '">' + button('+') + 'STATS</button>' +
-    '<button type="button" data-menu-social data-pad-minus aria-pressed="' + (view.overlay === 'social' || view.overlay === 'clan') + '">' + button('−') + 'SOCiAL</button></nav></footer></div>';
+    '<button type="button" data-menu-social data-pad-minus aria-pressed="' + (view.overlay === 'social' || view.overlay === 'clan' || String(view.overlay || '').startsWith('social-')) + '">' + button('−') + 'SOCiAL</button></nav></footer></div>';
   const on = (selector, event, fn) => root.querySelectorAll(selector).forEach(node => node.addEventListener(event, fn));
   updateMenuTicker(root.querySelector('.cod-ticker-track'), view.version, profile, view.pulse);
   // The first render often happens before showModal(), when layout width is zero.
@@ -236,6 +244,19 @@ export function renderCodMenu(root, view, actions) {
   on('[data-local-start]', 'click', () => actions.localStart?.());
   on('[data-local-wii]', 'click', () => actions.localWii?.());
   on('[data-local-remove]', 'click', event => actions.localRemove?.(Number(event.currentTarget.dataset.localRemove)));
+  on('[data-social-action]', 'click', event => {
+    const detail = { ...event.currentTarget.dataset };
+    if (detail.socialAction === 'comment') detail.value = root.querySelector('#social-comment')?.value || '';
+    if (detail.socialAction === 'send') detail.value = root.querySelector('#social-chat')?.value || '';
+    actions.socialAct?.(detail);
+  });
+  on('[data-social-field]', 'change', event => actions.socialAct?.({ socialAction: 'field', field: event.target.dataset.socialField, value: event.target.value }));
+  on('#social-bio', 'input', event => actions.socialAct?.({ socialAction: 'field', field: 'bio', value: event.target.value }));
+  on('#social-chat', 'keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    actions.socialAct?.({ socialAction: 'send', value: event.target.value });
+  });
   on('[data-clan-save]', 'click', () => actions.saveClan(root.querySelector('#clan-tag')?.value ?? ''));
   on('#clan-tag', 'keydown', event => { if (event.key === 'Enter') { event.preventDefault(); actions.saveClan(event.target.value); } });
   if (focusedKey) focusCodMenu(root, focusedKey);
