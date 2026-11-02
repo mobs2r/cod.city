@@ -11,7 +11,7 @@ export const HIT_LOCATIONS = Object.freeze(['none', 'helmet', 'head', 'neck', 't
 
 import {configureZombieEyes,zombieEyeMaterial} from './zombie-eyes.mjs';
 import {eyeSurfaceCenters,createEyeGlow} from './eye-glow.mjs';
-import {createZombieEyeTracers,zombieEyeKind} from './zombie-eye-tracers.mjs';
+import {createZombieEyeTracers} from './zombie-eye-tracers.mjs';
 import {jacketBone,configureNpcJacket,npcAppearance} from './npc-appearance.mjs';
 import {fitSupportHand,fitGripWrist} from '../hand-ik.mjs';
 export async function loadKinoActorData(fetcher = fetch) {
@@ -73,7 +73,7 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
     const bones = model.data.bones.map((n, i) => { const b = new THREE.Bone(); b.name = n; b.matrixAutoUpdate = false; b.matrix.copy(model.bindMatrices[i]); root.add(b); return b; });
     const skeleton = new THREE.Skeleton(bones, model.bindInverses.map(m => m.clone()));
     const ownedMaterials=[],setters=[],eyeMaterials=[],eyeSlots=[];
-    const track=!!(eyes&&root.userData.zombie),kind=track?zombieEyeKind(model.name):0,glowColor=track?eyes.colorFor(kind):appearance?.zombieEyeColor;
+    const track=!!(eyes&&root.userData.zombie),glowColor=track?eyes.colorFor():appearance?.zombieEyeColor;
     const meshes = model.parts.map(({ g, m,eye }) => {
       let material=m;
       if(track&&eye){material=m.clone();ownedMaterials.push(material);configureZombieEyes(THREE,material,glowColor);eyeMaterials.push(material);}
@@ -87,7 +87,7 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
       const glow=createEyeGlow(THREE,centers,glowColor);if(track)glow.locked=true;bones[boneIndex].add(glow.root);eyeGlows.push(glow.root);glowEffects.push(glow);
       if(!track)return;
       const kids=glow.root.children;
-      for(let i=0;i<kids.length;i+=2){const p=kids[i].position;const id=eyes.add({bone:bones[boneIndex],x:p.x,y:p.y,z:p.z,kind,glow,materials:i===0?eyeMaterials:null});if(id>=0)eyeSlots.push(id);}
+      for(let i=0;i<kids.length;i+=2){const p=kids[i].position;const id=eyes.add({bone:bones[boneIndex],x:p.x,y:p.y,z:p.z,glow,materials:i===0?eyeMaterials:null});if(id>=0)eyeSlots.push(id);}
     };
     if(model.eyeCenters.length){const index=model.data.bones.indexOf('j_head');if(index>=0)mountGlow(model.eyeCenters.map(p=>new THREE.Vector3(...p).applyMatrix4(model.bindInverses[index]).toArray()),index);}
     else if(/(?:zombie|zom_).*head|hellhound|wolf/i.test(model.name)){

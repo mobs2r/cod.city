@@ -5,15 +5,15 @@
 //
 // Cvars (client presentation):
 //   cl_zombie_eyeglow        0/1
-//   cl_zombie_eyeglow_color  #rrggbb, empty uses classic amber
+//   cl_zombie_eyeglow_color  #rrggbb, empty uses the same mint as the eye meshes
 //   cl_zombie_eyeglow_trail  seconds of trail, 0 hides it
 //
-// setZombieEyeRoundState({ dogs, quads, color }) shifts the palette for a
-// hellhound round, a quad round, or an explicit mode colour.
+// setZombieEyeRoundState stays callable for round changes. Colour does not
+// swap per round: zombies, hellhounds, and quads share one mint.
 
-export const ZOMBIE_EYE_GLOW_DEFAULT = '#ff8c1a';
-const DOG_TARGET = [255, 32, 12];
-const QUAD_TARGET = [206, 255, 52];
+import { ZOMBIE_EYE_COLOR } from './zombie-eyes.mjs';
+
+export const ZOMBIE_EYE_GLOW_DEFAULT = ZOMBIE_EYE_COLOR;
 const MAX_EYES = 96;
 const RING = 12;
 const SEGMENTS = RING - 1;
@@ -23,49 +23,20 @@ const FADE_FAR = 2500;
 const DEATH_FADE = 0.22;
 
 const settings = { enabled: 1, color: '', trail: 0.3, rev: 1 };
-const round = { dogs: false, quads: false, color: '' };
-const palette = {
-  rev: 0,
-  hex: [ZOMBIE_EYE_GLOW_DEFAULT, ZOMBIE_EYE_GLOW_DEFAULT, ZOMBIE_EYE_GLOW_DEFAULT, ZOMBIE_EYE_GLOW_DEFAULT],
-  rgb: new Float32Array(12),
-};
+const palette = { rev: 0, hex: ZOMBIE_EYE_GLOW_DEFAULT, rgb: new Float32Array(3) };
 
 const hexByte = (hex, shift) => parseInt(hex.slice(shift, shift + 2), 16);
-function mixHex(hex, target, t) {
-  const r = hexByte(hex, 1), g = hexByte(hex, 3), b = hexByte(hex, 5);
-  const ch = (c, d) => Math.max(0, Math.min(255, Math.round(c + (d - c) * t)));
-  return '#' + [ch(r, target[0]), ch(g, target[1]), ch(b, target[2])].map(v => v.toString(16).padStart(2, '0')).join('');
-}
-function writePalette(index, hex) {
-  palette.hex[index] = hex;
-  palette.rgb[index * 3] = hexByte(hex, 1) / 255;
-  palette.rgb[index * 3 + 1] = hexByte(hex, 3) / 255;
-  palette.rgb[index * 3 + 2] = hexByte(hex, 5) / 255;
-}
 function rebuildPalette() {
   const base = /^#[0-9a-f]{6}$/i.test(settings.color) ? settings.color.toLowerCase() : ZOMBIE_EYE_GLOW_DEFAULT;
-  writePalette(0, base);
-  writePalette(1, mixHex(base, DOG_TARGET, 0.72));
-  writePalette(2, mixHex(base, QUAD_TARGET, 0.72));
-  writePalette(3, /^#[0-9a-f]{6}$/i.test(round.color) ? round.color.toLowerCase() : base);
+  palette.hex = base;
+  palette.rgb[0] = hexByte(base, 1) / 255;
+  palette.rgb[1] = hexByte(base, 3) / 255;
+  palette.rgb[2] = hexByte(base, 5) / 255;
   palette.rev = settings.rev;
 }
-function colorIndex(kind) {
-  if (round.color) return 3;
-  if (round.dogs) return 1;
-  if (round.quads) return 2;
-  return kind === 1 || kind === 2 ? kind : 0;
-}
-export function zombieEyeGlowColor(kind = 0) {
+export function zombieEyeGlowColor() {
   if (palette.rev !== settings.rev) rebuildPalette();
-  return palette.hex[colorIndex(kind)];
-}
-
-export function zombieEyeKind(name) {
-  const n = String(name || '');
-  if (/wolf|hellhound|(^|_)dog($|_)/i.test(n)) return 1;
-  if (/quad/i.test(n)) return 2;
-  return 0;
+  return palette.hex;
 }
 
 // Hot path: three primitives, compared and returned. No object.
@@ -80,16 +51,8 @@ export function noteZombieEyeCvars(enabled, color, trail) {
   settings.rev++;
 }
 
-export function setZombieEyeRoundState(state = {}) {
-  const dogs = !!state.dogs;
-  const quads = !!state.quads && !dogs;
-  const color = typeof state.color === 'string' && /^#[0-9a-f]{6}$/i.test(state.color) ? state.color.toLowerCase() : '';
-  if (dogs === round.dogs && quads === round.quads && color === round.color) return;
-  round.dogs = dogs;
-  round.quads = quads;
-  round.color = color;
-  settings.rev++;
-}
+// Round changes still call this. Eyes stay on the cvar colour, mint by default.
+export function setZombieEyeRoundState() {}
 
 const VERT = `
 attribute vec4 aTint;
@@ -131,7 +94,6 @@ export function createZombieEyeTracers(THREE, scene, options = {}) {
   const active = new Uint8Array(MAX_EYES);
   const alive = new Uint8Array(MAX_EYES);
   const shown = new Uint8Array(MAX_EYES);
-  const kindOf = new Uint8Array(MAX_EYES);
   const fade = new Float32Array(MAX_EYES);
   const ox = new Float32Array(MAX_EYES);
   const oy = new Float32Array(MAX_EYES);
@@ -301,12 +263,12 @@ export function createZombieEyeTracers(THREE, scene, options = {}) {
         }
         if (palette.rev === settings.rev && glow._colorRev !== settings.rev) {
           glow._colorRev = settings.rev;
-          glow.setColor?.(palette.hex[colorIndex(kindOf[s])]);
+          glow.setColor?.(palette.hex);
         }
       }
       const mats = materials[s];
       if (mats) {
-        const hex = palette.hex[colorIndex(kindOf[s])];
+        const hex = palette.hex;
         const meshFade = (life * 32 + 0.5) | 0;
         for (let m = 0; m < mats.length; m++) {
           const mat = mats[m];
@@ -321,8 +283,7 @@ export function createZombieEyeTracers(THREE, scene, options = {}) {
         if (drawn[s]) { hideSlot(s); dirty = true; }
         continue;
       }
-      const ci = colorIndex(kindOf[s]);
-      const cr = palette.rgb[ci * 3], cg = palette.rgb[ci * 3 + 1], cb = palette.rgb[ci * 3 + 2];
+      const cr = palette.rgb[0], cg = palette.rgb[1], cb = palette.rgb[2];
       const n = count[s];
       const start = (head[s] - n + 1 + RING) % RING;
       const base = slotBase(s);
@@ -389,12 +350,12 @@ export function createZombieEyeTracers(THREE, scene, options = {}) {
   }
   return {
     colorFor: zombieEyeGlowColor,
-    add({ bone, x, y, z, kind = 0, glow = null, materials: mats = null }) {
+    add({ bone, x, y, z, glow = null, materials: mats = null }) {
       let slot = -1;
       for (let i = 0; i < MAX_EYES; i++) if (!active[i]) { slot = i; break; }
       if (slot < 0) return -1;
       active[slot] = 1; alive[slot] = 1; shown[slot] = 1; fade[slot] = 1;
-      head[slot] = 0; count[slot] = 0; drawn[slot] = 0; kindOf[slot] = kind;
+      head[slot] = 0; count[slot] = 0; drawn[slot] = 0;
       ox[slot] = x; oy[slot] = y; oz[slot] = z;
       bones[slot] = bone; glows[slot] = glow; materials[slot] = mats;
       used++;
