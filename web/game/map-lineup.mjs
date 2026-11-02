@@ -5,6 +5,7 @@ import { lineupCosmeticPlan, paintLineupIdentity, attachLineupCape } from './lin
 import { playercardMarkup } from './killcam.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
 import { OPERATOR_BODY } from './operator-state.mjs';
+import { bindMuteClicks, muteChipMarkup, personalMutes, viewedAppearance } from './personal-mute.mjs';
 
 // Retail world units, Z-up. Only place operators on traced ground and prefer
 // camera directions with an unobstructed view. No map geometry is replaced.
@@ -24,6 +25,9 @@ export function lineupLayout(origin,yaw,count,trace=()=>({fraction:1})) {
 
 export function mountMapLineup(parent,players,{renderer,origin,angles=[0,0,0],trace}) {
   const doc=parent.ownerDocument,root=doc.createElement('section');root.className='aar-lineup aar-map-lineup';root.setAttribute('aria-label','Match players on map');parent.append(root);
+  bindMuteClicks(root);
+  const onMute=()=>paint();
+  doc.defaultView?.addEventListener?.('codcity:personal-mute',onMute);
   const roster=players.slice(0,10).map(normalizeLineupPlayer),catalogPromise=loadCustomizationCatalog();
   let page=0,generation=0,disposed=false,rigs=[],elapsed=0,layout=null;
   const release=()=>{generation++;rigs.forEach(r=>r.dispose());rigs=[];};
@@ -36,13 +40,16 @@ export function mountMapLineup(parent,players,{renderer,origin,angles=[0,0,0],tr
       const badge=doc.createElement('div');badge.className='aar-operator-badge';card.append(badge);
       const weapon=doc.createElement('small');weapon.textContent=player.favoriteWeapon?weaponDisplayName({id:player.favoriteWeapon,name:player.favoriteWeapon}):'No weapon used';card.append(weapon);
       const status=doc.createElement('p');status.setAttribute('role','status');status.textContent='Loading operator…';card.append(status);
-      if(!player.appearance){status.textContent='Appearance unavailable';badge.innerHTML=playercardMarkup({playercard:{name:player.name,clan:player.clan}},{prefix:'map-lineup-'+i,nameStyle:player.nameStyle});continue;}
+      const hideArt=personalMutes.hidesArt(player);
+      if(!player.appearance){status.textContent='Appearance unavailable';badge.innerHTML=playercardMarkup({playercard:{name:player.name,clan:player.clan}},{prefix:'map-lineup-'+i,nameStyle:player.nameStyle,hideArt})+muteChipMarkup(player);continue;}
+      const appearance=viewedAppearance(player.appearance,player);
       catalogPromise.then(async catalog=>{
         const live=()=>!disposed&&token===generation;if(!live())return;
-        const plan=lineupCosmeticPlan(catalog,player.appearance,player.favoriteWeapon,{id:player.id});
+        const plan=lineupCosmeticPlan(catalog,appearance,player.favoriteWeapon,{id:player.id});
         paintLineupIdentity(card,player,plan);
+        if(hideArt){card.classList.add('is-art-hidden');card.style.backgroundImage='';}
         const shown={...plan.appearance,playercard:{...plan.appearance.playercard,name:player.name,clan:player.clan||plan.appearance.playercard.clan}};
-        badge.innerHTML=playercardMarkup(shown,{prefix:'map-lineup-'+i,background:plan.card?.route||'',nameStyle:player.nameStyle});
+        badge.innerHTML=playercardMarkup(shown,{prefix:'map-lineup-'+i,background:hideArt?'':plan.card?.route||'',nameStyle:player.nameStyle,hideArt})+muteChipMarkup(player);
         const entry=catalog.players.find(p=>p.id===plan.modelId)??catalog.players.find(p=>p.id===OPERATOR_BODY);if(!entry)throw Error('Model unavailable');
         const rig=await mountPlayerPreview(null,entry,status,live,plan.appearance,{worldScene:renderer.scene,weapon:plan.weapon,finish:plan.finish,head:plan.head,gloves:plan.gloves,hideBackpack:plan.hideBackpack});
         const cape=await attachLineupCape(rig,plan.cape).catch(()=>null);
@@ -60,5 +67,5 @@ export function mountMapLineup(parent,players,{renderer,origin,angles=[0,0,0],tr
     const drift=Math.sin(elapsed*.22)*3,position=layout.eye.map((v,i)=>v+(i===0?drift:i===1?-drift:0));
     const delta=layout.target.map((v,i)=>v-position[i]),length=Math.hypot(...delta);
     return {position,forward:delta.map(v=>v/length),fov:65,hideViewmodel:true};
-  },dispose(){disposed=true;release();root.remove();}};
+  },dispose(){disposed=true;doc.defaultView?.removeEventListener?.('codcity:personal-mute',onMute);release();root.remove();}};
 }

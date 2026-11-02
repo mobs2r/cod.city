@@ -3,6 +3,7 @@ import { paintRichText } from './kill-feed.mjs';
 import { readProfile } from '../profile.mjs';
 import {chatLibrary,emoteCompletion,insertEmote,localChatMessage} from './chat-emotes.mjs';
 import { steamEmoteProxyPath } from './steam-emote-image.mjs';
+import { bindMuteClicks, muteChipMarkup, personalMutes } from './personal-mute.mjs';
 
 const displayImage = emote => emote.provider === 'steam' ? steamEmoteProxyPath(emote.url) || emote.url : emote.url;
 const showMissingImage = (img, code) => {
@@ -18,6 +19,7 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
   const root = doc.createElement('section'); root.className = 'match-chat'; root.setAttribute('aria-label', 'Match chat');
   root.innerHTML = '<div class="match-chat-feed" role="log" aria-live="polite"></div><form hidden><label><span>ALL</span><input aria-label="Chat message" maxlength="240" autocomplete="off" placeholder="Message…"></label><button type="button" data-emotes aria-label="Emotes">☺</button><button type="submit">Send</button></form><section class="match-emotes" hidden><input type="search" aria-label="Search emotes" placeholder="Search your emotes"><div></div><button type="button" data-more hidden>More emotes</button><small></small></section><small class="match-chat-keys">Y All · U Team</small>';
   parent.append(root);
+  bindMuteClicks(root);
   const styles=doc.createElement('link');styles.rel='stylesheet';styles.href=new URL('./match-chat.css',import.meta.url).href;root.append(styles);
   const feed = root.querySelector('[role=log]'), form = root.querySelector('form'), field = form.querySelector('input'), label = form.querySelector('span');
   const picker = root.querySelector('.match-emotes'), search = picker.querySelector('input'), grid = picker.querySelector('div'), note = picker.querySelector('small'), more = picker.querySelector('[data-more]');
@@ -48,6 +50,8 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
     return library;})();return loading;
   }
   function append(data) {
+    const speaker = { name: data.name, clan: data.clan || '' };
+    if (personalMutes.textMuted(speaker)) return;
     const line = doc.createElement('p'), who = doc.createElement('b');
     who.textContent = `${data.channel === 'team' ? '[TEAM] ' : ''}${String(data.name || 'Player').slice(0, 24)}: `;
     const style = relayNameStyle(data.nameStyle);
@@ -56,6 +60,12 @@ export function mountMatchChat({ parent, canvas, net, input, capture, freePointe
       if (style.font) who.style.fontFamily = `"${style.font}", Arial, sans-serif`;
     }
     line.append(who);
+    const chips = muteChipMarkup(speaker);
+    if (chips) {
+      const holder = doc.createElement('span');
+      if (typeof holder.insertAdjacentHTML === 'function') holder.insertAdjacentHTML('beforeend', chips);
+      line.append(holder);
+    }
     // Only emotes the server approved for this sender become images.
     paintRichText(line, chatText(data.text), data.emotes);
     feed.append(line);

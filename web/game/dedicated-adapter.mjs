@@ -33,6 +33,7 @@ import { createClientPrediction, predictionMovementCommand } from './client-pred
 import { startDedicatedMovement } from './dedicated-predict.mjs';
 import { dedicatedCommand } from './dedicated-client.mjs';
 import { packPlayerColor, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
+import { personalMutes } from './personal-mute.mjs';
 import { commandFor, idleInput } from './dedicated-edges.mjs';
 import { DEDICATED_DT } from './net-clock.mjs';
 import { weaponMoveScale } from './weapon-speed.mjs';
@@ -413,7 +414,7 @@ export function createDedicatedAdapter() {
       const teams = snapshot.mode === 'tdm';
       const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
       const local={...p,position:feet,velocity:frame.state.velocity,stance:frame.state.stance,sprint:frame.state.sprint,dive:frame.state.dive,yaw:frame.camera.yaw,pitch:frame.camera.pitch};
-      operatorBodies?.step(dt,{...visual(local),appearance:wear(identity?.appearance,p.pc??chosen,p.team??0),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>{const shown=visual(shownPlayer(other));return {...shown,appearance:wear(null,other.pc,other.team??0)};}));
+      operatorBodies?.step(dt,{...visual(local),appearance:wear(identity?.appearance,p.pc??chosen,p.team??0),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>{const shown=visual(shownPlayer(other));const hidden=personalMutes.hidesArt({id:other.id,name:other.name,clan:other.clan||''});return {...shown,...(hidden?{weaponFinish:'standard'}:{}),appearance:wear(null,other.pc,other.team??0)};}));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       try { gunView?.sync(snapshot.gunDrops ?? [], camera); } catch (error) { console.error(error); }
       syncPredictedGrenades(snapshot.grenades, dt, request => session?.trace?.(request));

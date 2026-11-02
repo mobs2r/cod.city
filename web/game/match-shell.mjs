@@ -18,6 +18,8 @@ import { cheatsOpen, serverOpen } from './console-commands.mjs';
 import { applyContextItem, contextMenuModel, menuKeyLabel, mountHoldMenu } from './context-menu.mjs';
 import { menuKeyCodes, padMenuHeld } from './fps-input.mjs';
 import { adminStaff, refreshAdminStaff } from './admin-staff.mjs';
+import { createProximityVoice } from './proximity-voice.mjs';
+import { personalMutes } from './personal-mute.mjs';
 
 const HUD_COLORS = ['', '#9dffb0', '#9fd0ff', '#ffb199', '#ffe08a', '#e7c4ff', '#ffffff', '#ff8d78', '#7dffb0', '#d7c49a', '#8fd6ff'];
 const GRENADE_ICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="18" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 10 V6 M13 7 h6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M22 8 l3-3" stroke="currentColor" stroke-width="2"/></svg>`;
@@ -74,7 +76,9 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
   const board = mountScoreboard(root, {
     onApply(code) { return applyShared(code) ? 'Applied. Undo puts your crosshair back.' : 'Could not apply that crosshair.'; },
     onUndo() { const undo = loadCrosshairState(globalThis.localStorage).undo; if (!undo) return 'Nothing to undo.'; return applyShared(undo) ? 'Restored your crosshair.' : 'Could not restore it.'; },
+    mutes: personalMutes,
   });
+  const voice = createProximityVoice({ parent: root });
   const showpos = doc.createElement('pre'); showpos.className = 'cl-showpos'; showpos.hidden = true; root.append(showpos);
   const fps = doc.createElement('div'); fps.className = 'cl-showfps'; fps.hidden = true; root.append(fps);
   const graph = doc.createElement('pre'); graph.className = 'net-graph'; graph.hidden = true; root.append(graph);
@@ -362,6 +366,12 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
         firing: false, shot: !!playerFrame?.viewmodel?.state?.fireAccepted, friendly, crisp, enabled: values.cl_crosshair !== 0,
       });
       board.render(snap, cvars.get('cl_showscores') === 1);
+      const voiceOn = cvars.get('voice_enable') === 1;
+      voice.step({
+        net, snapshot: snap, camera: playerFrame?.camera,
+        talking: voiceOn && !!input?.held?.('voicerecord') && !getChatOpen(),
+        enabled: voiceOn, scale: cvars.get('voice_scale'), range: cvars.get('voice_proximity_range'), squelch: cvars.get('voice_squelch') === 1,
+      });
       board.guide?.({ pad: currentPad(), wii: wiiFresh(), suspended: menuOpen });
       const show = cvars.get('cl_showpos') === 1;
       showpos.hidden = !show; if (show) showpos.textContent = formatPos(playerFrame);
@@ -404,7 +414,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       win?.removeEventListener('auxclick', onMenuAux, true);
       if (doc.documentElement.dataset.emoteOwner === 'shell') delete doc.documentElement.dataset.emoteOwner;
       if (input) input.lookSuppressed = false;
-      offRelay?.(); markers.dispose(); board.dispose(); wheel?.dispose(); menu.dispose(); consoleUi?.dispose(); root.remove();
+      offRelay?.(); voice.dispose(); markers.dispose(); board.dispose(); wheel?.dispose(); menu.dispose(); consoleUi?.dispose(); root.remove();
     },
   };
 }
