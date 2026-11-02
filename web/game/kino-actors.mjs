@@ -9,8 +9,9 @@
 
 export const HIT_LOCATIONS = Object.freeze(['none', 'helmet', 'head', 'neck', 'torso_upper', 'torso_lower', 'right_arm_upper', 'left_arm_upper', 'right_arm_lower', 'left_arm_lower', 'right_hand', 'left_hand', 'right_leg_upper', 'left_leg_upper', 'right_leg_lower', 'left_leg_lower', 'right_foot', 'left_foot', 'gun']);
 
-import {configureZombieEyes,zombieEyeMaterial,ZOMBIE_EYE_COLOR} from './zombie-eyes.mjs';
+import {configureZombieEyes,zombieEyeMaterial} from './zombie-eyes.mjs';
 import {eyeSurfaceCenters,createEyeGlow} from './eye-glow.mjs';
+import {createZombieEyeTracers,zombieEyeKind} from './zombie-eye-tracers.mjs';
 import {jacketBone,configureNpcJacket,npcAppearance} from './npc-appearance.mjs';
 import {fitSupportHand,fitGripWrist} from '../hand-ik.mjs';
 export async function loadKinoActorData(fetcher = fetch) {
@@ -21,10 +22,11 @@ export async function loadKinoActorData(fetcher = fetch) {
   return data.actors;
 }
 
-export function createActorService({ THREE, scene, session, actors, makeTexture, materialPresentation, idStart = 1 }) {
+export function createActorService({ THREE, scene, session, actors, makeTexture, materialPresentation, idStart = 1, eyeTracers = false }) {
   const COLOR_MAP = 2695565377, live = new Map(), meshCache = new Map();
   let nextId = idStart;
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), yawAxis = new THREE.Vector3(0, 0, 1);
+  const eyes = eyeTracers ? createZombieEyeTracers(THREE, scene) : null;
 
   // One skinned geometry set per character model (shared by every instance).
   function buildModel(name) {
@@ -70,20 +72,30 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
   function instantiate(model, root,appearance) {
     const bones = model.data.bones.map((n, i) => { const b = new THREE.Bone(); b.name = n; b.matrixAutoUpdate = false; b.matrix.copy(model.bindMatrices[i]); root.add(b); return b; });
     const skeleton = new THREE.Skeleton(bones, model.bindInverses.map(m => m.clone()));
-    const ownedMaterials=[],setters=[];
+    const ownedMaterials=[],setters=[],eyeMaterials=[],eyeSlots=[];
+    const track=!!(eyes&&root.userData.zombie),kind=track?zombieEyeKind(model.name):0,glowColor=track?eyes.colorFor(kind):appearance?.zombieEyeColor;
     const meshes = model.parts.map(({ g, m,eye }) => {
-      let material=m;if(appearance){material=m.clone();ownedMaterials.push(material);if(eye){configureZombieEyes(THREE,material,appearance.zombieEyeColor);setters.push(a=>material.userData.setZombieEyeColor(a.zombieEyeColor));}else if(/body/i.test(model.name))setters.push(configureNpcJacket(THREE,material,appearance));}
+      let material=m;
+      if(track&&eye){material=m.clone();ownedMaterials.push(material);configureZombieEyes(THREE,material,glowColor);eyeMaterials.push(material);}
+      else if(appearance){material=m.clone();ownedMaterials.push(material);if(eye){configureZombieEyes(THREE,material,appearance.zombieEyeColor);setters.push(a=>material.userData.setZombieEyeColor(a.zombieEyeColor));}else if(/body/i.test(model.name))setters.push(configureNpcJacket(THREE,material,appearance));}
       const mesh = new THREE.SkinnedMesh(g, material); mesh.bindMode = THREE.DetachedBindMode ?? 'detached';
       mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; scene.add(mesh); return mesh;
     });
     const eyeGlows=[],glowEffects=[];
-    if(model.eyeCenters.length){const index=model.data.bones.indexOf('j_head');if(index>=0){const centers=model.eyeCenters.map(p=>new THREE.Vector3(...p).applyMatrix4(model.bindInverses[index]).toArray()),glow=createEyeGlow(THREE,centers,appearance?.zombieEyeColor);bones[index].add(glow.root);eyeGlows.push(glow.root);glowEffects.push(glow);}}
+    const mountGlow=(centers,boneIndex)=>{
+      if(boneIndex<0)return;
+      const glow=createEyeGlow(THREE,centers,glowColor);if(track)glow.locked=true;bones[boneIndex].add(glow.root);eyeGlows.push(glow.root);glowEffects.push(glow);
+      if(!track)return;
+      const kids=glow.root.children;
+      for(let i=0;i<kids.length;i+=2){const p=kids[i].position;const id=eyes.add({bone:bones[boneIndex],x:p.x,y:p.y,z:p.z,kind,glow,materials:i===0?eyeMaterials:null});if(id>=0)eyeSlots.push(id);}
+    };
+    if(model.eyeCenters.length){const index=model.data.bones.indexOf('j_head');if(index>=0)mountGlow(model.eyeCenters.map(p=>new THREE.Vector3(...p).applyMatrix4(model.bindInverses[index]).toArray()),index);}
     else if(/(?:zombie|zom_).*head|hellhound|wolf/i.test(model.name)){
       for(const side of ['le','ri']){let index=model.data.bones.findIndex(n=>n===`j_eyeball_${side}`||n===`j_eye_lid_top_${side}`),centered=false;if(index<0){index=model.data.bones.indexOf('tag_eye');centered=true;}if(index<0)continue;
-        const glow=createEyeGlow(THREE,[[.22,centered?(side==='le'?1.6:-1.6):0,-.12]],appearance?.zombieEyeColor);bones[index].add(glow.root);eyeGlows.push(glow.root);glowEffects.push(glow);
+        mountGlow([[.22,centered?(side==='le'?1.6:-1.6):0,-.12]],index);
       }
     }
-    return { model, bones, skeleton, meshes,eyeGlows,glowEffects,ownedMaterials,setters, matrices: model.bindMatrices.map(m => m.clone()) };
+    return { model, bones, skeleton, meshes,eyeGlows,glowEffects,eyeSlots,ownedMaterials,setters, matrices: model.bindMatrices.map(m => m.clone()) };
   }
 
   // hittable: false (co-op teammates) keeps the body out of bullet tests.
@@ -94,6 +106,7 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
     if (zombie) root.userData.kind = 'zombie';
     const body = instantiate(buildModel(bodyName), root,appearance);
     const attached = attachments.map(name => ({ name, part: instantiate(buildModel(name), root,appearance), visible: true }));
+    const eyeSlots = [body, ...attached.map(a => a.part)].flatMap(p => p.eyeSlots);
     const id = nextId++;
     let weapon=null,removed=false;
     const updateWeapon=()=>{if(!weapon)return;const names=body.model.data.bones,w=names.indexOf('j_wrist_ri'),tag=names.indexOf('tag_weapon_right');if(w<0||tag<0)return;if(!weapon.attachToWrist(body.bones[w].matrix,body.bones[tag].matrix)){weapon.attach(body.bones[tag].matrix);return;}const grip=weapon.handMatrix('right');if(grip)fitGripWrist(THREE,body.bones,names,'ri',grip);const support=weapon.leftHandMatrix();if(support)fitSupportHand(THREE,body.bones,names,support);body.bones.forEach((b,i)=>body.matrices[i].copy(b.matrix));};
@@ -120,14 +133,15 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
         }
         root.updateMatrixWorld(true);
       },
-      setVisible(v) { root.visible = v; for (const p of [body, ...attached.map(a => a.part)]) [...p.meshes,...p.eyeGlows].forEach(m => { m.visible = v && (p === body || attached.find(a => a.part === p).visible); }); },
+      setVisible(v) { root.visible = v; for (const p of [body, ...attached.map(a => a.part)]) { const on = !!v && (p === body || attached.find(a => a.part === p).visible); [...p.meshes,...p.eyeGlows].forEach(m => { m.visible = on; }); eyes?.setShown(p.eyeSlots, on); } },
       // Replacement cosmetic bodies must not remove the gameplay hit boxes.
-      setRendered(v){for(const p of [body,...attached.map(a=>a.part)])[...p.meshes,...p.eyeGlows].forEach(m=>{m.visible=!!v&&root.visible&&(p===body||attached.find(a=>a.part===p).visible);});if(weapon)weapon.root.visible=!!v&&root.visible;},
-      setAttachmentVisible(name, v) { const a = attached.find(x => x.name === name); if (a) { a.visible = v; [...a.part.meshes,...a.part.eyeGlows].forEach(m => { m.visible = v && root.visible; }); } },
+      setRendered(v){for(const p of [body,...attached.map(a=>a.part)]){const on=!!v&&root.visible&&(p===body||attached.find(a=>a.part===p).visible);[...p.meshes,...p.eyeGlows].forEach(m=>{m.visible=on;});eyes?.setShown(p.eyeSlots,on);}if(weapon)weapon.root.visible=!!v&&root.visible;},
+      setAttachmentVisible(name, v) { const a = attached.find(x => x.name === name); if (a) { a.visible = v; [...a.part.meshes,...a.part.eyeGlows].forEach(m => { m.visible = v && root.visible; }); eyes?.setShown(a.part.eyeSlots, !!v && root.visible); } },
+      setEyeAlive(on) { eyes?.setAlive(eyeSlots, !!on); },
       boneWorld(name) { const i = body.model.index.get(name); if (i === undefined) return null; tmpP.setFromMatrixPosition(tmpM.multiplyMatrices(root.matrix, body.matrices[i])); return [tmpP.x, tmpP.y, tmpP.z]; },
-      setAppearance(value){const a=npcAppearance(value);for(const p of [body,...attached.map(a=>a.part)]){p.setters.forEach(set=>set(a));p.glowEffects.forEach(g=>g.setColor(a.zombieEyeColor));}},
+      setAppearance(value){const a=npcAppearance(value);for(const p of [body,...attached.map(a=>a.part)]){p.setters.forEach(set=>set(a));p.glowEffects.forEach(g=>{if(!g.locked)g.setColor(a.zombieEyeColor);});}},
       setWeapon(item){if(removed){item?.dispose();return;}weapon?.root.removeFromParent();weapon?.dispose();weapon=item;if(item){root.add(item.root);updateWeapon();}},
-      remove() {if(removed)return;removed=true;weapon?.dispose();weapon=null;for (const p of [body, ...attached.map(a => a.part)]) { p.meshes.forEach(m => scene.remove(m));p.glowEffects.forEach(g=>g.dispose());p.ownedMaterials.forEach(m=>m.dispose()); p.skeleton.dispose(); } scene.remove(root); live.delete(id); },
+      remove() {if(removed)return;removed=true;weapon?.dispose();weapon=null;eyes?.free(eyeSlots);for (const p of [body, ...attached.map(a => a.part)]) { p.meshes.forEach(m => scene.remove(m));p.glowEffects.forEach(g=>g.dispose());p.ownedMaterials.forEach(m=>m.dispose()); p.skeleton.dispose(); } scene.remove(root); live.delete(id); },
       _parts: () => [body, ...attached.filter(a => a.visible).map(a => a.part)], _root: root,
     };
     handle.setTransform(origin, yaw); handle.setPose(new Float32Array(body.model.data.bind.flatMap(b => [b[0], b[1], b[2], b[3], b[4], b[5], b[6], 1])));
@@ -166,5 +180,5 @@ export function createActorService({ THREE, scene, session, actors, makeTexture,
     return best;
   }
 
-  return { spawn, hitTest, get count() { return live.size; }, dispose() { for (const h of [...live.values()]) h.remove(); for (const m of meshCache.values()) m.parts.forEach(p => { p.g.dispose(); p.m.dispose(); }); meshCache.clear(); } };
+  return { spawn, hitTest, get count() { return live.size; }, dispose() { for (const h of [...live.values()]) h.remove(); eyes?.dispose(); for (const m of meshCache.values()) m.parts.forEach(p => { p.g.dispose(); p.m.dispose(); }); meshCache.clear(); } };
 }

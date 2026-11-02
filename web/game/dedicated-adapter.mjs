@@ -303,7 +303,7 @@ export function createDedicatedAdapter() {
         blockReplay: server => !zombies && !!(server.downed || (server.health ?? 1) <= 0),
       });
       checkOpen();
-      actors = createActorService({ THREE, scene: renderer.scene, session, actors: await (zombies ? loadKinoActorData() : loadMpActorData()), makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
+      actors = createActorService({ THREE, scene: renderer.scene, session, actors: await (zombies ? loadKinoActorData() : loadMpActorData()), makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation, eyeTracers: zombies });
       motion = await loadMpPlayerMotion();
       if (zombies) zombieView = createKinoSnapshotView({ actors, motions: await loadKinoCoopMotions() });
       audio = createKinoAudio({ session });
