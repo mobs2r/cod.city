@@ -164,6 +164,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
   for (const player of net?.players || []) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
   const offRelay = net?.onRelay?.(msg => { if (msg?.kind === 'player_info') noteRemoteCrosshair(msg.from, msg.data?.crosshair); }) ?? null;
   let seenCrosshair = crosshairRevision(), cachedCrosshair = null, cachedCrosshairRev = -1, nadeSig = '';
+  let cachedLook = null, cachedLookRev = -1, cachedLookWeapon = undefined;
   const crosshairLook = () => {
     const rev = crosshairRevision();
     if (!cachedCrosshair || rev !== cachedCrosshairRev) {
@@ -172,6 +173,22 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     }
     return cachedCrosshair;
   };
+  const lookForWeapon = weapon => {
+    const rev = crosshairRevision();
+    if (cachedLook && cachedLookRev === rev && cachedLookWeapon === weapon) return cachedLook;
+    const saved = crosshairLook();
+    cachedLookRev = rev; cachedLookWeapon = weapon;
+    cachedLook = styleForWeapon(saved.style, saved.profiles, weapon);
+    return cachedLook;
+  };
+  let viewW = 0, viewH = 0;
+  const measureView = () => {
+    const box = canvas?.getBoundingClientRect?.();
+    viewW = box?.width || viewW; viewH = box?.height || viewH;
+  };
+  measureView();
+  const viewObserver = typeof ResizeObserver === 'function' && canvas ? new ResizeObserver(() => measureView()) : null;
+  viewObserver?.observe(canvas);
   const wheel = keyboard ? mountEmoteWheel(root, { play: id => adapter?.playEmote?.(id), slots: () => readEmoteWheel(globalThis.localStorage) }) : null;
   const setBlocking = (next, releasePointer = true) => {
     blocking = next;
@@ -338,8 +355,8 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       pollMenu();
       apply();
       const snap = adapter?.hudSnapshot?.() ?? { players: [], feed: [] };
-      const box = canvas?.getBoundingClientRect?.();
-      markers.render(playerFrame?.camera, snap.players, { enabled: cvars.get('cl_drawnames') !== 0, width: box?.width, height: box?.height });
+      if (!(viewW > 0) || !(viewH > 0)) measureView();
+      markers.render(playerFrame?.camera, snap.players, { enabled: cvars.get('cl_drawnames') !== 0, width: viewW, height: viewH });
       renderKillFeed(feed, snap.feed, snap.players);
       const saved = crosshairLook();
       if (crosshairRevision() !== seenCrosshair) {
@@ -348,13 +365,13 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       }
       const values = cvars.values();
       const weapon = snap.players?.find(player => player.you)?.weapon || '';
+      const look = lookForWeapon(weapon);
       for (const player of snap.players || []) {
         if (player.you || player.bot) player.crosshair = '';
         else player.crosshair = remoteCrosshair(player.id) || acceptCrosshairCode(player.crosshair) || '';
       }
       lastPlayers = snap.players || [];
       const crisp = (globalThis.devicePixelRatio ?? 1) < 0.85 || !!input?.pointerMode || !!globalThis.matchMedia?.('(pointer: coarse)')?.matches;
-      const look = styleForWeapon(saved.style, saved.profiles, weapon);
       const friendly = look.friendly === 1 && friendUnderCrosshair(playerFrame?.camera, snap.players);
       syncCrosshairs(parent, {
         style: saved.style, profiles: saved.profiles, weapon,
@@ -373,7 +390,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       graph.hidden = !graphOn;
       if (graphOn) graph.textContent = `${shownFps} fps\n${(playerFrame?.droppedSeconds ?? 0).toFixed(2)} dropped\nnet local`;
       const lowQuality = (globalThis.devicePixelRatio ?? 1) < 0.85 || !!input?.pointerMode || globalThis.matchMedia?.('(pointer: coarse)')?.matches;
-      const marks = layoutGrenadeIndicators({ camera: playerFrame?.camera, grenades: adapter?.liveGrenades?.() ?? [], width: box?.width || 1280, height: box?.height || 720, lowQuality });
+      const marks = layoutGrenadeIndicators({ camera: playerFrame?.camera, grenades: adapter?.liveGrenades?.() ?? [], width: viewW || 1280, height: viewH || 720, lowQuality });
       if (!marks.length) { if (nadeSig) { nadeSig = ''; nades.replaceChildren(); } }
       else {
         let sig = '';
@@ -402,6 +419,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       win?.removeEventListener('mouseup', onMenuMouse, true);
       win?.removeEventListener('blur', onMenuBlur);
       win?.removeEventListener('auxclick', onMenuAux, true);
+      viewObserver?.disconnect();
       if (doc.documentElement.dataset.emoteOwner === 'shell') delete doc.documentElement.dataset.emoteOwner;
       if (input) input.lookSuppressed = false;
       offRelay?.(); markers.dispose(); board.dispose(); wheel?.dispose(); menu.dispose(); consoleUi?.dispose(); root.remove();

@@ -9,10 +9,14 @@ export function createFeelLayer(THREE, scene) {
   const shells = [];
   const tracers = [];
   let kick = { view: 0, cam: 0 };
+  const basisPos = [0, 0, 0], basisFwd = [0, 0, 0];
   let basis = null;
 
   function noteBasis(position, forward) {
-    if (position?.length >= 3 && forward?.length >= 3) basis = { position: position.slice(0, 3), forward: forward.slice(0, 3) };
+    if (!(position?.length >= 3) || !(forward?.length >= 3)) return;
+    basisPos[0] = position[0]; basisPos[1] = position[1]; basisPos[2] = position[2];
+    basisFwd[0] = forward[0]; basisFwd[1] = forward[1]; basisFwd[2] = forward[2];
+    basis = { position: basisPos, forward: basisFwd };
   }
   function impulse(weapon, enabled) {
     if (enabled) kick = addKick(kick, kickImpulse(weapon));
