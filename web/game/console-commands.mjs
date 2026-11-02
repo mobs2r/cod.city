@@ -93,10 +93,14 @@ export const EXTRA_CVARS = Object.freeze([
     if (!text || text === 'default' || text === 'outfit') return 'outfit';
     return acceptHeadId(text) ?? undefined;
   } },
+  { name: 'voice_enable', kind: 'bool', fallback: 1, help: 'Proximity voice. 0 releases the microphone. Teammates hear radio anywhere; enemies hear you only up close. Talk key is K (+voicerecord).' },
+  { name: 'voice_scale', kind: 'float', min: 0, max: 1, fallback: 1, help: 'Voice volume. 0 is silent, 1 is full.' },
+  { name: 'voice_proximity_range', kind: 'float', min: 64, max: 4096, fallback: 900, help: 'Map units where enemies hear your raw voice. Teammates stay on the radio at any range.' },
+  { name: 'voice_squelch', kind: 'bool', fallback: 1, help: 'Quiet radio click when a voice starts or stops. 0 disables the click.' },
 ]);
 
 const COMMANDS = Object.freeze([
-  ['bind', 'any', 'bind <key> <action> — bind a keyboard code. +menu holds the context menu. A letter such as m is KeyM.'],
+  ['bind', 'any', 'bind <key> <action> — bind a keyboard code. +menu holds the context menu. +voicerecord holds the microphone. A letter such as k is KeyK.'],
   ['+menu', 'any', '+menu — hold the context menu. -menu closes it. bind <key> +menu rebinds the hold. Default key is M.'],
   ['unbind', 'any', 'unbind <action> — clear the keyboard bind for an action.'],
   ['alias', 'any', 'alias <name> <commands> — name a script. exec <name> runs it. No files.'],

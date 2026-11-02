@@ -58,6 +58,7 @@ import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { matchNet, rulesPlayers } from './match-net.mjs';
 import { createMpNetMatch, roleFromLobby } from './mp-net-match.mjs';
 import { createPlayerColorSender, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
+import { moderateRemoteBody } from './personal-mute.mjs';
 import { createSurvivalWorld, damageIndicatorAngle, resolveInfantryModels } from './survival-world.mjs';
 import { createDamageFeedback } from './damage-feedback.mjs';
 import {npcAppearance} from './npc-appearance.mjs';
@@ -150,7 +151,7 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive${survival ? ' · G drop gun' : ' · G drop gun · C lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Hold M menu · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive${survival ? ' · G drop gun' : ' · G drop gun · C lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · K voice · Hold M menu · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · Home menu · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -962,7 +963,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
       const youTeam = rules?.players?.get?.(localId)?.team ?? 0;
       const bodies = survCoop?.session.teammates() ?? [...(netMatch?.remotes.values() ?? [])].filter(r => r.state && roleFromLobby(net)(r.id) !== 'director').map(r => ({ id: r.id, ...r.state, pc: r.pc, out: !r.alive, dead: !r.alive }));
-      operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>({...r,appearance:wear(r.appearance,r.pc,rules?.players?.get?.(r.id)?.team??r.team??0)})));
+      operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>{const person=net?.players?.find(p=>p.id===r.id);const look=moderateRemoteBody(r,{id:r.id,name:person?.name||r.name||'',clan:person?.clan||r.clan||''});return {...look,appearance:wear(look.appearance,look.pc,rules?.players?.get?.(r.id)?.team??r.team??0)};}));
       for(const r of netMatch?.remotes.values()??[])r.handle?.setRendered(!operatorBody?.ready(r.id)||!r.alive);
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
