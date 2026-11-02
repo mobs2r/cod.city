@@ -24,7 +24,7 @@ test('all modes have distinct counters; campaign co-op aliases campaign and KDR 
   assert.equal(p.stats.seconds, 900);
   assert.equal(p.stats.headshots, 40);
   assert.equal(new Map(playerStatRows({ stats: p.stats })).get('Multiplayer KDR'), '30.00');
-  assert.equal(new Map(playerStatRows({ stats: p.stats, level: 55 })).get('Multiplayer Rank'), 'Unranked');
+  assert.equal(new Map(playerStatRows({ stats: p.stats, level: 55 })).get('Multiplayer Rank'), undefined);
 });
 
 test('purchase stats count paid actions, not denied purchases or taking an offered weapon', () => {

@@ -53,6 +53,10 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       input?.setCommand?.(effect.action, effect.down);
       return null;
     }
+    if (effect.type === 'chaos') {
+      doc.dispatchEvent(new CustomEvent('codcity:chaos-command', { detail: effect }));
+      return { text: 'Sent to the server.' };
+    }
     if (effect.type === 'practice') {
       if (effect.name === 'thirdperson') controller?.setThirdPerson?.(true);
       if (effect.name === 'firstperson') controller?.setThirdPerson?.(false);

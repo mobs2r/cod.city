@@ -28,6 +28,11 @@
 .pills-loadout{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:20px 0}.pills-loadout label{font-size:11px;color:#9cb7a9}.pills-loadout select{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:10px 6px;color:#e4f4eb;background:#12231b;border:1px solid #a4d7bc55;font:inherit}.pills-loadout select:focus-visible{outline:2px solid #c3ffe0}.pill-dispense{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.pill-dispense strong{margin-right:auto}.pill-dispense button:disabled{opacity:.45;cursor:wait}.pills-catalog small{color:#dffcea}.cod-menu[data-screen="pills"] .cod-column{width:min(1000px,94vw)}.cod-menu[data-screen="pills"] .cod-party{display:none}.pills-shop [role="status"]{min-height:1.4em}@media(max-width:600px){.pills-loadout{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.pills-catalog{grid-template-columns:repeat(2,1fr)}.pills-shop{margin-left:4vw}}
 .cod-list{align-self:stretch;display:flex;flex-direction:column}
+.cod-menu[data-screen=servers] .cod-column{width:min(46vw,680px)}
+.cod-menu[data-screen=servers] .cod-item{min-height:0;padding-block:2px;font-size:clamp(14px,2vh,18px)}
+.cod-server-detail{overflow:hidden;max-height:38vh}
+.cod-server-detail div{display:flex;justify-content:flex-end;gap:12px;padding:3px 0;border-bottom:1px solid #ffffff22;font-size:clamp(12px,1.6vh,15px)}
+.cod-server-detail span{color:#a9c2b0}
 .cod-item{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-height:36px;margin-left:9vw;padding:4px calc(1.2vw + 30px) 4px 12px;border:0;border-bottom:1px solid;border-image:linear-gradient(90deg,transparent,#ffffff2e) 1;background:none;color:#eef3ec;font:600 clamp(16px,1.35vw,20px)/1 "Condensed",system-ui,sans-serif;letter-spacing:.03em;text-align:right;text-transform:none;text-shadow:inherit}
 .cod-item .cod-btn{position:absolute;right:1.2vw;opacity:0}
 .cod-item:disabled{color:#7d8f82}

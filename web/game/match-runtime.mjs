@@ -86,6 +86,7 @@ export async function launchMatch(config, { slices = [], adapter = null, canvas,
     };
     frame = requestAnimationFrame(draw);
     return { config, rules, preview: availability.preview, stage: availability.stage, capture: () => controls.capture(),
+      applyChaos: effect => adapter.applyChaos?.(effect),
       dispose };
   } catch (error) { dispose();throw error; }
 }

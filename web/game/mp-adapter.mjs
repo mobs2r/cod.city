@@ -187,6 +187,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let botMatch = null, botSw = null, botLooks = null, looseProps = null, mapHazards = null, rangeTargets = null, mannequins = null, mapSnow = null, targetAudio = null, offBotRelay = null, offStreak = null, streakRelay = 0, offMapPropRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
   let mapTriggerApi = null, clipBoxes = [], debugDraw = null, consoleView = null;
   const practiceFlags = { god: false, buddha: false, noclip: false, notarget: false, infiniteAmmo: false, third: false };
+  let chaosUndo = null;
   let voiceContext = null, hurried = false, timeSpoken = false, heardWave = 0, clearedWave = 0;
   const matchVoice = createVoiceBoard(() => {
     if (voiceContext && voiceContext.state !== 'closed') return voiceContext;
@@ -1056,6 +1057,28 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     },
     grenadePreview(camera) { return consoleView?.cl_grenadepreview ? thisGrenadePreview(camera) : null; },
     grenadeTrails() { return combat?.grenadeTrails?.() ?? []; },
+    applyChaos(effect) {
+      // A roll changes the live tuning only. The cvar defaults and the pmove
+      // table stay where they are; ending the roll writes the previous values back.
+      if (!effect) {
+        if (chaosUndo) pmove?.setTuning?.(chaosUndo);
+        chaosUndo = null;
+        practiceFlags.infiniteAmmo = false;
+        practiceFlags.god = false;
+        practiceFlags.third = false;
+        return;
+      }
+      const patch = {};
+      if (Number.isFinite(effect.gravity)) patch.gravity = effect.gravity;
+      if (Number.isFinite(effect.friction)) patch.friction = effect.friction;
+      if (Number.isFinite(effect.accelerate)) patch.accelerate = effect.accelerate;
+      const previous = pmove?.setTuning?.(patch) ?? {};
+      chaosUndo = chaosUndo ?? {};
+      for (const key of Object.keys(previous)) if (!(key in chaosUndo)) chaosUndo[key] = previous[key];
+      if (effect.ammo) practiceFlags.infiniteAmmo = true;
+      if (effect.god) practiceFlags.god = true;
+      if (effect.third) practiceFlags.third = true;
+    },
     applyConsole(values, flags) {
       consoleView = values;
       const local = !netMatch;
