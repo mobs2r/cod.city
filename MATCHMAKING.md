@@ -114,7 +114,7 @@ Illicit identity) replaces that before public play.
 
 `runtime/dedicated/` is a headless authority with an input-only browser adapter
 and an isolated worker behind `/api/matchmaking`. It is available as an explicitly
-enabled **loopback development test**, not a public ranked queue. Existing
+enabled **loopback development test**. There is no ranked queue and no skill-based fill. Existing
 personal records are not global records.
 
 - `host.mjs` binds a server-selected roster to verified Omerta accounts and
@@ -554,3 +554,22 @@ are distinct from `CODCITY_API_SECRET`. Do not put secret values in git.
 Leave `CODCITY_PUBLIC_MATCH` unset until Omerta's eligibility route answers
 200 or 403. A ticket consume whose `server` is not the ticket's server is
 rejected. Do not set values in git.
+
+## Community browser and casual lobbies
+
+There is no ranked queue. A search with `ranked: true` or a playlist id of
+`ranked_tdm` / `ranked_ffa` joins that casual playlist. Fill prefers the
+searcher's `region` (`na`, `eu`, `apac`, or another short tag) and then the
+fullest open lobby. Level is display only.
+
+`GET /api/community/servers` lists official match servers plus fresh
+heartbeats. `POST /api/community/heartbeat` is public metadata only (name,
+origin, map, mode, players, max, tags, region). A fork lists itself on
+cod.city by setting the admin cvar `sv_community_directory` to
+`https://www.cod.city`. No new environment variable is required. The list is
+in memory and expires. Joining an official server uses the existing ticket.
+Joining a fork opens that fork's own site with `?community=1`.
+
+Casual servers can run an end-of-match map vote, a kick vote (staff immune),
+and `rtd`. `sv_24_7 1` with `map <id>` keeps one map. See the server cvars
+`sv_chaos`, `sv_maxplayers`, `sv_mapvote`, `sv_vote_kick`, and `sv_rtd`.

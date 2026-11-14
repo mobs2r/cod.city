@@ -13,6 +13,7 @@ import { menuCaps } from './menu-case.mjs';
 import { pillsMarkup, pillsPoppedText } from './game/zombie-pills.mjs';
 import { socialMenu, socialParty } from './social/panel.mjs';
 import { shouldRenderPlayerEmblem, trustedEmblem } from './social/emblem-gate.mjs';
+import { bindMuteClicks, muteChipMarkup } from './game/personal-mute.mjs';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const clockText = seconds => { const s = Math.max(0, Math.floor(seconds || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -70,6 +71,19 @@ function screenMarkup(view) {
     const rows = play + coop + local + records + pills + (mp ? option('playlist', 'Game type', 'Choose the game type.', 'playlist-select', view.playlists, playlist.id) : '') + mapRow + classRows + back();
     return { header: mp ? 'PRIVATE MATCH' : mode.title, rows, info: [(mp ? playlist.name : mode.id === 'coop' ? 'Campaign' : 'Solo') + ': ' + view.map.name, ...(mode.id==='zombies' ? ['PiLLS POPPED: '+pillsPoppedText(view.pills?.data?.pills_popped)] : [])], extra: test };
   }
+  if (screen === 'servers') {
+    const browser = view.browser || { rows: [], filter: 'all', filters: [], page: 0, pages: 1, note: '' };
+    const selected = browser.selected;
+    const filters = option('server-filter', 'Filter', 'Show all servers, chaos, 24/7, community, or favourites.', 'server-filter', browser.filters.length ? browser.filters : [{ id: 'all', name: 'All servers' }], browser.filter);
+    const rows = (browser.rows || []).map(server => item('sv-' + server.id, server.title, server.mode + ' · ' + server.map + ' · ' + server.players + '/' + server.maxPlayers + (server.ping ? ' · ' + server.ping + ' ms' : ''), ' data-server="' + escapeHTML(server.id) + '"')).join('');
+    const paging = (browser.pages > 1 ? item('server-prev', 'Previous page', 'Previous servers.', ' data-server-page="-1"' + (browser.page <= 0 ? ' disabled' : '')) + item('server-next', 'Next page', 'Next servers.', ' data-server-page="1"' + (browser.page + 1 >= browser.pages ? ' disabled' : '')) : '');
+    const actions = item('server-join', 'Join server', selected ? 'Connect to ' + selected.title + '.' : 'Highlight a server first.', ' data-server-join' + (selected ? '' : ' disabled')) +
+      item('server-fav', selected && browser.favourite ? 'Unfavourite' : 'Favourite', 'Keep this server on this device.', ' data-server-fav' + (selected ? '' : ' disabled')) +
+      item('server-refresh', 'Refresh', 'Ask the directory again.', ' data-server-refresh');
+    return { header: 'SERVERS', rows: filters + (rows || item('server-empty', 'No servers', browser.note || 'None match this filter.', ' disabled')) + paging + actions + back(),
+      info: [browser.note || (browser.total ? browser.total + ' servers' : 'Matchmaking stays on Find Match.'), selected ? selected.players + '/' + selected.maxPlayers + ' · ' + (selected.ping ? selected.ping + ' ms' : 'ping —') : ''],
+      blurb: 'Find Match is still there. This list is extra.' };
+  }
   if (screen === 'find') {
     const rows = view.playlists.map(entry => item('pl-' + entry.id, entry.name, entry.description, ' data-find="' + escapeHTML(entry.id) + '"')).join('') + back();
     return { header: 'FIND MATCH', rows, info: [mm.unavailable ? 'Matchmaking: Offline' : 'Matchmaking: Online'] };
@@ -83,8 +97,8 @@ function screenMarkup(view) {
     return { header: mode.id === 'multiplayer' ? playlist.name.toUpperCase() : mode.title, rows: classRows + item('leave', 'Leave lobby', 'Leave this lobby and go back.', ' data-leave'),
       info: [timer, mm.map ? 'Map: ' + escapeHTML(mm.map.name) : '', mm.test ? 'Test lobby: bots fill the slots' : ''], raw: true };
   }
-  const rows = (view.developerHost ? item('dev-host', 'Host a game', 'Choose a deployed map and run it in this browser. No dedicated server slot.', ' data-go="private"') : '') + item('find', 'Find match', 'Pick a game mode and quickly join a match online.', ' data-go="find"') +
-    item('ranked', 'Ranked · Locked', 'Competitive matches require server-verified results.', ' data-go-overlay="ranked"') +
+  const rows = (view.developerHost ? item('dev-host', 'Host a game', 'Choose a deployed map and run it in this browser. No dedicated server slot.', ' data-go="private"') : '') +     item('find', 'Find match', 'Pick a game mode and quickly join a casual match online.', ' data-go="find"') +
+    item('servers', 'Server browser', 'Community and official servers. Map, mode, players, ping, and tags.', ' data-go="servers"') +
     item('private', 'Private match', 'Set up your own match: game type, map and class.', ' data-go="private"') +
     (view.localPlay ? item('local', 'Local play', 'Split-screen versus for 2–4 players on this PC.', ' data-go="local"') : '') +
     (view.loadout ? item('create-class', view.classesLocked ? 'Create a class · Level 4' : 'Create a class', 'Edit your custom classes.', ' id="edit-loadout"' + (view.classesLocked ? ' disabled' : '')) : '') +
@@ -95,12 +109,7 @@ function screenMarkup(view) {
 // Stats (+) and Social (−) open over whatever screen is showing; matchmaking keeps running.
 function overlayMarkup(view) {
   const { profile, overlay, social = {} } = view;
-  if (overlay === 'ranked') {
-    return { header: 'RANKED', rows: back('Close'), info: ['Unranked', 'Ranked matchmaking is not available in this testing build.'],
-      extra: verifiedBoards(view.competitive, false),
-      blurb: 'Competitive ratings and global Zombies leaderboards require server-verified results. Device saves, assisted runs and client-reported scores cannot qualify.' };
-  }
-  if (overlay === 'leaderboards') return { header: 'VERIFIED ZOMBIES', rows: back('Close'), info: ['Kino der Toten · Dedicated-server records', 'Separate boards for solo, duos, trios and four players.'], extra: verifiedBoards(view.competitive, true), blurb: 'Completed rounds first; fastest completion breaks ties. Unverified and assisted runs never enter these boards.' };
+  if (overlay === 'leaderboards') return { header: 'VERIFIED ZOMBIES', rows: back('Close'), info: ['Kino der Toten · Dedicated-server records', 'Separate boards for solo, duos, trios and four players.'], extra: verifiedBoards(view.competitive, true), blurb: 'Completed rounds first; fastest completion breaks ties. These are round records, not a skill rating.' };
   if (overlay === 'records') {
     const records = zombieRecordRows(profile.zombieRecords), groups = new Map();
     for (const row of records) {
@@ -130,21 +139,27 @@ function partyMarkup(view) {
   const card = socialParty(view);
   if (card) return card;
   const { mm, profile, screen } = view;
-  // profile.emblem is markup from emblemSVG (customization.mjs). Other emblems
-  // come from an opt-in profile and still pass the hide/mute gate.
+  // profile.emblem is markup from emblemSVG. Other emblems come from an
+  // opt-in profile and still pass the hide and personal-mute gate.
   const emblem = entry => {
     const yours = !!entry.you;
-    const mark = yours ? trustedEmblem(profile.emblem) : trustedEmblem(view.social?.marks?.[entry.id] || '');
-    const show = shouldRenderPlayerEmblem({ id: entry.id, you: yours, publicId: entry.publicId });
+    const mark = yours ? (trustedEmblem(profile.emblem) || '') : trustedEmblem(view.social?.marks?.[entry.id] || '');
+    const show = shouldRenderPlayerEmblem({ id: entry.id, you: yours, name: entry.name, clan: entry.clan, publicId: entry.publicId });
     return '<span class="cod-emblem" aria-hidden="true">' + (show ? mark : '') + '</span>';
   };
   const row = entry => '<li class="' + (entry.you ? 'is-you' : '') + '">' + emblem(entry) + '<span>' + (entry.clan ? '[' + escapeHTML(entry.clan) + '] ' : '') + escapeHTML(entry.name) + '</span>' +
+    (entry.you ? '' : muteChipMarkup(entry)) +
     (entry.role === 'director' ? '<em>Director</em>' : entry.host ? '<em>Host</em>' : '') + '<i class="cod-rank" aria-hidden="true"></i><b>' + entry.level + '</b></li>';
   if (screen === 'local' && view.local) {
     const card = s => '<li class="local-slot' + (s.open ? ' is-open' : '') + '"' + (s.color ? ' style="--slot-color:' + escapeHTML(s.color) + '"' : '') + '><b>P' + (s.slot + 1) + '</b><span>' +
       (s.open ? 'Press A / Start to join' : escapeHTML(s.label)) + '</span><small>' + escapeHTML(s.open ? s.name : s.status) + '</small>' +
       (s.open ? '' : '<button type="button" class="local-remove" data-local-remove="' + s.slot + '" aria-label="Remove player ' + (s.slot + 1) + '">×</button>') + '</li>';
     return '<h3>' + view.local.slots.filter(s => !s.open).length + ' of 4 players joined.</h3><ol class="local-slots">' + view.local.slots.map(card).join('') + '</ol>';
+  }
+  if (screen === 'servers' && view.browser?.selected) {
+    const server = view.browser.selected;
+    const lines = [['Map', server.map], ['Mode', server.mode], ['Players', server.players + '/' + server.maxPlayers], ['Ping', server.ping ? server.ping + ' ms' : '—'], ['Region', server.region || '—'], ['Tags', server.tags.join(' · ') || 'casual']];
+    return '<h3>' + escapeHTML(server.title) + '</h3><div class="cod-server-detail">' + lines.map(([label, value]) => '<div><span>' + escapeHTML(label) + '</span><b>' + escapeHTML(value) + '</b></div>').join('') + '</div>';
   }
   if (screen === 'lobby' && mm.players.length) {
     const you = mm.players.find(entry => entry.you);
@@ -195,6 +210,7 @@ export function renderCodMenu(root, view, actions) {
   signatures.set(root, sig);
   handlers.set(root, actions);
   mountKeys(root);
+  bindMuteClicks(root);
   const focusedKey = root.contains(root.ownerDocument.activeElement) ? root.ownerDocument.activeElement.closest('[data-key]')?.dataset.key : null;
   const { header, rows, info, raw, blurb, extra = '' } = screenMarkup(view);
   const lines = info.filter(Boolean).map(line => '<p>' + (raw ? line : escapeHTML(line)) + '</p>').join('');
@@ -233,6 +249,12 @@ export function renderCodMenu(root, view, actions) {
   on('[data-inventory]', 'click', () => actions.inventory?.());
   on('#test-unlimited-points', 'change', event => actions.testToggle(event.target.checked));
   on('[data-go]', 'click', event => actions.go(event.currentTarget.dataset.go));
+  on('#server-filter', 'change', event => actions.serverFilter?.(event.target.value));
+  on('[data-server]', 'click', event => actions.serverSelect?.(event.currentTarget.dataset.server));
+  on('[data-server-page]', 'click', event => actions.serverPage?.(Number(event.currentTarget.dataset.serverPage)));
+  on('[data-server-join]', 'click', () => actions.serverJoin?.());
+  on('[data-server-fav]', 'click', () => actions.serverFav?.());
+  on('[data-server-refresh]', 'click', () => actions.serverRefresh?.());
   on('[data-find]', 'click', event => actions.find(event.currentTarget.dataset.find));
   on('[data-cancel]', 'click', actions.cancel);
   on('[data-leave]', 'click', actions.leave);

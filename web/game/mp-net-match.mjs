@@ -183,13 +183,29 @@ export function createMpNetMatch({ net, localId, actors = null, motion = null, b
       for (const r of remotes.values()) {
         const h = r.handle; if (!h || !r.state || !motion) continue;
         const s = r.state, p = h.origin, k = Math.min(1, dt * 12);
-        h.setTransform(p.map((n, i) => n + (s.pos[i] - n) * k), s.yaw);
+        const ease = r.ease ?? (r.ease = [0, 0, 0]);
+        ease[0] = p[0] + ((s.pos[0] ?? p[0]) - p[0]) * k; ease[1] = p[1] + ((s.pos[1] ?? p[1]) - p[1]) * k; ease[2] = p[2] + ((s.pos[2] ?? p[2]) - p[2]) * k;
+        h.setTransform(ease, s.yaw);
         if (r.death) { r.death.time += dt; h.setPose(pose(r, motion.sample(r.death.clip, r.death.time, { loop: false }))); continue; }
         const pick = selectPlayerClip(s), clip = motion.clips.get(pick.clip), speed = Math.hypot(s.vel[0], s.vel[1]);
         const rate = clip?.speed > 1 && speed > 20 ? Math.min(2, Math.max(.5, speed / clip.speed)) : 1;
         if (r.shown !== pick.clip) { r.shown = pick.clip; r.time = 0; }
         r.time += dt * rate; h.setPose(pose(r, motion.sample(pick.clip, r.time, { loop: pick.loop })));
-        if(s.emote&&r.emoteMotion){const matrices=r.emoteMotion.sample(s.emote.id,s.emote.elapsed);if(matrices){const out=new Float32Array(matrices.length*8),p=new THREE.Vector3(),q=new THREE.Quaternion(),scale=new THREE.Vector3();matrices.forEach((m,i)=>{m.decompose(p,q,scale);out.set([...q.toArray(),...p.toArray(),1],i*8);});h.setPose(out);}}
+        if (s.emote && r.emoteMotion) {
+          const matrices = r.emoteMotion.sample(s.emote.id, s.emote.elapsed);
+          if (matrices) {
+            const stride = matrices.length * 8;
+            if (!r.emotePose || r.emotePose.length !== stride) r.emotePose = new Float32Array(stride);
+            const out = r.emotePose, boneP = r.emoteP ?? (r.emoteP = new THREE.Vector3()), boneQ = r.emoteQ ?? (r.emoteQ = new THREE.Quaternion()), boneS = r.emoteS ?? (r.emoteS = new THREE.Vector3());
+            for (let i = 0; i < matrices.length; i++) {
+              matrices[i].decompose(boneP, boneQ, boneS);
+              const o = i * 8;
+              out[o] = boneQ.x; out[o + 1] = boneQ.y; out[o + 2] = boneQ.z; out[o + 3] = boneQ.w;
+              out[o + 4] = boneP.x; out[o + 5] = boneP.y; out[o + 6] = boneP.z; out[o + 7] = 1;
+            }
+            h.setPose(out);
+          }
+        }
       }
     },
     dispose() { unsubscribe(); for (const r of remotes.values()) r.handle?.remove(); remotes.clear(); },

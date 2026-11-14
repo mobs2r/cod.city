@@ -8,7 +8,7 @@ import { boundingBoxTurn, pointerAimOffset, createPointerFilter, WII_POINTER_DEF
 // menu). C and G stay lethal and drop on the keyboard; Q stays weapon switch.
 export const WII_LAYOUT = Object.freeze({ fire: 'b', use: 'a', reload: 'minus', pause: 'plus', switchWeapon: ['left', 'right'], throwLethal: 'down', throwTactical: 'up' });
 export const WII_SHAKE_THRESHOLD = 220; // accelerometer jolt per report (raw units), borrowed tuning
-export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: Object.freeze(['ControlLeft', 'ControlRight']), crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', flashlight:'KeyF', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), readyKnife: 'Digit3', readyGrenade: 'Digit4', drop: 'KeyG', throwLethal: 'KeyC', throwTactical: 'KeyT', placeEquipment: 'KeyX',usePill:'Digit5',underbarrel:'KeyH', menu: 'KeyM' });
+export const DEFAULT_BINDINGS = Object.freeze({ forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: Object.freeze(['ControlLeft', 'ControlRight']), crouchHold: Object.freeze(['ControlLeft', 'ControlRight']), prone: 'KeyZ', sprint: Object.freeze(['ShiftLeft', 'ShiftRight']), reload: 'KeyR', use: 'KeyE', flashlight:'KeyF', melee: 'KeyV', pause: 'Escape', switchWeapon: Object.freeze(['Digit1', 'Digit2', 'KeyQ']), readyKnife: 'Digit3', readyGrenade: 'Digit4', drop: 'KeyG', throwLethal: 'KeyC', throwTactical: 'KeyT', placeEquipment: 'KeyX',usePill:'Digit5',underbarrel:'KeyH', menu: 'KeyM', voicerecord: 'KeyK' });
 // CoD pad layout: X reloads and uses (held), Y switches weapons, RB lethal / LB tactical grenade.
 export const STANDARD_PAD = Object.freeze({ moveX: 0, moveY: 1, lookX: 2, lookY: 3, jump: 0, crouch: 1, reload: 2, use: 2, switchWeapon: 3, throwTactical: 4, throwLethal: 5, ads: 6, fire: 7, drop: 8, pause: 9, sprint: 10, melee: 11, flashlight:12, placeEquipment: 13 });
 const ACTIONS = Object.freeze(['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'flashlight', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'readyKnife', 'readyGrenade', 'drop', 'throwLethal', 'throwTactical', 'placeEquipment','usePill','underbarrel']);
@@ -21,6 +21,7 @@ export function normalizeBindAction(action) {
   const name = String(action ?? '');
   const lower = name.toLowerCase();
   if (lower === '+menu' || lower === '-menu' || lower === 'menu') return 'menu';
+  if (lower === '+voicerecord' || lower === '-voicerecord' || lower === 'voicerecord') return 'voicerecord';
   return name;
 }
 
@@ -106,7 +107,7 @@ export class FPSInput {
   bind(key, action) {
     const name = normalizeBindAction(action);
     const code = normalizeBindKey(key);
-    if (!code || (!ACTIONS.includes(name) && name !== 'menu' && !MOVE_ACTIONS.includes(name))) return false;
+    if (!code || (!ACTIONS.includes(name) && name !== 'menu' && name !== 'voicerecord' && !MOVE_ACTIONS.includes(name))) return false;
     for (const bound of Object.keys(this.bindings)) {
       const codes = [this.bindings[bound]].flat().filter(item => item !== code);
       this.bindings[bound] = codes.length === 1 ? codes[0] : codes.length ? codes : [];

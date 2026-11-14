@@ -312,7 +312,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       // Zombies AI on the zm_asylum data (Kino rules); zombies wear the cross-map Kino bundle.
       setLoading('Waking the dead…', .96);
       try {
-        actorService = await loadDirectorActors({ THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
+        actorService = await loadDirectorActors({ THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation, eyeTracers: true });
         const mod = await loadAIModule('zombies');
         if (!mod?.createAI) throw new Error('The zombie AI module is unavailable.');
         if (mod?.createAI) {

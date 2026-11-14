@@ -98,8 +98,11 @@ export function rememberMatch(storage, { players = [], youId = '', map = '', mod
       at,
     });
     if (!row) continue;
-    const key = row.publicId || row.name.toLowerCase();
-    const existing = list.findIndex(item => (item.publicId || item.name.toLowerCase()) === key);
+    const existing = list.findIndex(item => {
+      if (row.publicId && item.publicId === row.publicId) return true;
+      if (item.name.toLowerCase() !== row.name.toLowerCase()) return false;
+      return !item.publicId || !row.publicId;
+    });
     if (existing >= 0) list.splice(existing, 1);
     list.unshift(row);
     count += 1;

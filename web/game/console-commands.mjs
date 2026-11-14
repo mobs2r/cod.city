@@ -1,5 +1,7 @@
 import { acceptHeadId } from './head-models.mjs';
+import { personalMutes } from './personal-mute.mjs';
 import { skinToneHex } from './skin-tone.mjs';
+import { ZOMBIE_EYE_COLOR } from './zombie-eyes.mjs';
 // Console commands and the extra cvars. Cheat commands need sv_cheats or an
 // admin. Server and match commands need the host or an admin. A public match
 // never grants either to a normal player. Nothing here copies Source.
@@ -60,6 +62,23 @@ export const EXTRA_CVARS = Object.freeze([
   { name: 'cl_playercolor', kind: 'color', fallback: '', help: 'Player colour. Hex (#rrggbb) or three 0-1 channels, like GMod. Empty clears it. cl_color is the same cvar.' },
   { name: 'cl_color', kind: 'color', fallback: '', help: 'Player colour. Alias of cl_playercolor. Hex (#rrggbb) or three 0-1 channels.' },
   { name: 'sv_cheats', kind: 'bool', fallback: 0, gate: 'cheats-switch', help: 'Allow cheat commands. Forced off for normal players in a public match.' },
+  { name: 'sv_chaos', kind: 'bool', fallback: 1, gate: 'server', help: 'Casual chaos rules on this server. 1 is on. Ranked is not a mode.' },
+  { name: 'sv_maxplayers', kind: 'int', min: 2, max: 24, fallback: 18, gate: 'server', help: 'Casual lobby size. Team and free-for-all can fill up to this. Co-op caps stay put.' },
+  { name: 'sv_24_7', kind: 'bool', fallback: 0, gate: 'server', help: 'Stay on sv_map. Skips the end-of-match map vote.' },
+  { name: 'sv_mapvote', kind: 'bool', fallback: 1, gate: 'server', help: 'Run a map vote when a casual match ends.' },
+  { name: 'sv_mapvote_time', kind: 'int', min: 10, max: 45, fallback: 20, gate: 'server', help: 'Seconds a map vote stays open.' },
+  { name: 'sv_vote_kick', kind: 'bool', fallback: 1, gate: 'server', help: 'Allow a player kick vote. Staff are immune.' },
+  { name: 'sv_vote_kick_pct', kind: 'int', min: 50, max: 100, fallback: 60, gate: 'server', help: 'Percent of eligible players who must vote yes.' },
+  { name: 'sv_vote_kick_min', kind: 'int', min: 2, max: 12, fallback: 3, gate: 'server', help: 'Minimum yes votes, and minimum other players, before a kick can pass.' },
+  { name: 'sv_vote_cooldown', kind: 'int', min: 10, max: 300, fallback: 60, gate: 'server', help: 'Seconds a player must wait between calling votes.' },
+  { name: 'sv_rtd', kind: 'bool', fallback: 1, gate: 'server', help: 'Allow roll-the-dice during a casual match.' },
+  { name: 'sv_rtd_cooldown', kind: 'int', min: 5, max: 180, fallback: 30, gate: 'server', help: 'Seconds between rolls for one player.' },
+  { name: 'sv_rtd_time', kind: 'int', min: 5, max: 45, fallback: 12, gate: 'server', help: 'Seconds a roll lasts.' },
+  { name: 'sv_community', kind: 'bool', fallback: 1, gate: 'server', help: 'List this server in the community browser while it is heartbeating.' },
+  { name: 'sv_hostname', kind: 'text', fallback: '', gate: 'server', help: 'Name shown in the server browser.' },
+  { name: 'sv_region', kind: 'text', fallback: '', gate: 'server', help: 'Coarse region tag such as na, eu, or apac. Matchmaking prefers it and never uses skill.' },
+  { name: 'sv_community_tags', kind: 'text', fallback: '', gate: 'server', help: 'Extra browser tags, comma separated: custom, community, chaos.' },
+  { name: 'sv_community_directory', kind: 'text', fallback: '', gate: 'server', help: 'https origin that should list this server. Empty lists it only on this process.' },
   { name: 'sv_gravity', kind: 'float', min: 100, max: 2000, fallback: 800, gate: 'server', help: 'Gravity in units per second squared. Local and host matches.' },
   { name: 'sv_accelerate', kind: 'float', min: 1, max: 50, fallback: 15, gate: 'server', help: 'Ground acceleration. Local and host matches.' },
   { name: 'sv_airaccelerate', kind: 'float', min: 0, max: 50, fallback: 12, gate: 'server', help: 'Air acceleration. Local and host matches.' },
@@ -88,15 +107,22 @@ export const EXTRA_CVARS = Object.freeze([
     if (hex === undefined) return undefined;
     return hex ?? '';
   } },
+  { name: 'cl_zombie_eyeglow', kind: 'bool', fallback: 1, help: 'Glowing zombie eyes and the short light trails behind them. 0 hides both.' },
+  { name: 'cl_zombie_eyeglow_color', kind: 'color', fallback: ZOMBIE_EYE_COLOR, help: 'Zombie eye colour. Hex (#rrggbb) or three 0-1 channels. Empty uses the same mint as the eye meshes. Zombies, hellhounds, and quads share it.' },
+  { name: 'cl_zombie_eyeglow_trail', kind: 'float', min: 0, max: 1, fallback: 0.3, help: 'Eye trail length in seconds. 0 hides the trail. 0.3 is a short streak.' },
   { name: 'cl_head', kind: 'text', fallback: 'outfit', help: 'Head model id from the loaded game data. outfit restores the operative.', normalize(value) {
     const text = String(value ?? '').trim().toLowerCase();
     if (!text || text === 'default' || text === 'outfit') return 'outfit';
     return acceptHeadId(text) ?? undefined;
   } },
+  { name: 'voice_enable', kind: 'bool', fallback: 1, help: 'Proximity voice. 0 releases the microphone. Teammates hear radio anywhere; enemies hear you only up close. Talk key is K (+voicerecord).' },
+  { name: 'voice_scale', kind: 'float', min: 0, max: 1, fallback: 1, help: 'Voice volume. 0 is silent, 1 is full.' },
+  { name: 'voice_proximity_range', kind: 'float', min: 64, max: 4096, fallback: 900, help: 'Map units where enemies hear your raw voice. Teammates stay on the radio at any range.' },
+  { name: 'voice_squelch', kind: 'bool', fallback: 1, help: 'Quiet radio click when a voice starts or stops. 0 disables the click.' },
 ]);
 
 const COMMANDS = Object.freeze([
-  ['bind', 'any', 'bind <key> <action> — bind a keyboard code. +menu holds the context menu. A letter such as m is KeyM.'],
+  ['bind', 'any', 'bind <key> <action> — bind a keyboard code. +menu holds the context menu. +voicerecord holds the microphone. A letter such as k is KeyK.'],
   ['+menu', 'any', '+menu — hold the context menu. -menu closes it. bind <key> +menu rebinds the hold. Default key is M.'],
   ['unbind', 'any', 'unbind <action> — clear the keyboard bind for an action.'],
   ['alias', 'any', 'alias <name> <commands> — name a script. exec <name> runs it. No files.'],
@@ -123,6 +149,12 @@ const COMMANDS = Object.freeze([
   ['notarget', 'cheat', 'notarget — bots ignore you. Cheat.'],
   ['give', 'cheat', 'give <weapon> — give a weapon by id. Cheat.'],
   ['impulse', 'cheat', 'impulse 101 — refill weapons and ammo. Cheat. Other impulses are refused.'],
+  ['callvote', 'any', 'callvote map — start the end-of-match map vote. callvote kick <id> — call a kick vote. Staff are immune.'],
+  ['vote', 'any', 'vote <map id|yes> — cast the open vote.'],
+  ['votekick', 'any', 'votekick <player id> — call a kick vote. Needs several yes votes. Staff are immune.'],
+  ['votemap', 'any', 'votemap — start a map vote. A 24/7 server stays on its map.'],
+  ['rtd', 'any', 'rtd — roll the dice. The server picks a short casual effect.'],
+  ['rtd_force', 'cheat', 'rtd_force <effect> — roll a named effect. Needs sv_cheats or an admin.'],
   ['mp_restartgame', 'server', 'mp_restartgame [seconds] — ask the host to restart the match.'],
   ['mp_warmup_end', 'server', 'mp_warmup_end — end warmup when the mode has one.'],
   ['bot_add', 'server', 'bot_add — ask the host to add one bot.'],
@@ -134,6 +166,10 @@ const COMMANDS = Object.freeze([
   ['crosshair_import', 'any', 'crosshair_import <code> — apply a CX1- share code or cl_crosshair commands. Keeps the previous one for crosshair_undo.'],
   ['crosshair_copy', 'any', 'crosshair_copy <name|#id> — copy that player\'s crosshair. Bots have no code.'],
   ['crosshair_undo', 'any', 'crosshair_undo — restore the crosshair from before the last import or copy.'],
+  ['mute', 'any', 'mute <name> — hide that player\'s voice, text, and emblem on this browser only.'],
+  ['unmute', 'any', 'unmute <name> — lift a personal mute on this browser.'],
+  ['block', 'any', 'block <name> — personally block voice, text, and emblem on this browser. Not a server mute.'],
+  ['unblock', 'any', 'unblock <name> — lift a personal block on this browser.'],
 ]);
 
 const BY_COMMAND = new Map(COMMANDS.map(row => [row[0], { name: row[0], gate: row[1], help: row[2] }]));
@@ -259,6 +295,13 @@ export function handleConsoleCommand(state, line, context = {}) {
     if (rest[0] !== '101') return { lines: [{ cls: 'error', text: 'impulse 101 refills ammo. Other impulses are not used.' }], changed: false };
     return { lines: [{ cls: 'echo', text: 'impulse 101' }], changed: false, effect: { type: 'practice', name: 'impulse', arg: '101' } };
   }
+  if (command === 'rtd' || command === 'votemap' || command === 'callvote' || command === 'vote' || command === 'votekick' || command === 'rtd_force') {
+    if (command === 'votekick' && !rest[0]) return { lines: [{ cls: 'error', text: 'votekick <player id>. Type status or players.' }], changed: false };
+    if (command === 'vote' && !rest[0]) return { lines: [{ cls: 'error', text: 'vote <map id> or vote yes.' }], changed: false };
+    if (command === 'rtd_force' && !rest[0]) return { lines: [{ cls: 'error', text: 'rtd_force <effect id>.' }], changed: false };
+    if (command === 'callvote' && rest[0] && !['map', 'kick'].includes(rest[0].toLowerCase())) return { lines: [{ cls: 'error', text: 'callvote map, or callvote kick <id>.' }], changed: false };
+    return { lines: [{ cls: 'echo', text: command }], changed: false, effect: { type: 'chaos', name: command, arg } };
+  }
   if (command === 'mp_restartgame' || command === 'mp_warmup_end' || command === 'bot_add' || command === 'bot_kick' || command === 'bot_stop') {
     return { lines: [{ cls: 'echo', text: command }], changed: false, effect: { type: 'practice', name: command, arg } };
   }
@@ -276,6 +319,26 @@ export function handleConsoleCommand(state, line, context = {}) {
   if (command === 'crosshair_copy') {
     if (!arg) return { lines: [{ cls: 'error', text: 'crosshair_copy <name or #id>' }], changed: false };
     return { lines: [], changed: false, effect: { type: 'crosshair_copy', query: arg.replace(/^"(.*)"$/, '$1') } };
+  }
+  if (command === 'mute' || command === 'unmute' || command === 'block' || command === 'unblock') {
+    const name = unquote(arg).replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (!name) return { lines: [{ cls: 'error', text: `${command} <name>` }], changed: false };
+    const player = { name };
+    const row = personalMutes.get(player);
+    const covered = row.voice && row.text && row.emblem;
+    const any = row.voice || row.text || row.emblem;
+    if ((command === 'mute' || command === 'block') && !covered) personalMutes.toggle('block', player);
+    if ((command === 'unmute' || command === 'unblock') && any) {
+      if (covered) personalMutes.toggle('block', player);
+      else {
+        if (row.voice) personalMutes.toggle('voice', player);
+        if (row.text) personalMutes.toggle('text', player);
+        if (row.emblem) personalMutes.toggle('emblem', player);
+      }
+    }
+    const next = personalMutes.get(player);
+    const on = next.voice && next.text && next.emblem;
+    return { lines: [{ cls: 'echo', text: on ? `${name} is muted on this browser.` : `${name} is audible on this browser.` }], changed: false };
   }
   if (command === 'incrementvar') {
     return { lines: [], changed: false, increment: { name: rest[0]?.toLowerCase(), min: Number(rest[1]), max: Number(rest[2]), delta: Number(rest[3]) } };

@@ -163,7 +163,9 @@ export function createCoopSession({ net, actors = null, motion = null, bodyFor =
         const h = r.handle; if (!h || !r.state) continue;
         const s = r.state, p = h.origin, k = Math.min(1, dt * 12);
         h.setVisible(!s.out&&bodyVisible(r.id));
-        h.setTransform(p.map((n, i) => n + (s.pos[i] - n) * k), s.yaw);
+        const ease = r.ease ?? (r.ease = [0, 0, 0]);
+        ease[0] = p[0] + ((s.pos[0] ?? p[0]) - p[0]) * k; ease[1] = p[1] + ((s.pos[1] ?? p[1]) - p[1]) * k; ease[2] = p[2] + ((s.pos[2] ?? p[2]) - p[2]) * k;
+        h.setTransform(ease, s.yaw);
         // Downed (last stand): the prone pose with the pistol.
         const pick = selectPlayerClip(s.downed ? { ...s, stance: 'prone', vel: [0, 0, 0], sprint: false } : s), clip = motion.clips.get(pick.clip), speed = Math.hypot(s.vel[0], s.vel[1]);
         const rate = clip?.speed > 1 && speed > 20 ? Math.min(2, Math.max(.5, speed / clip.speed)) : 1;

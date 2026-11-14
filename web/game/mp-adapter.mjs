@@ -58,6 +58,7 @@ import { loadMpPlayerMotion } from './mp-player-anim.mjs';
 import { matchNet, rulesPlayers } from './match-net.mjs';
 import { createMpNetMatch, roleFromLobby } from './mp-net-match.mjs';
 import { createPlayerColorSender, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
+import { moderateRemoteBody } from './personal-mute.mjs';
 import { createSurvivalWorld, damageIndicatorAngle, resolveInfantryModels } from './survival-world.mjs';
 import { createDamageFeedback } from './damage-feedback.mjs';
 import {npcAppearance} from './npc-appearance.mjs';
@@ -150,7 +151,7 @@ function hudMarkup(title, stage = MP_PREVIEW_STAGE, survival = false) {
     <div class="mp-feed" data-feed hidden></div>
     <div class="mp-hurt" data-hurt></div>
     <div class="kino-stage" data-stage>${escapeHTML(stage.label)} · ${escapeHTML(title)} · ${escapeHTML(stage.summary ?? 'original map, spawns, collision and weapons')}</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive${survival ? ' · G drop gun' : ' · G drop gun · C lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · Hold M menu · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · V melee · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive${survival ? ' · G drop gun' : ' · G drop gun · C lethal · T tactical · L RC-XD · P Predator'} · Y all chat · U team chat · K voice · Hold M menu · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · C jump, hold crouch · − reload · Shake melee · D-pad switch · Home menu · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -187,6 +188,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
   let botMatch = null, botSw = null, botLooks = null, looseProps = null, mapHazards = null, rangeTargets = null, mannequins = null, mapSnow = null, targetAudio = null, offBotRelay = null, offStreak = null, streakRelay = 0, offMapPropRelay = null, lastObjective = null; // multiplayer bots (mp-bot-match.mjs)
   let mapTriggerApi = null, clipBoxes = [], debugDraw = null, consoleView = null;
   const practiceFlags = { god: false, buddha: false, noclip: false, notarget: false, infiniteAmmo: false, third: false };
+  let chaosUndo = null;
   let voiceContext = null, hurried = false, timeSpoken = false, heardWave = 0, clearedWave = 0;
   const matchVoice = createVoiceBoard(() => {
     if (voiceContext && voiceContext.state !== 'closed') return voiceContext;
@@ -619,7 +621,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
         actorData = actors; playerMotion = pm; dogMotion = dm;
         actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
       } catch (error) { console.error('Original actors are unavailable:', error); }
-      if (directorMode) try { zombieActors = await loadDirectorActors({ THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation }); } catch (error) { console.warn('Cross-map zombies unavailable:', error.message); }
+      if (directorMode) try { zombieActors = await loadDirectorActors({ THREE, scene: renderer.scene, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation, eyeTracers: true }); } catch (error) { console.warn('Cross-map zombies unavailable:', error.message); }
       // Bodies this map's own zones carry and the decoders can read (CIA, winter or Cuban sets).
       let resolved = { models: {}, missing: ['soldier', 'juggernaut'] };
       if (actorService) resolved = resolveInfantryModels(name => { try { return !!actorData?.[name] && !actorData[name].absent && !!session.database.findAsset(5, name) && !!session.loadCharacter(name); } catch { return false; } });
@@ -962,7 +964,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
       const youTeam = rules?.players?.get?.(localId)?.team ?? 0;
       const bodies = survCoop?.session.teammates() ?? [...(netMatch?.remotes.values() ?? [])].filter(r => r.state && roleFromLobby(net)(r.id) !== 'director').map(r => ({ id: r.id, ...r.state, pc: r.pc, out: !r.alive, dead: !r.alive }));
-      operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>({...r,appearance:wear(r.appearance,r.pc,rules?.players?.get?.(r.id)?.team??r.team??0)})));
+      operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>{const person=net?.players?.find(p=>p.id===r.id);const look=moderateRemoteBody(r,{id:r.id,name:person?.name||r.name||'',clan:person?.clan||r.clan||''});return {...look,appearance:wear(look.appearance,look.pc,rules?.players?.get?.(r.id)?.team??r.team??0)};}));
       for(const r of netMatch?.remotes.values()??[])r.handle?.setRendered(!operatorBody?.ready(r.id)||!r.alive);
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
@@ -1056,6 +1058,28 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     },
     grenadePreview(camera) { return consoleView?.cl_grenadepreview ? thisGrenadePreview(camera) : null; },
     grenadeTrails() { return combat?.grenadeTrails?.() ?? []; },
+    applyChaos(effect) {
+      // A roll changes the live tuning only. The cvar defaults and the pmove
+      // table stay where they are; ending the roll writes the previous values back.
+      if (!effect) {
+        if (chaosUndo) pmove?.setTuning?.(chaosUndo);
+        chaosUndo = null;
+        practiceFlags.infiniteAmmo = false;
+        practiceFlags.god = false;
+        practiceFlags.third = false;
+        return;
+      }
+      const patch = {};
+      if (Number.isFinite(effect.gravity)) patch.gravity = effect.gravity;
+      if (Number.isFinite(effect.friction)) patch.friction = effect.friction;
+      if (Number.isFinite(effect.accelerate)) patch.accelerate = effect.accelerate;
+      const previous = pmove?.setTuning?.(patch) ?? {};
+      chaosUndo = chaosUndo ?? {};
+      for (const key of Object.keys(previous)) if (!(key in chaosUndo)) chaosUndo[key] = previous[key];
+      if (effect.ammo) practiceFlags.infiniteAmmo = true;
+      if (effect.god) practiceFlags.god = true;
+      if (effect.third) practiceFlags.third = true;
+    },
     applyConsole(values, flags) {
       consoleView = values;
       const local = !netMatch;

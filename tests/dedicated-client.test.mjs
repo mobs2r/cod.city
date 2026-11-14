@@ -34,10 +34,13 @@ test('browser and host handshake, server movement, stale snapshots and disconnec
   } finally { ca.dispose(); cb.dispose(); await host.dispose(); }
 });
 
-test('offline test lobby refuses ranked and dedicated searches instead of creating bots', () => {
-  const transport = stubTransport({ setTimer: () => { throw Error('Must not start bots'); } }); let result;
-  transport.connect(s => { result = s; });
-  for (const request of [{ ranked: true }, { dedicated: true }, { playlist: { id: 'ranked_tdm' } }]) {
-    transport.send({ type: 'search', ...request }); assert.equal(result.unavailable, true); assert.equal(result.phase, 'idle');
-  }
+test('offline test lobby refuses dedicated searches and treats ranked as casual', () => {
+  const blocked = stubTransport({ setTimer: () => { throw Error('Must not start bots'); } }); let refused;
+  blocked.connect(s => { refused = s; });
+  blocked.send({ type: 'search', dedicated: true });
+  assert.equal(refused.unavailable, true); assert.equal(refused.phase, 'idle');
+  let timers = 0; const casual = stubTransport({ setTimer: () => { timers += 1; return 1; }, clearTimer: () => {} }); let result;
+  casual.connect(s => { result = s; });
+  casual.send({ type: 'search', ranked: true, playlist: { id: 'ranked_tdm' }, profile: { name: 'A' } });
+  assert.equal(result.phase, 'searching'); assert.equal(result.playlist.id, 'tdm'); assert.equal(timers, 1);
 });

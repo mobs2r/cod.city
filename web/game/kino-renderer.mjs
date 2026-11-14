@@ -592,6 +592,8 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   viewScene.add(muzzleGlow);resources.push(muzzleGlow.geometry,muzzleGlow.material);muzzleGlow.visible=false;
   const flashPoint=new THREE.Vector3(), lookTarget = new THREE.Vector3();
   const placedMotion = [0, 0, 0], placedOffset = [0, 0, 0];
+  const basisPos = [0, 0, 0], basisFwd = [0, 0, 0], listenPos = [0, 0, 0], listenFwd = [0, 0, 0];
+  const perfSample = { targetFps: 60, averageMs: 0, estimatedFps: 0, pixelRatio: 1, minRatio: 0, maxRatio: 0, frames: 0, drawCalls: 0, submittedTriangles: 0, renderCpuMs: 0 };
   const overhead = new THREE.OrthographicCamera(-1000, 1000, 1000, -1000, 1, 20000); overhead.up.set(0, 1, 0);
   const cutaway = new THREE.Plane(new THREE.Vector3(0, 0, -1), 110);
   const verticalFov = (horizontalDeg4x3, aspect) => 2 * Math.atan(Math.tan(horizontalDeg4x3 * Math.PI / 360) / (4 / 3)) * 180 / Math.PI;
@@ -682,13 +684,17 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       const direction = emoteDirection.fromArray(f);
       if (pose && emoteBlend > .001) direction.lerp(emotePosition.fromArray(pose.forward), emoteBlend).normalize();
       camera.lookAt(lookTarget.copy(camera.position).add(direction));
-      cameraFrameBasis.position = [x, y, z];
-      cameraFrameBasis.forward = [f[0], f[1], f[2]];
+      basisPos[0] = x; basisPos[1] = y; basisPos[2] = z;
+      basisFwd[0] = f[0]; basisFwd[1] = f[1]; basisFwd[2] = f[2];
+      cameraFrameBasis.position = basisPos;
+      cameraFrameBasis.forward = basisFwd;
       feelLayer.noteBasis(cameraFrameBasis.position, cameraFrameBasis.forward);
       feelLayer.decay(dt);
       const feel = currentFeel();
       if (feel.camkick && emoteBlend < 0.2 && feelLayer.kick.cam > 0.00005) camera.rotateX(feelLayer.kick.cam);
-      feelListen([x, y, z], [direction.x, direction.y, direction.z]);
+      listenPos[0] = x; listenPos[1] = y; listenPos[2] = z;
+      listenFwd[0] = direction.x; listenFwd[1] = direction.y; listenFwd[2] = direction.z;
+      feelListen(listenPos, listenFwd);
       if (skybox) skybox.position.copy(camera.position);
       feelLayer.update(dt);
       for (let i = sparks.length - 1; i >= 0; i--) {
@@ -731,7 +737,11 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       if (!feelPost.present(drawWorld, { feel, elapsed })) { feelPost.direct(); drawWorld(); }
       if (transition) { operator.visible = originalFull; if (firstPersonOperator) firstPersonOperator.visible = originalLegs; }
       stats.feel = { tier: feel.tier, post: feel.post, bloom: feel.bloom, aa: feel.aa, fallback: feelPost.fallback };
-      stats.performance = { ...budget.state, drawCalls: renderer.info.render.calls, submittedTriangles: renderer.info.render.triangles, renderCpuMs: performance.now() - now };
+      const budgetState = budget.state;
+      perfSample.targetFps = budgetState.targetFps; perfSample.averageMs = budgetState.averageMs; perfSample.estimatedFps = budgetState.estimatedFps;
+      perfSample.pixelRatio = budgetState.pixelRatio; perfSample.minRatio = budgetState.minRatio; perfSample.maxRatio = budgetState.maxRatio; perfSample.frames = budgetState.frames;
+      perfSample.drawCalls = renderer.info.render.calls; perfSample.submittedTriangles = renderer.info.render.triangles; perfSample.renderCpuMs = performance.now() - now;
+      stats.performance = perfSample;
     },
     dispose() { for (const s of sparks) { s.material.dispose(); s.userData.release?.(); } for (const mark of marks) mark.userData.release?.(); for (const sprite of [muzzleSprite, smokeSprite]) { sprite?.material.dispose(); sprite?.userData.release?.(); } feelLayer.dispose(); feelPost.dispose(); resources.forEach(r => r.dispose()); renderer.dispose(); },
   };

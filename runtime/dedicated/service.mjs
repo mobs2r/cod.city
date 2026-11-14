@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { chatText, ownedTokens, relayNameStyle } from '../../web/game/chat-protocol.mjs';
 import { acceptCrosshairCode } from '../../web/game/crosshair-style.mjs';
 import { acceptPlayerLook } from '../../web/game/look-sync.mjs';
+import { voiceSignal } from '../../web/game/voice-protocol.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = { zombies: { mapId: 'zombie_theater', min: 1, max: 4 }, tdm: { mapId: 'mp_nuked', min: 2, max: 10 }, ffa: { mapId: 'mp_nuked', min: 2, max: 10 } };
@@ -85,9 +86,12 @@ export function createDedicatedService({ root, directory = null, development = f
     get status() { return status(); },
     message(connection, message, account) {
       if (closed) return false;
-      if (message.type === 'search' && (message.dedicated === true || message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? ''))) {
+      // Ranked is not a queue. A ranked flag is ignored so the casual lobby can
+      // take the search. Dedicated remains the loopback development test.
+      if (message.type === 'search' && (message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? '')) && message.dedicated !== true) return false;
+      if (message.type === 'search' && message.dedicated === true) {
         if (!account?.verified || !UUID.test(account.linkId)) { notice(connection, 'Sign in through Omerta Chat for dedicated play.'); return true; }
-        if (!development || message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? '')) { notice(connection, 'Ranked remains locked until dedicated gameplay is certified.'); return true; }
+        if (!development) { notice(connection, 'The dedicated test server is not running.'); return true; }
         if (!online || busy) { notice(connection, busy ? 'Dedicated server is occupied. Try again after this match.' : 'Dedicated server is starting. Try again shortly.'); return true; }
         if (members.size >= 128 && !members.has(connection)) { notice(connection, 'Dedicated queue is full.'); return true; }
         const mode = message.playlist?.id, rules = MODES[mode]; if (!rules) { notice(connection, 'Unsupported dedicated playlist.'); return true; }
@@ -128,6 +132,17 @@ export function createDedicatedService({ root, directory = null, development = f
       }
       if (message.type === 'leave' || message.type === 'cancel') { this.disconnect(connection); return true; }
       if (message.type === 'ready' || message.type === 'input' || message.type === 'color') { if (active.has(member.id)) worker?.postMessage({ type: 'message', id: member.id, data: message }); return true; }
+      if (message.type === 'relay' && message.kind === 'voice' && active.has(member.id) && member.matchId && member.playerId) {
+        const data = voiceSignal(message.data);
+        if (!data) return true;
+        const stamps = member.voiceAt ?? (member.voiceAt = []);
+        while (stamps.length && now() - stamps[0] > 1000) stamps.shift();
+        if (stamps.length >= 160) return true;
+        stamps.push(now());
+        const target = [...members].find(([, other]) => other !== member && other.playerId === data.to && other.matchId === member.matchId);
+        if (target && !target[0].closed) target[0].send({ type: 'relay', matchId: member.matchId, from: member.playerId, kind: 'voice', data, t: now() });
+        return true;
+      }
       if (message.type === 'relay' && message.kind === 'chat' && active.has(member.id) && member.matchId) {
         const text = chatText(message.data?.text), channel = message.data?.channel;
         if (!text || !['all', 'team'].includes(channel) || member.chatPending || now() - (member.chatAt ?? -Infinity) < 700) return true;

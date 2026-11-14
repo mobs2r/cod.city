@@ -15,6 +15,7 @@ import { resolveMatchServer } from './runtime/match-servers.mjs';
 import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction, matchAdminRouteResult, clientAddress } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
 import { createSocialMemory } from './runtime/social-memory.mjs';
+import { createCommunityDirectory } from './runtime/community-directory.mjs';
 export { acceptCrosshairCode, CROSSHAIR_CODE_MAX, CROSSHAIR_INFO_KEY } from './web/game/crosshair-style.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
@@ -353,14 +354,18 @@ function matchUpstream() {
 function readyMultiplayerMaps(playlist = null) {
   try { const data = JSON.parse(readFileSync(join(root, 'build', 'multiplayer-maps.json'), 'utf8')); return ((playlist?.coop === 'survival' ? data.survival : data.maps) ?? []).filter(m => m.ready === true && typeof m.id === 'string' && typeof m.name === 'string'); } catch { return []; }
 }
+const STAFF_RANKS = new Set(['owner', 'admin', 'moderator', 'operator']);
 const matchmaking = createMatchmaking({
   readyMaps: readyMultiplayerMaps,
   testFill: client => client.local,
   chatEmotes: account => omerta.emotes(account),
+  maxPlayers: 18,
+  immune: client => STAFF_RANKS.has(adminSuite?.live?.get(client?.conn)?.rank),
   targetRank: ({ linkId, steamId, name, actor, action }) => adminSuite.guardMatchTarget({
     linkId, steamId, name, actorRole: actor?.role, actorImmunity: actor?.immunity, action,
   }),
 });
+const communityDirectory = createCommunityDirectory();
 adminSuite = await createAdminSuite({
   config, omerta, rootDir: root,
   getMatchAdmin: () => matchmaking.commands.apply,
@@ -373,6 +378,32 @@ const dedicated = createDedicatedService({ root, serverName: config.serverName |
   development: ['127.0.0.1', 'localhost', '::1'].includes(host) && process.env.CODCITY_DEDICATED_TEST === '1' });
 setInterval(() => matchmaking.tick(), 1000).unref();
 
+function communityCors(request, response) {
+  const origin = request.headers.origin;
+  if (typeof origin !== 'string' || origin.length > 200 || !/^https?:\/\//.test(origin)) return;
+  response.setHeader('Access-Control-Allow-Origin', origin);
+  response.setHeader('Vary', 'Origin');
+  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  response.setHeader('Access-Control-Allow-Headers', 'content-type');
+}
+async function syncCommunityListing() {
+  try {
+    const rows = await adminSuite.store.configRows(config.serverName || 'match');
+    matchmaking.chaos.applyConfig(rows);
+  } catch { /* The admin store is optional. The in-memory rules still apply. */ }
+  const name = String(config.serverName || 'match').toLowerCase();
+  const official = config.matchServers.some(server => server.name === name);
+  const row = matchmaking.chaos.listing({ name, title: config.instanceName || name, players: matchmaking.stats.clients, official });
+  communityDirectory.upsert(row, { official });
+  const directory = matchmaking.chaos.rules.directory;
+  if (!directory) return;
+  try {
+    await fetch(new URL('/api/community/heartbeat', directory), {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(row), signal: AbortSignal.timeout(4000),
+    });
+  } catch { /* The public directory can be down. This server still lists itself. */ }
+}
 function json(response, status, value) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   response.end(JSON.stringify(value));
@@ -602,6 +633,29 @@ async function onRequest(request, response) {
   }
   if (requestUrl.pathname === "/api/instance" && request.method === "GET") {
     json(response, 200, publicConfig(config));
+    return;
+  }
+  if (requestUrl.pathname === '/api/community/ping' && (request.method === 'GET' || request.method === 'OPTIONS')) {
+    communityCors(request, response);
+    if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
+    json(response, 200, { ok: true });
+    return;
+  }
+  if (requestUrl.pathname === '/api/community/servers' && request.method === 'GET') {
+    const official = config.matchServers.map(server => ({ name: server.name, title: server.name, origin: server.origin, mode: 'tdm', players: workerPresence.get(server.name)?.players ?? 0, maxPlayers: 18, tags: ['official', 'casual'], official: true }));
+    for (const server of official) communityDirectory.upsert(server, { official: true });
+    json(response, 200, { servers: communityDirectory.list().map(({ at, ...server }) => server) });
+    return;
+  }
+  if (requestUrl.pathname === '/api/community/heartbeat' && (request.method === 'POST' || request.method === 'OPTIONS')) {
+    communityCors(request, response);
+    if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
+    if (!communityDirectory.allow(clientAddress(request))) { json(response, 429, { error: 'Slow down.' }); return; }
+    try {
+      const beat = communityDirectory.upsert(await readJson(request));
+      if (beat.error) { json(response, 400, { error: beat.error }); return; }
+      json(response, 200, { ok: true });
+    } catch { json(response, 400, { error: 'Rejected.' }); }
     return;
   }
   if (requestUrl.pathname === '/api/voice-config' && request.method === 'GET') {
@@ -1363,6 +1417,10 @@ server.listen(port, host, () => {
   if (omerta.configured && !config.matchService) {
     const beat = () => omerta.heartbeat({ state: 'online', players_online: onlinePlayers(), version: '0.7.0' }).catch(error => console.warn('Omerta heartbeat failed:', error.message));
     beat(); setInterval(beat, 60000).unref();
+  }
+  if (!config.matchService) {
+    void syncCommunityListing();
+    setInterval(() => { void syncCommunityListing(); }, 15000).unref();
   }
   if (config.matchService && config.webUrl && keyForServer(config.serverName)) {
     const postPresence = () => {

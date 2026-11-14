@@ -43,9 +43,13 @@ import { mountLocalJoin } from './local-join.mjs';
 import { renderCodMenu, focusCodMenu } from './cod-menu.mjs';
 import { autoTransport, createMatchmaking, socketTransport } from './matchmaking.mjs';
 import { setMatchDirectory } from './game/server-directory.mjs';
+import { casualRegion, filterServers, loadCommunityServers, measurePing, readFavourites, SERVER_FILTERS, writeFavourite } from './game/server-browser.mjs';
+import { mountCasualOverlay } from './game/casual-overlay.mjs';
 import { setMatchAdmin } from './game/match-admin-client.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
 import { bindSocialSession, kickSocial, socialAct, socialSnapshot } from './social/session.mjs';
+import { setEmblemHidden } from './social/emblem-gate.mjs';
+import { personalMutes } from './game/personal-mute.mjs';
 import { attachCrosshairPublisher, noteRemoteCrosshair, publishStoredCrosshair, resetRemoteCrosshairs } from './game/crosshair-sync.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { settleMatch } from './game/match-results.mjs';
@@ -60,6 +64,7 @@ import { createVoiceBoard } from './kenney-voice.mjs';
 const $ = selector => document.querySelector(selector);
 const LAUNCH_TIMEOUT_MS = 180000; // native loads take ~10-40 s; past this the launch is reported as stalled
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+setEmblemHidden(player => personalMutes.hidesArt(player));
 let storage;
 try { storage = localStorage; } catch { storage = null; }
 const state = {
@@ -67,6 +72,7 @@ const state = {
   profile: readProfile(storage), profileTab: 'overview', editingClass: 0, progressionTicket: null,
   loading: true, launching: false, session: null,
   channelArt: new Set(), modePage: 'preview', access: null, menuScreen: 'main', menuOverlay: null, socialNote: '', launchError: '', catalogError: '',
+  serverBrowser: { filter: 'all', page: 0, selected: '', servers: [], note: '' },
   account: null, accountProgress: null, localJoin: null, bots: normalizeBotSettings(),
 };
 // DiRECTOR: a Zombies and Survival blend with one overhead director player. Its gameplay is in
@@ -403,6 +409,7 @@ function menuActions(modeId) {
     // Local versus plays the online playlists (TDM / FFA) over the in-memory relay.
     if (screen === 'local' && modeId === 'multiplayer' && !MATCHMAKING_PLAYLISTS.includes(state.playlist)) state.playlist = 'tdm';
     state.menuScreen = screen; clickSound(); renderModeView(); focusCodMenu($('#mode-view'));
+    if (screen === 'servers') void refreshServerBrowser();
     if(screen==='pills')void refreshPills();
   };
   return {
@@ -435,8 +442,20 @@ function menuActions(modeId) {
       const solo = id === 'director' || !!COOP_PLAYLISTS[id];
       if (!solo) { state.playlist = id; persistSetup(); }
       const playlist = solo ? { id, teams: false } : { id, teams: PLAYLISTS.find(entry => entry.id === id)?.teams !== false };
-      state.launchError = ''; matchmaking.search({ playlist, dedicated: devPreview() && new URLSearchParams(location.search).get('dedicated') === '1', profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); publishStoredCrosshair(storage, { immediate: true }); go('searching');
+      state.launchError = ''; matchmaking.search({ playlist, region: casualRegion(), dedicated: devPreview() && new URLSearchParams(location.search).get('dedicated') === '1', profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); publishStoredCrosshair(storage, { immediate: true }); go('searching');
     },
+    serverFilter: id => { state.serverBrowser.filter = id; state.serverBrowser.page = 0; renderModeView(); },
+    serverSelect: id => { state.serverBrowser.selected = id; renderModeView(); focusCodMenu($('#mode-view'), 'sv-' + id); },
+    serverPage: step => { state.serverBrowser.page = Math.max(0, state.serverBrowser.page + step); renderModeView(); },
+    serverFav: () => {
+      const server = state.serverBrowser.servers.find(entry => entry.id === state.serverBrowser.selected);
+      if (!server) return;
+      const favs = readFavourites(storage);
+      writeFavourite(storage, server.name, !favs.includes(server.name));
+      renderModeView();
+    },
+    serverRefresh: () => { void refreshServerBrowser(); },
+    serverJoin: () => { void joinListedServer(state.serverBrowser.servers.find(entry => entry.id === state.serverBrowser.selected)); },
     cancel: () => { matchmaking.cancel(); go(modeId === 'multiplayer' ? 'find' : 'main'); },
     leave: () => { matchmaking.leave(); go('main'); },
     localStart: () => state.localJoin?.start(),
@@ -462,9 +481,9 @@ function toggleOverlay(name) {
   state.menuOverlay = state.menuOverlay === name || (name === 'social' && socialOpen) ? null : name;
   if (state.menuOverlay !== 'clan') state.socialNote = '';
   if (state.menuOverlay === 'social') kickSocial();
-  if (['ranked', 'leaderboards'].includes(state.menuOverlay)) {
+  if (state.menuOverlay === 'leaderboards') {
     state.competitive = { loading: true };
-    loadCompetitiveBoards().then(data => { state.competitive = data; if (['ranked', 'leaderboards'].includes(state.menuOverlay)) renderModeView(); });
+    loadCompetitiveBoards().then(data => { state.competitive = data; if (state.menuOverlay === 'leaderboards') renderModeView(); });
   }
   renderModeView(); focusCodMenu($('#mode-view'));
 }
@@ -631,7 +650,53 @@ function renderModeView() {
     coop: mode.id==='zombies'&&map.mapId!=='zombie_theater'?null:coopFor(mode.id),
     localPlay: localPlayOpen(mode.id), local: localView(),
     pulse: tickerExtras(),
+    browser: mode.id === 'multiplayer' ? browserView() : null,
   }, menuActions(mode.id));
+}
+function browserView() {
+  const favs = readFavourites(storage);
+  const filtered = filterServers(state.serverBrowser.servers, { filter: state.serverBrowser.filter, favourites: favs, page: state.serverBrowser.page });
+  const selected = state.serverBrowser.servers.find(entry => entry.id === state.serverBrowser.selected) ?? null;
+  return {
+    rows: filtered.rows, filter: state.serverBrowser.filter, filters: SERVER_FILTERS, page: filtered.page, pages: filtered.pages, total: filtered.total,
+    note: state.serverBrowser.note, selected, favourite: !!(selected && favs.includes(selected.name)),
+  };
+}
+async function refreshServerBrowser() {
+  state.serverBrowser.note = 'Looking up servers…';
+  if ($('#mode-dialog').open && state.menuScreen === 'servers') renderModeView();
+  try {
+    const servers = await loadCommunityServers();
+    state.serverBrowser.servers = servers;
+    state.serverBrowser.note = servers.length ? '' : 'No servers are listing right now. Find Match still works.';
+    if ($('#mode-dialog').open && state.menuScreen === 'servers') renderModeView();
+    await Promise.all(servers.map(async server => { server.ping = await measurePing(server); }));
+  } catch { state.serverBrowser.note = 'The server list did not answer.'; }
+  if ($('#mode-dialog').open && state.menuScreen === 'servers') renderModeView();
+}
+async function joinListedServer(server) {
+  if (!server) return;
+  if (server.password) { state.serverBrowser.note = 'That server is marked private. Password join is not in this build.'; renderModeView(); return; }
+  const mode = server.mode === 'ffa' ? 'ffa' : 'tdm';
+  const known = listedMatchServers.find(item => item.name === server.name || (server.origin && item.origin === server.origin));
+  const here = !server.origin || server.origin === location.origin;
+  if (!here && !known) {
+    const next = new URL(server.origin);
+    next.searchParams.set('community', '1');
+    next.searchParams.set('mode', mode);
+    location.assign(next.href);
+    return;
+  }
+  state.playlist = mode;
+  persistSetup();
+  if (known && known.origin && known.origin !== location.origin) {
+    const connected = await connectNamedServer(known);
+    if (!connected) { state.serverBrowser.note = 'Could not connect to ' + server.title + '.'; state.menuScreen = 'servers'; renderModeView(); return; }
+  }
+  state.launchError = '';
+  matchmaking.search({ playlist: { id: mode, teams: mode !== 'ffa' }, region: server.region || casualRegion(), profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } });
+  state.menuScreen = 'searching';
+  renderModeView();
 }
 // One step back through the cod.city menu: Stats/Social close first, then lobby/search ->
 // Find Match -> main -> channel banner (DiRECTOR has no banner or Find Match screen, so its
@@ -674,6 +739,7 @@ bindSocialSession({
     else if (state.modePage === 'lobby') renderModeView();
   },
 });
+mountCasualOverlay({ matchmaking, getSession: () => state.session, onPassed: returnForMapVote });
 attachCrosshairPublisher(code => {
   if (matchmaking.state.phase === 'idle' && !state.netMatch) return false;
   matchmaking.send({ type: 'player_info', crosshair: code });
@@ -698,27 +764,43 @@ setMatchAdmin((action, arg) => {
   return { text: 'Asking the server.' };
 });
 matchmaking.onAnnounce(message => noteConsole('echo', `Server: ${message.text}`));
+let listedMatchServers = [];
+function connectNamedServer(server) {
+  if (!server?.origin) return Promise.resolve(false);
+  if (!state.account?.verified) { noteConsole('error', 'Sign in through Omerta Chat before connecting.'); return Promise.resolve(false); }
+  joinedServer = server.name;
+  matchmaking.leave();
+  return fetch('/api/match/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ server: server.name }) }).then(async response => {
+    const issued = await response.json().catch(() => ({}));
+    if (!response.ok || typeof issued.ticket !== 'string') { noteConsole('error', issued.error || `Could not connect to ${server.name}.`); return false; }
+    const url = server.origin.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:') + '/api/matchmaking';
+    matchmaking.setTransport(socketTransport({ url, authenticate: async () => issued.ticket }));
+    noteConsole('echo', `Ready on ${server.name}.`);
+    return true;
+  }).catch(() => { noteConsole('error', `Could not connect to ${server.name}.`); return false; });
+}
 fetch('/api/instance', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(instance => {
   const servers = Array.isArray(instance?.matchServers) ? instance.matchServers : [];
+  listedMatchServers = servers;
   setMatchDirectory(servers, query => {
     const text = String(query || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
     const server = servers.find(item => item.name === text || item.host === text || String(item.host).split(':')[0] === text);
     if (!server?.origin) return { ok: false, text: `Unknown server "${query}". Type servers.` };
-    if (!state.account?.verified) return { ok: false, text: 'Sign in through Omerta Chat before connecting.' };
-    joinedServer = server.name;
-    void (async () => {
-      matchmaking.leave();
-      const response = await fetch('/api/match/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ server: server.name }) });
-      const issued = await response.json().catch(() => ({}));
-      const note = text => document.dispatchEvent(new CustomEvent('codcity:console', { detail: { cls: text.cls, text: text.text } }));
-      if (!response.ok || typeof issued.ticket !== 'string') { note({ cls: 'error', text: issued.error || `Could not connect to ${server.name}.` }); return; }
-      const url = server.origin.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:') + '/api/matchmaking';
-      matchmaking.setTransport(socketTransport({ url, authenticate: async () => issued.ticket }));
-      note({ cls: 'echo', text: `Ready on ${server.name}. Search for a match.` });
-    })();
+    void connectNamedServer(server);
     return { ok: true, text: `Connecting to ${server.name} (${server.host}).` };
   });
   if (!joinedServer && (instance?.matchServerUrl || instance?.matchProxied)) joinedServer = instance.serverName || 'match';
+  const community = new URLSearchParams(location.search);
+  if (community.get('community') === '1') {
+    const mode = community.get('mode') === 'ffa' ? 'ffa' : 'tdm';
+    state.playlist = mode;
+    state.selected = Math.max(0, MODES.findIndex(entry => entry.id === 'multiplayer'));
+    state.modePage = 'lobby';
+    state.menuScreen = 'searching';
+    matchmaking.search({ playlist: { id: mode, teams: mode !== 'ffa' }, region: casualRegion(), profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } });
+    renderModeView();
+    showDialog('mode-dialog');
+  }
   if (!instance?.matchServerUrl && !instance?.matchProxied) return;
   matchmaking.setTransport(autoTransport({ matchServerUrl: instance.matchServerUrl, ticket: async () => {
     const response = await fetch('/api/match/ticket', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
@@ -788,12 +870,28 @@ function startNetMatch(mm, mode = 'multiplayer') {
   state.netMatch = mm.matchId;
   publishStoredCrosshair(storage, { immediate: true });
 }
-function endNetMatch() {
+function endNetMatch(options = {}) {
   if (!state.netMatch) return;
   const wasDedicated = !!matchNet()?.dedicated; matchNet()?.dedicated?.dispose();
   state.netMatch = null; setMatchNet(null); resetRemoteCrosshairs();
   if (state.playlist === 'director') state.playlist = 'tdm';
-  if (wasDedicated || matchmaking.state.phase !== 'idle') matchmaking.leave();
+  if (!options.stay && (wasDedicated || matchmaking.state.phase !== 'idle')) matchmaking.leave();
+}
+function returnForMapVote(mm) {
+  if (state.launching) return;
+  applyLobbyMap(mm, 'multiplayer');
+  state.session?.dispose();
+  state.session = null;
+  document.querySelector('.city-match')?.remove();
+  document.body.classList.remove('in-match', 'match-loading');
+  $('#game-shell').inert = false;
+  endNetMatch({ stay: true });
+  state.selected = Math.max(0, MODES.findIndex(mode => mode.id === 'multiplayer'));
+  state.modePage = 'lobby';
+  state.menuScreen = 'lobby';
+  renderModeView();
+  showDialog('mode-dialog');
+  focusCodMenu($('#mode-view'));
 }
 async function launchMode(mode) {
   if (!modeOpen(mode)) { uiClip('error'); openProfile(); return; }

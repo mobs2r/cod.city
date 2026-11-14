@@ -50,6 +50,8 @@
 .match-scoreboard tr[data-dead=true]{opacity:.55}
 .match-scoreboard:not([hidden]){pointer-events:auto}
 .sb-name{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sb-emblem{display:inline-flex;width:22px;height:22px;flex:none}
+.sb-emblem svg{width:22px;height:22px;display:block}
 .sb-copy{min-width:44px;min-height:44px;padding:6px 10px;border:1px solid #d7c49a;background:#142028;color:#f3ecdc;font:600 12px/1.2 Arial,sans-serif;cursor:pointer}
 .sb-copy:focus,.xh-copy button:focus{outline:2px solid #ffe08a;outline-offset:2px}
 .xh-copy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:45;width:min(420px,86vw);display:grid;gap:10px;padding:16px;background:#0c1412f2;border:1px solid #d7c49a;color:#e7e2d4;pointer-events:auto}

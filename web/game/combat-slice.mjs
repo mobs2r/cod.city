@@ -329,7 +329,7 @@ export function attachCombatSlice({ parent, loadout, appearance, localId = 'loca
       streaks.break();
       endVehicle(false);
       const card = killerCard({ name: name || 'Unknown', clan, appearance: cardAppearance ?? (killer === localId ? appearance : null), seed: hash(name || killer || 'x') });
-      killcam.show({ card, weapon, headline: 'KILLCAM' });
+      killcam.show({ card, weapon, headline: 'KILLCAM', player: { id: killer, name: name || 'Unknown', clan } });
       killcamView = view ?? killcams.get(killer)?.view ?? null;
       syncButtons();
     },

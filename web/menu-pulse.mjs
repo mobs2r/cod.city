@@ -31,20 +31,10 @@ function zombieLine(rows) {
   return label + ': ' + people + ' · ' + row.completedRounds + ' rounds';
 }
 
-function tdmLine(rows) {
-  if (!Array.isArray(rows)) return '';
-  const rated = rows.filter(row => Number.isFinite(row?.rating) && row.rating >= 0 && row.rating < 100000);
-  if (!rated.length) return rows.length ? '' : 'Verified TDM standings: none yet';
-  const top = rated.slice().sort((a, b) => b.rating - a.rating)[0];
-  return 'Verified TDM board: ' + rated.length + ' listed · top rating ' + Math.round(top.rating);
-}
-
 export function menuPulseLines({ competitive = null, boards = null, lobby = null, searching = null } = {}) {
   const lines = [];
   if (competitive && typeof competitive.available === 'boolean') lines.push(competitive.available ? 'Dedicated test server: ready' : 'Dedicated test server: offline');
-  const tdm = tdmLine(boards?.tdm);
-  if (tdm) lines.push(tdm);
-  else if (boards?.error) lines.push('Verified standings: unavailable');
+  if (boards?.error) lines.push('Verified standings: unavailable');
   const recent = zombieLine(boards?.zombies);
   if (recent) lines.push(recent);
   const lobbyCount = count(lobby, 18);

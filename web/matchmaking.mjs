@@ -73,10 +73,13 @@ export function stubTransport({ maps = STUB_MAPS, setTimer = globalThis.setInter
     send(message) {
       if (message.type === 'search') {
         stop();
-        if (message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? '') || message.dedicated === true) {
+        if (message.dedicated === true) {
           current = null; emit({ ...IDLE, unavailable: true, note: 'Dedicated verification is unavailable. This request cannot use a local test lobby.' }); return;
         }
-        const { playlist, profile = {} } = message;
+        const rawId = String(message.playlist?.id ?? '');
+        const id = rawId.startsWith('ranked_') ? rawId.slice(7) : (rawId === 'ranked' || message.ranked === true && !rawId ? 'tdm' : rawId);
+        const playlist = message.playlist ? { ...message.playlist, id: id || 'tdm', ranked: undefined } : { id: 'tdm', teams: true };
+        const { profile = {} } = message;
         const max = playlist?.id === 'director' ? 5 : 10;
         current = { phase: 'searching', playlist: playlist ? { id: playlist.id, teams: playlist.teams !== false } : null, teams: playlist?.teams !== false, min: Math.min(6, max), max, elapsed: 0, countdown: null,
           map: maps.length ? maps[rotation++ % maps.length] : null, note: '', test: true,

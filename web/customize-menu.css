@@ -66,7 +66,8 @@
 .customize-crosshair { position: absolute; inset: 0; display: grid; place-items: center; }
 .customize-crosshair canvas,
 .customize-crosshair img { width: 96px; height: 96px; margin: auto; }
-.customize-cats { grid-area: cats; display: flex; flex-direction: column; gap: 8px; padding: 8px; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #6e8f78 transparent; }
+.customize-cats { grid-area: cats; display: flex; flex-direction: column; gap: 8px; padding: 8px; min-height: 0; overflow: auto; scrollbar-width: none; }
+.customize-cats::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .customize-cats button,
 .customize-choices button,
 .customize-panel select,
@@ -90,9 +91,10 @@
 .customize-menu input:focus-visible,
 .customize-stage .customize-view:focus-visible { outline: 2px solid #e7f6df; outline-offset: 2px; }
 .customize-panel { grid-area: panel; min-height: 0; overflow: hidden; padding: 8px 18px 8px 0; }
-.customize-panel > .customize-scroll { height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: #6e8f78 transparent; }
-.customize-panel > .customize-scroll::-webkit-scrollbar { width: 10px; }
-.customize-panel > .customize-scroll::-webkit-scrollbar-thumb { background: #6e8f78; border-radius: 8px; }
+.customize-panel > .customize-scroll { height: 100%; overflow: auto; scrollbar-width: none; }
+.customize-scroll { scrollbar-width: none; }
+.customize-panel > .customize-scroll::-webkit-scrollbar,
+.customize-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .customize-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .customize-choices button { display: flex; align-items: center; gap: 8px; }
 .customize-swatch { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px #ffffff55; }

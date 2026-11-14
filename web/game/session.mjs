@@ -19,7 +19,7 @@ export const PLAYLISTS = Object.freeze([
 export function createMatchConfig({ mode, mapId, source, playlist = 'tdm', profile, appearance, players = 1, account, progress, bots }) {
   if (!['multiplayer', 'zombies', 'survival', 'coop'].includes(mode)) throw new Error('Unknown game mode.');
   if (typeof mapId !== 'string' || !/^[a-z0-9_:-]+$/.test(mapId) || typeof source !== 'string' || !/^[A-Z0-9]{6}$/.test(source)) throw new Error('Invalid map selection.');
-  if (!Number.isInteger(players) || players < 1 || players > (mode === 'multiplayer' ? 10 : 8)) throw new Error('Invalid player count.');
+  if (!Number.isInteger(players) || players < 1 || players > (mode === 'multiplayer' ? 24 : 8)) throw new Error('Invalid player count.');
   if (mode === 'multiplayer' && !PLAYLISTS.some(entry => entry.id === playlist)) throw new Error('Unknown multiplayer playlist.');
   const playerProfile = normalizeProfile(profile);
   const unlocks = playerUnlocks({ account, progress, localLevel: rankForXP(playerProfile.xp).level });
@@ -35,7 +35,7 @@ export function createMatchConfig({ mode, mapId, source, playlist = 'tdm', profi
 export class MultiplayerRules {
   constructor(playlist, players, { initialInfected = players?.[0]?.id } = {}) {
     this.definition = PLAYLISTS.find(entry => entry.id === playlist);
-    if (!this.definition || !Array.isArray(players) || players.length < 2 || players.length > 10) throw new Error('A valid playlist and 2–10 players are required.');
+    if (!this.definition || !Array.isArray(players) || players.length < 2 || players.length > 24) throw new Error('A valid playlist and 2–24 players are required.');
     const seen = new Set();
     this.players = new Map(players.map((player, index) => {
       if (typeof player.id !== 'string' || !player.id || seen.has(player.id)) throw new Error('Player IDs must be unique.');
