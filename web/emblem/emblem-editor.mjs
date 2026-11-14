@@ -7,6 +7,7 @@ import {
   MAX_EMBLEM_LAYERS, EMBLEM_PALETTE, normalizeEmblem, expandSelection, addLayer, removeLayers, duplicateLayers, moveLayers, groupLayers, ungroupLayers,
   setLayerProperty, selectionBounds, transformLayers, centerLayers, snap, EmblemHistory, readEmblemSlots, writeEmblemSlot,
 } from './emblem-model.mjs';
+import { emblemArtFromBytes } from '../social/emblem-art.mjs';
 
 export const DECAL_CATEGORIES = Object.freeze([['icons', 'Icons'], ['medals', 'Medals'], ['perks', 'Perks'], ['killstreaks', 'Streaks'], ['prestige', 'Prestige'], ['factions', 'Factions'], ['flags', 'Flags']]);
 const escape = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -56,6 +57,7 @@ export function mountEmblemEditor(host, { emblem, assets = [], storage = globalT
     <div class="ee-tools">${button('up', 'Move up', 'up')}${button('down', 'Move down', 'down')}${button('top', 'Bring to front', 'top')}${button('bottom', 'Send to back', 'bottom')}${button('duplicate', 'Duplicate', 'dup')}${button('delete', 'Delete', 'trash')}${button('link', 'Link layers', 'link')}${button('unlink', 'Unlink', 'unlink')}${button('copy', 'Copy', 'copy')}${button('paste', 'Paste', 'paste')}${button('multi', 'Select several', 'multi', ' aria-pressed="false"')}</div></aside>
   <section class="ee-workspace">
     <div class="ee-tools ee-top">${button('undo', 'Undo', 'undo')}${button('redo', 'Redo', 'redo')}<span class="ee-gap"></span>${button('grid', 'Grid', 'grid', ' aria-pressed="true"')}${button('snap', 'Snap to grid', 'snap', ' aria-pressed="false"')}${button('center', 'Center selection', 'center')}<label class="ee-bg" title="Background colour"><span>BG</span><input type="color" id="ee-background" aria-label="Background colour"></label></div>
+    <div class="ee-tools ee-art"><label class="ee-text ee-import">Upload image<input id="ee-art" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Upload emblem image"></label><button type="button" id="ee-clear-art" class="ee-text">Clear image</button><span id="ee-art-note" role="status"></span></div>
     <div class="ee-stage-wrap"><div id="ee-stage" class="ee-stage" tabindex="0" data-pad-keys role="application" aria-label="Emblem canvas. Drag to move, corner handle scales, top handle rotates, arrow keys nudge."></div></div>
     <div class="ee-tools ee-transform">${button('rotl', 'Rotate left 15°', 'rotl')}${button('rotr', 'Rotate right 15°', 'rotr')}${button('smaller', 'Smaller', 'smaller')}${button('bigger', 'Bigger', 'bigger')}${button('flipx', 'Flip horizontal', 'flipx')}${button('flipy', 'Flip vertical', 'flipy')}<span class="ee-gap"></span>${button('nudge-left', 'Nudge left', 'left')}${button('nudge-up', 'Nudge up', 'nup')}${button('nudge-down', 'Nudge down', 'ndown')}${button('nudge-right', 'Nudge right', 'right')}</div>
     <div id="ee-inspector" class="ee-inspector"></div>
@@ -98,7 +100,7 @@ export function mountEmblemEditor(host, { emblem, assets = [], storage = globalT
       const thumb = `<svg viewBox="${l.x - l.size * .75} ${l.y - l.size * .75} ${l.size * 1.5} ${l.size * 1.5}" aria-hidden="true">${layerMarkup({ ...l, hidden: false }, i, images, 'ee-thumb')}</svg>`;
       return `<li role="option" data-layer="${i}" aria-selected="${selection.includes(i)}"${l.group ? ` data-group="${l.group % 6}"` : ''}${l.hidden ? ' data-hidden' : ''}><button type="button" class="ee-layer-pick" data-pick="${i}"><span class="ee-thumb">${thumb}</span><span class="ee-layer-name">${String(i + 1).padStart(2, '0')} ${escape(name)}</span>${l.group ? '<i class="ee-link-mark" aria-label="Linked">' + icon('link') + '</i>' : ''}</button>`
         + `<button type="button" class="ee-mini" data-toggle="hidden" data-index="${i}" aria-pressed="${!l.hidden}" aria-label="${l.hidden ? 'Show' : 'Hide'} layer ${i + 1}">${icon('eye')}</button><button type="button" class="ee-mini" data-toggle="locked" data-index="${i}" aria-pressed="${l.locked}" aria-label="${l.locked ? 'Unlock' : 'Lock'} layer ${i + 1}">${icon('lock')}</button></li>`;
-    }).join('') || '<li class="ee-empty">Pick a shape or decal to add your first layer.</li>';
+    }).join('') || '<li class="ee-empty">Pick a shape, a decal, or upload an image.</li>';
   }
   function renderInspector() {
     const layers = selected(), first = layers[0], el = $('#ee-inspector');
@@ -133,6 +135,8 @@ export function mountEmblemEditor(host, { emblem, assets = [], storage = globalT
     }
     $('[data-ee=multi]').setAttribute('aria-pressed', multi); $('[data-ee=grid]').setAttribute('aria-pressed', grid); $('[data-ee=snap]').setAttribute('aria-pressed', snapping);
     $('#ee-background').value = value.background;
+    const note = $('#ee-art-note');
+    if (note && !note.dataset.hold) note.textContent = value.art ? 'Custom image on. Drawn layers stay on top.' : 'PNG, JPEG, GIF, or WebP. Up to 256×256 and 32 KB.';
   }
   function render() { renderStage(); renderLayers(); renderInspector(); renderLibrary(); renderTools(); if (side === 'slots') renderSlots(); }
 
@@ -176,6 +180,21 @@ export function mountEmblemEditor(host, { emblem, assets = [], storage = globalT
   });
   on(host, 'change', e => { if (e.target.type === 'range') { sliding = false; renderLayers(); } });
   on($('#ee-background'), 'input', e => { history.record(value); value = { ...value, background: e.target.value }; onChange(value); renderStage(); });
+  on($('#ee-clear-art'), 'click', () => { const note = $('#ee-art-note'); if (note) delete note.dataset.hold; commit({ emblem: { ...value, art: '' }, selection }); });
+  on($('#ee-art'), 'change', async e => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    const note = $('#ee-art-note');
+    if (!file) return;
+    try {
+      if (file.size > 48 * 1024) throw Error('That image is over 32 KB.');
+      const art = emblemArtFromBytes(new Uint8Array(await file.arrayBuffer()));
+      if (!art) throw Error('Use a PNG, JPEG, GIF, or WebP up to 256×256 and 32 KB.');
+      if (note) { note.dataset.hold = '1'; note.textContent = 'Custom image added. Drawn layers stay on top.'; }
+      commit({ emblem: { ...value, art }, selection });
+    } catch (error) {
+      if (note) { note.dataset.hold = '1'; note.textContent = error?.message || 'That image was rejected.'; }
+    }
+  });
   on($('#ee-import'), 'change', async e => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
     try { if (file.size > 256 * 1024) throw Error(); const data = JSON.parse(await file.text()); if (data.schema !== 1 || !Array.isArray(data.emblem?.layers)) throw Error(); commit({ emblem: data.emblem, selection: [] }); }

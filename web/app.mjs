@@ -47,6 +47,9 @@ import { casualRegion, filterServers, loadCommunityServers, measurePing, readFav
 import { mountCasualOverlay } from './game/casual-overlay.mjs';
 import { setMatchAdmin } from './game/match-admin-client.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
+import { bindSocialSession, kickSocial, socialAct, socialSnapshot } from './social/session.mjs';
+import { setEmblemHidden } from './social/emblem-gate.mjs';
+import { personalMutes } from './game/personal-mute.mjs';
 import { attachCrosshairPublisher, noteRemoteCrosshair, publishStoredCrosshair, resetRemoteCrosshairs } from './game/crosshair-sync.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { settleMatch } from './game/match-results.mjs';
@@ -61,6 +64,7 @@ import { createVoiceBoard } from './kenney-voice.mjs';
 const $ = selector => document.querySelector(selector);
 const LAUNCH_TIMEOUT_MS = 180000; // native loads take ~10-40 s; past this the launch is reported as stalled
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+setEmblemHidden(player => personalMutes.hidesArt(player));
 let storage;
 try { storage = localStorage; } catch { storage = null; }
 const state = {
@@ -457,13 +461,26 @@ function menuActions(modeId) {
     localStart: () => state.localJoin?.start(),
     localWii: () => state.localJoin?.connectWii(),
     localRemove: slot => state.localJoin?.remove(slot),
+    socialAct: detail => {
+      void socialAct(detail).then(result => {
+        if (!result || result.silent) return;
+        if (result.note != null) state.socialNote = result.note;
+        if (result.overlay) state.menuOverlay = result.overlay;
+        if (!$('#mode-dialog')?.open) return;
+        if (state.modePage === 'reserved') renderDirectorView();
+        else renderModeView();
+        focusCodMenu($('#mode-view'), detail.key || null);
+      });
+    },
   };
 }
 // Stats (+) and Social (−) open over the current menu screen; pressing the same button again closes it.
 function toggleOverlay(name) {
   clickSound();
-  state.menuOverlay = state.menuOverlay === name || (name === 'social' && state.menuOverlay === 'clan') ? null : name;
+  const socialOpen = state.menuOverlay === 'social' || state.menuOverlay === 'clan' || String(state.menuOverlay || '').startsWith('social-');
+  state.menuOverlay = state.menuOverlay === name || (name === 'social' && socialOpen) ? null : name;
   if (state.menuOverlay !== 'clan') state.socialNote = '';
+  if (state.menuOverlay === 'social') kickSocial();
   if (state.menuOverlay === 'leaderboards') {
     state.competitive = { loading: true };
     loadCompetitiveBoards().then(data => { state.competitive = data; if (state.menuOverlay === 'leaderboards') renderModeView(); });
@@ -482,6 +499,9 @@ async function inviteFriends() {
 // The emblem from the Customize editor shows on your row in the party and lobby lists.
 // Shape layers draw straight away; image layers appear once the asset catalogue loads.
 let emblemImages = null;
+function socialView() {
+  return socialSnapshot(state.socialNote, state.menuOverlay || '');
+}
 function menuEmblem() {
   if (emblemImages === null) {
     emblemImages = [];
@@ -497,7 +517,7 @@ function renderDirectorView() {
   $('#mode-dialog').classList.remove('channel-preview-dialog', 'customize-tile-dialog', 'customize-menu-dialog'); $('#mode-dialog').classList.add('cod-menu-dialog');
   $('#mode-dialog').setAttribute('aria-label', 'DiRECTOR');
   renderCodMenu($('#mode-view'), {
-    mode: { id: 'director', title: 'DiRECTOR', tone: 'red' }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
+    mode: { id: 'director', title: 'DiRECTOR', tone: 'red' }, screen: state.menuScreen, overlay: state.menuOverlay, social: socialView(), mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
     map: { id: '', name: '' }, maps: [], playlist: { id: 'director', name: 'DiRECTOR', description: 'One director, up to four players.' }, playlists: [],
     classes: [], selectedClass: 0, loadout: null, launch: { disabled: true, label: 'Play', status: '' }, testToggle: null,
     directorText: 'One overhead Director. Up to four survivors. Ten escalating rounds, limited deployment credits and powered sector defenses. The first player in the lobby directs.',
@@ -613,7 +633,7 @@ function renderModeView() {
   const playlist = PLAYLISTS.find(entry => entry.id === state.playlist);
   const weaponName = id => CLASS_WEAPONS.find(weapon => weapon.id === id)?.name ?? id;
   renderCodMenu($('#mode-view'), {
-    mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError || state.catalogError, profile: menuProfile(), version: CODCITY_VERSION,
+    mode: { id: mode.id, title: mode.title, tone: mode.tone }, screen: state.menuScreen, overlay: state.menuOverlay, social: socialView(), mm: matchmaking.state, notice: state.launchError || state.catalogError, profile: menuProfile(), version: CODCITY_VERSION,
     map: { id: map.id, name: map.name }, maps: mapChoices(mode.id).map(entry => ({ id: entry.id, name: entry.name,available:entry.available })),
     competitive: state.competitive,
     bots: { ...state.bots, options: BOT_LOBBY_OPTIONS },
@@ -689,9 +709,15 @@ function menuBack() {
     $('#channel-start')?.focus({ preventScroll: true });
     return;
   }
+  if (state.menuOverlay === 'clan' || String(state.menuOverlay || '').startsWith('social-')) {
+    state.menuOverlay = 'social'; state.socialNote = '';
+    if (state.modePage === 'reserved') renderDirectorView(); else renderModeView();
+    focusCodMenu($('#mode-view')); return;
+  }
   if (state.menuOverlay) {
-    state.menuOverlay = state.menuOverlay === 'clan' ? 'social' : null; state.socialNote = '';
-    renderModeView(); focusCodMenu($('#mode-view')); return;
+    state.menuOverlay = null; state.socialNote = '';
+    if (state.modePage === 'reserved') renderDirectorView(); else renderModeView();
+    focusCodMenu($('#mode-view')); return;
   }
   const screen = state.menuScreen, director = state.modePage === 'reserved';
   if (screen === 'maps') { state.menuScreen = state.mapReturnScreen ?? 'main'; renderModeView(); focusCodMenu($('#mode-view'),'map'); return; }
@@ -704,6 +730,15 @@ function menuBack() {
 // The lobby follows matchmaking: found players move it from searching to lobby, and a
 // finished countdown starts the match when this build can run multiplayer.
 const matchmaking = createMatchmaking();
+bindSocialSession({
+  storage,
+  match: () => matchNet(),
+  onChange() {
+    if (!$('#mode-dialog')?.open) return;
+    if (state.modePage === 'reserved') renderDirectorView();
+    else if (state.modePage === 'lobby') renderModeView();
+  },
+});
 mountCasualOverlay({ matchmaking, getSession: () => state.session, onPassed: returnForMapVote });
 attachCrosshairPublisher(code => {
   if (matchmaking.state.phase === 'idle' && !state.netMatch) return false;

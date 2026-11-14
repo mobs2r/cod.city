@@ -5,6 +5,8 @@
 // released while the screen is up.
 import { rankForXP } from '../profile.mjs';
 import { mountMatchLineup } from './match-lineup.mjs';
+import { matchNet } from './match-net.mjs';
+import { rememberMatch } from '../social/local.mjs';
 export const END_ACTIONS = Object.freeze(['restart', 'menu']);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const number = n => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
@@ -65,7 +67,19 @@ export function createEndScreen(parent, { round = 0, onAction, restart = 'solo',
   el.className = 'kino-end'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', result?.mode === 'coop' ? 'Mission results' : 'Game over');
   const title = result?.mode === 'coop' ? result.outcome === 'victory' ? 'MISSION COMPLETE' : 'MISSION FAILED' : result?.mode === 'multiplayer' ? { victory: 'VICTORY', defeat: 'DEFEAT', draw: 'DRAW' }[result.outcome] ?? 'MATCH COMPLETE' : result?.mode === 'survival' ? 'MISSION FAILED' : 'GAME OVER';
   const summary = result ? result.mode === 'coop' ? escape(result.map) : ['zombies', 'survival'].includes(result.mode) ? `${result.rounds} ${result.mode === 'survival' ? 'waves' : 'rounds'} completed · Reached ${result.reached}` : 'Match complete' : `You survived ${round} round${round === 1 ? '' : 's'}`;
-  el.innerHTML = `<div class="kino-end-panel"><header class="aar-heading"><small>AFTER ACTION REPORT</small><b>${title}</b><span>${summary}</span></header>${afterActionMarkup(result, receipt)}
+  let recentNote = '';
+  try {
+    const net = matchNet();
+    const roster = net?.players?.length ? net.players : players;
+    const count = rememberMatch(globalThis.localStorage, {
+      players: roster,
+      youId: net?.you || roster.find(player => player?.you)?.id || 'local',
+      map: result?.map || net?.map?.name || net?.map?.id || '',
+      mode: typeof net?.playlist === 'string' ? net.playlist : net?.playlist?.id || result?.mode || '',
+    });
+    if (count) recentNote = `<p class="aar-recent">${count} recent player${count === 1 ? '' : 's'} saved. Open Social to add them.</p>`;
+  } catch { /* A full roster is still on the report. */ }
+  el.innerHTML = `<div class="kino-end-panel"><header class="aar-heading"><small>AFTER ACTION REPORT</small><b>${title}</b><span>${summary}</span></header>${afterActionMarkup(result, receipt)}${recentNote}
     <div class="kino-end-actions">${canRestart ? '<button type="button" data-end="restart">Play again</button>' : '<span class="kino-end-wait">Waiting for host…</span>'}<button type="button" data-end="menu">Continue to lobby</button></div>
     <em>Enter / A · Select <span>Esc / B · Lobby</span></em></div>`;
   parent.append(el);

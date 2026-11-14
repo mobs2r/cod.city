@@ -1,4 +1,5 @@
 import { acceptHeadId } from './head-models.mjs';
+import { personalMutes } from './personal-mute.mjs';
 import { skinToneHex } from './skin-tone.mjs';
 import { ZOMBIE_EYE_COLOR } from './zombie-eyes.mjs';
 // Console commands and the extra cvars. Cheat commands need sv_cheats or an
@@ -165,6 +166,10 @@ const COMMANDS = Object.freeze([
   ['crosshair_import', 'any', 'crosshair_import <code> — apply a CX1- share code or cl_crosshair commands. Keeps the previous one for crosshair_undo.'],
   ['crosshair_copy', 'any', 'crosshair_copy <name|#id> — copy that player\'s crosshair. Bots have no code.'],
   ['crosshair_undo', 'any', 'crosshair_undo — restore the crosshair from before the last import or copy.'],
+  ['mute', 'any', 'mute <name> — hide that player\'s voice, text, and emblem on this browser only.'],
+  ['unmute', 'any', 'unmute <name> — lift a personal mute on this browser.'],
+  ['block', 'any', 'block <name> — personally block voice, text, and emblem on this browser. Not a server mute.'],
+  ['unblock', 'any', 'unblock <name> — lift a personal block on this browser.'],
 ]);
 
 const BY_COMMAND = new Map(COMMANDS.map(row => [row[0], { name: row[0], gate: row[1], help: row[2] }]));
@@ -314,6 +319,26 @@ export function handleConsoleCommand(state, line, context = {}) {
   if (command === 'crosshair_copy') {
     if (!arg) return { lines: [{ cls: 'error', text: 'crosshair_copy <name or #id>' }], changed: false };
     return { lines: [], changed: false, effect: { type: 'crosshair_copy', query: arg.replace(/^"(.*)"$/, '$1') } };
+  }
+  if (command === 'mute' || command === 'unmute' || command === 'block' || command === 'unblock') {
+    const name = unquote(arg).replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (!name) return { lines: [{ cls: 'error', text: `${command} <name>` }], changed: false };
+    const player = { name };
+    const row = personalMutes.get(player);
+    const covered = row.voice && row.text && row.emblem;
+    const any = row.voice || row.text || row.emblem;
+    if ((command === 'mute' || command === 'block') && !covered) personalMutes.toggle('block', player);
+    if ((command === 'unmute' || command === 'unblock') && any) {
+      if (covered) personalMutes.toggle('block', player);
+      else {
+        if (row.voice) personalMutes.toggle('voice', player);
+        if (row.text) personalMutes.toggle('text', player);
+        if (row.emblem) personalMutes.toggle('emblem', player);
+      }
+    }
+    const next = personalMutes.get(player);
+    const on = next.voice && next.text && next.emblem;
+    return { lines: [{ cls: 'echo', text: on ? `${name} is muted on this browser.` : `${name} is audible on this browser.` }], changed: false };
   }
   if (command === 'incrementvar') {
     return { lines: [], changed: false, increment: { name: rest[0]?.toLowerCase(), min: Number(rest[1]), max: Number(rest[2]), delta: Number(rest[3]) } };

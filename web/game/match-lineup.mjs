@@ -32,7 +32,8 @@ export function mountMatchLineup(parent, players, stage = null) {
       const weapon=doc.createElement('small'); weapon.textContent=player.favoriteWeapon?weaponDisplayName({id:player.favoriteWeapon,name:player.favoriteWeapon}):'No weapon used'; card.append(weapon);
       const status=doc.createElement('p'); status.setAttribute('role','status'); status.textContent='Loading appearance…'; card.append(status);
       const hideArt = personalMutes.hidesArt(player);
-      if(!player.appearance){canvas.hidden=true;status.textContent='Appearance unavailable';badge.innerHTML=playercardMarkup({playercard:{name:player.name,clan:player.clan}},{prefix:'lineup-'+roster.indexOf(player),nameStyle:player.nameStyle,hideArt})+muteChipMarkup(player);continue;}
+      const you = player.you === true;
+      if(!player.appearance){canvas.hidden=true;status.textContent='Appearance unavailable';badge.innerHTML=playercardMarkup({playercard:{name:player.name,clan:player.clan}},{prefix:'lineup-'+roster.indexOf(player),nameStyle:player.nameStyle,hideArt,you,id:player.id})+muteChipMarkup(player);continue;}
       const appearance = viewedAppearance(player.appearance, player);
       catalogPromise.then(async catalog=>{
         const live=()=>!disposed&&generation===current;
@@ -41,7 +42,7 @@ export function mountMatchLineup(parent, players, stage = null) {
         paintLineupIdentity(card,player,plan);
         if(hideArt){card.classList.add('is-art-hidden');card.style.backgroundImage='';}
         const shown={...plan.appearance,playercard:{...plan.appearance.playercard,name:player.name,clan:player.clan||plan.appearance.playercard.clan}};
-        badge.innerHTML=playercardMarkup(shown,{prefix:'lineup-'+roster.indexOf(player),background:hideArt?'':plan.card?.route||'',nameStyle:player.nameStyle,hideArt})+muteChipMarkup(player);
+        badge.innerHTML=playercardMarkup(shown,{prefix:'lineup-'+roster.indexOf(player),background:hideArt?'':plan.card?.route||'',nameStyle:player.nameStyle,hideArt,you,id:player.id})+muteChipMarkup(player);
         const entry=catalog.players.find(p=>p.id===plan.modelId)??catalog.players.find(p=>p.id===OPERATOR_BODY);
         if(!entry){canvas.hidden=true;status.textContent='Player model unavailable';return;}
         const rig=await mountPlayerPreview(canvas,entry,status,live,plan.appearance,{weapon:plan.weapon,finish:plan.finish,head:plan.head,gloves:plan.gloves,hideBackpack:plan.hideBackpack});

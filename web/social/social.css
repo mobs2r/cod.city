@@ -1,0 +1,19 @@
+/* Recent players, profiles, and direct chat inside the cod.city menu.
+   The card fits the party column. Nothing here scrolls. */
+.social-card{display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-height:calc(100dvh - 22vh);overflow:hidden;scrollbar-width:none;text-align:right}
+.social-card::-webkit-scrollbar{display:none;width:0;height:0}
+.social-emblem{width:72px;height:72px;background:#0006;box-shadow:inset 0 0 0 1px #ffffff1f}
+.social-emblem:empty{display:none}
+.social-emblem svg{display:block;width:100%;height:100%}
+.social-card h3{margin:0;font:600 clamp(16px,1.4vw,22px) "Condensed",system-ui,sans-serif}
+.social-bio,.social-where,.social-gun,.social-muted{margin:0;max-width:34vw;color:#d5e4d6;font:400 clamp(12px,1vw,14px)/1.35 system-ui,sans-serif}
+.social-bio,.social-comment{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.social-comments{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-width:34vw;overflow:hidden}
+.social-comments li{color:#e7f0e4;font:400 13px/1.3 system-ui,sans-serif;overflow:hidden}
+.social-comments button{border:0;background:none;color:#e9c46a;font:inherit;cursor:pointer;padding:0 0 0 6px}
+.social-card .social-gun{color:#c6ad6a}
+.aar-recent{margin:8px 0 0;color:#d7c49a;font-size:13px;letter-spacing:.04em}
+.sb-emblem{flex:none;width:22px;height:22px;display:inline-block}
+.sb-emblem svg{display:block;width:100%;height:100%}
+.ee-art{flex-wrap:wrap;overflow:hidden}
+.ee-art #ee-art-note{font:11px/1.3 system-ui,sans-serif;color:#c9d7c4}

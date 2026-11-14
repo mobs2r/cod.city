@@ -3,6 +3,7 @@ import { normalizePlayerHex } from './player-color.mjs';
 import { paintCrosshair } from './crosshair-draw.mjs';
 import { acceptCrosshairCode, decodeCrosshair } from './crosshair-style.mjs';
 import { bindMuteClicks, muteChipMarkup } from './personal-mute.mjs';
+import { trustedEmblem } from '../social/emblem-gate.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -14,8 +15,10 @@ function rowMarkup(player, mutes) {
   const code = !player.you && !player.bot ? acceptCrosshairCode(player.crosshair) : '';
   const copy = code ? `<button type="button" class="sb-copy" data-copy-crosshair="${escape(player.id)}" data-code="${escape(code)}" data-name="${escape(name)}">Copy crosshair</button>` : '';
   const chips = mutes ? muteChipMarkup(player, mutes) : '';
+  const mark = trustedEmblem(player.emblemMark);
+  const badge = mark ? `<span class="sb-emblem" aria-hidden="true">${mark}</span>` : '';
   return `<tr data-side="${side}" data-id="${escape(player.id)}" data-name="${escape(player.name || '')}" data-clan="${escape(player.clan || '')}" ${player.you ? 'data-you="true"' : ''} ${player.alive === false ? 'data-dead="true"' : ''}>
-    <td class="sb-name" style="color:${escape(style.color)};font-family:&quot;${escape(style.font)}&quot;, Arial, sans-serif${accent ? `;--sb-player:${accent}` : ''}">${escape(name)}${chips}${copy}</td>
+    <td class="sb-name" style="color:${escape(style.color)};font-family:&quot;${escape(style.font)}&quot;, Arial, sans-serif${accent ? `;--sb-player:${accent}` : ''}">${badge}<span>${escape(name)}</span>${chips}${copy}</td>
     <td>${Number(player.score) || 0}</td><td>${Number(player.kills) || 0}</td><td>${Number(player.deaths) || 0}</td><td>${escape(player.ping ?? '—')}</td></tr>`;
 }
 

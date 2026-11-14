@@ -3,6 +3,7 @@ import { noteFeelCvars } from './feel-settings.mjs';
 import { noteZombieEyeCvars } from './zombie-eye-tracers.mjs';
 import { mountDevConsole } from './dev-console.mjs';
 import { mountScoreboard } from './scoreboard.mjs';
+import { scoreboardEmblems } from '../social/emblem-gate.mjs';
 import { mountTeammateMarkers } from './teammate-markers.mjs';
 import { mountEmoteWheel, readEmoteWheel } from './emote-wheel.mjs';
 import { renderKillFeed } from './kill-feed.mjs';
@@ -388,7 +389,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
         ads: !!(playerFrame?.viewmodel?.command?.ads || (playerFrame?.camera?.adsBlend ?? 0) > 0.5),
         firing: false, shot: !!playerFrame?.viewmodel?.state?.fireAccepted, friendly, crisp, enabled: values.cl_crosshair !== 0,
       });
-      board.render(snap, cvars.get('cl_showscores') === 1);
+      board.render(scoreboardEmblems(snap), cvars.get('cl_showscores') === 1);
       const voiceOn = cvars.get('voice_enable') === 1;
       voice.step({
         net, snapshot: snap, camera: playerFrame?.camera,
