@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { chatText, ownedTokens, relayNameStyle, sameChatTeam } from '../web/game/chat-protocol.mjs';
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
+import { voiceSignal } from '../web/game/voice-protocol.mjs';
 import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
 import { streakSnapshot, streakHitMessage } from '../web/game/streak-protocol.mjs';
 import { relayPlayerColor } from '../web/game/player-color.mjs';
@@ -22,7 +23,7 @@ export const PLAYLISTS = Object.freeze({
   zombies: { id: 'zombies', name: 'Zombies Co-op', teams: false, min: 2, max: 4, coop: 'zombies', map: { id: 'zombie_theater', name: 'Kino der Toten' } },
   survival_coop: { id: 'survival_coop', name: 'Survival Co-op', teams: false, min: 2, max: 2, coop: 'survival' },
 });
-const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'color', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit', 'mpstreak', 'mpstreak_hit', 'gun']);
+const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'color', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit', 'mpstreak', 'mpstreak_hit', 'gun']);
 // Co-op channel (co-op playlists only): the host relays AI snapshots (zsnap) and
 // awarded points; clients send their shots on actors to the host (zhit);
 // coop carries world events (doors, box, revives, downs) to everyone.
@@ -234,6 +235,18 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         if (nameStyle) data.nameStyle = nameStyle;
         for (const m of lobby.members) if (!m.bot && !m.conn.closed && (channel === 'all' || sameChatTeam(lobby.playlist.id, client, m))) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'chat', data, t: now() });
       }).finally(() => { client.chatPending = false; });
+      return;
+    }
+    if (message.kind === 'voice') {
+      const data = voiceSignal(message.data);
+      if (!data) return;
+      const stamps = client.voiceAt ?? (client.voiceAt = []);
+      while (stamps.length && now() - stamps[0] > 1000) stamps.shift();
+      if (stamps.length >= 160) return;
+      stamps.push(now());
+      const target = lobby.members.find(member => member.id === data.to && member !== client && !member.bot);
+      if (!target || target.conn.closed) return;
+      target.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'voice', data, t: now() });
       return;
     }
     if (message.kind === 'director_voice') {

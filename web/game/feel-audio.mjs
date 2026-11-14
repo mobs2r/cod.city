@@ -12,7 +12,8 @@ let markerAt = 0;
 let footAt = 0;
 let footFlip = 0;
 
-const toAudio = p => [p[0], p[2], -p[1]];
+const audioPos = [0, 0, 0], audioFwd = [0, 0, 0], audioOne = [0, 0, 0];
+const toAudio = (p, dst) => { dst[0] = p[0]; dst[1] = p[2]; dst[2] = -p[1]; return dst; };
 
 function peakNormalize(data, target) {
   let peak = 0;
@@ -88,11 +89,11 @@ function createMixer(AudioContextImpl) {
     listen(position, forward) {
       if (!position) return;
       const listener = ctx.listener;
-      const audio = toAudio(position);
+      const audio = toAudio(position, audioPos);
       if (listener.positionX) { listener.positionX.value = audio[0]; listener.positionY.value = audio[1]; listener.positionZ.value = audio[2]; }
       else listener.setPosition(...audio);
       if (forward?.length >= 3) {
-        const facing = toAudio(forward);
+        const facing = toAudio(forward, audioFwd);
         if (listener.forwardX) {
           listener.forwardX.value = facing[0]; listener.forwardY.value = facing[1]; listener.forwardZ.value = facing[2];
           listener.upX.value = 0; listener.upY.value = 1; listener.upZ.value = 0;
@@ -112,7 +113,7 @@ function createMixer(AudioContextImpl) {
         panner.refDistance = 140;
         panner.maxDistance = 2800;
         panner.rolloffFactor = 1.2;
-        const audio = toAudio(position);
+        const audio = toAudio(position, audioOne);
         if (panner.positionX) { panner.positionX.value = audio[0]; panner.positionY.value = audio[1]; panner.positionZ.value = audio[2]; }
         else panner.setPosition(...audio);
         panner.connect(bed);
@@ -168,7 +169,7 @@ function bus() {
 }
 
 export function feelListen(position, forward) {
-  if (position?.length >= 3) ear = [position[0], position[1], position[2]];
+  if (position?.length >= 3) { ear[0] = position[0]; ear[1] = position[1]; ear[2] = position[2]; }
   bus()?.listen(ear, forward);
 }
 

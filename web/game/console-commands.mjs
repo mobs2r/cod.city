@@ -1,5 +1,6 @@
 import { acceptHeadId } from './head-models.mjs';
 import { skinToneHex } from './skin-tone.mjs';
+import { ZOMBIE_EYE_COLOR } from './zombie-eyes.mjs';
 // Console commands and the extra cvars. Cheat commands need sv_cheats or an
 // admin. Server and match commands need the host or an admin. A public match
 // never grants either to a normal player. Nothing here copies Source.
@@ -105,15 +106,22 @@ export const EXTRA_CVARS = Object.freeze([
     if (hex === undefined) return undefined;
     return hex ?? '';
   } },
+  { name: 'cl_zombie_eyeglow', kind: 'bool', fallback: 1, help: 'Glowing zombie eyes and the short light trails behind them. 0 hides both.' },
+  { name: 'cl_zombie_eyeglow_color', kind: 'color', fallback: ZOMBIE_EYE_COLOR, help: 'Zombie eye colour. Hex (#rrggbb) or three 0-1 channels. Empty uses the same mint as the eye meshes. Zombies, hellhounds, and quads share it.' },
+  { name: 'cl_zombie_eyeglow_trail', kind: 'float', min: 0, max: 1, fallback: 0.3, help: 'Eye trail length in seconds. 0 hides the trail. 0.3 is a short streak.' },
   { name: 'cl_head', kind: 'text', fallback: 'outfit', help: 'Head model id from the loaded game data. outfit restores the operative.', normalize(value) {
     const text = String(value ?? '').trim().toLowerCase();
     if (!text || text === 'default' || text === 'outfit') return 'outfit';
     return acceptHeadId(text) ?? undefined;
   } },
+  { name: 'voice_enable', kind: 'bool', fallback: 1, help: 'Proximity voice. 0 releases the microphone. Teammates hear radio anywhere; enemies hear you only up close. Talk key is K (+voicerecord).' },
+  { name: 'voice_scale', kind: 'float', min: 0, max: 1, fallback: 1, help: 'Voice volume. 0 is silent, 1 is full.' },
+  { name: 'voice_proximity_range', kind: 'float', min: 64, max: 4096, fallback: 900, help: 'Map units where enemies hear your raw voice. Teammates stay on the radio at any range.' },
+  { name: 'voice_squelch', kind: 'bool', fallback: 1, help: 'Quiet radio click when a voice starts or stops. 0 disables the click.' },
 ]);
 
 const COMMANDS = Object.freeze([
-  ['bind', 'any', 'bind <key> <action> — bind a keyboard code. +menu holds the context menu. A letter such as m is KeyM.'],
+  ['bind', 'any', 'bind <key> <action> — bind a keyboard code. +menu holds the context menu. +voicerecord holds the microphone. A letter such as k is KeyK.'],
   ['+menu', 'any', '+menu — hold the context menu. -menu closes it. bind <key> +menu rebinds the hold. Default key is M.'],
   ['unbind', 'any', 'unbind <action> — clear the keyboard bind for an action.'],
   ['alias', 'any', 'alias <name> <commands> — name a script. exec <name> runs it. No files.'],

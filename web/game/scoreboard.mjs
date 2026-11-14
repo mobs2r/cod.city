@@ -2,22 +2,24 @@ import { feedNameStyle } from './kill-feed.mjs';
 import { normalizePlayerHex } from './player-color.mjs';
 import { paintCrosshair } from './crosshair-draw.mjs';
 import { acceptCrosshairCode, decodeCrosshair } from './crosshair-style.mjs';
+import { bindMuteClicks, muteChipMarkup } from './personal-mute.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function rowMarkup(player) {
+function rowMarkup(player, mutes) {
   const style = feedNameStyle(player);
   const accent = normalizePlayerHex(player.color);
   const side = player.side === 'axis' || player.team === 'axis' || player.team === 1 ? 'axis' : player.side === 'allies' || player.team === 'allies' || player.team === 0 ? 'allies' : 'free';
   const name = `${player.clan ? '[' + player.clan + '] ' : ''}${player.name || 'Player'}`;
   const code = !player.you && !player.bot ? acceptCrosshairCode(player.crosshair) : '';
   const copy = code ? `<button type="button" class="sb-copy" data-copy-crosshair="${escape(player.id)}" data-code="${escape(code)}" data-name="${escape(name)}">Copy crosshair</button>` : '';
-  return `<tr data-side="${side}" ${player.you ? 'data-you="true"' : ''} ${player.alive === false ? 'data-dead="true"' : ''}>
-    <td class="sb-name" style="color:${escape(style.color)};font-family:&quot;${escape(style.font)}&quot;, Arial, sans-serif${accent ? `;--sb-player:${accent}` : ''}">${escape(name)}${copy}</td>
+  const chips = mutes ? muteChipMarkup(player, mutes) : '';
+  return `<tr data-side="${side}" data-id="${escape(player.id)}" data-name="${escape(player.name || '')}" data-clan="${escape(player.clan || '')}" ${player.you ? 'data-you="true"' : ''} ${player.alive === false ? 'data-dead="true"' : ''}>
+    <td class="sb-name" style="color:${escape(style.color)};font-family:&quot;${escape(style.font)}&quot;, Arial, sans-serif${accent ? `;--sb-player:${accent}` : ''}">${escape(name)}${chips}${copy}</td>
     <td>${Number(player.score) || 0}</td><td>${Number(player.kills) || 0}</td><td>${Number(player.deaths) || 0}</td><td>${escape(player.ping ?? '—')}</td></tr>`;
 }
 
-export function scoreboardMarkup(snapshot = {}) {
+export function scoreboardMarkup(snapshot = {}, mutes = null) {
   const players = snapshot.players ?? [];
   const axis = p => p.side === 'axis' || p.team === 'axis' || p.team === 1;
   const teams = snapshot.ffa ? [players] : [players.filter(p => !axis(p)), players.filter(axis)];
@@ -25,17 +27,19 @@ export function scoreboardMarkup(snapshot = {}) {
   const scores = snapshot.scores ?? [null, null];
   const head = `<header><b>${escape((snapshot.playlist || 'match').toString().toUpperCase())}</b><span>${escape(snapshot.clock || '')}</span></header>`;
   const tables = teams.map((group, index) => `<section data-side="${titles[index] === 'AXIS' ? 'axis' : 'allies'}"><h2>${titles[index]}${scores[index] == null ? '' : `<i>${escape(scores[index])}</i>`}</h2>
-    <table><thead><tr><th>Name</th><th>Score</th><th>Kills</th><th>Deaths</th><th>Ping</th></tr></thead><tbody>${group.map(rowMarkup).join('') || '<tr><td colspan="5">No players</td></tr>'}</tbody></table></section>`).join('');
+    <table><thead><tr><th>Name</th><th>Score</th><th>Kills</th><th>Deaths</th><th>Ping</th></tr></thead><tbody>${group.map(player => rowMarkup(player, mutes)).join('') || '<tr><td colspan="5">No players</td></tr>'}</tbody></table></section>`).join('');
   return `${head}<div class="sb-columns">${tables}</div><footer>Hold TAB · release to return</footer>`;
 }
 
-export function mountScoreboard(parent, { onApply, onUndo } = {}) {
+export function mountScoreboard(parent, { onApply, onUndo, mutes = null } = {}) {
   const doc = parent.ownerDocument, root = doc.createElement('section');
   root.className = 'match-scoreboard'; root.hidden = true; root.setAttribute('aria-label', 'Scoreboard');
   const dialog = doc.createElement('div');
   dialog.className = 'xh-copy'; dialog.hidden = true; dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-label', 'Copy crosshair');
   parent.append(root, dialog);
-  let held = false, forced = false, key = '', pending = '', rowIndex = 0, dialogIndex = 0;
+  bindMuteClicks(root);
+  let held = false, forced = false, key = '', pending = '', rowIndex = 0, dialogIndex = 0, lastSnapshot = null;
+  const unlisten = mutes?.subscribe?.(() => { key = ''; if (lastSnapshot && (held || forced)) paint(lastSnapshot); });
   const edges = { up: false, down: false, a: false, b: false };
   const win = doc.defaultView;
   const typing = event => !!event.target?.closest?.('input,textarea,[contenteditable=true]');
@@ -84,6 +88,7 @@ export function mountScoreboard(parent, { onApply, onUndo } = {}) {
     actions()[0]?.focus?.();
   }
   root.addEventListener?.('click', event => {
+    if (event.target?.closest?.('[data-pm]')) return;
     const button = event.target?.closest?.('[data-copy-crosshair]');
     if (!button) return;
     event.preventDefault();
@@ -94,10 +99,11 @@ export function mountScoreboard(parent, { onApply, onUndo } = {}) {
   function paint(snapshot) {
     const show = held || forced;
     root.hidden = !show;
+    if (snapshot) lastSnapshot = snapshot;
     if (!show || !snapshot) return;
     // Include the clock, team score, ping, clan and Omerta style as well as
     // player stats; the old player-only key froze those fields while Tab held.
-    const next = scoreboardMarkup(snapshot);
+    const next = scoreboardMarkup(snapshot, mutes);
     if (next === key && root.childElementCount) return;
     const keep = typeof root.querySelector === 'function' ? root.querySelector('[data-copy-crosshair]:focus')?.dataset?.copyCrosshair : '';
     key = next; root.innerHTML = next;
@@ -125,6 +131,6 @@ export function mountScoreboard(parent, { onApply, onUndo } = {}) {
       if (down) move(1);
       if (accept) (dialog.hidden ? buttons()[rowIndex] : actions()[dialogIndex])?.click();
     },
-    dispose() { win?.removeEventListener('keydown', onDown, true); win?.removeEventListener('keyup', onUp, true); win?.removeEventListener('blur', onBlur); closeCopy(); dialog.remove?.(); root.remove(); },
+    dispose() { win?.removeEventListener('keydown', onDown, true); win?.removeEventListener('keyup', onUp, true); win?.removeEventListener('blur', onBlur); unlisten?.(); closeCopy(); dialog.remove?.(); root.remove(); },
   };
 }

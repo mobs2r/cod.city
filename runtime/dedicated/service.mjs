@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { chatText, ownedTokens, relayNameStyle } from '../../web/game/chat-protocol.mjs';
 import { acceptCrosshairCode } from '../../web/game/crosshair-style.mjs';
 import { acceptPlayerLook } from '../../web/game/look-sync.mjs';
+import { voiceSignal } from '../../web/game/voice-protocol.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = { zombies: { mapId: 'zombie_theater', min: 1, max: 4 }, tdm: { mapId: 'mp_nuked', min: 2, max: 10 }, ffa: { mapId: 'mp_nuked', min: 2, max: 10 } };
@@ -131,6 +132,17 @@ export function createDedicatedService({ root, directory = null, development = f
       }
       if (message.type === 'leave' || message.type === 'cancel') { this.disconnect(connection); return true; }
       if (message.type === 'ready' || message.type === 'input' || message.type === 'color') { if (active.has(member.id)) worker?.postMessage({ type: 'message', id: member.id, data: message }); return true; }
+      if (message.type === 'relay' && message.kind === 'voice' && active.has(member.id) && member.matchId && member.playerId) {
+        const data = voiceSignal(message.data);
+        if (!data) return true;
+        const stamps = member.voiceAt ?? (member.voiceAt = []);
+        while (stamps.length && now() - stamps[0] > 1000) stamps.shift();
+        if (stamps.length >= 160) return true;
+        stamps.push(now());
+        const target = [...members].find(([, other]) => other !== member && other.playerId === data.to && other.matchId === member.matchId);
+        if (target && !target[0].closed) target[0].send({ type: 'relay', matchId: member.matchId, from: member.playerId, kind: 'voice', data, t: now() });
+        return true;
+      }
       if (message.type === 'relay' && message.kind === 'chat' && active.has(member.id) && member.matchId) {
         const text = chatText(message.data?.text), channel = message.data?.channel;
         if (!text || !['all', 'team'].includes(channel) || member.chatPending || now() - (member.chatAt ?? -Infinity) < 700) return true;

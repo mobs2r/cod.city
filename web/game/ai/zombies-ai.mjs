@@ -19,6 +19,7 @@ import { createAnimPlayer, loadZombieMotion } from './zombie-motion.mjs';
 import { createPowerups } from './zombie-powerups.mjs';
 import { createRoundState, rollRunCycle, speedUpCycle, killPoints, damagePoints, roundUpScore, MAX_ENEMY_COUNT, ZOMBIE_MELEE_DAMAGE, MELEE_ATTACK_DIST, IGNORE_ATTACKER_TIME, SOLO_REVIVE_TIME, RUN_CHECK_DIST } from './zombie-rules.mjs';
 import { actorStepSize, stairTraceTurn, stepOnStairs, stairCandidate, advanceStairBake, routePoint, arriveRoute, noteActorStuck } from './stair-step.mjs';
+import { setZombieEyeRoundState } from '../zombie-eye-tracers.mjs';
 
 export const BODY_MODEL = 'c_ger_honorguard_body1_zt';
 export const HEAD_MODELS = Object.freeze(['c_ger_zombie_head1', 'c_ger_zombie_head2', 'c_ger_zombie_head3', 'c_ger_zombie_head4']); // c_ger_honorguard_zomb_headalias_zt
@@ -1029,8 +1030,10 @@ export async function createAI(world, options = {}) {
   }
 
   function render() {
+    setZombieEyeRoundState({ dogs: dogRound, quads: specialQuadRound });
     for (const z of actors.values()) {
       if (!z.handle) continue;
+      z.handle.setEyeAlive?.(z.state !== 'dead');
       const pose = z.anim.evaluate();
       z.handle.setTransform(z.pos, z.yaw);
       if (pose) z.handle.setPose(pose);
@@ -1084,7 +1087,7 @@ export async function createAI(world, options = {}) {
     debugHits() { return hitLog.slice(); },
     // Host-authoritative co-op: the host runs this AI; clients render from snapshots relayed at ~10 Hz
     // (actor id, kind, model handle, position, yaw, animation clip and its time).
-    snapshot() { return { t: Math.round(time * 1000) / 1000, round: rules.round, phase: ended ? 'over' : phase, actors: [...actors.values()].map(z => ({ id: z.id, kind: z.kind, handle: z.handle?.id ?? null, pos: z.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(z.yaw), clip: z.anim.clip, at: Math.round(z.anim.time * 100) / 100,...(z.appearance?{appearance:z.appearance}:{}), dead: z.state === 'dead', hidden: !!z.hidden })) }; },
+    snapshot() { return { t: Math.round(time * 1000) / 1000, round: rules.round, phase: ended ? 'over' : phase, dogs: dogRound, quads: specialQuadRound, actors: [...actors.values()].map(z => ({ id: z.id, kind: z.kind, handle: z.handle?.id ?? null, pos: z.pos.map(v => Math.round(v * 10) / 10), yaw: Math.round(z.yaw), clip: z.anim.clip, at: Math.round(z.anim.time * 100) / 100,...(z.appearance?{appearance:z.appearance}:{}), dead: z.state === 'dead', hidden: !!z.hidden })) }; },
     get players() { return targets.map(t => ({ id: t.id, downed: !!t.downed, node: t.node })); },
     trapTouch, monkeyLanded, monkeyExploded, setTeleporting, get pois() { return [...pois.values()].map(q => ({ id: q.id, kind: q.kind, origin: q.origin, held: q.slots.size })); },
     nuke() { let n = 0; for (const z of actors.values()) if (z.state !== 'dead') { kill(z); n++; } return n; },

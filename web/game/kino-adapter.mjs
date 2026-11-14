@@ -9,6 +9,7 @@
 import { loadNativeKinoSession, verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createMatchRecorder } from './match-results.mjs';
 import { createPlayerColorSender, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
+import { moderateRemoteBody } from './personal-mute.mjs';
 import { createMatchPresentation } from './match-presentation.mjs';
 import { postGamePlayers } from './lineup-cosmetics.mjs';
 import { resolveWeaponCosmetic, applyWeaponFinish } from '../weapon-cosmetics.mjs';
@@ -175,7 +176,7 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · G drop gun · C cook frag · H Masterkey · T monkey bomb · X Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive · Y all chat · U team chat · Hold M menu · Esc pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · G drop gun · C cook frag · H Masterkey · T monkey bomb · X Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive · Y all chat · U team chat · K voice · Hold M menu · Esc pause</span>
       <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1+2 drop gun · 1 + D-pad down Claymore · Home menu · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
@@ -795,7 +796,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       let actorData = null;
       try {
         actorData = await loadKinoActorData();
-        actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
+        actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation, eyeTracers: true });
       } catch (error) { console.error('Original actors are unavailable.', error); }
       if (coopNet) {
         setLoading('Joining co-op match…', .98);
@@ -930,7 +931,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       try { gunView?.sync(playerGuns?.snapshot() ?? [], frame.camera); } catch (error) { console.error(error); }
       coop?.render(dt);
       const wear = (base, pc) => wornAppearance(base, pc, { teams: false, team: 0 });
-      operatorBodies?.step(dt,{...pmove.getState(),appearance:wear(identity?.appearance,colors.pc),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},(coop?.visualPlayers()??[]).map(r=>({...r,appearance:wear(r.appearance,r.pc)})));
+      operatorBodies?.step(dt,{...pmove.getState(),appearance:wear(identity?.appearance,colors.pc),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},(coop?.visualPlayers()??[]).map(r=>{const look=moderateRemoteBody(r,{id:r.id,name:r.name,clan:r.clan||''});return {...look,appearance:wear(look.appearance,look.pc)};}));
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance?.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance?.setPose(p.pose.origin, p.pose.angles, true);

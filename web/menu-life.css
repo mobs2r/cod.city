@@ -70,6 +70,16 @@ body.in-game .menu-sky,body.in-match .menu-sky,body.match-loading .menu-sky{disp
    shrinks to the viewport; a long license list is the one inner scroller. */
 .channel-stage,.cod-menu,.city-dialog.cod-menu-dialog,.city-dialog.channel-preview-dialog{overflow:hidden;scrollbar-width:none}
 .channel-stage::-webkit-scrollbar,.cod-menu::-webkit-scrollbar,.city-dialog.cod-menu-dialog::-webkit-scrollbar,.city-dialog.channel-preview-dialog::-webkit-scrollbar{display:none;width:0;height:0}
+/* Channel panels resize to the screen. Inner lists can still move, but they
+   never paint a scrollbar. The license list is the one thin scroller. */
+.cod-menu .map-picker,
+.cod-menu .cod-stats,
+.cod-menu .cod-records,
+.cod-menu[data-screen="pills"] .pills-shop{scrollbar-width:none}
+.cod-menu .map-picker::-webkit-scrollbar,
+.cod-menu .cod-stats::-webkit-scrollbar,
+.cod-menu .cod-records::-webkit-scrollbar,
+.cod-menu[data-screen="pills"] .pills-shop::-webkit-scrollbar{display:none;width:0;height:0}
 /* inset:0 plus margin:auto recenters a fixed dialog at every viewport and zoom.
    inset:auto pinned the card at its static top-left. Do not center with the
    translate property: menu-dialog-in animates that, and clearing it drops the
