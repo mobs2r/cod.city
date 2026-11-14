@@ -4,6 +4,7 @@
 import { emblemSVG, normalizeCustomization } from '../customization.mjs';
 import { EMBLEM_SHAPES } from '../emblem/emblem-shapes.mjs';
 import { bindMuteClicks, muteChipMarkup, personalMutes } from './personal-mute.mjs';
+import { shouldRenderPlayerEmblem } from '../social/emblem-gate.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function weaponTitle(used) {
@@ -25,17 +26,18 @@ export function killerCard({ name = 'Player', clan = '', appearance = null, seed
 
 const safeRoute = route => typeof route === 'string' && /^\/[a-z0-9_./-]+$/i.test(route) ? route : '';
 
-export function playercardMarkup(card, { prefix = 'killcam', background = '', nameStyle = null, hideArt = false } = {}) {
+export function playercardMarkup(card, { prefix = 'killcam', background = '', nameStyle = null, hideArt = false, you = false, id = '' } = {}) {
   const value = normalizeCustomization(card);
   const name = value.playercard.name || 'Player';
   const clan = value.playercard.clan;
-  const route = hideArt ? '' : safeRoute(background);
+  const hidden = hideArt || !shouldRenderPlayerEmblem({ you, id, name, clan });
+  const route = hidden ? '' : safeRoute(background);
   const nameColor = typeof nameStyle?.color === 'string' && /^#[0-9a-f]{6}$/i.test(nameStyle.color) ? nameStyle.color : '';
   const nameFont = typeof nameStyle?.font === 'string' && /^[a-z][a-z0-9 -]{0,49}$/i.test(nameStyle.font) ? nameStyle.font : '';
   const nameCss = nameColor || nameFont ? ` style="${nameColor ? 'color:' + nameColor + ';' : ''}${nameFont ? 'font-family:&quot;' + escape(nameFont) + '&quot;, Arial, sans-serif;' : ''}"` : '';
   const cardCss = route ? ` style="background-image:url(&quot;${escape(route)}&quot;)"` : '';
   const art = ` data-art-name="${escape(name)}" data-art-clan="${escape(clan)}"${route ? ` data-art-bg="${escape(route)}"` : ''}`;
-  return `<div class="custom-playercard${hideArt ? ' is-art-hidden' : ''}"${cardCss}${art} data-playercard${route ? ' data-calling-card="true"' : ''}><div class="playercard-emblem"${hideArt ? ' hidden' : ''}>${emblemSVG(value, [], prefix)}</div><div><b${nameCss}>${escape(name)}</b><small>${clan ? '[' + escape(clan) + ']' : 'cod.city'}</small></div></div>`;
+  return `<div class="custom-playercard${hidden ? ' is-art-hidden' : ''}"${cardCss}${art} data-playercard${route ? ' data-calling-card="true"' : ''}><div class="playercard-emblem"${hidden ? ' hidden' : ''}>${hidden ? '' : emblemSVG(value, [], prefix)}</div><div><b${nameCss}>${escape(name)}</b><small>${clan ? '[' + escape(clan) + ']' : 'cod.city'}</small></div></div>`;
 }
 
 export function mountKillcam(parent) {

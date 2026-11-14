@@ -14,6 +14,7 @@ import { signMatchReport, verifyMatchReport, rosterWithinLimit } from './runtime
 import { resolveMatchServer } from './runtime/match-servers.mjs';
 import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction, matchAdminRouteResult, clientAddress } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
+import { createSocialMemory } from './runtime/social-memory.mjs';
 import { createCommunityDirectory } from './runtime/community-directory.mjs';
 export { acceptCrosshairCode, CROSSHAIR_CODE_MAX, CROSSHAIR_INFO_KEY } from './web/game/crosshair-style.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
@@ -71,6 +72,8 @@ function signedWorkerBody(headers, raw, method, path) {
 }
 const workerPresence = new Map();
 const recentReports = new Map();
+const socialMemory = createSocialMemory();
+setInterval(() => socialMemory.sweep(), 30000).unref();
 async function authenticatedAccess(request) {
   const status = await illicitStatus();
   const account = omerta.fromRequest(request) || (config.mode !== 'illicit' ? adminSuite?.session.fromRequest(request) : null);
@@ -968,6 +971,20 @@ async function onRequest(request, response) {
       const stored = recentReports.get(`${account.linkId}:${input?.match_id}`);
       if (!stored) { json(response, 409, { error: 'Rejected.' }); return; }
       json(response, 200, stored.reported ?? { ok: true, match_id: stored.match.match_id });
+    } catch { json(response, 400, { error: 'Rejected.' }); }
+    return;
+  }
+  if (requestUrl.pathname === '/api/social' || requestUrl.pathname.startsWith('/api/social/')) {
+    let sameOrigin = requestUrl.pathname.startsWith('/api/social/') && request.method === 'GET' && !request.headers.origin;
+    try {
+      const origin = new URL(request.headers.origin || '');
+      sameOrigin = sameOrigin || (['http:', 'https:'].includes(origin.protocol) && origin.host === request.headers.host);
+    } catch { /* A missing Origin is already decided above. */ }
+    if (!sameOrigin) { json(response, 403, { error: 'Rejected.' }); return; }
+    try {
+      const body = request.method === 'GET' ? {} : JSON.parse((await readRaw(request, 64 * 1024)).toString('utf8') || '{}');
+      const result = socialMemory.handle({ method: request.method, path: requestUrl.pathname, search: requestUrl.searchParams, body, ip: clientAddress(request) });
+      json(response, result.status, result.body);
     } catch { json(response, 400, { error: 'Rejected.' }); }
     return;
   }

@@ -1,6 +1,7 @@
 // Emblem data and editing operations. Pure functions over {background, layers};
 // layer 0 is the bottom of the stack. Selections are arrays of layer indices.
 import { EMBLEM_SHAPES } from './emblem-shapes.mjs';
+import { acceptEmblemArt } from '../social/emblem-art.mjs';
 
 export const MAX_EMBLEM_LAYERS = 64;
 export const EMBLEM_SLOT_COUNT = 8;
@@ -33,12 +34,13 @@ export function normalizeEmblem(emblem) {
   // A group of one is just a layer.
   const counts = new Map(); for (const l of layers) if (l.group) counts.set(l.group, (counts.get(l.group) || 0) + 1);
   for (const l of layers) if (counts.get(l.group) < 2) l.group = 0;
-  return { background: color(emblem?.background, DEFAULT_BACKGROUND), layers };
+  const art = acceptEmblemArt(emblem?.art);
+  return { background: color(emblem?.background, DEFAULT_BACKGROUND), ...(art ? { art } : {}), layers };
 }
 
 const wrapAngle = a => ((a + 180) % 360 + 360) % 360 - 180;
 const unique = list => [...new Set(list)].filter(Number.isInteger).sort((a, b) => a - b);
-const clone = emblem => ({ background: emblem.background, layers: emblem.layers.map(l => ({ ...l })) });
+const clone = emblem => ({ background: emblem.background, ...(emblem.art ? { art: emblem.art } : {}), layers: emblem.layers.map(l => ({ ...l })) });
 
 // Clicking a grouped layer selects its whole group, like linked layers.
 export function expandSelection(emblem, selection) {
@@ -77,7 +79,7 @@ export function moveLayers(emblem, selection, delta) {
   if (delta === 'top') at = rest.length; else if (delta === 'bottom') at = 0;
   else at = Math.max(0, Math.min(rest.length, (delta > 0 ? picked.at(-1) - picked.length + 1 : picked[0]) + delta));
   const layers = [...rest.slice(0, at), ...moving, ...rest.slice(at)].map(l => ({ ...l }));
-  return { emblem: { background: emblem.background, layers }, selection: moving.map((_, i) => at + i) };
+  return { emblem: { background: emblem.background, ...(emblem.art ? { art: emblem.art } : {}), layers }, selection: moving.map((_, i) => at + i) };
 }
 export function groupLayers(emblem, selection) {
   const picked = editable(emblem, selection); if (picked.length < 2) return { emblem, selection };
