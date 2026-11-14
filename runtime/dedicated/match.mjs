@@ -205,6 +205,8 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
               if (tick < p.respawnAt) continue;
               if (!rules.respawn(p.id)) continue;
               p.movement = arena.createMovement(p, players.findIndex(v => v.id === p.id), true);
+              p.spawnEpoch = (p.spawnEpoch ?? 1) + 1;
+              p.movement.noteSpawn?.(p.spawnEpoch);
               p.health = 100; p.input = idleInput(p.seq); p.previous = idleInput(); p.edges.clear(); equip(p);
               grenadeStock.set(p.id, { lethal: 1, tactical: 1 });
               emit('respawn', { player: p.id });

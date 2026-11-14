@@ -28,6 +28,7 @@ export class FPSController {
     this.accumulator = 0; this.elapsed = 0; this.droppedSeconds = 0;
     this.pending = new Set(); this.previousHeld = {}; this.inputResetSerial = null;
     this.desiredStance = this.state.stance; this.holdStance = null; this.standAfterHold = false; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
+    this.spawnEpoch = null;
     this.disposed = false; this.failed = false; this.aim = { yaw: 0, pitch: 0 }; this.pointer = null;
   }
   reset() {
@@ -73,6 +74,16 @@ export class FPSController {
       while (this.accumulator + 1e-10 >= this.fixedStep && steps < this.maxSteps) {
         const pressed = Object.fromEntries(ACTIONS.map(name => [name, this.pending.has(name)]));
         this.pending.clear();
+        // A respawn, teleport, or round reset bumps spawnEpoch. The first
+        // value is adopted as-is. A later change stands unless crouch is held.
+        const epoch = this.movement.getState()?.spawnEpoch;
+        if (epoch !== undefined && epoch !== null) {
+          if (this.spawnEpoch === null) this.spawnEpoch = epoch;
+          else if (epoch !== this.spawnEpoch) {
+            this.spawnEpoch = epoch;
+            if (!held.crouchHold) { this.desiredStance = 'stand'; this.holdStance = null; this.standAfterHold = false; }
+          }
+        }
         // Keyboard Ctrl holds a crouch; controller/Wii C can still long-hold
         // into prone. A stationary Ctrl press never requests a slide.
         this.crouchHeld = held.crouch&&!held.crouchHold ? this.crouchHeld + this.fixedStep : 0;

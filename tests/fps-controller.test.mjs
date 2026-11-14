@@ -263,3 +263,33 @@ test('long frames have bounded work; corrupt or asynchronous movement fails clos
   assert.throws(() => new FPSController({ movement: asynchronous }).advance({}, .01), /synchronously/);
   assert.throws(() => controller.advance({ yawDelta: NaN }, .01), /command/);
 });
+
+test('keyboard crouch releases to stand and keeps asking while a ceiling blocks it', () => {
+  let blocked = true;
+  const movement = adapter(command => ({ stance: command.stance === 'stand' && blocked ? 'crouch' : command.stance }));
+  const controller = new FPSController({ movement });
+  controller.advance({ crouch: true, crouchHold: true, pressed: { crouch: true, crouchHold: true } }, 1 / 120);
+  assert.equal(controller.state.stance, 'crouch');
+  controller.advance({}, 1 / 120);
+  assert.equal(movement.calls.at(-1).command.stance, 'stand');
+  assert.equal(controller.state.stance, 'crouch');
+  controller.advance({}, 1 / 120);
+  assert.equal(movement.calls.at(-1).command.stance, 'stand');
+  blocked = false;
+  assert.equal(controller.advance({}, 1 / 120).state.stance, 'stand');
+});
+
+test('a spawn epoch change stands when crouch is not held', () => {
+  let epoch = 1;
+  const movement = adapter(command => ({ stance: command.stance, spawnEpoch: epoch }));
+  const controller = new FPSController({ movement });
+  controller.advance({ crouchHold: true }, 1 / 120);
+  controller.advance({ crouchHold: true }, 1 / 120);
+  assert.equal(controller.state.stance, 'crouch');
+  epoch = 2;
+  controller.advance({}, 1 / 120);
+  assert.equal(movement.calls.at(-1).command.stance, 'stand');
+  epoch = 3;
+  controller.advance({ crouchHold: true }, 1 / 120);
+  assert.equal(movement.calls.at(-1).command.stance, 'crouch');
+});

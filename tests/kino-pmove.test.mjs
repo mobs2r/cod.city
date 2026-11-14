@@ -595,6 +595,30 @@ test('a stand request is retried after the ceiling, a slide, a dive and a stair'
   assert.equal(s.stance, 'stand', `stood on the tread ${s.position}`);
 });
 
+test('uncrouch stands when a full hull is solid on the floor and on the player body', () => {
+  const floor = boxWorld([FLOOR]);
+  const trace = req => {
+    const full = (req.mins?.[2] ?? 0) <= 0 && (req.maxs?.[2] ?? 0) >= 69;
+    const still = Math.hypot((req.end?.[0] ?? 0) - req.start[0], (req.end?.[1] ?? 0) - req.start[1], (req.end?.[2] ?? 0) - req.start[2]) < 1e-6;
+    if (full && still && (req.mask & 0x2000000)) return { fraction: 0, normal: [0, 0, 1], startSolid: true, allSolid: true, contents: 0x2000000, surfaceFlags: 0 };
+    return floor(req);
+  };
+  const pm = createKinoPmove({ trace, accelerate, clipVelocity: clipVelocityCoD, spawn: { origin: [0, 0, 40], angles: [0, 0, 0] }, constants: PMOVE_ARCADE });
+  let s = pm.step(packet({ stance: 'crouch' }), 1 / 60);
+  assert.equal(s.stance, 'crouch');
+  s = pm.step(packet({ stance: 'stand' }), 1 / 60);
+  assert.equal(s.stance, 'stand');
+  assert.equal(s.eyeHeight, STANCE_HULL.stand.view);
+  const epoch = s.spawnEpoch;
+  pm.noteSpawn(epoch + 1);
+  assert.equal(pm.getState().spawnEpoch, epoch + 1);
+  assert.equal(pm.getState().stance, 'stand');
+  const landed = pm.teleport([20, 0, 40]);
+  assert.ok(Math.abs(landed[2]) < 2, `teleport ${landed}`);
+  assert.ok(pm.getState().spawnEpoch > epoch + 1);
+  assert.equal(pm.getState().stance, 'stand');
+});
+
 test('releasing a keyboard crouch hold stands after a slide; a toggle slide stays crouched', () => {
   const held = new FPSController({ movement: skinned([FLOOR]), fixedStep: 1 / 60 });
   let frame;
