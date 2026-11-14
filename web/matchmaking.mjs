@@ -8,13 +8,18 @@
 //   players: [{ id, name, clan, level, team: 'a'|'b'|null, you, host, role? }], matchId? once starting
 // intents: search({ playlist, profile }), cancel(), leave(), hold(note)
 
+import { noteRemoteCrosshair } from './game/crosshair-sync.mjs';
+
 export const IDLE = Object.freeze({ phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: '', test: false });
 
 export function createMatchmaking({ transport = autoTransport() } = {}) {
   let state = IDLE;
   const listeners = new Set(), relays = new Set(), dedicated = new Set(), recorded = new Set(), announced = new Set();
   const emit = next => { state = Object.freeze({ ...IDLE, ...next }); listeners.forEach(fn => fn(state)); };
-  const connect = current => current.connect(emit, message => relays.forEach(fn => fn(message)), message => dedicated.forEach(fn => fn(message)), message => recorded.forEach(fn => fn(message)), message => announced.forEach(fn => fn(message)));
+  const connect = current => current.connect(emit, message => {
+    if (message?.kind === 'player_info' || message?.kind === 'state') noteRemoteCrosshair(message.from, message.data?.crosshair);
+    relays.forEach(fn => fn(message));
+  }, message => dedicated.forEach(fn => fn(message)), message => recorded.forEach(fn => fn(message)), message => announced.forEach(fn => fn(message)));
   connect(transport);
   return {
     get state() { return state; },

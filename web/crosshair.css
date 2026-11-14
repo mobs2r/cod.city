@@ -7,3 +7,16 @@ html[data-city-crosshair]:not([data-city-crosshair="classic"]) .fps-crosshair{wi
 html[data-city-crosshair]:not([data-city-crosshair="classic"]) .fps-crosshair.ads{width:3px;height:3px;background:#c5deab;border-radius:50%}
 html[data-city-crosshair]:not([data-city-crosshair="classic"]) .fps-crosshair::before,
 html[data-city-crosshair]:not([data-city-crosshair="classic"]) .fps-crosshair::after{display:none}
+html[data-xh-live] .kino-crosshair i,
+html[data-xh-live] .dedicated-reticle i,
+html[data-xh-live] .kino-crosshair::before,
+html[data-xh-live] .kino-crosshair::after,
+html[data-xh-live] .dedicated-reticle::before,
+html[data-xh-live] .dedicated-reticle::after,
+html[data-xh-live] .fps-crosshair::before,
+html[data-xh-live] .fps-crosshair::after{display:none!important}
+html[data-xh-live] .fps-crosshair,
+html[data-xh-live] .fps-crosshair.ads{width:0;height:0;background:none;border-radius:0;opacity:1}
+.kino-crosshair.is-ads.xh-keep,.dedicated-reticle.is-ads.xh-keep,.fps-crosshair.ads.xh-keep{opacity:1}
+.xh-canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.xh-canvas.xh-crisp{image-rendering:pixelated}

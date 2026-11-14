@@ -3,6 +3,7 @@
 // the AI's motion packs. Positions ease toward each snapshot; each clip keeps
 // running locally between snapshots and re-syncs when it drifts.
 import { loadZombieMotion } from './ai/zombie-motion.mjs';
+import { setZombieEyeRoundState } from './zombie-eye-tracers.mjs';
 
 export const KINO_COOP_MODELS = Object.freeze({
   zombie: Object.freeze({ model: 'c_ger_honorguard_body1_zt', heads: Object.freeze(['c_ger_zombie_head1', 'c_ger_zombie_head2', 'c_ger_zombie_head3', 'c_ger_zombie_head4']) }),
@@ -24,7 +25,7 @@ export async function loadKinoCoopMotions(fetcher = fetch) {
 
 export function createKinoSnapshotView({ actors, motions }) {
   const live = new Map(), byLocal = new Map();
-  let round = 0, phase = null;
+  let round = 0, phase = null, roundHint = null;
   function ensure(a) {
     let v = live.get(a.id);
     if (v) return v;
@@ -41,6 +42,7 @@ export function createKinoSnapshotView({ actors, motions }) {
     get round() { return round; }, get phase() { return phase; }, get count() { return live.size; },
     apply(snap) {
       round = snap.round ?? round; phase = snap.phase ?? phase;
+      roundHint = typeof snap.dogs === 'boolean' || typeof snap.quads === 'boolean' ? { dogs: snap.dogs === true, quads: snap.quads === true } : null;
       const seen = new Set();
       for (const a of snap.actors ?? []) {
         if (!Number.isFinite(a.id) || !Array.isArray(a.pos) || a.pos.length !== 3) continue;
@@ -58,12 +60,23 @@ export function createKinoSnapshotView({ actors, motions }) {
       for (const [id, v] of live) if (v.gone > 3) { v.handle?.remove(); if (v.handle) byLocal.delete(v.handle.id); live.delete(id); }
     },
     render(dt) {
+      if (roundHint) setZombieEyeRoundState(roundHint);
+      else {
+        let dogs = 0, quads = 0, other = 0;
+        for (const v of live.values()) {
+          if (v.dead) continue;
+          if (v.kind === 'dog') dogs++;
+          else if (v.kind === 'quad') quads++;
+          else other++;
+        }
+        if (dogs + quads + other) setZombieEyeRoundState({ dogs: dogs > 0 && other === 0, quads: quads > 0 && other === 0 && dogs === 0 });
+      }
       for (const v of live.values()) {
         const h = v.handle; if (!h) continue;
         const k = Math.min(1, dt * 10);
         v.pos = v.pos.map((n, i) => n + (v.target[i] - n) * k);
         let dy = ((v.yawTarget ?? v.yaw) - v.yaw + 540) % 360 - 180; v.yaw += dy * k;
-        h.setTransform(v.pos, v.yaw); h.setVisible(!v.hidden);
+        h.setTransform(v.pos, v.yaw); h.setVisible(!v.hidden); h.setEyeAlive?.(!v.dead);
         const lib = libFor(v.kind); if (!lib || !v.clip) continue;
         const d = lib.duration(v.clip) || 0; v.time += dt;
         if (d > 0) v.time = v.dead ? Math.min(v.time, d) : v.time % d;

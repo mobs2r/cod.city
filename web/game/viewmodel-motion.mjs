@@ -1,4 +1,5 @@
 import { sha256Hex } from '../runtime/slice-loader.mjs';
+import { inferViewmodelActions } from '../runtime/wii-viewmodel.mjs';
 
 const PREFIX = 'viewmodel_colt1911_sw_';
 const identifier = s => typeof s === 'string' && /^[a-z0-9_]{1,140}$/i.test(s);
@@ -67,7 +68,7 @@ export function createMotionSampler(pack, data) {
 // reject these actions and explicitly supply empty/sprint/dive state.
 export function viewmodelActions(pack) {
   const names = new Set(pack.clips.map(c => c.name));
-  return pack.actions ?? (pack.weapon === 'm1911_zm' ? Object.fromEntries([...ACTIONS].map(a => [a, PREFIX + ({ sprint:'sprint_loop', empty_sprint:'empty_sprint_loop' }[a] ?? a) + '_zm']).filter(([,n]) => names.has(n))) : {});
+  return pack.actions ?? (pack.weapon === 'm1911_zm' ? Object.fromEntries([...ACTIONS].map(a => [a, PREFIX + ({ sprint:'sprint_loop', empty_sprint:'empty_sprint_loop' }[a] ?? a) + '_zm']).filter(([,n]) => names.has(n))) : inferViewmodelActions([...names]));
 }
 
 export class WeaponViewmodel {

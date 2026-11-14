@@ -4,7 +4,9 @@ import { splitPlayerParts, configurePlayerColor,firstPersonParts } from './playe
 import { loadPlayerWeapon } from './player-weapon.mjs';
 import { normalizeCustomization } from './customization.mjs';
 import { retargetGloveParts } from './player-gloves.mjs';
-import {retargetPlayerHead,fitHoodedHead} from './player-heads.mjs';
+import {attachRetailHead} from './player-heads.mjs';
+import {configureSkinTone,isSkinSurface} from './game/skin-tone.mjs';
+import {headAllowsSkinTone} from './game/head-models.mjs';
 import {humanEyeCoordinates,configureHumanEyes} from './player-eyes.mjs';
 import { withoutPlayerBackpack, mountPlayerCharm } from './player-backpack.mjs';
 import {configureZombieEyes,zombieEyeMaterial} from './game/zombie-eyes.mjs';
@@ -45,11 +47,11 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     const cosmeticHead=head&&(head.kind==='hat'||head.kind==='hair')?head:null;
     if(head&&!cosmeticHead&&head.id!==entry.id){
       const donor=validatePlayerBundle(JSON.parse(new TextDecoder().decode(await get(head.route,head.sha256))));
-      const donorParts=fitHoodedHead(retargetPlayerHead(THREE,splitPlayerParts(donor).filter(s=>s.part==='skin'||s.part==='eyes'),donor,data),parts);
+      const donorParts=attachRetailHead(THREE,splitPlayerParts(donor).filter(s=>s.part==='skin'||s.part==='eyes'),donor,data,parts,{scale:head.scale,offset:head.offset});
       if(!donorParts.length)throw Error('This character has no separable head');
       const textureIndices=new Map();
       for(const s of donorParts)if(!textureIndices.has(s.textureIndex)){const t=head.textures[s.textureIndex],bitmap=await createImageBitmap(new Blob([await get(t.route,t.sha256)],{type:'image/png'}));bitmaps.push(bitmap);const texture=new THREE.Texture(bitmap);texture.colorSpace=THREE.SRGBColorSpace;texture.flipY=false;texture.needsUpdate=true;textureIndices.set(s.textureIndex,textures.length);textures.push(texture);}
-      parts=[...parts.filter(s=>s.part!=='skin'&&s.part!=='eyes'),...donorParts.map(s=>({...s,textureIndex:textureIndices.get(s.textureIndex)}))];
+      parts=[...parts.filter(s=>s.part!=='skin'&&s.part!=='eyes'),...donorParts.map(s=>({...s,textureIndex:textureIndices.get(s.textureIndex),fromHead:true}))];
     }
     if (gloves && gloves.id !== entry.id && parts.some(p => p.part === 'gloves')) {
       try {
@@ -84,7 +86,8 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
       if(zombieEyeMaterial(s.material??''))configureZombieEyes(THREE,m,normalizeCustomization(appearance).zombieEyeColor);
       const mesh = new THREE.SkinnedMesh(g, m); mesh.bindMode = 'attached'; mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; root.add(mesh);
       mesh.userData.operatorPart=s.part;
-      partMeshes.push({ mesh, part: s.part, color: s.part === 'skin'||humanEyes||zombieEyeMaterial(s.material??'') ? null : configurePlayerColor(THREE, m) });
+      const skinTone=isSkinSurface(s)?configureSkinTone(THREE,m):null;
+      partMeshes.push({ mesh, part: s.part, fromHead:!!s.fromHead, skinTone, color: s.part === 'skin'||humanEyes||zombieEyeMaterial(s.material??'') ? null : configurePlayerColor(THREE, m) });
     }
     if (!worldScene) {
     scene.add(new THREE.HemisphereLight(0xe7efe5, 0x27362f, 2)); const key = new THREE.DirectionalLight(0xffefd7, 2.4); key.position.set(60, -80, 110); scene.add(key);
@@ -107,7 +110,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     const headBone=data.bones.indexOf('j_head');let skinShown=false;
     const placeHead=()=>{if(skinShown)headHolder.matrix.makeTranslation(0,0,52);else if(headBone>=0)headHolder.matrix.multiplyMatrices(bones[headBone].matrix,skeleton.boneInverses[headBone]);headHolder.matrixWorldNeedsUpdate=true;};
     const showBubble=emote=>{if(!bubble)return;if(emote&&emote.elapsed<2)bubble.show(emote.id);else bubble.hide();};
-    const setAppearance = value => { const a = normalizeCustomization(value);charm?.setId(a.charm);eyeGlow?.setColor(a.zombieEyeColor);headPiece?.setTint(a.accessoryColors.hair?.tint); for (const p of partMeshes) { if(skinShown)p.mesh.visible=false;else if(p.part==='hood')p.mesh.visible=!cosmeticHead;else p.mesh.visible=a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a);p.mesh.material.userData?.setZombieEyeColor?.(a.zombieEyeColor); } if(heldWeapon)heldWeapon.root.visible=!skinShown&&!root.userData.emote; };
+    const setAppearance = value => { const a = normalizeCustomization(value);const tintHead=headAllowsSkinTone(a.head, head&&Object.hasOwn(head,'tintSkin')?head.tintSkin:undefined);charm?.setId(a.charm);eyeGlow?.setColor(a.zombieEyeColor);headPiece?.setTint(a.accessoryColors.hair?.tint); for (const p of partMeshes) { if(skinShown)p.mesh.visible=false;else if(p.part==='hood')p.mesh.visible=!cosmeticHead;else p.mesh.visible=a.accessories[p.part] !== false; p.color?.(a.accessoryColors[p.part] ?? a);if(p.skinTone)p.skinTone(p.fromHead&&!tintHead?null:a.skinTone);p.mesh.material.userData?.setZombieEyeColor?.(a.zombieEyeColor); } if(heldWeapon)heldWeapon.root.visible=!skinShown&&!root.userData.emote; };
     const setFocus = area => { focusGloves = area === 'gloves'; };
     const updateHem=(dt,state={})=>{const speed=Math.hypot(state.vel?.[0]??0,state.vel?.[1]??0);for(const {hem,attribute} of hemAnimators){attribute.array.set(hem.step(dt,speed));attribute.needsUpdate=true;}};
     let dissolveActive=false,dustBase=null;
@@ -252,6 +255,7 @@ export async function mountPlayerPreview(canvas, entry, status, isCurrent, appea
     if(cosmeticHead)mountPiece(cosmeticHead,headHolder,{place:cosmeticHead.place,tint:cosmeticHead.tint}).then(piece=>{if(!piece)return;headPiece=piece;headPiece.setTint(normalizeCustomization(appearance).accessoryColors.hair?.tint);setAppearance(appearance);placeHead();}).catch(error=>console.warn('Head cosmetic unavailable',error.message));
     createEmoteBubble(THREE).then(item=>{if(!alive){item.dispose();return;}bubble=item;headHolder.add(item.object);placeHead();}).catch(()=>{});
     return { root,setWeapon,setDissolve,emoteReady:!!emoteMotion,poseEmote:applyEmote, update: seconds => updatePose(start + seconds * 1000), animate(state,dt){const pick=state.ragdoll?{clip:'pb_stand_alert',loop:true}:selectPlayerClip(state);if(pick.clip!==activeClip){activeClip=pick.clip;animationTime=0;}const speed=Math.hypot(state.vel?.[0]??0,state.vel?.[1]??0),nativeSpeed=motion?.clips.get(activeClip)?.speed,rate=nativeSpeed>1&&speed>20?Math.min(2,Math.max(.5,speed/nativeSpeed)):1;animationTime+=Math.max(0,Math.min(.1,dt))*rate;updatePose(start+animationTime*1000,motion?.clips.has(activeClip)?activeClip:'pb_stand_alert',pick.loop);if(state.ragdoll)applyRagdoll(state.ragdoll);applyEmote(state.emote);updateHem(dt,state);},dispose, setAppearance, setFocus,hasHood:originalHasHood,parts: [...new Set(parts.map(p => p.part).concat(cosmeticHead?.kind==='hair'?['hair']:[]))].filter(p => p !== 'skin'), weaponReady: !!heldWeapon, backpackTrianglesRemoved:backpack.removedTriangles, capeBody,
+      posedMatrix(name, target) { const i = data.bones.indexOf(name); return i < 0 ? null : target.copy(bones[i].matrix); },
       attachmentMatrix(name, target) { const i = data.bones.indexOf(name); return i < 0 ? target.identity() : target.multiplyMatrices(bones[i].matrix, skeleton.boneInverses[i]); } };
   } catch (error) { dispose(); throw error; }
 }

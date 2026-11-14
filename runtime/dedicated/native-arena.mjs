@@ -136,7 +136,7 @@ export async function loadDedicatedNativeArena({ root, mapId, mode }) {
         const table = database.findAsset(38, 'mp/zombiemode.csv');
         if (!table) throw Error('Original Zombies starting-points table is absent.');
         const startingPoints = zombieStartingPoints(readNativeStringTable(database.memory, table.address), host.combatants().length, 1);
-        return createDedicatedZombiesSystems({ map, stats: weapons.weapons, aiData, clip, host, traceWorld: r => collision.trace(r), brushModels, startingPoints });
+        return createDedicatedZombiesSystems({ map, stats: weapons.weapons, aiData, clip, host, traceWorld: r => collision.trace(r), brushModels, startingPoints, entities, mapId });
       },
       dispose() { if (disposed) return; disposed = true; database.dispose(); movement.dispose(); },
     };

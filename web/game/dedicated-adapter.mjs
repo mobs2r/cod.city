@@ -5,11 +5,13 @@ import { createKinoRenderer } from './kino-renderer.mjs';
 import {createOperatorBodies} from './operator-bodies.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
 import { partitionSndBrushes } from './snd-brushes.mjs';
+import { isToolModelName, keepBrushVisible } from './tool-brushes.mjs';
+import { createTheaterCurtain, isCurtainStatic } from './kino-curtain.mjs';
 import { integrateGrenade } from './grenade-physics.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { gunAimPrompt, lookAtGun, viewForward } from './gun-drops.mjs';
 import { createGunDropView } from './gun-drop-view.mjs';
-import { viewmodelFov } from './viewmodel-framing.mjs';
+import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
 import { createActorService, loadKinoActorData } from './kino-actors.mjs';
 import { loadMpActorData } from './mp-adapter.mjs';
 import { createKinoSnapshotView, loadKinoCoopMotions, kinoCoopBody } from './kino-coop-view.mjs';
@@ -30,6 +32,8 @@ import { createRemoteInterpolation } from './remote-interpolation.mjs';
 import { createClientPrediction, predictionMovementCommand } from './client-prediction.mjs';
 import { startDedicatedMovement } from './dedicated-predict.mjs';
 import { dedicatedCommand } from './dedicated-client.mjs';
+import { packPlayerColor, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
+import { personalMutes } from './personal-mute.mjs';
 import { commandFor, idleInput } from './dedicated-edges.mjs';
 import { DEDICATED_DT } from './net-clock.mjs';
 import { weaponMoveScale } from './weapon-speed.mjs';
@@ -43,11 +47,12 @@ import { weaponMoveScale } from './weapon-speed.mjs';
 export function createDedicatedAdapter() {
   let client, session, renderer, rigs, shown, shownName, weaponLoading, actors, zombieView, motion, audio, hud, loading, detachWii, gunView;
   const guns = bindGunAudio();
-  let operatorBodies=null, identity=null, killFeed=[];
+  let operatorBodies=null, identity=null, killFeed=[], chosen=packPlayerColor(readStoredPlayerColor(globalThis.localStorage));
   let stats = {}, disposed = false, initializing = false, lastTime = null, lastTick = -1, command = { yaw: 0, pitch: 0, moveX: 0, moveY: 0 }, failure = null, swayBlend = 0;
   let hudView, weaponEvents, unsubscribe, THREE = null;
   const grenadeMeshes = new Map(), predictedGrenades = [];
   const brushes = new Map(), remotes = new Map(), props = new Map(), propLoads = new Map(), sway = createWeaponMovement();
+  let curtain = null;
   const interpolation = createRemoteInterpolation();
   let movementSim = null, predictor = null, previousWire = idleInput();
   const get = async path => { const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw Error('Dedicated presentation asset unavailable: ' + path); return r.json(); };
@@ -154,6 +159,11 @@ export function createDedicatedAdapter() {
       trap.lights.forEach((p, i) => prop(trap.name + ':l' + i, 'zombie_zapper_cagelight_' + trap.light, p.origin, p.angles));
     }
     for (const p of z.throwables) prop('thrown:' + p.id, p.name === 'zombie_cymbal_monkey' ? 'weapon_zombie_monkey_bomb' : p.name === 'claymore_zm' ? 'weapon_claymore_no_legs_zm' : 'weapon_m67_grenade', p.origin, p.angles);
+    if (curtain) {
+      if (z.curtain) curtain.apply(z.curtain);
+      else if (z.power) curtain.catchUp();
+      curtain.present();
+    }
     // Transient thrown instances must not accumulate over a long run.
     const live = new Set(z.throwables.map(p => 'thrown:' + p.id + ':'));
     for (const [id, instance] of props) if (id.startsWith('thrown:') && ![...live].some(prefix => id.startsWith(prefix))) { instance?.remove(); props.delete(id); }
@@ -256,15 +266,31 @@ export function createDedicatedAdapter() {
         } });
       void createOperatorBodies({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>session.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator visual unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
-      await placeNativeStaticModels({ renderer, session, world });
+      const statics = await placeNativeStaticModels({ renderer, session, world, skip: p => zombies && isToolModelName(p.name) && !isCurtainStatic(p), loose: p => zombies && isCurtainStatic(p) });
       checkOpen();
       const vec = text => String(text ?? '0 0 0').split(/\s+/).map(Number);
       const map = zombies ? await get('/build/kino-map.json') : null;
       const rawPlacements = map?.brushEntities ?? entities.entities.filter(e => e.classname === 'script_brushmodel' && /^\*[1-9][0-9]*$/.test(e.model ?? ''));
       const sndSplit = partitionSndBrushes(rawPlacements, { map: snapshot.mapId, gametype: snapshot.mode });
       const kept = new Set(sndSplit.kept);
-      const placements = rawPlacements.filter(e => kept.has(e)).map(e => ({ model: Number(String(e.model).replace('*', '')), origin: Array.isArray(e.origin) ? e.origin : vec(e.origin), angles: Array.isArray(e.angles) ? e.angles : vec(e.angles) }));
-      for (const p of placements) { const brush = renderer.addBrushModel(p.model); brush.setPose(p.origin, p.angles, !p.hidden); brushes.set(p.model, brush); }
+      const placements = rawPlacements.filter(e => kept.has(e)).map(e => ({
+        classname: e.classname ?? 'script_brushmodel', targetname: e.targetname ?? null, noteworthy: e.noteworthy ?? e.script_noteworthy ?? null, script_noteworthy: e.script_noteworthy ?? e.noteworthy ?? null, hidden: !!e.hidden,
+        model: Number(String(e.model).replace('*', '')), origin: Array.isArray(e.origin) ? e.origin.map(Number) : vec(e.origin), angles: Array.isArray(e.angles) ? e.angles.map(Number) : vec(e.angles),
+      }));
+      for (const p of placements) {
+        if (!(p.model > 0 && p.model < world.brushModels.length)) continue;
+        if (!keepBrushVisible(p, { world, map: snapshot.mapId, traceModel: request => session.traceModel(request) })) continue;
+        const brush = renderer.addBrushModel(p.model); brush.setPose(p.origin, p.angles, !p.hidden); brushes.set(p.model, brush);
+      }
+      if (zombies) {
+        const scriptCurtains = entities.entities.filter(e => e.classname === 'script_model' || e.classname === 'misc_model');
+        curtain = createTheaterCurtain({
+          entities: [...placements, ...scriptCurtains], statics: statics.loose ?? [], brushModels: world.brushModels,
+          poseBrush: (model, origin, angles, visible) => brushes.get(model)?.setPose(origin, angles, visible),
+          poseProp: (piece, origin, angles, visible) => prop('curtain:' + piece.key, piece.prop, origin, angles, visible),
+        });
+        curtain.present();
+      }
       const me = client.player;
       movementSim = await startDedicatedMovement({
         zombies, manifest, session, world, entities: entities.entities, mapId: snapshot.mapId, brushEntities: placements,
@@ -278,7 +304,7 @@ export function createDedicatedAdapter() {
         blockReplay: server => !zombies && !!(server.downed || (server.health ?? 1) <= 0),
       });
       checkOpen();
-      actors = createActorService({ THREE, scene: renderer.scene, session, actors: await (zombies ? loadKinoActorData() : loadMpActorData()), makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
+      actors = createActorService({ THREE, scene: renderer.scene, session, actors: await (zombies ? loadKinoActorData() : loadMpActorData()), makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation, eyeTracers: zombies });
       motion = await loadMpPlayerMotion();
       if (zombies) zombieView = createKinoSnapshotView({ actors, motions: await loadKinoCoopMotions() });
       audio = createKinoAudio({ session });
@@ -334,17 +360,20 @@ export function createDedicatedAdapter() {
       const players = (snap?.players ?? []).map(p => {
         const drawn = p.id === you ? p : shownPlayer(p);
         return {
-        id: p.id, name: p.name || 'Player', clan: '', team: p.team, side: zombies ? 'allies' : p.team === 1 ? 'axis' : p.team === 0 ? 'allies' : p.id,
+        id: p.id, name: p.name || 'Player', clan: '', color: unpackPlayerColor(p.pc) ?? (p.id === you ? unpackPlayerColor(chosen) : null), team: p.team, side: zombies ? 'allies' : p.team === 1 ? 'axis' : p.team === 0 ? 'allies' : p.id,
         score: (p.kills ?? 0), kills: p.kills ?? 0, deaths: p.deaths ?? 0,
         alive: (p.health ?? 1) > 0 && p.out !== true, downed: !!drawn.downed || (drawn.health ?? p.health ?? 1) <= 0,
         position: drawn.position, you: p.id === you, friendly: p.id !== you && (zombies || (!ffa && p.team != null && p.team === me?.team)),
         nameStyle: p.nameStyle ?? (p.id === you ? identity?.nameStyle ?? null : null), weapon: p.weapon?.weapon ?? p.weapon ?? '',
+        ...(p.crosshair ? { crosshair: p.crosshair } : {}), ...(p.pc == null ? {} : { pc: p.pc }),
       }; });
       const allies = players.filter(p => p.side === 'allies').reduce((sum, p) => sum + (p.kills || 0), 0);
       const axis = players.filter(p => p.side === 'axis').reduce((sum, p) => sum + (p.kills || 0), 0);
       return { playlist: snap?.mode ?? 'tdm', ffa, clock: '', scores: ffa ? null : [allies, axis], feed: killFeed.filter(entry => entry.until > now), players };
     },
     setCaptured(captured) { if (hud) { hud.querySelector('[data-capture]').hidden = captured; hud.parentElement?.classList.toggle('is-captured', captured); } if (!captured) resetInput(); else audio?.resume(); },
+    setPlayerColor(hex) { chosen = packPlayerColor(hex); client?.setPlayerColor?.(hex); },
+    applyConsole(values, flags) { renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags)); },
     step() {},
     render(frame) {
       if (failure) throw failure;
@@ -354,6 +383,7 @@ export function createDedicatedAdapter() {
       interpolation.observe(snapshot, now);
       client.setViewTick?.(interpolation.renderTick);
       if (snapshot.tick !== lastTick) { lastTick = snapshot.tick; if (snapshot.zombies) applyWorld(snapshot.zombies); }
+      curtain?.step(dt); curtain?.present();
       zombieView?.render(dt); animatePlayers(snapshot, dt); weapon(w.weapon);
       if (shown && shownName === w.weapon && dt > 0) {
         const cues = weaponEvents.consume();
@@ -381,8 +411,10 @@ export function createDedicatedAdapter() {
       const feet = frame.state.position.map((n, i) => n + offset[i]);
       const camera = { ...frame.camera, position: feet.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: viewmodelFov(shownName, swayBlend) };
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
+      const teams = snapshot.mode === 'tdm';
+      const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
       const local={...p,position:feet,velocity:frame.state.velocity,stance:frame.state.stance,sprint:frame.state.sprint,dive:frame.state.dive,yaw:frame.camera.yaw,pitch:frame.camera.pitch};
-      operatorBodies?.step(dt,{...visual(local),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>visual(shownPlayer(other))));
+      operatorBodies?.step(dt,{...visual(local),appearance:wear(identity?.appearance,p.pc??chosen,p.team??0),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>{const shown=visual(shownPlayer(other));const hidden=personalMutes.hidesArt({id:other.id,name:other.name,clan:other.clan||''});return {...shown,...(hidden?{weaponFinish:'standard'}:{}),appearance:wear(null,other.pc,other.team??0)};}));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       try { gunView?.sync(snapshot.gunDrops ?? [], camera); } catch (error) { console.error(error); }
       syncPredictedGrenades(snapshot.grenades, dt, request => session?.trace?.(request));

@@ -40,7 +40,8 @@ export function createBotOperators({ THREE, scene, fetchImpl = fetch, onError = 
       if (disposed) { rig.dispose(); live.delete(bot.id); return; }
       rig.root.name = 'cod-city-bot:' + bot.id;
       rig.root.visible = true;
-      const cape = appearance.cape?.style && appearance.cape.style !== 'none' ? mountLoadoutCape(THREE, rig, appearance.cape.style) : null;
+      if (appearance?.zombie === true || appearance?.kind === 'zombie') rig.root.userData.zombie = true;
+      const cape = !rig.root.userData.zombie && appearance.cape?.style && appearance.cape.style !== 'none' ? mountLoadoutCape(THREE, rig, appearance.cape.style) : null;
       live.set(bot.id, { rig, cape });
     } catch (error) {
       live.delete(bot.id);
@@ -48,7 +49,7 @@ export function createBotOperators({ THREE, scene, fetchImpl = fetch, onError = 
     }
   }
   return {
-    sync(bots, dt) {
+    sync(bots, dt, viewer = null) {
       if (disposed) return;
       time += Math.max(0, Math.min(.1, dt || 0));
       const ids = new Set();
@@ -66,7 +67,7 @@ export function createBotOperators({ THREE, scene, fetchImpl = fetch, onError = 
         if (Array.isArray(pos) && pos.length >= 3) rec.rig.root.position.set(pos[0], pos[1], pos[2]);
         rec.rig.root.rotation.z = (bot.yaw ?? 0) * Math.PI / 180;
         rec.rig.animate({ vel: bot.vel ?? [0, 0, 0], yaw: bot.yaw ?? 0, stance: bot.stance ?? 'stand', ads: !!bot.fire }, dt);
-        rec.cape?.update(time);
+        if (rec.rig.root.visible) rec.cape?.update(time, { viewer });
         bot.handle?.setRendered?.(false);
       }
       for (const [id, rec] of live) if (!ids.has(id) && rec !== 'pending') { rec.cape?.dispose?.(); rec.rig.dispose(); live.delete(id); }

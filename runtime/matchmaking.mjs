@@ -7,8 +7,12 @@ import { randomUUID } from 'node:crypto';
 import { chatText, ownedTokens, relayNameStyle, sameChatTeam } from '../web/game/chat-protocol.mjs';
 import { validPresentationChunk } from '../web/game/match-presentation.mjs';
 import { directorCommand, directorActionResult, directorVoiceSignal } from '../web/game/director-protocol.mjs';
+import { voiceSignal } from '../web/game/voice-protocol.mjs';
 import { validDirectorSnapshotPart } from '../web/game/director-snapshot.mjs';
 import { streakSnapshot, streakHitMessage } from '../web/game/streak-protocol.mjs';
+import { relayPlayerColor } from '../web/game/player-color.mjs';
+import { acceptCrosshairCode } from '../web/game/crosshair-style.mjs';
+import { acceptPlayerLook } from '../web/game/look-sync.mjs';
 
 export const PLAYLISTS = Object.freeze({
   tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
@@ -18,7 +22,7 @@ export const PLAYLISTS = Object.freeze({
   zombies: { id: 'zombies', name: 'Zombies Co-op', teams: false, min: 2, max: 4, coop: 'zombies', map: { id: 'zombie_theater', name: 'Kino der Toten' } },
   survival_coop: { id: 'survival_coop', name: 'Survival Co-op', teams: false, min: 2, max: 2, coop: 'survival' },
 });
-const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit', 'mpstreak', 'mpstreak_hit', 'gun']);
+const LOBBY_COUNTDOWN = 15, TEST_FILL_AFTER = 6, RELAY_KINDS = new Set(['state', 'shot', 'hit', 'damage', 'kill', 'respawn', 'chat', 'map_prop', 'color', 'director_place', 'director_cancel', 'director_result', 'director_budget', 'director_action', 'sector_action', 'director_action_result', 'director_voice', 'voice', 'coop', 'zsnap', 'zhit', 'zresult', 'points', 'mpbots', 'mpbot_event', 'mpbot_hit', 'mpstreak', 'mpstreak_hit', 'gun']);
 // Co-op channel (co-op playlists only): the host relays AI snapshots (zsnap) and
 // awarded points; clients send their shots on actors to the host (zhit);
 // coop carries world events (doors, box, revives, downs) to everyone.
@@ -87,7 +91,53 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       countdown: lobby.countdownEnd ? Math.max(0, Math.ceil((lobby.countdownEnd - now()) / 1000)) : null, map: lobby.map, note: lobby.note, test: lobby.test,
       matchId: lobby.matchId ?? undefined };
   }
-  const publicPlayer = (m, viewer) => ({ id: m.id, name: m.profile.name, clan: m.profile.clan, level: m.profile.level, team: m.team, you: m.id === viewer.id, host: m.host, role: m.role });
+  const publicPlayer = (m, viewer) => {
+    const row = { id: m.id, name: m.profile.name, clan: m.profile.clan, level: m.profile.level, team: m.team, you: m.id === viewer.id, host: m.host, role: m.role };
+    if (!m.bot && Number.isInteger(m.pc)) row.pc = m.pc;
+    if (!m.bot && m.crosshair) row.crosshair = m.crosshair;
+    if (!m.bot && m.st != null) row.st = m.st;
+    if (!m.bot && m.hd && m.hd !== 'outfit') row.hd = m.hd;
+    return row;
+  };
+  function shareCrosshair(client, code) {
+    const accepted = acceptCrosshairCode(code);
+    if (!accepted || client.crosshair === accepted) return;
+    client.crosshair = accepted;
+    client.crosshairOnSnapshot = '';
+    const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null;
+    if (!lobby) { push(client); return; }
+    broadcast(lobby);
+    if (!lobby.matchId) return;
+    for (const member of lobby.members) {
+      if (member === client || member.bot || member.conn.closed) continue;
+      member.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'player_info', data: { crosshair: accepted }, t: now() });
+    }
+  }
+  function relayLook(client, look) {
+    const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null;
+    client.st = look.st;
+    client.hd = look.hd;
+    client.lookKey = `${look.st ?? ''}|${look.hd}`;
+    client.lookAt = now();
+    client.lookPending = null;
+    if (lobby?.matchId) {
+      const data = { st: look.st, hd: look.hd };
+      for (const member of lobby.members) if (member !== client && !member.bot && !member.conn.closed) member.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'player_info', data, t: now() });
+    }
+    if (lobby) broadcast(lobby); else push(client);
+  }
+  function shareLook(client, message) {
+    if (client.bot) return;
+    const look = acceptPlayerLook(message);
+    if (!look) return;
+    const key = `${look.st ?? ''}|${look.hd}`;
+    if (client.lookKey === key && !client.lookPending) return;
+    if (now() - (client.lookAt ?? -Infinity) < 40) { client.lookPending = look; return; }
+    relayLook(client, look);
+  }
+  function flushLooks() {
+    for (const client of clients.values()) if (client.lookPending && now() - (client.lookAt ?? -Infinity) >= 40) relayLook(client, client.lookPending);
+  }
   const push = client => { if (!client.bot && !client.conn.closed) client.conn.send({ type: 'state', ...stateFor(client) }); };
   const broadcast = lobby => lobby.members.forEach(push);
 
@@ -154,6 +204,13 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'map_prop', data: type === 'mannequin' ? { type, id, part } : { type, id }, t: now() });
       return;
     }
+    if (message.kind === 'color') {
+      const pc = relayPlayerColor(message.data);
+      if (pc == null || pc === client.pc || now() - (client.pcAt ?? -Infinity) < 40) return;
+      client.pc = pc; client.pcAt = now();
+      for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'color', data: { pc }, t: now() });
+      return;
+    }
     if (message.kind === 'chat') {
       const text = chatText(message.data.text), channel = message.data.channel;
       if (!text || !['all', 'team'].includes(channel) || now() - (client.chatAt ?? -Infinity) < 700 || client.chatPending) return;
@@ -166,6 +223,18 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         if (nameStyle) data.nameStyle = nameStyle;
         for (const m of lobby.members) if (!m.bot && !m.conn.closed && (channel === 'all' || sameChatTeam(lobby.playlist.id, client, m))) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'chat', data, t: now() });
       }).finally(() => { client.chatPending = false; });
+      return;
+    }
+    if (message.kind === 'voice') {
+      const data = voiceSignal(message.data);
+      if (!data) return;
+      const stamps = client.voiceAt ?? (client.voiceAt = []);
+      while (stamps.length && now() - stamps[0] > 1000) stamps.shift();
+      if (stamps.length >= 160) return;
+      stamps.push(now());
+      const target = lobby.members.find(member => member.id === data.to && member !== client && !member.bot);
+      if (!target || target.conn.closed) return;
+      target.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: 'voice', data, t: now() });
       return;
     }
     if (message.kind === 'director_voice') {
@@ -223,7 +292,21 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       for (const m of targets) if (!m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
       return;
     }
-    const data = JSON.parse(JSON.stringify(message.data, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+    const rawCrosshair = message.kind === 'state' && typeof message.data?.crosshair === 'string' ? message.data.crosshair : '';
+    const data = JSON.parse(JSON.stringify(message.data, (k, v) => k === 'crosshair' && message.kind === 'state' ? undefined : typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+    if (message.kind === 'state' && data && Object.prototype.hasOwnProperty.call(data, 'pc')) {
+      const pc = relayPlayerColor({ pc: data.pc });
+      if (pc == null || pc === client.pc || now() - (client.pcAt ?? -Infinity) < 40) delete data.pc;
+      else { client.pc = pc; client.pcAt = now(); data.pc = pc; }
+    }
+    if (message.kind === 'state' && data) {
+      const sent = acceptCrosshairCode(rawCrosshair);
+      if (sent && sent !== client.crosshair) { client.crosshair = sent; client.crosshairOnSnapshot = ''; }
+      if (client.crosshair && client.crosshair !== client.crosshairOnSnapshot) {
+        data.crosshair = client.crosshair;
+        client.crosshairOnSnapshot = client.crosshair;
+      }
+    }
     // Kill frames are client reports. They are relayed to other players and
     // are not counted toward account XP.
     for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
@@ -359,6 +442,11 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         client.phase = 'searching'; client.searchStart = now(); client.note = ''; push(client);
       } else if (message.type === 'cancel') { if (client.phase === 'searching') { client.phase = 'idle'; push(client); } }
       else if (message.type === 'leave') { leave(client); push(client); }
+      else if (message.type === 'player_info') {
+        const keys = Object.keys(message).filter(key => key !== 'type');
+        if (keys.length && keys.every(key => key === 'st' || key === 'hd')) shareLook(client, message);
+        else if (keys.length === 1 && keys[0] === 'crosshair') shareCrosshair(client, message.crosshair);
+      }
       else if (message.type === 'relay') relay(client, message);
       // players, kick, ban, end, and announce are not socket messages. A client
       // frame cannot apply them; the signed web request is the only path.
@@ -366,6 +454,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     disconnect(conn) { const client = clients.get(conn); if (!client) return; leave(client); clients.delete(conn); },
     // Once per second: search timers, local test fill, lobby countdowns.
     tick() {
+      flushLooks();
       for (const c of clients.values()) {
         if (c.phase !== 'searching') continue;
         if (c.local && !PLAYLISTS[c.playlist.id]?.coop && !PLAYLISTS[c.playlist.id]?.director && testFill(c) && now() - c.searchStart >= TEST_FILL_AFTER * 1000) {

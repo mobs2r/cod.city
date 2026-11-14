@@ -62,11 +62,14 @@ export function createDedicatedHost({ loadArena, standings, serverName = '', now
     },
     message(connection, message) {
       if (closed || closing || !match || !members.has(connection) || connection.closed || !message || message.matchId !== match.id) return false;
-      if (message.type === 'ready' && Object.keys(message).every(k => ['type', 'matchId'].includes(k))) {
+      if (message.type === 'ready' && Object.keys(message).every(k => ['type', 'matchId', 'color'].includes(k))) {
+        if (message.color !== undefined && !match.setColor(members.get(connection), message.color)) return false;
         ready.add(connection);
         if (!started && ready.size === members.size) { started = true; clock = createDedicatedClock(match, { now }); send({ type: 'dedicated_start', matchId: match.id }); }
         return true;
       }
+      if (message.type === 'color' && Object.keys(message).every(k => ['type', 'matchId', 'color'].includes(k))) return match.setColor(members.get(connection), message.color);
+      if (message.type === 'crosshair' && Object.keys(message).every(k => ['type', 'matchId', 'crosshair'].includes(k))) return match.setCrosshair(members.get(connection), message.crosshair);
       if (message.type !== 'input' || !started || Object.keys(message).some(k => !['type', 'matchId', 'input'].includes(k))) return false;
       return match.input(members.get(connection), message.input);
     },

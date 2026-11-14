@@ -11,6 +11,7 @@ import { playerStatRows, zombieRecordRows } from './player-stats.mjs';
 import { mapPickerMarkup, mapPreviewMarkup } from './map-previews.mjs';
 import { menuCaps } from './menu-case.mjs';
 import { pillsMarkup, pillsPoppedText } from './game/zombie-pills.mjs';
+import { bindMuteClicks, muteChipMarkup, personalMutes } from './game/personal-mute.mjs';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const clockText = seconds => { const s = Math.max(0, Math.floor(seconds || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -129,8 +130,9 @@ function overlayMarkup(view) {
 function partyMarkup(view) {
   const { mm, profile, screen } = view;
   // profile.emblem is markup from emblemSVG (customization.mjs), which escapes its own values.
-  const emblem = entry => '<span class="cod-emblem" aria-hidden="true">' + (entry.you && profile.emblem ? profile.emblem : '') + '</span>';
+  const emblem = entry => '<span class="cod-emblem" aria-hidden="true">' + (entry.you && profile.emblem && !personalMutes.hidesArt(entry) ? profile.emblem : '') + '</span>';
   const row = entry => '<li class="' + (entry.you ? 'is-you' : '') + '">' + emblem(entry) + '<span>' + (entry.clan ? '[' + escapeHTML(entry.clan) + '] ' : '') + escapeHTML(entry.name) + '</span>' +
+    (entry.you ? '' : muteChipMarkup(entry)) +
     (entry.role === 'director' ? '<em>Director</em>' : entry.host ? '<em>Host</em>' : '') + '<i class="cod-rank" aria-hidden="true"></i><b>' + entry.level + '</b></li>';
   if (screen === 'local' && view.local) {
     const card = s => '<li class="local-slot' + (s.open ? ' is-open' : '') + '"' + (s.color ? ' style="--slot-color:' + escapeHTML(s.color) + '"' : '') + '><b>P' + (s.slot + 1) + '</b><span>' +
@@ -187,6 +189,7 @@ export function renderCodMenu(root, view, actions) {
   signatures.set(root, sig);
   handlers.set(root, actions);
   mountKeys(root);
+  bindMuteClicks(root);
   const focusedKey = root.contains(root.ownerDocument.activeElement) ? root.ownerDocument.activeElement.closest('[data-key]')?.dataset.key : null;
   const { header, rows, info, raw, blurb, extra = '' } = screenMarkup(view);
   const lines = info.filter(Boolean).map(line => '<p>' + (raw ? line : escapeHTML(line)) + '</p>').join('');

@@ -13,6 +13,9 @@ import { impactStyle } from './feel-presentation.mjs';
 import { createFeelLayer } from './feel-layer.mjs';
 import { createFeelPost } from './feel-post.mjs';
 import { feelListen, noteImpact } from './feel-audio.mjs';
+import { drawableSurface, isToolMaterial, occlusionCullsWorld } from './tool-brushes.mjs';
+import { presentedViewmodelFov } from './viewmodel-framing.mjs';
+import { VIEWMODEL_NEAR, VIEWMODEL_FAR, addViewmodelLights, createViewmodelRoom, tuneViewmodelTree } from './viewmodel-shading.mjs';
 
 const COLOR_MAP = 2695565377; // nameHash of the color map sampler in Wii T5 materials
 // Wii T5 splits blended color maps in two: "~name_c-rgb" (CMPR, alpha 255) on
@@ -88,16 +91,19 @@ function anglesForward([pitch, yaw]) {
 }
 
 // Tool surfaces the retail renderer never shows as color (shadow casters,
-// HDR portals, the extra-camera render target) are skipped. Decal and glass
-// layers get approximate blending until Wii TEV/techset translation exists.
-// Sky portal brushes only select the sky pass. Drawing their colour map as
-// ordinary geometry creates the opaque white slabs around window openings.
-const HIDDEN_MATERIAL = /^wc?\/(shadowcaster|caulk_shadow|hdrportal_(darken|lighten)|extracam_|sky(?:_|\/|$)|global_black$)/;
+// clip, portal, occluder, hint, caulk, nodraw, triggers, HDR portals, the
+// extra-camera render target, sky and the void mask) are skipped. Decal and
+// glass layers get approximate blending until Wii TEV/techset translation
+// exists. Sky portal brushes only select the sky pass. Drawing their colour
+// map as ordinary geometry creates the opaque white slabs around openings.
+// Tool volumes are not visibility gates: occlusionCullsWorld() stays false,
+// so a real wall inside an occluder or portal box still draws. Pop-in was
+// those boxes sitting in the depth buffer.
 const DECAL_MATERIAL = /decal|_dec_|chalk|scrawl|blood|stain|poster|signs|fence|trashpile_blend/;
 const GLASS_MATERIAL = /global_glass/;
 const CHALK_MATERIAL = /chalk|scrawl/;
 export function materialPresentation(name, hasAlpha) {
-  if (HIDDEN_MATERIAL.test(name)) return { hidden: true };
+  if (isToolMaterial(name)) return { hidden: true };
   if (GLASS_MATERIAL.test(name)) return { transparent: true, opacity: .35, depthWrite: false };
   // Chalk/scrawl art is light-on-black without alpha: additive approximates it.
   if (CHALK_MATERIAL.test(name) && !hasAlpha) return { transparent: true, additive: true, depthWrite: false, decal: true };
@@ -223,8 +229,10 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   scene.background = new THREE.Color(clear); scene.fog = new THREE.Fog(clear, outdoor ? 2600 : 1800, outdoor ? 8500 : 6000);
   const ambient = worldspawn?.ambientColor ?? [.57, .61, .65], sun = worldspawn?.sunColor ?? [.82, .76, .67];
   const toSun = worldspawn?.sunDirection ? anglesForward(worldspawn.sunDirection) : [.3, .4, .86];
+  const materialNameOf = new Map((world.materials ?? []).map(material => [material.id, material.name ?? '']));
+  const keepSurface = surface => drawableSurface(surface, materialNameOf.get(surface.materialId) ?? surface.material ?? '');
   const worldBounds = { mins: [Infinity, Infinity, Infinity], maxs: [-Infinity, -Infinity, -Infinity] };
-  for (const surface of world.surfaces) if (surface.bounds?.length === 6) for (let i = 0; i < 3; i++) {
+  for (const surface of world.surfaces) if (keepSurface(surface) && surface.bounds?.length === 6) for (let i = 0; i < 3; i++) {
     worldBounds.mins[i] = Math.min(worldBounds.mins[i], surface.bounds[i]);
     worldBounds.maxs[i] = Math.max(worldBounds.maxs[i], surface.bounds[i + 3]);
   }
@@ -240,7 +248,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   if (outdoor) scene.background.copy(scene.fog.color);
   renderer.toneMappingExposure = look.exposure;
   sunLight.position.set(toSun[0] * 1000, toSun[1] * 1000, toSun[2] * 1000); scene.add(sunLight, sunLight.target);
-  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0, bounds: worldBounds, atmosphere: look.kind, performance: budget.state };
+  const textures = new Map(), stats = { batches: 0, triangles: 0, surfaces: 0, textures: 0, bounds: worldBounds, atmosphere: look.kind, performance: budget.state, occlusionCulled: occlusionCullsWorld() };
   const sideOf = look => {
     const side = authoredSide(look?.state?.cull);
     return side === 'back-side' ? THREE.BackSide : side === 'front-side' ? THREE.FrontSide : THREE.DoubleSide;
@@ -291,7 +299,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   for (const m of world.brushModels ?? []) if (m.index > 0) for (let s = m.surfaceStart; s < m.surfaceStart + m.surfaceCount; s++) localSurface.add(s);
   const hiddenLods = hiddenWorldLodSurfaces(world.lodChains);
   stats.hiddenLodSurfaces = hiddenLods.size;
-  const staticWorld = { ...world, surfaces: world.surfaces.filter(s => !localSurface.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)) };
+  const staticWorld = { ...world, surfaces: world.surfaces.filter(s => !localSurface.has(s.surfaceId) && !hiddenLods.has(s.surfaceId) && keepSurface(s)) };
   function batchMesh(batch) {
     const map = batch.image ? texture(batch.image, batch.samplerState) : null, hasAlpha = !!map?.userData.alpha;
     // Tool surfaces stay hidden by name; everything else uses the original
@@ -368,7 +376,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     if (!model || index === 0) throw new Error(`Unknown original brush model *${index}.`);
     if (!brushSets.has(index)) {
       const ids = new Set(Array.from({ length: model.surfaceCount }, (_, k) => model.surfaceStart + k));
-      const meshes = buildWorldBatches({ ...world, surfaces: world.surfaces.filter(s => ids.has(s.surfaceId) && !hiddenLods.has(s.surfaceId)) }).map(batchMesh).filter(Boolean);
+      const meshes = buildWorldBatches({ ...world, surfaces: world.surfaces.filter(s => ids.has(s.surfaceId) && !hiddenLods.has(s.surfaceId) && keepSurface(s)) }).map(batchMesh).filter(Boolean);
       brushSets.set(index, meshes);
     }
     const group = new THREE.Group(); group.matrixAutoUpdate = false;
@@ -547,17 +555,33 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   }
 
   // Viewmodel pass: separate scene, cleared depth, retail viewmodel axes
-  // (X forward, Y left, Z up) with the camera at the view origin.
-  const viewScene = new THREE.Scene(), viewCamera = new THREE.PerspectiveCamera(50, 1, .5, 200); viewCamera.up.set(0, 0, 1); viewCamera.lookAt(1, 0, 0);
-  viewScene.add(new THREE.HemisphereLight(0xf2ece2, 0x3a342e, 2.1));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-2, 3, 6); viewScene.add(key, key.target);
+  // (X forward, Y left, Z up) with the camera at the view origin. Near/far
+  // stay wide enough that the hands and a lowered sprint pose are not clipped.
+  // tag_view/tag_weapon come from the Wii rig when retail hands are resident;
+  // the mount offset is the hip framing those tags animate around.
+  const viewScene = new THREE.Scene(), viewCamera = new THREE.PerspectiveCamera(50, 1, VIEWMODEL_NEAR, VIEWMODEL_FAR); viewCamera.up.set(0, 0, 1); viewCamera.lookAt(1, 0, 0);
+  addViewmodelLights(THREE, viewScene);
+  let viewEnvironment = null;
+  try {
+    const room = createViewmodelRoom(THREE, renderer);
+    viewEnvironment = room.texture;
+    viewScene.environment = viewEnvironment;
+    resources.push(room);
+  } catch { viewEnvironment = null; }
   const flash = new THREE.PointLight(0xffc070, 0, 60, 2); viewScene.add(flash);
-  // The gun-only rig is authored around its own origin; the original hands
-  // model and tag_view/tag_weapon chain are not decoded yet, so a fixed
-  // presentation offset (forward, right, down in view units) places it.
   const viewmodelMount = new THREE.Group(); viewmodelMount.position.set(...VIEWMODEL_OFFSET); viewScene.add(viewmodelMount);
   const pillMount=new THREE.Group();viewScene.add(pillMount);let pillAmount=0;
-  if (viewmodel?.root) viewmodelMount.add(viewmodel.root);
+  let mountedViewmodel = undefined;
+  const mountViewmodel = root => {
+    const next = root || null;
+    if (next === mountedViewmodel && (next === null || next.parent === viewmodelMount)) return;
+    viewmodelMount.clear();
+    mountedViewmodel = next;
+    if (!next) return;
+    tuneViewmodelTree(next, viewEnvironment);
+    viewmodelMount.add(next);
+  };
+  if (viewmodel?.root) mountViewmodel(viewmodel.root);
   let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now(), emoteCameraActive = false, emoteBlend = 0, lastEmoteCamera = null, emoteOperator = null, firstPersonOperator = null;
   const cameraFrameBasis = { position: null, forward: null };
   let viewPitch = null;
@@ -566,7 +590,10 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   const emotePosition = new THREE.Vector3(), emoteDirection = new THREE.Vector3();
   const muzzleGlow=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xffd887,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
   viewScene.add(muzzleGlow);resources.push(muzzleGlow.geometry,muzzleGlow.material);muzzleGlow.visible=false;
-  const flashPoint=new THREE.Vector3();
+  const flashPoint=new THREE.Vector3(), lookTarget = new THREE.Vector3();
+  const placedMotion = [0, 0, 0], placedOffset = [0, 0, 0];
+  const basisPos = [0, 0, 0], basisFwd = [0, 0, 0], listenPos = [0, 0, 0], listenFwd = [0, 0, 0];
+  const perfSample = { targetFps: 60, averageMs: 0, estimatedFps: 0, pixelRatio: 1, minRatio: 0, maxRatio: 0, frames: 0, drawCalls: 0, submittedTriangles: 0, renderCpuMs: 0 };
   const overhead = new THREE.OrthographicCamera(-1000, 1000, 1000, -1000, 1, 20000); overhead.up.set(0, 1, 0);
   const cutaway = new THREE.Plane(new THREE.Vector3(0, 0, -1), 110);
   const verticalFov = (horizontalDeg4x3, aspect) => 2 * Math.atan(Math.tan(horizontalDeg4x3 * Math.PI / 360) / (4 / 3)) * 180 / Math.PI;
@@ -579,15 +606,16 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
     setViewmodelOffset(x, y, z) { viewmodelMount.position.set(x, y, z); },
     setPresentation(next = {}) { Object.assign(presentation, next); if (next.offset) presentation.offset = next.offset.slice(); },
     setViewmodelMotion({ offset, angles }) {
-      const extra = presentation.offset ?? [0, 0, 0];
-      const placed = VIEWMODEL_OFFSET.map((n, i) => n + offset[i] + (extra[i] ?? 0) - (i === 2 ? pillAmount * 13 : 0));
-      if (!presentation.rightHand) placed[1] *= -1;
-      viewmodelMount.position.set(...placed);
+      const extra = presentation.offset ?? placedOffset;
+      for (let i = 0; i < 3; i++) placedMotion[i] = VIEWMODEL_OFFSET[i] + offset[i] + (extra[i] ?? 0) - (i === 2 ? pillAmount * 13 : 0);
+      if (!presentation.rightHand) placedMotion[1] *= -1;
+      viewmodelMount.position.set(placedMotion[0], placedMotion[1], placedMotion[2]);
       viewmodelMount.rotation.set(...angles, 'ZYX');
+      viewmodelMount.scale.set(1, presentation.rightHand ? 1 : -1, 1);
       viewPitch = viewmodelMount.rotation.y;
     },
     setPillPresentation(palm,amount,color){pillAmount=amount;const root=palm?.root;if(pillMount.children[0]!==root){pillMount.clear();if(root)pillMount.add(root);}palm?.update(amount,color);},
-    setViewmodel(root) { viewmodelMount.clear(); if (root) viewmodelMount.add(root); },
+    setViewmodel(root) { mountViewmodel(root); },
     setWeaponHidden(hidden){viewmodelMount.visible=!hidden;emoteCameraActive=!!hidden;},
     muzzleFlash(weapon = '', shot = null) {
       const feel = currentFeel();
@@ -638,7 +666,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
         });
         renderer.toneMappingExposure = appliedBright ? Math.max(2.4, (baseExposure ?? 1) * 2.5) : (baseExposure ?? 1);
       }
-      viewCamera.fov = verticalFov(presentation.viewmodelFov ?? cameraFrame.viewmodelFov ?? 65, camera.aspect); viewCamera.updateProjectionMatrix();
+      viewCamera.fov = verticalFov(presentedViewmodelFov(presentation.viewmodelFov, cameraFrame.viewmodelFov), camera.aspect); viewCamera.updateProjectionMatrix();
       const [x, y, z] = cameraFrame.position, f = cameraFrame.forward;
       camera.up.set(...(cameraFrame.up ?? UP));
       if (!emoteOperator?.parent) emoteOperator = scene.getObjectByName('cod-city-operator:local-emote');
@@ -655,14 +683,18 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       if (pose && emoteBlend > .001) camera.position.lerp(emotePosition.fromArray(pose.position), emoteBlend);
       const direction = emoteDirection.fromArray(f);
       if (pose && emoteBlend > .001) direction.lerp(emotePosition.fromArray(pose.forward), emoteBlend).normalize();
-      camera.lookAt(camera.position.clone().add(direction));
-      cameraFrameBasis.position = [x, y, z];
-      cameraFrameBasis.forward = [f[0], f[1], f[2]];
+      camera.lookAt(lookTarget.copy(camera.position).add(direction));
+      basisPos[0] = x; basisPos[1] = y; basisPos[2] = z;
+      basisFwd[0] = f[0]; basisFwd[1] = f[1]; basisFwd[2] = f[2];
+      cameraFrameBasis.position = basisPos;
+      cameraFrameBasis.forward = basisFwd;
       feelLayer.noteBasis(cameraFrameBasis.position, cameraFrameBasis.forward);
       feelLayer.decay(dt);
       const feel = currentFeel();
       if (feel.camkick && emoteBlend < 0.2 && feelLayer.kick.cam > 0.00005) camera.rotateX(feelLayer.kick.cam);
-      feelListen([x, y, z], [direction.x, direction.y, direction.z]);
+      listenPos[0] = x; listenPos[1] = y; listenPos[2] = z;
+      listenFwd[0] = direction.x; listenFwd[1] = direction.y; listenFwd[2] = direction.z;
+      feelListen(listenPos, listenFwd);
       if (skybox) skybox.position.copy(camera.position);
       feelLayer.update(dt);
       for (let i = sparks.length - 1; i >= 0; i--) {
@@ -705,7 +737,11 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       if (!feelPost.present(drawWorld, { feel, elapsed })) { feelPost.direct(); drawWorld(); }
       if (transition) { operator.visible = originalFull; if (firstPersonOperator) firstPersonOperator.visible = originalLegs; }
       stats.feel = { tier: feel.tier, post: feel.post, bloom: feel.bloom, aa: feel.aa, fallback: feelPost.fallback };
-      stats.performance = { ...budget.state, drawCalls: renderer.info.render.calls, submittedTriangles: renderer.info.render.triangles, renderCpuMs: performance.now() - now };
+      const budgetState = budget.state;
+      perfSample.targetFps = budgetState.targetFps; perfSample.averageMs = budgetState.averageMs; perfSample.estimatedFps = budgetState.estimatedFps;
+      perfSample.pixelRatio = budgetState.pixelRatio; perfSample.minRatio = budgetState.minRatio; perfSample.maxRatio = budgetState.maxRatio; perfSample.frames = budgetState.frames;
+      perfSample.drawCalls = renderer.info.render.calls; perfSample.submittedTriangles = renderer.info.render.triangles; perfSample.renderCpuMs = performance.now() - now;
+      stats.performance = perfSample;
     },
     dispose() { for (const s of sparks) { s.material.dispose(); s.userData.release?.(); } for (const mark of marks) mark.userData.release?.(); for (const sprite of [muzzleSprite, smokeSprite]) { sprite?.material.dispose(); sprite?.userData.release?.(); } feelLayer.dispose(); feelPost.dispose(); resources.forEach(r => r.dispose()); renderer.dispose(); },
   };

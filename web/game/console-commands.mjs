@@ -1,3 +1,6 @@
+import { acceptHeadId } from './head-models.mjs';
+import { skinToneHex } from './skin-tone.mjs';
+import { ZOMBIE_EYE_COLOR } from './zombie-eyes.mjs';
 // Console commands and the extra cvars. Cheat commands need sv_cheats or an
 // admin. Server and match commands need the host or an admin. A public match
 // never grants either to a normal player. Nothing here copies Source.
@@ -16,12 +19,47 @@ export const EXTRA_CVARS = Object.freeze([
   { name: 'cl_crosshairthickness', kind: 'float', min: 0.5, max: 6, fallback: 1, help: 'Crosshair thickness.' },
   { name: 'cl_crosshairalpha', kind: 'float', min: 0, max: 1, fallback: 0.9, help: 'Crosshair opacity.' },
   { name: 'cl_crosshairdot', kind: 'bool', fallback: 0, help: 'Draw a center dot.' },
-  { name: 'cl_crosshairstyle', kind: 'int', min: 0, max: 4, fallback: 0, help: 'Crosshair style. 0 is the default dynamic-off classic.' },
-  { name: 'cl_crosshaircolor_r', kind: 'int', min: 0, max: 255, fallback: 245, help: 'Crosshair red.' },
-  { name: 'cl_crosshaircolor_g', kind: 'int', min: 0, max: 255, fallback: 240, help: 'Crosshair green.' },
-  { name: 'cl_crosshaircolor_b', kind: 'int', min: 0, max: 255, fallback: 228, help: 'Crosshair blue.' },
+  { name: 'cl_crosshairstyle', kind: 'int', min: 0, max: 4, fallback: 0, help: '0 static default, 1 static, 2 classic, 3 dynamic (cosmetic only), 4 built-in image.' },
+  { name: 'cl_crosshaircolor_r', kind: 'int', min: 0, max: 255, fallback: 245, help: 'Crosshair red. Used when cl_crosshaircolor is 5.' },
+  { name: 'cl_crosshaircolor_g', kind: 'int', min: 0, max: 255, fallback: 240, help: 'Crosshair green. Used when cl_crosshaircolor is 5.' },
+  { name: 'cl_crosshaircolor_b', kind: 'int', min: 0, max: 255, fallback: 228, help: 'Crosshair blue. Used when cl_crosshaircolor is 5.' },
+  { name: 'cl_crosshair_t', kind: 'bool', fallback: 0, help: 'T-shape. Hides the top line.' },
+  { name: 'cl_crosshair_drawoutline', kind: 'bool', fallback: 0, help: 'Draw a black outline around the crosshair.' },
+  { name: 'cl_crosshair_outlinethickness', kind: 'float', min: 0.5, max: 3, fallback: 1, help: 'Outline thickness.' },
+  { name: 'cl_crosshaircolor', kind: 'int', min: 0, max: 5, fallback: 5, help: '0 red, 1 green, 2 yellow, 3 blue, 4 cyan, 5 custom RGB.' },
+  { name: 'cl_crosshairusealpha', kind: 'bool', fallback: 1, help: 'Use cl_crosshairalpha. 0 draws the crosshair solid.' },
+  { name: 'cl_crosshairgap_useweaponvalue', kind: 'bool', fallback: 0, help: 'Add a fixed cosmetic gap per weapon class. Off by default. Does not change accuracy.' },
+  { name: 'cl_crosshair_recoil', kind: 'bool', fallback: 0, help: 'Brief cosmetic gap kick when a shot fires. Off by default. Does not change accuracy.' },
+  { name: 'cl_crosshair_sniper_width', kind: 'float', min: 0, max: 5, fallback: 0, help: 'Scope-line thickness while aiming a sniper. 0 keeps the normal crosshair rules.' },
+  { name: 'cl_crosshair_friendly_warning', kind: 'bool', fallback: 0, help: 'Tint the crosshair when a friendly is under it.' },
+  { name: 'cl_crosshair_hideads', kind: 'bool', fallback: 1, help: 'Hide the crosshair while aiming down sights.' },
+  { name: 'cl_crosshair_split', kind: 'bool', fallback: 0, help: 'Use per-line length and offset instead of size and gap.' },
+  { name: 'cl_crosshair_length_top', kind: 'float', min: 0, max: 30, fallback: 5, help: 'Top line length when cl_crosshair_split is 1.' },
+  { name: 'cl_crosshair_length_bottom', kind: 'float', min: 0, max: 30, fallback: 5, help: 'Bottom line length when cl_crosshair_split is 1.' },
+  { name: 'cl_crosshair_length_left', kind: 'float', min: 0, max: 30, fallback: 5, help: 'Left line length when cl_crosshair_split is 1.' },
+  { name: 'cl_crosshair_length_right', kind: 'float', min: 0, max: 30, fallback: 5, help: 'Right line length when cl_crosshair_split is 1.' },
+  { name: 'cl_crosshair_offset_top', kind: 'float', min: -20, max: 30, fallback: 1, help: 'Top line offset when cl_crosshair_split is 1.' },
+  { name: 'cl_crosshair_offset_bottom', kind: 'float', min: -20, max: 30, fallback: 1, help: 'Bottom line offset when cl_crosshair_split is 1.' },
+  { name: 'cl_crosshair_offset_left', kind: 'float', min: -20, max: 30, fallback: 1, help: 'Left line offset when cl_crosshair_split is 1.' },
+  { name: 'cl_crosshair_offset_right', kind: 'float', min: -20, max: 30, fallback: 1, help: 'Right line offset when cl_crosshair_split is 1.' },
+  { name: 'cl_crosshair_dotsize', kind: 'float', min: 0.5, max: 8, fallback: 2, help: 'Centre dot size.' },
+  { name: 'cl_crosshair_dotshape', kind: 'int', min: 0, max: 3, fallback: 0, help: '0 square, 1 circle, 2 diamond, 3 plus.' },
+  { name: 'cl_crosshair_circle', kind: 'bool', fallback: 0, help: 'Draw a circle around the centre.' },
+  { name: 'cl_crosshair_circleradius', kind: 'int', min: 0, max: 40, fallback: 12, help: 'Circle radius in pixels.' },
+  { name: 'cl_crosshair_circlethickness', kind: 'float', min: 0.5, max: 8, fallback: 1, help: 'Circle thickness.' },
+  { name: 'cl_crosshair_rotation', kind: 'int', min: 0, max: 359, fallback: 0, help: 'Rotation in degrees.' },
+  { name: 'cl_crosshair_shape', kind: 'int', min: 0, max: 40, fallback: 0, help: 'Built-in shape index. 0 is the procedural cross. Used when style is 4.' },
+  { name: 'cl_crosshair_hit', kind: 'int', min: 0, max: 2, fallback: 0, help: 'Hit reaction. 0 off, 1 flash colour, 2 brief expand.' },
+  { name: 'cl_crosshair_hit_r', kind: 'int', min: 0, max: 255, fallback: 255, help: 'Hit flash red.' },
+  { name: 'cl_crosshair_hit_g', kind: 'int', min: 0, max: 255, fallback: 64, help: 'Hit flash green.' },
+  { name: 'cl_crosshair_hit_b', kind: 'int', min: 0, max: 255, fallback: 64, help: 'Hit flash blue.' },
+  { name: 'cl_crosshair_kill', kind: 'int', min: 0, max: 2, fallback: 0, help: 'Kill reaction. 0 off, 1 flash, 2 brief expand.' },
+  { name: 'cl_crosshair_rainbow', kind: 'bool', fallback: 0, help: 'Cycle the crosshair hue. Cosmetic.' },
+  { name: 'cl_crosshair_pulse', kind: 'bool', fallback: 0, help: 'Gently pulse the crosshair scale. Cosmetic.' },
   { name: 'cl_draw_only_deathnotices', kind: 'bool', fallback: 0, help: 'Hide the HUD except the kill feed.' },
   { name: 'cl_hud_color', kind: 'int', min: 0, max: 10, fallback: 0, help: 'HUD tint index. 0 is the default green.' },
+  { name: 'cl_playercolor', kind: 'color', fallback: '', help: 'Player colour. Hex (#rrggbb) or three 0-1 channels, like GMod. Empty clears it. cl_color is the same cvar.' },
+  { name: 'cl_color', kind: 'color', fallback: '', help: 'Player colour. Alias of cl_playercolor. Hex (#rrggbb) or three 0-1 channels.' },
   { name: 'sv_cheats', kind: 'bool', fallback: 0, gate: 'cheats-switch', help: 'Allow cheat commands. Forced off for normal players in a public match.' },
   { name: 'sv_gravity', kind: 'float', min: 100, max: 2000, fallback: 800, gate: 'server', help: 'Gravity in units per second squared. Local and host matches.' },
   { name: 'sv_accelerate', kind: 'float', min: 1, max: 50, fallback: 15, gate: 'server', help: 'Ground acceleration. Local and host matches.' },
@@ -45,10 +83,29 @@ export const EXTRA_CVARS = Object.freeze([
   { name: 'mp_buy_anywhere', kind: 'bool', fallback: 0, gate: 'server', help: 'Buy-anywhere flag. This ruleset has no buy menu, so the value is stored only.' },
   { name: 'bot_difficulty', kind: 'int', min: 0, max: 3, fallback: 1, gate: 'server', help: 'Bot difficulty index: 0 recruit, 1 regular, 2 hardened, 3 mixed.' },
   { name: 'bot_quota', kind: 'int', min: 0, max: 18, fallback: 0, gate: 'server', help: 'Bot fill count for a host that is running bots. 0 leaves the lobby size.' },
+  { name: 'cl_skintone', kind: 'text', fallback: '', help: 'Bare-skin tint. Hex, a preset name, or a 24-bit colour. Empty or default restores the texture. 0 is black.', normalize(value) {
+    if (value == null || value === '') return '';
+    const hex = skinToneHex(value);
+    if (hex === undefined) return undefined;
+    return hex ?? '';
+  } },
+  { name: 'cl_zombie_eyeglow', kind: 'bool', fallback: 1, help: 'Glowing zombie eyes and the short light trails behind them. 0 hides both.' },
+  { name: 'cl_zombie_eyeglow_color', kind: 'color', fallback: ZOMBIE_EYE_COLOR, help: 'Zombie eye colour. Hex (#rrggbb) or three 0-1 channels. Empty uses the same mint as the eye meshes. Zombies, hellhounds, and quads share it.' },
+  { name: 'cl_zombie_eyeglow_trail', kind: 'float', min: 0, max: 1, fallback: 0.3, help: 'Eye trail length in seconds. 0 hides the trail. 0.3 is a short streak.' },
+  { name: 'cl_head', kind: 'text', fallback: 'outfit', help: 'Head model id from the loaded game data. outfit restores the operative.', normalize(value) {
+    const text = String(value ?? '').trim().toLowerCase();
+    if (!text || text === 'default' || text === 'outfit') return 'outfit';
+    return acceptHeadId(text) ?? undefined;
+  } },
+  { name: 'voice_enable', kind: 'bool', fallback: 1, help: 'Proximity voice. 0 releases the microphone. Teammates hear radio anywhere; enemies hear you only up close. Talk key is K (+voicerecord).' },
+  { name: 'voice_scale', kind: 'float', min: 0, max: 1, fallback: 1, help: 'Voice volume. 0 is silent, 1 is full.' },
+  { name: 'voice_proximity_range', kind: 'float', min: 64, max: 4096, fallback: 900, help: 'Map units where enemies hear your raw voice. Teammates stay on the radio at any range.' },
+  { name: 'voice_squelch', kind: 'bool', fallback: 1, help: 'Quiet radio click when a voice starts or stops. 0 disables the click.' },
 ]);
 
 const COMMANDS = Object.freeze([
-  ['bind', 'any', 'bind <key> <action> — bind a keyboard code to a player action.'],
+  ['bind', 'any', 'bind <key> <action> — bind a keyboard code. +menu holds the context menu. +voicerecord holds the microphone. A letter such as k is KeyK.'],
+  ['+menu', 'any', '+menu — hold the context menu. -menu closes it. bind <key> +menu rebinds the hold. Default key is M.'],
   ['unbind', 'any', 'unbind <action> — clear the keyboard bind for an action.'],
   ['alias', 'any', 'alias <name> <commands> — name a script. exec <name> runs it. No files.'],
   ['exec', 'any', 'exec <alias> — run a named alias. Browser consoles have no cfg files.'],
@@ -81,6 +138,10 @@ const COMMANDS = Object.freeze([
   ['bot_stop', 'server', 'bot_stop — remove the bots.'],
   ['ent_fire', 'cheat', 'ent_fire <target> [action] — debug-fire a named map entity. Cheat.'],
   ['ent_text', 'cheat', 'ent_text — list named entities near you. Cheat.'],
+  ['crosshair_export', 'any', 'crosshair_export — print the crosshair share code.'],
+  ['crosshair_import', 'any', 'crosshair_import <code> — apply a CX1- share code or cl_crosshair commands. Keeps the previous one for crosshair_undo.'],
+  ['crosshair_copy', 'any', 'crosshair_copy <name|#id> — copy that player\'s crosshair. Bots have no code.'],
+  ['crosshair_undo', 'any', 'crosshair_undo — restore the crosshair from before the last import or copy.'],
 ]);
 
 const BY_COMMAND = new Map(COMMANDS.map(row => [row[0], { name: row[0], gate: row[1], help: row[2] }]));
@@ -212,6 +273,17 @@ export function handleConsoleCommand(state, line, context = {}) {
   if (command === 'ent_fire' || command === 'ent_text') {
     if (command === 'ent_fire' && !rest[0]) return { lines: [{ cls: 'error', text: 'ent_fire <target> [action]' }], changed: false };
     return { lines: [{ cls: 'echo', text: command }], changed: false, effect: { type: 'practice', name: command, arg } };
+  }
+  if (command === 'crosshair_export') return { lines: [], changed: false, effect: { type: 'crosshair_export' } };
+  if (command === 'crosshair_undo') return { lines: [], changed: false, effect: { type: 'crosshair_undo' } };
+  if (command === 'crosshair_import') {
+    const body = arg.replace(/^"(.*)"$/, '$1').trim();
+    if (!body) return { lines: [{ cls: 'error', text: 'crosshair_import <code>' }], changed: false };
+    return { lines: [], changed: false, effect: { type: 'crosshair_import', text: body } };
+  }
+  if (command === 'crosshair_copy') {
+    if (!arg) return { lines: [{ cls: 'error', text: 'crosshair_copy <name or #id>' }], changed: false };
+    return { lines: [], changed: false, effect: { type: 'crosshair_copy', query: arg.replace(/^"(.*)"$/, '$1') } };
   }
   if (command === 'incrementvar') {
     return { lines: [], changed: false, increment: { name: rest[0]?.toLowerCase(), min: Number(rest[1]), max: Number(rest[2]), delta: Number(rest[3]) } };

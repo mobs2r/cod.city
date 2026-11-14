@@ -30,8 +30,8 @@ export function placeNativeSkybox({ renderer, session, worldspawn }) {
   }
 }
 
-export async function placeNativeStaticModels({ renderer, session, world, loose = null }) {
-  const placements = world.staticModels ?? [], models = new Map(), failed = new Map(), instances = [], batches = [], dynamic = [], immutable = new Map();
+export async function placeNativeStaticModels({ renderer, session, world, loose = null, skip = null }) {
+  const placements = (world.staticModels ?? []).filter(placement => !skip?.(placement)), models = new Map(), failed = new Map(), instances = [], batches = [], dynamic = [], immutable = new Map();
   // Stream independent model ranges concurrently, but keep native bindings and
   // renderer placement in authored order. A small cap avoids a burst of large
   // XModel requests and peak-memory spikes on high-detail maps.

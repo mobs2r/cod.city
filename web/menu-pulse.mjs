@@ -11,7 +11,7 @@ export const MENU_TIPS = Object.freeze([
   'On a gamepad, the D-pad moves and the face button confirms.',
   'Hold B in a match to open the emote wheel.',
   'The character screen turns your operative and plays an emote from the wheel.',
-  'Ambience stays off until you turn it on.',
+  'Back leaves a channel and returns to the shelf.',
   'Illicit / cod.city',
 ]);
 

@@ -45,10 +45,69 @@ Gates:
 `cl_righthand`, `r_drawviewmodel`, `cl_crosshair`, `cl_crosshairsize`, `cl_crosshairgap`,
 `cl_crosshairthickness`, `cl_crosshairalpha`, `cl_crosshairdot`, `cl_crosshairstyle`,
 `cl_crosshaircolor_r`, `cl_crosshaircolor_g`, `cl_crosshaircolor_b`,
-`cl_draw_only_deathnotices`, `cl_hud_color`.
+`cl_draw_only_deathnotices`, `cl_hud_color`, `cl_playercolor` / `cl_color`, `cl_skintone`, `cl_head`.
 
-The crosshair cvars restyle the bars only when they leave the defaults, so the
-stock crosshair stays put.
+`cl_skintone` tints bare skin (a hex colour, a preset name, or a 24-bit integer). Empty or `default` restores the texture. `0` is black. `cl_head` selects a loaded head model id. `outfit` restores the operative.
+
+`cl_playercolor` (alias `cl_color`) is the player colour: `#rrggbb` or three 0–1 channels, the same shape as GMod's `cl_playercolor`. Empty clears it. The match sends it on join and when it changes.
+
+## Crosshair (everyone)
+
+The stock bars stay the default. Style `0` is that static cross. Style `3`
+(dynamic) and `cl_crosshair_recoil` only nudge the drawing while you fire.
+`cl_crosshairgap_useweaponvalue` adds a fixed cosmetic gap per weapon class.
+None of those change where shots land, and hip fire stays accurate. Aiming
+down sights is still only a marginal accuracy change. The crosshair never
+stands in for spread or bloom.
+
+`cl_crosshair` shows or hides it. `cl_crosshairstyle` is `0` static default,
+`1` static, `2` classic, `3` dynamic (cosmetic), `4` built-in image.
+`cl_crosshairsize` (0–20, default 5), `cl_crosshairgap` (−10–20, default 1),
+`cl_crosshairthickness` (0.5–6, default 1), `cl_crosshairdot`,
+`cl_crosshair_t`, `cl_crosshair_drawoutline`, `cl_crosshair_outlinethickness`,
+`cl_crosshaircolor` (`0` red, `1` green, `2` yellow, `3` blue, `4` cyan,
+`5` custom), `cl_crosshaircolor_r`, `cl_crosshaircolor_g`, `cl_crosshaircolor_b`,
+`cl_crosshairalpha` (0–1), `cl_crosshairusealpha`,
+`cl_crosshairgap_useweaponvalue`, `cl_crosshair_recoil`,
+`cl_crosshair_sniper_width`, `cl_crosshair_friendly_warning`,
+`cl_crosshair_hideads` (default 1), `cl_crosshair_split` plus
+`cl_crosshair_length_top`, `cl_crosshair_length_bottom`, `cl_crosshair_length_left`,
+`cl_crosshair_length_right`, `cl_crosshair_offset_top`, `cl_crosshair_offset_bottom`,
+`cl_crosshair_offset_left`, `cl_crosshair_offset_right`,
+`cl_crosshair_dotsize`, `cl_crosshair_dotshape` (`0` square, `1` circle,
+`2` diamond, `3` plus), `cl_crosshair_circle`, `cl_crosshair_circleradius`,
+`cl_crosshair_circlethickness`, `cl_crosshair_rotation`, `cl_crosshair_shape`,
+`cl_crosshair_hit` and `cl_crosshair_kill` (`0` off, `1` flash, `2` expand),
+`cl_crosshair_hit_r`, `cl_crosshair_hit_g`, `cl_crosshair_hit_b`,
+`cl_crosshair_rainbow`, `cl_crosshair_pulse`.
+
+Per-weapon profiles for rifle, SMG, sniper, shotgun and pistol live in the
+same local settings as the cvars. There is no crosshair table. The Character
+editor's Crosshair tab previews the look on a light or dark field.
+
+Share codes start with `CX1-` and use the letters `A–Z` and the digits `2–7`.
+A code is at most 164 characters. The server accepts one only when the length
+and charset match and the code parses and re-encodes to the same text.
+Anything else is ignored. The code is sent on join and again only when it
+changes, on `{ "type": "player_info", "crosshair": "CX1-…" }`. Both the
+dedicated server and the peer lobby keep it beside the colour field `pc`:
+player info carries `crosshair` and `pc`, and match snapshots carry both
+once each is set. A movement snapshot includes `crosshair` only on the
+frame where it changes, the same way `pc` repeats are stripped. Bots have
+neither field.
+
+`crosshair_export` prints your code. `crosshair_import <code>` applies a
+`CX1-` code, or a pasted list of `cl_crosshair…` commands (a command list
+clears weapon profiles). `crosshair_copy <name|#id>` copies another player's
+code. `crosshair_undo` restores the crosshair from before the last import or
+copy. On the scoreboard, every other human row has Copy crosshair. It
+previews their crosshair, applies it after confirmation, keeps yours for
+undo, and can copy the code. Click, d-pad / A / B, and the Wii pointer all
+reach it.
+
+Presets in the editor: Default (the current bars), Classic CS, Dot,
+Cross + dot, Circle, Tight green, Cyan gap, T-shape. The Kenney shapes stay
+on the built-in image grid.
 
 ## Connection (everyone)
 

@@ -68,7 +68,7 @@ export function createDedicatedHud(hud, { now = () => performance.now() } = {}) 
     <section class="dedicated-ammo" aria-label="Weapon and ammunition"><small data-weapon></small><div><strong data-clip></strong><span class="dedicated-reserve">/ <b data-stock></b></span></div><small data-offhand></small></section>
     <div class="dedicated-hint" hidden><span data-hint></span><div class="dedicated-revive" hidden><i></i></div></div>
     <section class="dedicated-result" role="status" hidden><small>AFTER ACTION REPORT</small><h2 data-result-title></h2><p data-result-summary></p><small data-verification></small><span>Esc to release controls · Back to return to the menu</span></section>
-    <div class="dedicated-capture" data-capture><small>READY WHEN YOU ARE</small><b>Click to play</b><span>WASD move · Shift sprint · Right mouse aim<br>R reload · E use · F flashlight · G drop gun · C grenade · T monkey · 4 Claymore<br>Space jump / mantle · Ctrl crouch · Sprint + Ctrl slide · Sprint + Z dive<br>Y all chat · U team chat · Esc pause</span><div><button data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode>Pointer aim</label></div><span data-wii-status></span></div>`;
+    <div class="dedicated-capture" data-capture><small>READY WHEN YOU ARE</small><b>Click to play</b><span>WASD move · Shift sprint · Right mouse aim<br>R reload · E use · F flashlight · G drop gun · C grenade · T monkey · 4 Claymore<br>Space jump / mantle · Ctrl crouch · Sprint + Ctrl slide · Sprint + Z dive<br>Y all chat · U team chat · K voice · Esc pause</span><div><button data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode>Pointer aim</label></div><span data-wii-status></span></div>`;
   const nodes = new Map([...hud.querySelectorAll('[data-mode],[data-clock],[data-score],[data-connection],[data-banner-kicker],[data-banner],[data-points-label],[data-points],[data-health],[data-stance],[data-weapon],[data-clip],[data-stock],[data-offhand],[data-hint],[data-result-title],[data-result-summary],[data-verification]')].map(el => [el.attributes[0].name.slice(5), el]));
   const set = (key, value) => { const el = nodes.get(key); if (el.textContent !== value) el.textContent = value; };
   const reticle = hud.querySelector('.dedicated-reticle'), damage = hud.querySelector('.dedicated-damage'), banner = hud.querySelector('.dedicated-announcement');
@@ -98,9 +98,7 @@ export function createDedicatedHud(hud, { now = () => performance.now() } = {}) 
       hud.dataset.over = String(v.over);
       reticle.style.left = `${50 + clamp(number(pointer?.x), -1, 1) * 50}%`;
       reticle.style.top = `${50 + clamp(number(pointer?.y), -1, 1) * 50}%`;
-      const speed = Math.hypot(...(player.velocity ?? [0, 0, 0]).slice(0, 2));
-      reticle.style.setProperty('--reticle-gap', `${5 + Math.min(8, speed / 30)}px`);
-      reticle.hidden = v.over || v.dead || player.sprint || player.mantling || player.dive !== 'none' || frame.camera.adsBlend > .6;
+      reticle.hidden = v.over || v.dead || player.sprint || player.mantling || player.dive !== 'none';
       hint.hidden = !v.hint; revive.hidden = !v.revive; revive.firstElementChild.style.transform = `scaleX(${v.revive})`;
       banner.hidden = v.over || now() >= bannerUntil; report.hidden = !v.over;
       feedback.render(pointer, v.over || v.dead ? null : player.weapon);

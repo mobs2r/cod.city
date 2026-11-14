@@ -8,6 +8,8 @@
 // this can only launch through the explicitly labelled local-development path.
 import { loadNativeKinoSession, verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createMatchRecorder } from './match-results.mjs';
+import { createPlayerColorSender, readStoredPlayerColor, unpackPlayerColor, wornAppearance } from './player-color.mjs';
+import { moderateRemoteBody } from './personal-mute.mjs';
 import { createMatchPresentation } from './match-presentation.mjs';
 import { postGamePlayers } from './lineup-cosmetics.mjs';
 import { resolveWeaponCosmetic, applyWeaponFinish } from '../weapon-cosmetics.mjs';
@@ -27,6 +29,8 @@ import { createKinoEconomy } from './kino-economy.mjs';
 import { loadKinoMap, createOffhand, createWallBuys, zombieWeaponEquippable } from './kino-buyables.mjs';
 import { createKinoRenderer } from './kino-renderer.mjs';
 import { placeNativeSkybox, placeNativeStaticModels } from './native-scene-props.mjs';
+import { isToolModelName, keepBrushVisible } from './tool-brushes.mjs';
+import { createTheaterCurtain, isCurtainStatic } from './kino-curtain.mjs';
 import { createMysteryBox } from './kino-box.mjs';
 import { createKinoPower, createPackAPunch } from './kino-pap.mjs';
 import { createBarriers } from './kino-barriers.mjs';
@@ -51,7 +55,7 @@ import { createKinoAudio } from './kino-audio.mjs';
 import { KINO_SOUND_EVENTS as SND, POWERUP_ANNOUNCERS, enemySound } from './kino-sound-events.mjs';
 import { createWeaponProjectiles } from './weapon-projectiles.mjs';
 import { roundMarkup } from './round-ticker.mjs';
-import { viewmodelFov } from './viewmodel-framing.mjs';
+import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
 import { createPillRun } from './zombie-pills.mjs';
 import {bindWeaponRigs,sharedBoxMap} from './shared-weapons.mjs';
 import { createPillDispenser } from './pill-dispenser.mjs';
@@ -65,7 +69,8 @@ import { createThrowables, radiusDamageAt } from './kino-throwables.mjs';
 import { createGrenadeActions } from './kino-grenades.mjs';
 import { createWeaponMovement } from './weapon-movement.mjs';
 import { createWeaponRig } from './weapon-rig.mjs';
-import { attachViewmodelHands } from './viewmodel-hands.mjs';
+import { attachViewmodelHands, isUsableRetailViewhands } from './viewmodel-hands.mjs';
+import { VIEW_HAND_MODELS, describeViewmodelSkeleton } from '../runtime/wii-viewmodel.mjs';
 import { loadViewmodelMotion, WeaponViewmodel } from './viewmodel-motion.mjs';
 import { weaponDisplayName } from './armory-catalog.mjs';
 import { loadCustomizationCatalog, validateWeaponBundle, configureOriginalSampler } from '../customization-preview.mjs';
@@ -96,10 +101,21 @@ export function createRigLibrary(THREE, appearance = {}, { session = null, stats
   function retailViewhands() {
     if (retailResolved) return retailHands;
     retailResolved = true; retailHands = null;
-    try {
-      const character = session?.loadCharacter?.('viewhands_usmc');
-      if (character && (character.name === 'viewhands_usmc' || character.model?.name === 'viewhands_usmc') && character.model?.surfaces?.length) retailHands = character;
-    } catch { retailHands = null; }
+    for (const name of VIEW_HAND_MODELS) {
+      try {
+        const character = session?.loadCharacter?.(name);
+        if (isUsableRetailViewhands(character)) {
+          const names = character.model?.boneNames;
+          if (Array.isArray(names) && names.every(name => typeof name === 'string' && /^[A-Za-z0-9_]+$/.test(name))) {
+            try {
+              character.rig = describeViewmodelSkeleton({ boneNames: names, parents: character.model.parents, numRootBones: character.model.numRootBones, bindPose: character.model.bindPose });
+            } catch { /* a usable mesh with an unexpected bone header still draws */ }
+          }
+          retailHands = character;
+          break;
+        }
+      } catch { /* streamed .xgm or a title that does not ship this viewhands name */ }
+    }
     return retailHands;
   }
   const get = async (url, sha) => { const r = await fetcher(url, { cache: 'no-store' }); if (!r.ok) throw new Error('Original weapon asset unavailable.'); const b = new Uint8Array(await r.arrayBuffer()); if (await sha256Hex(b) !== sha) throw new Error('Original weapon asset hash mismatch.'); return b; };
@@ -160,8 +176,8 @@ function hudMarkup() {
     <div class="kino-banner" data-banner hidden><img data-banner-icon alt="" hidden><span data-banner-text></span></div>
     <div class="kino-flash" data-flash></div>
     <div class="kino-stage" data-stage>PREVIEW · KINO DER TOTEN</div>
-    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · G drop gun · C cook frag · H Masterkey · T monkey bomb · X Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive · Y all chat · U team chat · Esc pause</span>
-      <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1+2 drop gun · 1 + D-pad down Claymore · + pause</span>
+    <div class="kino-capture" data-capture hidden><b>Click to play</b><span>WASD move · Mouse aim / fire · R reload · E use · F flashlight · Q switch · 3 knife · 4 frag · G drop gun · C cook frag · H Masterkey · T monkey bomb · X Claymore · 5 PiLL · B emote · Hold B wheel · N next · Tab scores · Tilde console · Space jump / mantle · Ctrl crouch · Z prone · Shift sprint · Sprint + Ctrl slide · Sprint + Z dive · Y all chat · U team chat · K voice · Hold M menu · Esc pause</span>
+      <span>Wii Remote: Nunchuk stick move · Point to aim and turn · B fire · Z aim · A use (hold to rebuild) · C jump, hold crouch · − reload · Shake melee · D-pad switch · 1+2 drop gun · 1 + D-pad down Claymore · Home menu · + pause</span>
       <span class="kino-wii"><button type="button" data-wii-connect>Connect Wii Remote</button><label><input type="checkbox" data-pointer-mode> Pointer aim (DolphinBar)</label><em data-wii-status></em></span></div>
   </div>`;
 }
@@ -170,12 +186,13 @@ const STAGES = { executables: 'Verifying original executables', zone: 'Loading o
 
 export function createKinoAdapter({pillApi=null}={}) {
   let session, nativeMovement, pmove, inventory, economy, offhand, renderer, rigs, hud, hitFeedback, THREE, stats, disposed = false, lastHudKey = '', lastRender = null, lastShot = null;
-  let box = null, power = null, pap = null, props = null, barriers = null, doors = null, perks = null, clip = null, brushes = new Map(), useHeld = 0;
+  let box = null, power = null, pap = null, props = null, barriers = null, doors = null, perks = null, clip = null, brushes = new Map(), curtain = null, useHeld = 0;
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
   let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null, bottleView=null;
   let operatorBodies=null, identity=null, playerGuns=null, gunView=null, gunRevision=-1;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
+  let colors = createPlayerColorSender(null, readStoredPlayerColor(globalThis.localStorage));
   const guns = bindGunAudio();
   // AI hooks: game events (ai-hooks.mjs) and the player's health.
   // Loopback test hook (fire()): see debug-fire.mjs.
@@ -219,7 +236,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       stepWeaponPresentation(packet, dt, player, w);
       if (packet.pressed?.fire && w.empty && !w.fireAccepted) audio?.play(stats[inventory.current?.name]?.sounds?.emptyFireSoundPlayer, { minInterval: .2 });
       coop?.step(dt, { player, packet, w, yaw: (lastCamera?.yaw ?? 0) * 180 / Math.PI, pitch: (lastCamera?.pitch ?? 0) * 180 / Math.PI });
-      power?.step(dt); pap?.step(dt); box?.step(dt, ctx()); perks?.step(dt, { ...ctx(), player });
+      power?.step(dt); curtain?.step(dt); pap?.step(dt); box?.step(dt, ctx()); perks?.step(dt, { ...ctx(), player });
       // use_button_held: use held longer than g_useholdtime (250 ms on Wii).
       useHeld = packet.use ? useHeld + dt : 0;
       throwables?.step(dt);
@@ -637,6 +654,8 @@ export function createKinoAdapter({pillApi=null}={}) {
       nativeMovement = createNativeMovement(runtime, session.executables.dol, session.executables.rel);
       // Co-op: the lobby's zombies match (host runs the AI); each player takes the next initial_spawn_points struct.
       const net = netLink, coopNet = isKinoCoopNet(net) ? net : null, coopIndex = coopNet ? Math.max(0, coopNet.players.findIndex(p => p.id === coopNet.you)) : 0;
+      colors = createPlayerColorSender(coopNet ? data => coopNet.relay('color', data) : null, readStoredPlayerColor(globalThis.localStorage));
+      colors.announce();
       const coopHost = !coopNet || coopNet.players.find(p => p.id === coopNet.you)?.host !== false;
       const spawn = entities.spawns[coopIndex % entities.spawns.length]; spawnPoint = spawn;
       // World + script_brushmodel clipping (doors, boards, clips) with the
@@ -657,7 +676,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       renderer = createKinoRenderer(THREE, canvas, { world, worldspawn: entities.worldspawn, viewmodel: first.rig });
       void createOperatorBodies({THREE,scene:renderer.scene,canvas,appearance:config.player.appearance,groundTrace:request=>clip.trace(request),onEmoteState:hidden=>renderer.setWeaponHidden(hidden),onError:error=>console.warn('Operator visual unavailable:',error.message)}).then(value=>{if(disposed)value.dispose();else operatorBodies=value;}).catch(error=>console.warn('Operator body unavailable:',error.message));
       placeNativeSkybox({ renderer, session, worldspawn: entities.worldspawn });
-        await placeNativeStaticModels({ renderer, session, world });
+      const statics = await placeNativeStaticModels({ renderer, session, world, skip: p => isToolModelName(p.name) && !isCurtainStatic(p), loose: p => isCurtainStatic(p) });
       effects = createKinoEffects({ THREE, scene: renderer.scene }); shock = createShellshock(await loadKinoShocks());
       // Original Wii sounds (verified banks); warm the starting weapon and the common cues.
       audio = createKinoAudio({ session });
@@ -671,14 +690,33 @@ export function createKinoAdapter({pillApi=null}={}) {
       // script_brushmodel entities (boards, doors, debris, screens) at their
       // MapEnts placement; the world renderer no longer draws them at 0,0,0.
       for (const e of kinoMap.brushEntities ?? []) {
+        const entity = { classname: 'script_brushmodel', ...e };
+        if (!keepBrushVisible(entity, { world, map: 'zombie_theater', traceModel: request => session.traceModel(request) })) continue;
         const inst = renderer.addBrushModel(e.model); inst.setPose(e.origin, e.angles, !e.hidden);
         brushes.set(e.model, { entity: e, instance: inst });
       }
+      const scriptCurtains = entities.entities.filter(e => e.classname === 'script_model' || e.classname === 'misc_model');
+      curtain = createTheaterCurtain({
+        entities: [...(kinoMap.brushEntities ?? []), ...scriptCurtains],
+        statics: statics.loose ?? [],
+        brushModels: world.brushModels,
+        map: 'zombie_theater',
+        poseBrush: (model, origin, angles, visible) => brushes.get(model)?.instance?.setPose(origin, angles, visible),
+      });
+      for (const piece of curtain.pieces) if (piece.kind === 'prop' && piece.prop) {
+        session.loadProp(piece.prop).then(data => {
+          if (disposed || !data) return;
+          piece.instance = renderer.addProp(data);
+          curtain.present();
+        }, error => console.warn(`Theater curtain ${piece.prop} is unavailable:`, error.message));
+      }
+      curtain.present();
       // The match's gameplay systems from the original scripts + MapEnts. A
       // co-op restart rebuilds them in place (resetMatch), so everything starts
       // over without reloading the map.
       const equippable = id => zombieWeaponEquippable(stats, id);
       const buildSystems = () => {
+      curtain?.reset();
       interactables.length = 0;
       offhand = createOffhand(stats);
       weaponMovement.reset();
@@ -741,7 +779,11 @@ export function createKinoAdapter({pillApi=null}={}) {
         onThrow: ({ name, ...request }) => { const id = throwables.throw(name, { ...request, owner: coop?.localId ?? null }); coop?.throwGrenade({ name, ...request }); if (!request.inHand) audio?.play(stats[name]?.sounds?.fireSoundPlayer ?? SND.grenadeThrow); fire('offhand_throw', { id, weapon: name }); } });
       audio?.warm([SND.grenadePin, SND.grenadeThrow, SND.grenadeBounce, SND.grenadeExplode, SND.gearRun, SND.gearSprint, SND.gearLand]);
       // zombie_theater_movie_screen.gsc: the stage curtain clip goes NotSolid at power_on.
-      power.onPower(() => { for (const e of kinoMap.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false }); });
+      // The visual curtain is already drawn; power starts o_zombie_theatre_curtain.
+      power.onPower(() => {
+        curtain?.powerOn();
+        for (const e of kinoMap.brushEntities ?? []) if (e.targetname === 'theater_curtains_clip') clip.set('brush:' + e.model, { solid: false });
+      });
       doors.onOpen(g => { fire('door_open', { target: g.target, flags: g.triggers.flatMap(t => t.flags) }); for (const f of g.triggers.flatMap(t => t.flags)) fire('zone_flag', { flag: f }); });
       power.onPower(() => fire('power_on', {}));
       };
@@ -754,13 +796,13 @@ export function createKinoAdapter({pillApi=null}={}) {
       let actorData = null;
       try {
         actorData = await loadKinoActorData();
-        actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation });
+        actorService = createActorService({ THREE, scene: renderer.scene, session, actors: actorData, makeTexture: renderer.makeTexture, materialPresentation: renderer.materialPresentation, eyeTracers: true });
       } catch (error) { console.error('Original actors are unavailable.', error); }
       if (coopNet) {
         setLoading('Joining co-op match…', .98);
         const [playerMotion, zombieMotions] = await Promise.all([loadMpPlayerMotion().catch(error => { console.error(error); return null; }), coopHost ? null : loadKinoCoopMotions().catch(error => { console.error(error); return null; })]);
         coop = createKinoCoop({ net: coopNet, actors: actorService, playerMotion, zombieMotions, game: {emote:()=>operatorBodies?.emote,weaponFinish:()=>shown?.finishId,
-          appearance:config.player.appearance,visualBodyReady:id=>operatorBodies?.ready(id),
+          appearance:config.player.appearance,playerColor:()=>colors.pc,visualBodyReady:id=>operatorBodies?.ready(id),
           interactables, ai: () => ai, box: () => box, barriers: () => barriers, economy: () => economy, inventory: () => inventory, perks: () => perks, ctx,
           damageLocal: (amount, info) => damagePlayer(amount, info),
           receiveGrenade: (request, owner) => { const { name, ...flight } = request; throwables.throw(name, { ...flight, owner }); },
@@ -773,6 +815,8 @@ export function createKinoAdapter({pillApi=null}={}) {
           onBleedOut: () => { playerGuns?.onDeath(); fire('player_bled_out', {}); },
           // zombiemode spectator respawn: back at the start with the M1911, points kept.
           onRespawn: () => { grenadeActions.cancel(); offhand.equipFrags(); inventory.endLastStand(); for (const w of inventory.weapons) inventory.take(w.name); inventory.give(START_WEAPON); try { pmove.teleport(spawnPoint.origin); } catch (error) { console.error(error); } playerHealth.downed = false; perks.player.health = perks.player.maxHealth; fire('player_respawned', {}); },
+          onSnapshot: snap => { if (snap?.curtain) curtain?.apply(snap.curtain); else if (snap?.power) curtain?.catchUp(); },
+          worldSnapshot: () => ({ power: !!power?.on, curtain: curtain?.state ?? null }),
           roundStart: r => onAIEvent('round_start', { round: r }),
           roundComplete: r => recorder?.round(r),
           onHitResult: hit => { feedback?.hit(hit.killed, hit.hitLocation); if (hit.killed) recorder?.kill(hit); },
@@ -813,6 +857,10 @@ export function createKinoAdapter({pillApi=null}={}) {
             on, emit: (event, data) => onAIEvent(event, data), random: Math.random,
           };
           ai = validateAIInstance(await mod.createAI(world));
+          if (ai?.snapshot) {
+            const rawSnapshot = ai.snapshot.bind(ai);
+            ai.snapshot = () => ({ ...rawSnapshot(), power: !!power?.on, curtain: curtain?.state ?? null });
+          }
         }
       } catch (error) { console.error('AI module failed to start; continuing without zombies.', error); ai = null; } };
       await buildAI();
@@ -824,7 +872,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         try { endScreen?.dispose(); } catch {} endScreen = null;
         gameOver = false; lastStep = null; round = 0; notice = ''; noticeUntil = 0; useHeld = 0; barrierStates = null; pendingActorHits.length = 0;
         const roundEl = hud?.querySelector('[data-round]'); if (roundEl) { roundEl.hidden = true; roundEl.textContent = ''; }
-        for (const [model, b] of brushes) { b.instance.setPose(b.entity.origin, b.entity.angles, !b.entity.hidden); clip.set('brush:' + model, { origin: b.entity.origin, angles: b.entity.angles, solid: true }); }
+        for (const [model, b] of brushes) { b.instance?.setPose(b.entity.origin, b.entity.angles, !b.entity.hidden); clip.set('brush:' + model, { origin: b.entity.origin, angles: b.entity.angles, solid: true }); }
         playerHealth.downed = false; playerHealth.lastDamage = -Infinity;
         buildSystems();
         if (shown) renderer.setViewmodel(null); shown = null; shownWeapon = null; presenting = null; started = false; selectedOffhand = null; shownGrenadeSerial = 0; shownGrenadePhase = 'idle'; knifeSwinging = false;
@@ -862,7 +910,7 @@ export function createKinoAdapter({pillApi=null}={}) {
         traps: () => traps?.state ?? null, teleporter: () => teleporter?.state ?? null, thrown: () => throwables?.live ?? [],
         giveOffhand: name => offhand.giveStart(name), powerOn: () => power.interactable.use(ctx()),
         perks: () => perks.state, damage: amount => damagePlayer(amount, { mod: 'MOD_MELEE', attacker: 'test' }), gameOver: () => gameOver,
-        box: () => box.state, boxEligible: () => box.eligible(ctx()), pap: () => pap.state, power: () => ({ on: power.on, packAPunchOn: power.packAPunchOn }), props: () => props?.loaded ?? [],
+        box: () => box.state, boxEligible: () => box.eligible(ctx()), pap: () => pap.state, power: () => ({ on: power.on, packAPunchOn: power.packAPunchOn, curtain: curtain?.state ?? null }), props: () => props?.loaded ?? [],
       };
       return { controllerSettings: { fixedStep: 1 / 60, maxSteps: 6, yaw, pitch: 0, hipFov: 65, adsFov: v.adsZoomFov?.[0] || 65, adsInSeconds: (stats[START_WEAPON].adsTransInTime || v.timingMs.adsIn) / 1000, adsOutSeconds: (stats[START_WEAPON].adsTransOutTime || v.timingMs.adsOut) / 1000 }, players: [] };
     },
@@ -882,10 +930,12 @@ export function createKinoAdapter({pillApi=null}={}) {
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       try { gunView?.sync(playerGuns?.snapshot() ?? [], frame.camera); } catch (error) { console.error(error); }
       coop?.render(dt);
-      operatorBodies?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},coop?.visualPlayers()??[]);
+      const wear = (base, pc) => wornAppearance(base, pc, { teams: false, team: 0 });
+      operatorBodies?.step(dt,{...pmove.getState(),appearance:wear(identity?.appearance,colors.pc),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},(coop?.visualPlayers()??[]).map(r=>{const look=moderateRemoteBody(r,{id:r.id,name:r.name,clan:r.clan||''});return {...look,appearance:wear(look.appearance,look.pc)};}));
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
-      if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
-      if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance.setPose(p.pose.origin, p.pose.angles, true);
+      if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance?.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
+      if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance?.setPose(p.pose.origin, p.pose.angles, true);
+      curtain?.present();
       effects?.update(dt);
       const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};
       renderer.render(endScreen?.camera(cameraFrame,dt) ?? cameraFrame);
@@ -942,14 +992,16 @@ export function createKinoAdapter({pillApi=null}={}) {
       const local = pmove?.getState?.();
       const me = identity ?? {};
       const styled = new Map((presentation?.players?.() ?? []).map(p => [p.id, p]));
-      const players = [{ id: coop?.localId ?? 'local', name: me.name ?? 'You', clan: me.clan ?? '', you: true, friendly: false, alive: !gameOver, downed: !!playerHealth.downed, position: local?.position ?? null, score: economy?.points ?? 0, kills: 0, deaths: 0, nameStyle: me.nameStyle ?? null, side: 'allies', team: 0 }];
+      const players = [{ id: coop?.localId ?? 'local', name: me.name ?? 'You', clan: me.clan ?? '', color: unpackPlayerColor(colors.pc), you: true, friendly: false, alive: !gameOver, downed: !!playerHealth.downed, position: local?.position ?? null, score: economy?.points ?? 0, kills: 0, deaths: 0, nameStyle: me.nameStyle ?? null, side: 'allies', team: 0 }];
       for (const mate of coop?.session?.teammates?.() ?? []) {
         const person = styled.get(mate.id);
-        players.push({ id: mate.id, name: mate.name || person?.name || 'Teammate', clan: person?.clan ?? '', you: false, friendly: !mate.out, alive: !mate.out, downed: !!mate.downed, position: mate.pos, score: mate.points ?? 0, kills: 0, deaths: 0, nameStyle: person?.nameStyle ?? null, side: 'allies', team: 0 });
+        players.push({ id: mate.id, name: mate.name || person?.name || 'Teammate', clan: person?.clan ?? '', color: unpackPlayerColor(mate.pc), you: false, friendly: !mate.out, alive: !mate.out, downed: !!mate.downed, position: mate.pos, score: mate.points ?? 0, kills: 0, deaths: 0, nameStyle: person?.nameStyle ?? null, side: 'allies', team: 0, ...(mate.crosshair ? { crosshair: mate.crosshair } : {}), ...(mate.pc == null ? {} : { pc: mate.pc }) });
       }
       return { playlist: 'zombies', ffa: true, clock: round ? `ROUND ${round}` : '', scores: null, feed: [], players };
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver); if (captured) audio?.resume(); },
+    setPlayerColor(hex) { colors.set(hex); },
+    applyConsole(values, flags) { renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags)); },
     // Wii input options for the shared FPS input (match-runtime calls this).
     attachInput(input) {
       inputRef = input;

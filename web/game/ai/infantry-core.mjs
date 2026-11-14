@@ -4,7 +4,8 @@
 // melee. The Wii AI scripts for MW3/WaW soldiers are compiled into the
 // executables (no GSC source on the discs), so the behaviour values below are
 // BORROWED from the PC IW/Treyarch AI defaults and are marked as such.
-import { SV_STEPSIZE, stepOnStairs, densifyRoute, shouldSkipNode, noteStuck } from './stair-move.mjs';
+import { actorStepSize, stepOnStairs, stairCandidate, advanceStairBake, routePoint, arriveRoute, noteActorStuck } from './stair-step.mjs';
+
 export const INFANTRY = Object.freeze({
   runSpeed: 175, walkSpeed: 75, // BORROWED: IW SP AI run/walk speeds (u/s), scaled by the enemy type's speed column
   eyeHeight: 60, crouchEyeHeight: 40,
@@ -102,51 +103,46 @@ function fire(env, a, target, time) {
 }
 
 // A fresh path starts at the last node reached; skip it when it is behind.
-const startIndex = (env, a, path) => path && path.length > 1 && shouldSkipNode(a.pos, env.graph.nodes[path[0]].origin, env.graph.nodes[path[1]].origin) ? 1 : 0;
+const startIndex = (env, a, path) => path && path.length > 1 && d2(a.pos, env.graph.nodes[path[1]].origin) < d2(env.graph.nodes[path[0]].origin, env.graph.nodes[path[1]].origin) ? 1 : 0;
 function face(a, yaw, dt, rate = 300) { const d = angleDiff(a.yaw, yaw), m = rate * dt; a.yaw += Math.abs(d) <= m ? d : Math.sign(d) * m; }
-function moveToward(env, a, p, speed, dt, anchor = null) {
+function moveToward(env, a, p, speed, dt, { stair = false } = {}) {
   const dx = p[0] - a.pos[0], dy = p[1] - a.pos[1], dist = Math.hypot(dx, dy); if (dist < 1e-3) return 0;
-  const dz = p[2] - a.pos[2];
-  const stair = !env.resolveMove && (Math.abs(dz) > 6 || (anchor && Math.abs(p[2] - anchor[2]) > 6));
-  if (!stair) {
-    const step = Math.min(dist, speed * dt), f = step / dist;
-    let next = [a.pos[0] + dx * f, a.pos[1] + dy * f, a.pos[2] + dz * f];
-    // Optional. Multiplayer bots slide this step on the player hull. Campaign
-    // and Survival leave it unset and keep the straight step.
-    if (env.resolveMove) { const moved = env.resolveMove(a, a.pos, next); if (Array.isArray(moved) && moved.length >= 3 && moved.every(Number.isFinite)) next = moved; }
-    a.pos[0] = next[0]; a.pos[1] = next[1]; a.pos[2] = next[2];
-    return dist - step;
+  const step = Math.min(dist, speed * dt), f = step / dist;
+  const gap = Math.abs(p[2] - a.pos[2]);
+  let next = [a.pos[0] + dx * f, a.pos[1] + dy * f, a.pos[2] + (p[2] - a.pos[2]) * f];
+  // Optional. Multiplayer bots slide this step on the player hull. Campaign
+  // and Survival leave it unset and keep the straight step, with a stair
+  // probe when the floor changes by more than a curb.
+  if (env.resolveMove) { const moved = env.resolveMove(a, a.pos, next); if (Array.isArray(moved) && moved.length >= 3 && moved.every(Number.isFinite)) next = moved; }
+  else if (stair && gap > 8 && typeof env.trace === 'function') {
+    const stepped = stepOnStairs(env.trace, a.pos, p, { stepSize: actorStepSize(env), distance: step });
+    if (stepped?.traced) {
+      if (stepped.blocked) { a.stairBlocked = (a.stairBlocked ?? 0) + 1; return dist; }
+      next = stepped.position; a.stairBlocked = 0;
+    }
   }
-  const stepped = stepOnStairs(a.pos, p, { speed, dt, stepSize: env.stepSize ?? SV_STEPSIZE, anchor, trace: env.trace ?? null, maxTraces: 2 });
-  if (stepped.blocked) {
-    const nudge = noteStuck(a, stepped.moved, dt);
-    if (nudge) { a.pos[0] += nudge.offset[0]; a.pos[1] += nudge.offset[1]; a.path = null; a.repathAt = 0; a.steer = null; return dist; }
-  }
-  a.pos = stepped.pos;
-  return stepped.remaining;
+  a.pos[0] = next[0]; a.pos[1] = next[1]; a.pos[2] = next[2];
+  return dist - step;
 }
 function followPath(env, a, speed, dt) {
   if (!a.path) return true;
+  const stepSize = actorStepSize(env);
   while (a.pathIndex < a.path.length) {
     const n = a.path[a.pathIndex], o = env.graph.nodes[n].origin;
-    if (d2(a.pos, o) < 14) { a.node = n; a.pathIndex++; continue; }
+    const prev = a.path[a.pathIndex - 1] ?? a.node, link = prev >= 0 ? env.graph.linkTo?.(prev, n) : null;
+    if (link && !link.negotiation && link.steps === undefined && typeof env.trace === 'function' && stairCandidate(env.graph.nodes[prev]?.origin, o, stepSize)) advanceStairBake(env.trace, link, env.graph.nodes[prev].origin, o, stepSize);
+    const route = routePoint(a, link, o, n);
+    if (d2(a.pos, route.point) < 14) {
+      if (route.via && !arriveRoute(a, route.steps)) continue;
+      a.node = n; a.pathIndex++; a.routeVia = 0; a.routeLink = null; continue;
+    }
     // On a negotiation link (wall_hop, jumpdown_40/56/96, wall_over_40, trench_jump_out ...) the visual
     // actor gets the node's animscript as its traverse; the move itself is the timed lerp below (height included).
-    const prev = a.path[a.pathIndex - 1] ?? a.node, link = prev >= 0 ? env.graph.linkTo?.(prev, n) : null;
+    const holding = !route.via && link && !link.negotiation && link.steps === undefined && !!stairCandidate(env.graph.nodes[prev]?.origin, o, stepSize) && Math.abs(o[2] - a.pos[2]) > stepSize;
+    if (holding) return false;
     a.anim.traverse = link?.negotiation ? env.graph.nodes[prev]?.animscript ?? 'traverse' : null;
-    const prevO = prev >= 0 ? env.graph.nodes[prev].origin : a.pos;
-    const stair = !link?.negotiation && (Math.abs(o[2] - prevO[2]) > 6 || Math.abs(o[2] - a.pos[2]) > 6);
-    if (!stair) { moveToward(env, a, o, speed, dt); return false; }
-    const key = `${a.pathIndex}:${prev}:${n}`;
-    if (!a.steer || a.steer.key !== key) {
-      let probes = 0;
-      const trace = env.trace ? req => (probes++ < 2 ? env.trace(req) : null) : null;
-      a.steer = { key, samples: densifyRoute([prevO, o], { spacing: 22, stepSize: env.stepSize ?? SV_STEPSIZE, trace }), i: 0 };
-    }
-    while (a.steer.i < a.steer.samples.length - 1 && d2(a.pos, a.steer.samples[a.steer.i]) <= 12) a.steer.i++;
-    const aim = a.steer.samples[a.steer.i];
-    const anchor = a.steer.i > 0 ? a.steer.samples[a.steer.i - 1] : prevO;
-    moveToward(env, a, aim, speed, dt, anchor); return false;
+    moveToward(env, a, route.point, speed, dt, { stair: !link?.negotiation && (route.via || Array.isArray(link?.steps) || Math.abs(o[2] - a.pos[2]) > 8) });
+    return false;
   }
   a.path = null; return true;
 }
@@ -155,13 +151,17 @@ function followPath(env, a, speed, dt) {
 export function stepInfantry(env, a, dt) {
   // A target with targetable === false (the DiRECTOR player) is never perceived, aimed at, chased or meleed.
   const time = env.time(), raw = env.target(a), t = raw?.targetable === false ? null : raw, anim = a.anim; // the target may differ per actor (campaign teams)
+  const allow = (from, link) => {
+    if (a.avoid && time < a.avoid.until && from === a.avoid.from && link.to === a.avoid.to) return false;
+    return !env.allow || env.allow(from, link);
+  };
   anim.fire = false; anim.throwGrenade = false; anim.melee = false; anim.pain = false;
   if (a.state === 'dead') return anim;
   if (!t || t.downed) {
     anim.aim = null;
     // No enemy: still follow an assigned node (color orders, go_to_node).
     if (Number.isInteger(a.fixedGoal) && a.fixedGoal >= 0) {
-      if (a.goalNode !== a.fixedGoal || (!a.path && a.node !== a.fixedGoal && time >= (a.noPathUntil ?? 0))) { a.goalNode = a.fixedGoal; a.path = env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), a.fixedGoal, { allow: env.allow }); a.pathIndex = startIndex(env, a, a.path); if (!a.path) a.noPathUntil = time + 1; }
+      if (a.goalNode !== a.fixedGoal || (!a.path && a.node !== a.fixedGoal && time >= (a.noPathUntil ?? 0))) { a.goalNode = a.fixedGoal; a.path = env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), a.fixedGoal, { allow }); a.pathIndex = startIndex(env, a, a.path); if (!a.path) a.noPathUntil = time + 1; }
       const arrived = followPath(env, a, INFANTRY.runSpeed * (a.def.speed ?? 1) * .8, dt); anim.move = arrived ? 'idle' : 'run';
       if (a.path) { const n = a.path[a.pathIndex]; if (n !== undefined) face(a, yawTo(a.pos, env.graph.nodes[n].origin), dt); }
       return anim;
@@ -205,22 +205,22 @@ export function stepInfantry(env, a, dt) {
   // An assigned node (campaign color orders / go_to_node targets) overrides firing-position choice.
   if (Number.isInteger(a.fixedGoal) && a.fixedGoal >= 0 && a.goalNode !== a.fixedGoal) {
     if (a.goalNode >= 0) env.claimed.delete(a.goalNode);
-    a.goalNode = a.fixedGoal; a.state = 'move'; a.path = env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), a.fixedGoal, { allow: env.allow }); a.pathIndex = startIndex(env, a, a.path); a.repathAt = Infinity;
+    a.goalNode = a.fixedGoal; a.state = 'move'; a.path = env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), a.fixedGoal, { allow }); a.pathIndex = startIndex(env, a, a.path); a.repathAt = Infinity;
   }
   if (a.state === 'move' && replan && !(Number.isInteger(a.fixedGoal) && a.fixedGoal >= 0)) {
     const n = chooseFiringNode(env, a, t);
     if (n >= 0) {
       if (a.goalNode >= 0) env.claimed.delete(a.goalNode);
       a.goalNode = n; env.claimed.add(n); a.repathAt = time + 3; a.goalFor = t.position.slice();
-      a.path = env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), n, { allow: env.allow }); a.pathIndex = startIndex(env, a, a.path);
+      a.path = env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), n, { allow }); a.pathIndex = startIndex(env, a, a.path);
       // Unreachable from here (another part of the graph): never pick it again; close in meanwhile.
-      if (!a.path) { env.claimed.delete(n); a.goalNode = -1; (a.badGoals ??= new Set()).add(n); if (env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), env.graph.nearest(t.position, { maxDist: 600, maxDz: 160 }), { allow: env.allow }) === null) { a.state = 'engage'; a.positionUntil = time + 3; a.noPathUntil = time + 3; } }
+      if (!a.path) { env.claimed.delete(n); a.goalNode = -1; (a.badGoals ??= new Set()).add(n); if (env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), env.graph.nearest(t.position, { maxDist: 600, maxDz: 160 }), { allow }) === null) { a.state = 'engage'; a.positionUntil = time + 3; a.noPathUntil = time + 3; } }
     }
     if (!a.path && n < 0) {
       // Nothing near, or no firing spot in sight yet (-2): walk the graph toward the target
       // and look for a firing spot again shortly (big open maps left squads idle at their spawn).
       const goal = env.graph.nearest(t.position, { maxDist: 600, maxDz: 160 });
-      a.path = env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), goal, { allow: env.allow }); a.pathIndex = startIndex(env, a, a.path); a.repathAt = time + (n === -2 ? 1 : 2);
+      a.path = env.graph.findPath(a.node >= 0 ? a.node : env.graph.nearest(a.pos), goal, { allow }); a.pathIndex = startIndex(env, a, a.path); a.repathAt = time + (n === -2 ? 1 : 2);
       // No route at all from here (an isolated floor, e.g. a stilt hut): hold and fight from where it stands, re-checking every 3 s.
       if (!a.path) { a.state = 'engage'; a.positionUntil = time + 3; a.noPathUntil = time + 3; }
     }
@@ -228,6 +228,12 @@ export function stepInfantry(env, a, dt) {
   if (a.state === 'move' && replan && !a.path) a.noPathUntil = time + 1;
   if (a.state === 'move') {
     const arrived = followPath(env, a, a.seen ? speed * .6 : speed, dt);
+    if (!arrived && (a.stairBlocked ?? 0) >= 8 && noteActorStuck(a, time)) {
+      const idx = a.path?.[a.pathIndex];
+      const prev = a.pathIndex > 0 ? a.path[a.pathIndex - 1] : a.node;
+      if (prev >= 0 && idx !== undefined && prev !== idx) a.avoid = { from: prev, to: idx, until: time + 1.5 };
+      a.path = null; a.stairBlocked = 0; a.routeVia = 0; a.routeLink = null; a.noPathUntil = 0; a.repathAt = time;
+    }
     anim.move = arrived ? 'idle' : a.seen ? 'walk' : 'run';
     if (arrived && a.goalNode >= 0) { a.state = 'engage'; a.positionUntil = time + rnd(env.random, INFANTRY.reposition); a.stance = env.random() < .5 ? 'crouch' : 'stand'; }
   } else if (a.state === 'engage') {

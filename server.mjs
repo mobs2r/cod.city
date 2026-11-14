@@ -14,6 +14,7 @@ import { signMatchReport, verifyMatchReport, rosterWithinLimit } from './runtime
 import { resolveMatchServer } from './runtime/match-servers.mjs';
 import { createMatchAdmin, installMatchAdmin, matchAdmin, installMatchCommand, matchCommand, runMatchAdminAction, matchAdminRouteResult, clientAddress } from './runtime/match-admin.mjs';
 import { createMatchmaking } from './runtime/matchmaking.mjs';
+export { acceptCrosshairCode, CROSSHAIR_CODE_MAX, CROSSHAIR_INFO_KEY } from './web/game/crosshair-style.mjs';
 import { createDedicatedService } from './runtime/dedicated/service.mjs';
 import { createOmertaIntegration } from './runtime/omerta-integration.mjs';
 import { createAdminSuite } from './runtime/admin/index.mjs';
@@ -26,6 +27,7 @@ import { createMapThumbnails } from './runtime/map-thumbnails.mjs';
 import { steamImageRoute, loadSteamImage } from './web/game/steam-emote-image.mjs';
 import { runtimeReleaseReady } from './runtime/runtime-release.mjs';
 import { packRoute } from './web/runtime/local-pack.mjs';
+import { enumerateHeads } from './web/game/head-models.mjs';
 import { Readable } from 'node:stream';
 import { readFileSync, readdirSync } from 'node:fs';
 import { t4StreamRouteId } from './web/runtime/native-world-t4.mjs';
@@ -919,7 +921,14 @@ async function onRequest(request, response) {
     if (request.method !== 'GET') { json(response,405,{error:'Method not allowed'}); return; }
     try {
       const catalog = JSON.parse(await readFile(join(root,'.runtime','customization','catalog.json'),'utf8'));
-      if (requestUrl.pathname === '/api/customization/catalog') { json(response,200,catalog); return; }
+      if (requestUrl.pathname === '/api/customization/catalog') {
+        try {
+          const extra = JSON.parse(await readFile(join(root,'.runtime','customization','heads.json'),'utf8'));
+          const found = enumerateHeads(extra.assets ?? extra.heads ?? []).heads;
+          if (found.length) catalog.characterHeads = found.map(h => ({ id: h.id, name: h.name, group: h.group, tintSkin: h.tintSkin, file: h.file, game: h.game }));
+        } catch { /* no local head scan */ }
+        json(response,200,catalog); return;
+      }
       const id = requestUrl.pathname.slice('/api/customization/files/'.length);
       if (!/^[a-z0-9_-]{1,140}$/i.test(id)) { json(response,404,{error:'Unknown customization asset'}); return; }
       const image = catalog.images.find(i=>i.id === id), weapon = catalog.weapons.find(w=>w.route === requestUrl.pathname), atlas = catalog.weapons.find(w=>w.textureRoute === requestUrl.pathname);

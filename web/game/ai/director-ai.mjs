@@ -242,7 +242,7 @@ export async function createAI(world, options = {}) {
     cancelTrap: id => core.cancelTrap(id),
     place: command => campaign && !campaign.canDeploy() ? { ok: false, reason: 'not_ready' } : core.place(command),
     action: (data, survivor = false, from = net?.you ?? 'local') => action(from, data, survivor),
-    snapshot() { const s = survival.snapshot(); return { ...s, events: visuals.splice(0), actors: [...s.actors, ...(zombies?.snapshot().actors ?? []).map(a => ({ ...a, id: a.id + 100000, family: 'zombie' }))], phase: campaign?.state.phase ?? 'assault', wave: campaign?.state.round ?? 1, campaign: campaign?.state ?? null, traps: core.traps }; },
+    snapshot() { const s = survival.snapshot(), z = zombies?.snapshot(); return { ...s, dogs: z?.dogs === true, quads: z?.quads === true, events: visuals.splice(0), actors: [...s.actors, ...(z?.actors ?? []).map(a => ({ ...a, id: a.id + 100000, family: 'zombie' }))], phase: campaign?.state.phase ?? 'assault', wave: campaign?.state.round ?? 1, campaign: campaign?.state ?? null, traps: core.traps }; },
     get navigation() { return graph.nodes.map(n => n.origin); },
     get availableUnits() { return Object.entries(DIRECTOR_RULES.kinds).filter(([id, def]) => ['zombie', 'quad', 'dog'].includes(def.kind) ? !!zombies : def.kind === 'box' ? !!world.box?.place : def.kind === 'trap' || supports(id)).map(([id, def]) => ({ id, ...def })); },
     get budget() { return core.budget; },

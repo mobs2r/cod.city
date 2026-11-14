@@ -2,6 +2,7 @@ import { EMBLEM_SHAPES, shapeMarkup } from './emblem/emblem-shapes.mjs';
 import { normalizeEmblem } from './emblem/emblem-model.mjs';
 import { renderEmblem } from './emblem/emblem-render.mjs';
 import { canonicalWeaponId } from './game/armory-catalog.mjs';
+import { skinToneHex } from './game/skin-tone.mjs';
 export const CUSTOMIZATION_KEY = 'cod.city.customization.v1';
 export const PLAYER_MODELS = Object.freeze([{ id: 'operator', name: 'Operator' }, { id: 'recon', name: 'Recon' }, { id: 'zombie', name: 'Infected' }]);
 export const SKINS = Object.freeze(['standard', 'woodland', 'urban', 'gold', 'pack-a-punch', 'waw-pack-a-punch']);
@@ -23,11 +24,13 @@ export function normalizeCustomization(value) {
     accessories: {helmet:false,gear:value?.accessories?.gear!==false},
     gloves: itemId(value?.gloves) ? value.gloves : 'outfit',
     head: itemId(value?.head) ? value.head : itemId(value?.model)&&value.model!=='c_usa_cia_mp_body_camo'?value.model:'outfit', hood: true,
+    skinTone: skinToneHex(value?.skinTone) ?? null,
     zombieEyeColor:color(value?.zombieEyeColor,'#8fffd2'),
     cape: { style: itemId(value?.cape?.style) ? value.cape.style : 'none', emblem: value?.cape?.emblem === true },
     charm: itemId(value?.charm) ? value.charm : 'none',
     operatorSkin: itemId(value?.operatorSkin) ? value.operatorSkin : 'default',
     crosshair: itemId(value?.crosshair) ? value.crosshair : 'classic',
+    playerColor: color(value?.playerColor, null),
     accessoryColors: Object.fromEntries(['helmet', 'gear', 'gloves','pants','boots','bandana','hair'].map(id => [id, { hue: number(value?.accessoryColors?.[id]?.hue, 110, 0, 360), saturation: number(value?.accessoryColors?.[id]?.saturation, 0, 0, 100), lightness: number(value?.accessoryColors?.[id]?.lightness, 50, 0, 100), tint: color(value?.accessoryColors?.[id]?.tint, null) }])),
     weapon, skin: weaponSkins[weapon], weaponSkins,
     playercard: { name: typeof value?.playercard?.name === 'string' ? value.playercard.name.replace(/[^a-z0-9 _.-]/gi,'').slice(0,24) : 'Local Player', clan: typeof value?.playercard?.clan === 'string' ? value.playercard.clan.replace(/[^a-z0-9]/gi,'').slice(0,4) : '', background: typeof value?.playercard?.background === 'string' && /^[a-z0-9_-]{1,140}$/i.test(value.playercard.background) ? value.playercard.background : '' },

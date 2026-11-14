@@ -24,7 +24,9 @@ import { ZOMBIES_MAPS, zombiesAdapterFor } from './game/zombies-maps.mjs';
 import { retroSignInMarkup } from './retro-signin.mjs';
 import { accountRequest, resumeIllicitAccount, mountAccountConnections } from './illicit-account.mjs';
 import { mountCustomizationMenu } from './customization-menu.mjs';
+import { mountCustomizeTile } from './customize-scene.mjs';
 import { readCustomization, saveCustomization, mergeLockerCustomization, emblemSVG } from './customization.mjs';
+import { bindLook, installLookRelay, publishPlayerLook, seedLooks } from './game/look-sync.mjs';
 import { loadCustomizationCatalog } from './customization-preview.mjs';
 import { CLASS_WEAPONS, CLASS_STREAKS, streakLabel, readProfile, saveProfile, normalizeProfile, rankForXP, loadoutForMode, enterLocalPrestige, MAX_RANK } from './profile.mjs';
 import { readOmertaChatStyle } from './game/chat-protocol.mjs';
@@ -43,12 +45,14 @@ import { autoTransport, createMatchmaking, socketTransport } from './matchmaking
 import { setMatchDirectory } from './game/server-directory.mjs';
 import { setMatchAdmin } from './game/match-admin-client.mjs';
 import { setMatchNet, matchNet } from './game/match-net.mjs';
+import { attachCrosshairPublisher, noteRemoteCrosshair, publishStoredCrosshair, resetRemoteCrosshairs } from './game/crosshair-sync.mjs';
 import { MP_MAPS } from './runtime/native-mp-maps.mjs';
 import { settleMatch } from './game/match-results.mjs';
 import { mountXpFeedback } from './game/xp-feedback.mjs';
 import { challengeRows, prestigeReady, weaponRank } from './game/progression.mjs';
 import { playerUnlocks } from './player-unlocks.mjs';
 import { mountLockerMenu } from './locker-menu.mjs';
+import { pointerTranslate } from './menu-pointer.mjs';
 import { playKenney } from './kenney-audio.mjs';
 import { createVoiceBoard } from './kenney-voice.mjs';
 
@@ -96,8 +100,16 @@ function menuContext() {
 const menuVoice = createVoiceBoard(menuContext);
 const uiClipAt = new Map();
 const MENU_SFX = new Set(['hover', 'click', 'back', 'maximize', 'error', 'confirm', 'glitch', 'scroll', 'drop']);
-const MENU_LEVEL = { hover: .12, click: .16, back: .13, maximize: .16, error: .14, confirm: .16, glitch: .08, scroll: .08, drop: .12 };
-function sfxGap(kind) { return kind === 'hover' ? 80 : kind === 'scroll' ? 160 : 50; }
+// About −12 dB from the previous menu levels. In-game banks are untouched.
+const MENU_QUIET = 10 ** (-12 / 20);
+const MENU_LEVEL = { hover: .12 * MENU_QUIET, click: .16 * MENU_QUIET, back: .13 * MENU_QUIET, maximize: .16 * MENU_QUIET, error: .14 * MENU_QUIET, confirm: .16 * MENU_QUIET, glitch: .08 * MENU_QUIET, scroll: .08 * MENU_QUIET, drop: .12 * MENU_QUIET };
+function sfxGap(kind) { return kind === 'scroll' ? 180 : 120; }
+function menuCanPlay() {
+  // Boot, the portal open, and match loading stay silent. A later button press still plays.
+  if (!state.entered || state.launching) return false;
+  const body = document.body.classList;
+  return !body.contains('match-loading') && !body.contains('in-match') && !body.contains('in-game');
+}
 function menuSfxKind(explicit) {
   const marked = uiPointer?.target?.closest?.('[data-sfx]')?.dataset.sfx;
   uiPointer = null;
@@ -112,14 +124,15 @@ function playOrSynth(kind) {
     const oscillator = audio.createOscillator(), volume = audio.createGain();
     oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(720, audio.currentTime);
     oscillator.frequency.exponentialRampToValueAtTime(360, audio.currentTime + .045);
-    volume.gain.setValueAtTime(.025, audio.currentTime); volume.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .06);
+    volume.gain.setValueAtTime(.025 * MENU_QUIET, audio.currentTime); volume.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .06);
     oscillator.connect(volume).connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + .07);
   } catch { /* A blocked sound device must never block navigation. */ }
 }
 function clickSound() {
   const now = performance.now();
   if (!arguments[0] && now < swallowClicksUntil) { uiPointer = null; return; }
-  if (now - lastClickSound < 50) { uiPointer = null; return; } // One sound per action, including programmatic menu handlers.
+  if (!menuCanPlay()) { uiPointer = null; return; }
+  if (now - lastClickSound < 120) { uiPointer = null; return; } // One sound per deliberate press, never a burst.
   lastClickSound = now;
   const kind = menuSfxKind(arguments[0]);
   if (now - (uiClipAt.get(kind) ?? -Infinity) < sfxGap(kind)) return;
@@ -127,9 +140,11 @@ function clickSound() {
   playOrSynth(kind);
 }
 function uiClip(kind) {
-  if (!MENU_SFX.has(kind)) return;
+  if (!MENU_SFX.has(kind) || !menuCanPlay()) return;
   const now = performance.now();
+  if (now - lastClickSound < 120) return;
   if (now - (uiClipAt.get(kind) ?? -Infinity) < sfxGap(kind)) return;
+  lastClickSound = now;
   uiClipAt.set(kind, now);
   playOrSynth(kind);
 }
@@ -137,15 +152,8 @@ function swallowClick() { swallowClicksUntil = performance.now() + 120; }
 document.addEventListener('click', event => {
   if (event.target.closest?.('button:not(:disabled),a[href],[data-sfx]')) { uiPointer = event; clickSound(); }
 }, { capture: true });
-document.addEventListener('pointerover', event => {
-  if (event.pointerType === 'touch' || document.body.classList.contains('moving-channel')) return;
-  const el = event.target.closest?.('button:not(:disabled),a[href],[role="button"]');
-  if (!el || el.contains(event.relatedTarget)) return;
-  uiClip('hover');
-});
 const bootPortal = mountBootPortal({
   splash: $('#boot-screen'), shell: $('#game-shell'), button: $('#enter-city'), signal: $('#boot-signal'),
-  onStart: clickSound,
   onEntered() {
     state.entered = true;
     menuLife.enter();
@@ -161,25 +169,18 @@ const channels = mountChannels($('#mode-list'), {
   onSfx: uiClip, swallowClick,
 });
 channels.render(HOME_CHANNELS);
-const menuLife = mountMenuLife(document, { getContext: menuContext });
-let menuMotionKey = '';
-function noteMenuScreen(key) {
-  if (!key || key === menuMotionKey) return;
-  menuMotionKey = key;
-  uiClip('scroll');
-}
+const menuLife = mountMenuLife(document);
 document.addEventListener('error', event => {
   if (event.target?.matches?.('img.channel-scene')) { const fallback = document.createElement('span'); fallback.className = 'channel-placeholder'; event.target.replaceWith(fallback); }
 }, true);
 
 function showDialog(id, trigger) {
-  clickSound();
   const dialog = document.getElementById(id);
   const opening = !dialog.open;
   dialog.returnFocus = trigger ?? document.activeElement;
   dialog.returnFocusID = dialog.returnFocus?.id;
   dialog.returnChannel = dialog.returnFocus?.dataset?.mode;
-  if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); uiClip('glitch'); }
+  if (!dialog.querySelector('.dialog-crt')) { const effects = document.createElement('div'); effects.className = 'dialog-crt'; effects.setAttribute('aria-hidden', 'true'); dialog.prepend(effects); }
   if (!dialog.open) dialog.showModal();
   if (opening && (id === 'mode-dialog' || id === 'customize-dialog')) $('#game-shell').classList.add('is-covered');
   if (opening) menuVoice.door(true);
@@ -210,7 +211,7 @@ const dialogSizing = new ResizeObserver(entries => { for (const { target } of en
 dialogs.forEach(dialog => dialogSizing.observe(dialog));
 for (const dialog of dialogs) {
   dialog.addEventListener('close', () => {
-    if (dialog.id === 'mode-dialog') { $('#game-shell').classList.remove('is-covered'); if (!state.launching) noteMenuScreen('grid'); }
+    if (dialog.id === 'mode-dialog') $('#game-shell').classList.remove('is-covered');
     menuVoice.door(false);
     const trigger = dialog.returnFocus?.isConnected ? dialog.returnFocus : dialog.returnChannel ? $('#mode-list').querySelector('[data-mode="' + dialog.returnChannel + '"]') : document.getElementById(dialog.returnFocusID);
     trigger?.focus({ preventScroll: true });
@@ -223,11 +224,11 @@ for (const dialog of dialogs) {
   dialog.addEventListener('click', event => { if (outsidePress && event.target === dialog && outside(event)) dialog.close(); outsidePress = false; });
 }
 $('#mode-dialog').addEventListener('cancel', event => {
-  if (!['lobby', 'reserved'].includes(state.modePage)) return;
+  if (!['lobby', 'reserved', 'customize-menu'].includes(state.modePage)) return;
   event.preventDefault(); menuBack();
 });
 $('#mode-dialog').addEventListener('contextmenu', event => {
-  if (!['lobby', 'reserved'].includes(state.modePage) || event.target.closest('select')) return;
+  if (!['lobby', 'reserved', 'customize-menu'].includes(state.modePage) || event.target.closest('select')) return;
   event.preventDefault(); menuBack();
 });
 document.addEventListener('keydown', event => {
@@ -364,6 +365,7 @@ function seedLocalDevProfile(status) {
 function availability(mode) { return launchAvailability(matchConfig(mode), { slices: state.slices, adapter: adapterFor(mode), preview: previewFor(mode) }); }
 // Closing the menu leaves the lobby, except when the menu closes because the match it found is starting.
 $('#mode-dialog').addEventListener('close', () => {
+  dropCustomize();
   // Launch closes the modal before streaming begins. Do not treat that close
   // as a player leaving the lobby or reset the screen we may need on failure.
   if (state.launching) { syncLocalJoin(null); return; }
@@ -373,6 +375,7 @@ $('#mode-dialog').addEventListener('close', () => {
 function openMode(index) {
   const channel = HOME_CHANNELS[index];
   if (!channel) return;
+  clickSound();
   const trigger = $('#mode-list').querySelector('[data-mode="' + channel.id + '"]');
   if (channel.id === 'info' || channel.id === 'licenses') { openPublicChannel(channel.id, trigger); return; }
   if (!modeOpen(channel.id)) { openProfile(trigger); return; }
@@ -431,7 +434,7 @@ function menuActions(modeId) {
       const solo = id === 'director' || !!COOP_PLAYLISTS[id];
       if (!solo) { state.playlist = id; persistSetup(); }
       const playlist = solo ? { id, teams: false } : { id, teams: PLAYLISTS.find(entry => entry.id === id)?.teams !== false };
-      state.launchError = ''; matchmaking.search({ playlist, dedicated: devPreview() && new URLSearchParams(location.search).get('dedicated') === '1', profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); go('searching');
+      state.launchError = ''; matchmaking.search({ playlist, dedicated: devPreview() && new URLSearchParams(location.search).get('dedicated') === '1', profile: { name: state.profile.name, clan: state.profile.clan, level: currentRank().level } }); publishStoredCrosshair(storage, { immediate: true }); go('searching');
     },
     cancel: () => { matchmaking.cancel(); go(modeId === 'multiplayer' ? 'find' : 'main'); },
     leave: () => { matchmaking.leave(); go('main'); },
@@ -475,7 +478,7 @@ function menuProfile() {
   return { name: state.profile.name, clan: state.profile.clan, level: rank.level, xp: rank.xp, next: rank.next, kills, deaths, wins, matches, stats: state.profile.stats, zombieRecords: state.profile.zombieRecords, emblem: menuEmblem() };
 }
 function renderDirectorView() {
-  $('#mode-dialog').classList.remove('channel-preview-dialog'); $('#mode-dialog').classList.add('cod-menu-dialog');
+  $('#mode-dialog').classList.remove('channel-preview-dialog', 'customize-tile-dialog', 'customize-menu-dialog'); $('#mode-dialog').classList.add('cod-menu-dialog');
   $('#mode-dialog').setAttribute('aria-label', 'DiRECTOR');
   renderCodMenu($('#mode-view'), {
     mode: { id: 'director', title: 'DiRECTOR', tone: 'red' }, screen: state.menuScreen, overlay: state.menuOverlay, social: { note: state.socialNote }, mm: matchmaking.state, notice: state.launchError, profile: menuProfile(), version: CODCITY_VERSION,
@@ -488,24 +491,87 @@ function renderDirectorView() {
 function openPublicChannel(id, trigger) {
   state.modePage = 'public';
   state.publicChannel = id;
-  noteMenuScreen('public:' + id);
   renderPublicChannel();
   showDialog('mode-dialog', trigger);
   $('#channel-back')?.focus({ preventScroll: true });
 }
 function renderPublicChannel() {
   $('#mode-dialog').classList.add('channel-preview-dialog');
-  $('#mode-dialog').classList.remove('cod-menu-dialog');
+  $('#mode-dialog').classList.remove('cod-menu-dialog', 'customize-tile-dialog', 'customize-menu-dialog');
   $('#mode-dialog').setAttribute('aria-label', state.publicChannel === 'licenses' ? 'LiCENSES channel' : 'iNFO channel');
   $('#mode-view').innerHTML = publicChannelMarkup(state.publicChannel);
   const back = $('#channel-back');
   if (back) back.onclick = () => $('#mode-dialog').close();
 }
+let releaseCustomize = null;
+function dropCustomize() { const release = releaseCustomize; releaseCustomize = null; release?.(); }
+function customizeMaps() {
+  return [...mapChoices('multiplayer'), ...mapChoices('zombies'), ...mapChoices('survival')];
+}
+function renderCustomizeTile() {
+  const dialog = $('#mode-dialog');
+  dialog.classList.add('channel-preview-dialog', 'customize-tile-dialog');
+  dialog.classList.remove('cod-menu-dialog', 'customize-menu-dialog');
+  dialog.setAttribute('aria-label', 'CUSTOMiZE channel');
+  $('#mode-view').innerHTML = channelPreview('customize', state.channelArt);
+  const caption = $('#customize-tile-caption');
+  const preview = mountCustomizeTile($('#customize-tile-preview'), {
+    storage, profile: state.profile, maps: customizeMaps(),
+    onCaption(text) { if (caption && !caption.dataset.locked) caption.textContent = text; },
+  });
+  releaseCustomize = () => preview.dispose();
+  $('#channel-back').onclick = () => dialog.close();
+  $('#channel-start').onclick = () => {
+    if (!unlocks().customization) {
+      if (caption) { caption.dataset.locked = '1'; caption.textContent = 'Player customization unlocks at level ' + unlocks().requiredLevel + '. Current level: ' + unlocks().level + '.'; }
+      return;
+    }
+    state.modePage = 'customize-menu';
+    clickSound();
+    renderModeView();
+    document.querySelector('.customize-cats button')?.focus({ preventScroll: true });
+  };
+  const ring = [...MODES.map(mode => mode.id), 'customize'];
+  $('#mode-view').querySelectorAll('[data-channel-step]').forEach(button => {
+    button.onclick = () => {
+      const step = Number(button.dataset.channelStep);
+      let index = ring.indexOf('customize');
+      for (let n = 0; n < ring.length; n++) {
+        index = (index + step + ring.length) % ring.length;
+        const id = ring[index];
+        if (id === 'customize') { state.modePage = 'customize-tile'; clickSound(); renderModeView(); $('#mode-view').querySelector('[data-channel-step="' + step + '"]')?.focus(); return; }
+        if (!modeOpen(id)) continue;
+        state.selected = MODES.findIndex(mode => mode.id === id);
+        state.modePage = 'preview';
+        clickSound();
+        renderModeView();
+        $('#mode-view').querySelector('[data-channel-step="' + step + '"]')?.focus();
+        return;
+      }
+    };
+  });
+}
+function renderCustomizeMenu() {
+  const dialog = $('#mode-dialog');
+  dialog.classList.add('cod-menu-dialog', 'customize-menu-dialog');
+  dialog.classList.remove('channel-preview-dialog', 'customize-tile-dialog');
+  dialog.setAttribute('aria-label', 'Customize');
+  const host = $('#mode-view');
+  host.innerHTML = '';
+  releaseCustomize = mountCustomizationMenu(host, storage, () => {
+    state.modePage = 'customize-tile';
+    renderModeView();
+    $('#channel-start')?.focus({ preventScroll: true });
+  }, { profile: state.profile, maps: customizeMaps() });
+}
 function renderModeView() {
-  noteMenuScreen([state.modePage, MODES[state.selected]?.id || '', state.menuScreen, state.menuOverlay || ''].join(':'));
+  dropCustomize();
   if (state.modePage === 'public') { renderPublicChannel(); return; }
   if (state.modePage === 'reserved') { renderDirectorView(); return; }
+  if (state.modePage === 'customize-tile') { renderCustomizeTile(); return; }
+  if (state.modePage === 'customize-menu') { renderCustomizeMenu(); return; }
   if (!modeOpen(MODES[state.selected].id)) { $('#mode-dialog').close(); return; }
+  $('#mode-dialog').classList.remove('customize-tile-dialog', 'customize-menu-dialog');
   $('#mode-dialog').classList.toggle('channel-preview-dialog', state.modePage === 'preview');
   $('#mode-dialog').classList.toggle('cod-menu-dialog', state.modePage === 'lobby');
   $('#mode-dialog').setAttribute('aria-label', MODES[state.selected].title + ' channel');
@@ -555,6 +621,12 @@ function renderModeView() {
 // main screen closes the menu).
 function menuBack() {
   clickSound('back');
+  if (state.modePage === 'customize-menu') {
+    state.modePage = 'customize-tile';
+    renderModeView();
+    $('#channel-start')?.focus({ preventScroll: true });
+    return;
+  }
   if (state.menuOverlay) {
     state.menuOverlay = state.menuOverlay === 'clan' ? 'social' : null; state.socialNote = '';
     renderModeView(); focusCodMenu($('#mode-view')); return;
@@ -570,6 +642,12 @@ function menuBack() {
 // The lobby follows matchmaking: found players move it from searching to lobby, and a
 // finished countdown starts the match when this build can run multiplayer.
 const matchmaking = createMatchmaking();
+attachCrosshairPublisher(code => {
+  if (matchmaking.state.phase === 'idle' && !state.netMatch) return false;
+  matchmaking.send({ type: 'player_info', crosshair: code });
+});
+bindLook(storage, message => matchmaking.send(message));
+installLookRelay(matchmaking.onRelay);
 let joinedServer = '';
 function noteConsole(cls, text) {
   for (const line of String(text ?? '').split('\n')) document.dispatchEvent(new CustomEvent('codcity:console', { detail: { cls, text: line } }));
@@ -626,6 +704,8 @@ matchmaking.onDedicated(message => {
   if (!map) { client.dispose(); matchmaking.leave(); state.launchError = 'Dedicated map is not mounted in this browser.'; return; }
   state.maps[mode] = map.id; if (mode === 'multiplayer') state.playlist = s.mode;
   setMatchNet({ matchId: client.id, you: client.you, players: s.players, map: { id: s.mapId }, playlist: s.mode, dedicated: client, relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+  publishStoredCrosshair(storage, { immediate: true });
+  seedLooks(s.players); publishPlayerLook({ force: true });
   state.netMatch = client.id;
   if (!availability(mode).available) { state.launchError = 'Dedicated presentation is not available in this build.'; client.dispose(); endNetMatch(); return; }
   launchMode(mode);
@@ -633,7 +713,11 @@ matchmaking.onDedicated(message => {
 matchmaking.subscribe(mm => {
   if (state.netMatch && matchNet()?.playlist === 'director') {
     if (mm.phase === 'idle') { document.querySelector('.city-match')?.dispatchEvent(new CustomEvent('codcity:match-exit', { detail: { action: 'leave' } })); return; }
-    if (mm.matchId === state.netMatch) { const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host})=>({id,name,team,role,host}))); }
+    if (mm.matchId === state.netMatch) {
+      for (const player of mm.players) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
+      seedLooks(mm.players);
+      const net = matchNet(); net.players.splice(0, net.players.length, ...mm.players.map(({id,name,team,role,host,crosshair,pc,st,hd})=>({id,name,team,role,host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {}), ...(st != null ? { st } : {}), ...(hd ? { hd } : {})})));
+    }
   }
   const inMenu = $('#mode-dialog').open && ['lobby', 'reserved'].includes(state.modePage);
   if (mm.phase === 'lobby' && mm.countdown != null && mm.countdown !== countdownCue) {
@@ -666,13 +750,16 @@ function startNetMatch(mm, mode = 'multiplayer') {
   const you = mm.players.find(player => player.you)?.id;
   if (!mm.matchId || !you) return;
   setMatchNet({ matchId: mm.matchId, you, map: mm.map, playlist: mm.playlist?.id ?? null,
-    players: mm.players.map(({ id, name, team, role, host }) => ({ id, name, team, role, host })), relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+    players: mm.players.map(({ id, name, team, role, host, crosshair, pc, st, hd }) => ({ id, name, team, role, host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {}), ...(st != null ? { st } : {}), ...(hd ? { hd } : {}) })), relay: matchmaking.relay, onRelay: matchmaking.onRelay });
+  for (const player of mm.players) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
+  seedLooks(mm.players); publishPlayerLook({ force: true });
   state.netMatch = mm.matchId;
+  publishStoredCrosshair(storage, { immediate: true });
 }
 function endNetMatch() {
   if (!state.netMatch) return;
   const wasDedicated = !!matchNet()?.dedicated; matchNet()?.dedicated?.dispose();
-  state.netMatch = null; setMatchNet(null);
+  state.netMatch = null; setMatchNet(null); resetRemoteCrosshairs();
   if (state.playlist === 'director') state.playlist = 'tdm';
   if (wasDedicated || matchmaking.state.phase !== 'idle') matchmaking.leave();
 }
@@ -818,23 +905,17 @@ async function openProfile(trigger = $('#profile-button'), destination = 'profil
   }
   else { setSignIns(); $('#signin-feedback').textContent = 'Game channels stay locked until CoD 3, CoD 4, World at War, Black Ops and MW3 entitlements are verified. iNFO and LiCENSES stay open.'; }
 }
-let disposeCustomization;
-async function openCustomize() {
-  if (!unlocks().customization) {
-    state.profileTab = 'overview'; await openProfile($('#mode-list').querySelector('[data-mode="customize"]'));
-    const feedback = $('#profile-feedback'); if (feedback) feedback.textContent = 'Player customization unlocks at level 4. Current level: ' + unlocks().level + '.';
-    return;
-  }
-  disposeCustomization?.();
-  disposeCustomization = mountCustomizationMenu($('#customize-view'), storage, () => $('#customize-dialog').close());
-  showDialog('customize-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
-  noteMenuScreen('customize');
+function openCustomize() {
+  state.modePage = 'customize-tile';
+  state.menuScreen = 'main';
+  state.menuOverlay = null;
+  renderModeView();
+  showDialog('mode-dialog', $('#mode-list').querySelector('[data-mode="customize"]'));
+  $('#channel-start')?.focus({ preventScroll: true });
 }
 $('#customize-dialog').addEventListener('close', () => {
-  disposeCustomization?.(); disposeCustomization = null;
   if (state.launching) return;
   $('#game-shell').classList.remove('is-covered');
-  noteMenuScreen('grid');
 });
 let disposeLocker;
 $('#profile-dialog').addEventListener('close', () => { disposeLocker?.(); disposeLocker = null; });
@@ -896,11 +977,37 @@ $('#settings-button').onclick = () => openProfile($('#settings-button'), 'settin
 document.querySelectorAll('[data-close]').forEach(button => { button.onclick = () => document.getElementById(button.dataset.close).close(); });
 
 pointer.classList.add('pointer-idle');
+// The shelf hand is position:fixed and gets reparented into an open dialog.
+// menu-dialog-in's translate makes that dialog the hand's containing block, so
+// a raw clientX translate draws the fingertip a dialog away from the cursor.
+let pointerAt = null;
+function placePointer(clientX, clientY) {
+  if (!pointer.offsetWidth || !pointer.offsetHeight) return;
+  pointer.style.left = '0px';
+  pointer.style.top = '0px';
+  pointer.style.transform = 'none';
+  const origin = pointer.getBoundingClientRect();
+  const { x, y } = pointerTranslate(clientX, clientY, origin, { width: pointer.offsetWidth, height: pointer.offsetHeight });
+  pointer.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+}
+// The dialog's translate animates for 0.42s, which moves the containing block
+// under a stationary cursor. Follow until that settles.
+let pointerFollow = 0;
+function followPointer(ms = 480) {
+  const until = performance.now() + ms;
+  cancelAnimationFrame(pointerFollow);
+  const step = () => {
+    if (pointerAt) placePointer(pointerAt.x, pointerAt.y);
+    if (performance.now() < until) pointerFollow = requestAnimationFrame(step);
+  };
+  pointerFollow = requestAnimationFrame(step);
+}
 addEventListener('pointermove', event => {
   document.body.classList.remove('gamepad-navigation');
   if (event.pointerType === 'touch') { pointer.classList.add('pointer-idle'); return; }
   document.body.classList.remove('keyboard-navigation'); pointer.classList.remove('pointer-idle');
-  pointer.style.transform = 'translate3d(' + (event.clientX - 8) + 'px,' + (event.clientY - 7) + 'px,0)';
+  pointerAt = { x: event.clientX, y: event.clientY };
+  placePointer(event.clientX, event.clientY);
 });
 addEventListener('pointerdown', () => pointer.classList.add('is-pressing'));
 addEventListener('pointerup', () => pointer.classList.remove('is-pressing'));
@@ -909,8 +1016,15 @@ addEventListener('pointerout', event => { if (!event.relatedTarget) pointer.clas
 addEventListener('pointercancel', () => pointer.classList.remove('is-pressing'));
 function syncPointerLayer() {
   const parent = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
-  if (pointer.parentElement !== parent) parent.append(pointer);
+  if (pointer.parentElement !== parent) {
+    parent.append(pointer);
+    if (pointerAt) placePointer(pointerAt.x, pointerAt.y);
+    followPointer();
+  }
 }
+addEventListener('animationend', event => {
+  if (event.target === pointer.parentElement && pointerAt) placePointer(pointerAt.x, pointerAt.y);
+});
 const pointerObserver = new MutationObserver(syncPointerLayer);
 dialogs.forEach(dialog => pointerObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] }));
 addEventListener('keydown', event => {

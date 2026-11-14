@@ -1,0 +1,14 @@
+.pm-chips{display:inline-flex;flex-wrap:nowrap;gap:3px;align-items:center;margin-left:6px;vertical-align:middle}
+.pm-chip{padding:1px 5px;min-height:22px;border:1px solid #d7c49a99;background:#101820;color:#f4ecdc;font:700 10px/1.2 Arial,sans-serif;letter-spacing:.04em;cursor:pointer}
+.pm-chip[aria-pressed=true]{background:#5c2a24;border-color:#ffb199;color:#fff}
+.pm-chip:focus-visible{outline:2px solid #ffe08a;outline-offset:1px}
+.custom-playercard.is-art-hidden,.aar-operator.is-art-hidden,.aar-map-player.is-art-hidden{background-image:none}
+.custom-playercard.is-art-hidden .playercard-emblem{display:none}
+.voice-live{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;padding:4px 10px;background:#07140ecc;border:1px solid #d7c49a88;color:#f3ecdc;font:700 12px/1 Arial,sans-serif;letter-spacing:.14em;pointer-events:none}
+.voice-live[hidden]{display:none}
+.cod-party li{min-width:0}
+.cod-party li>span:not(.cod-emblem):not(.pm-chips){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cod-party .pm-chips{flex:none;margin-left:6px}
+.cod-party .pm-chip{min-height:18px;padding:0 4px}
+.match-chat .pm-chip{min-height:18px}
+.killcam-moderation{display:flex;justify-content:center;margin-top:8px}

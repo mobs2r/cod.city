@@ -73,14 +73,14 @@ export function quatFromTo(from, to) {
   return [c[0] * inv, c[1] * inv, c[2] * inv, s * .5];
 }
 
-export function applyQuat(q, v) {
-  const [qx, qy, qz, qw] = q;
+export function applyQuat(q, v, out = null) {
+  const qx = q[0], qy = q[1], qz = q[2], qw = q[3];
   const tx = 2 * (qy * v[2] - qz * v[1]), ty = 2 * (qz * v[0] - qx * v[2]), tz = 2 * (qx * v[1] - qy * v[0]);
-  return [
-    v[0] + qw * tx + (qy * tz - qz * ty),
-    v[1] + qw * ty + (qz * tx - qx * tz),
-    v[2] + qw * tz + (qx * ty - qy * tx),
-  ];
+  const x = v[0] + qw * tx + (qy * tz - qz * ty);
+  const y = v[1] + qw * ty + (qz * tx - qx * tz);
+  const z = v[2] + qw * tz + (qx * ty - qy * tx);
+  if (out) { out[0] = x; out[1] = y; out[2] = z; return out; }
+  return [x, y, z];
 }
 
 export function mulQuat(a, b) {

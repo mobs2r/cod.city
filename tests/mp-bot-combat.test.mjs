@@ -73,6 +73,17 @@ test('embedded bot recovery cannot recurse upward through a prop', () => {
   assert.deepEqual(result, [0, 0, 18]); assert.equal(calls, 3);
 });
 
+test('a clear bot step snaps down one sv_stepsize onto the next tread', () => {
+  const trace = request => {
+    if (request.end[2] < request.start[2]) {
+      const drop = request.start[2] - 8;
+      return { fraction: (request.start[2] - drop) / (request.start[2] - request.end[2]), normal: [0, 0, 1], startSolid: false };
+    }
+    return { fraction: 1, normal: [0, 0, 1], startSolid: false };
+  };
+  assert.deepEqual(slideBotMove(trace, [0, 0, 16], [20, 0, 16]), [20, 0, 8]);
+});
+
 test('bot slides stop on a prop and continue along the wall', () => {
   const from = [400, 500, 0], to = [700, 620, 0];
   const slid = slideBotMove(crateTrace, from, to, 'stand');

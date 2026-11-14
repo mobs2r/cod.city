@@ -1,11 +1,28 @@
 import { Worker } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
 import { chatText, ownedTokens, relayNameStyle } from '../../web/game/chat-protocol.mjs';
+import { acceptCrosshairCode } from '../../web/game/crosshair-style.mjs';
+import { acceptPlayerLook } from '../../web/game/look-sync.mjs';
+import { voiceSignal } from '../../web/game/voice-protocol.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = { zombies: { mapId: 'zombie_theater', min: 1, max: 4 }, tdm: { mapId: 'mp_nuked', min: 2, max: 10 }, ffa: { mapId: 'mp_nuked', min: 2, max: 10 } };
 export function createDedicatedService({ root, directory = null, development = false, serverName = '', chatEmotes = async () => [], onAccountAward = null, now = Date.now, workerFactory = options => new Worker(new URL('./worker.mjs', import.meta.url), options) }) {
   const members = new Map(), pending = new Map();
+  function relayCrosshair(from) {
+    if (!from?.crosshair || !from.playerId || !from.matchId) return;
+    for (const [c, p] of members) {
+      if (c.closed || p === from || !active.has(p.id) || p.matchId !== from.matchId) continue;
+      c.send({ type: 'relay', matchId: from.matchId, from: from.playerId, kind: 'player_info', data: { crosshair: from.crosshair }, t: now() });
+    }
+  }
+  function sendKnownCrosshairs(connection, to) {
+    if (!to?.matchId || connection.closed) return;
+    for (const [, p] of members) {
+      if (p === to || !p.crosshair || !p.playerId || p.matchId !== to.matchId) continue;
+      connection.send({ type: 'relay', matchId: to.matchId, from: p.playerId, kind: 'player_info', data: { crosshair: p.crosshair }, t: now() });
+    }
+  }
   let worker = null, online = false, busy = false, closed = false, active = new Set();
   const status = () => ({ authority: 'dedicated', available: online && development, ranked: false, persistent: !!directory,
     reason: 'Competitive coverage and browser acceptance are not yet certified.', development });
@@ -23,8 +40,26 @@ export function createDedicatedService({ root, directory = null, development = f
       if (m.type === 'online') { online = true; for (const [c] of members) notice(c, 'Dedicated test server ready.'); }
       if (m.type === 'send') {
         const found = [...members].find(([, p]) => p.id === m.id);
-        if (found && m.data.type === 'dedicated_ready') { found[1].playerId = m.data.you; found[1].matchId = m.data.matchId; found[1].team = m.data.snapshot.players.find(p => p.id === m.data.you)?.team; }
+        if (found && m.data.type === 'dedicated_ready') {
+          found[1].playerId = m.data.you; found[1].matchId = m.data.matchId; found[1].team = m.data.snapshot.players.find(p => p.id === m.data.you)?.team;
+          relayCrosshair(found[1]); sendKnownCrosshairs(found[0], found[1]);
+          if (found[1].crosshair) worker.postMessage({ type: 'message', id: found[1].id, data: { type: 'crosshair', matchId: found[1].matchId, crosshair: found[1].crosshair } });
+        }
         if (found && !found[0].closed) found[0].send(m.data);
+        if (found && m.data.type === 'dedicated_ready') {
+          const [conn, member] = found;
+          for (const [, other] of members) {
+            if (other === member || other.matchId !== member.matchId || other.playerId == null) continue;
+            if (other.st == null && (!other.hd || other.hd === 'outfit')) continue;
+            if (!conn.closed) conn.send({ type: 'relay', matchId: member.matchId, from: other.playerId, kind: 'player_info', data: { st: other.st ?? null, hd: other.hd ?? 'outfit' }, t: now() });
+          }
+          if (member.playerId != null && (member.st != null || (member.hd && member.hd !== 'outfit'))) {
+            for (const [otherConn, other] of members) {
+              if (other === member || other.matchId !== member.matchId || otherConn.closed) continue;
+              otherConn.send({ type: 'relay', matchId: member.matchId, from: member.playerId, kind: 'player_info', data: { st: member.st ?? null, hd: member.hd ?? 'outfit' }, t: now() });
+            }
+          }
+        }
       }
       if (m.type === 'reply') { const job = pending.get(m.request); if (job) { clearTimeout(job.timer); pending.delete(m.request); m.error ? job.reject(Error(m.error)) : job.resolve(m.rows); } }
       if (m.type === 'sim-report') Promise.resolve(onAccountAward?.(m.report)).catch(() => {});
@@ -38,6 +73,12 @@ export function createDedicatedService({ root, directory = null, development = f
     });
     worker.on('error', () => fail('Dedicated worker is unavailable.'));
     worker.on('exit', () => fail('Dedicated worker stopped.'));
+  }
+  function commitLook(member, look) {
+    member.st = look.st; member.hd = look.hd; member.lookKey = `${look.st ?? ''}|${look.hd}`; member.lookAt = now(); member.lookPending = null;
+    if (!member.matchId || member.playerId == null) return;
+    const data = { st: look.st, hd: look.hd };
+    for (const [connection, other] of members) if (other !== member && !connection.closed && other.matchId === member.matchId) connection.send({ type: 'relay', matchId: member.matchId, from: member.playerId, kind: 'player_info', data, t: now() });
   }
   // No eager worker on ordinary web deployments with no dedicated volume.
   if (development || directory) boot();
@@ -63,8 +104,42 @@ export function createDedicatedService({ root, directory = null, development = f
       }
       const member = members.get(connection);
       if (!member) return false;
+      if (member.lookPending && now() - (member.lookAt ?? -Infinity) >= 40) commitLook(member, member.lookPending);
+      if (message.type === 'player_info') {
+        const keys = Object.keys(message).filter(key => key !== 'type');
+        if (keys.length && keys.every(key => key === 'st' || key === 'hd')) {
+          const look = acceptPlayerLook(message);
+          if (!look) return true;
+          const key = `${look.st ?? ''}|${look.hd}`;
+          if (member.lookKey === key && !member.lookPending) return true;
+          if (now() - (member.lookAt ?? -Infinity) < 40) { member.lookPending = look; return true; }
+          commitLook(member, look);
+          return true;
+        }
+        if (keys.length === 1 && keys[0] === 'crosshair') {
+          const code = acceptCrosshairCode(message.crosshair);
+          if (code && member.crosshair !== code) {
+            member.crosshair = code;
+            relayCrosshair(member);
+            if (member.playerId && member.matchId && active.has(member.id)) worker?.postMessage({ type: 'message', id: member.id, data: { type: 'crosshair', matchId: member.matchId, crosshair: code } });
+          }
+          return true;
+        }
+        return true;
+      }
       if (message.type === 'leave' || message.type === 'cancel') { this.disconnect(connection); return true; }
-      if (message.type === 'ready' || message.type === 'input') { if (active.has(member.id)) worker?.postMessage({ type: 'message', id: member.id, data: message }); return true; }
+      if (message.type === 'ready' || message.type === 'input' || message.type === 'color') { if (active.has(member.id)) worker?.postMessage({ type: 'message', id: member.id, data: message }); return true; }
+      if (message.type === 'relay' && message.kind === 'voice' && active.has(member.id) && member.matchId && member.playerId) {
+        const data = voiceSignal(message.data);
+        if (!data) return true;
+        const stamps = member.voiceAt ?? (member.voiceAt = []);
+        while (stamps.length && now() - stamps[0] > 1000) stamps.shift();
+        if (stamps.length >= 160) return true;
+        stamps.push(now());
+        const target = [...members].find(([, other]) => other !== member && other.playerId === data.to && other.matchId === member.matchId);
+        if (target && !target[0].closed) target[0].send({ type: 'relay', matchId: member.matchId, from: member.playerId, kind: 'voice', data, t: now() });
+        return true;
+      }
       if (message.type === 'relay' && message.kind === 'chat' && active.has(member.id) && member.matchId) {
         const text = chatText(message.data?.text), channel = message.data?.channel;
         if (!text || !['all', 'team'].includes(channel) || member.chatPending || now() - (member.chatAt ?? -Infinity) < 700) return true;

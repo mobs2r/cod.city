@@ -413,27 +413,54 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     }
   }
 
-  // PM_CheckDuck subset. Only the shell above the current hull is tested, and
-  // CONTENTS_BODY is left out of the mask. A full standing hull at the feet is
-  // startSolid on the floor (ground traces already lift 0.25 for that) and on
-  // the player's own body brush, so a clear ceiling used to refuse the stand.
-  function clearanceBlocked(desiredZ) {
-    const mask = c.mask & ~CONTENTS_BODY;
-    const blocked = t => !!t && (t.startSolid || t.allSolid || (t.fraction < 1 && (t.normal?.[2] ?? 0) <= 0));
-    const probe = origin => { ps.traces++; return trace({ start: origin, end: origin, mins: [-15, -15, maxsZ], maxs: [15, 15, desiredZ], mask }); };
-    if (!blocked(probe(ps.origin))) return false;
-    return blocked(probe([ps.origin[0], ps.origin[1], ps.origin[2] + 1]));
+  // A sweep leaves the feet about a clip epsilon above the floor, and a
+  // step-down can leave them on the plane or a unit inside the tread. A
+  // zero-length box with mins.z = 0 is then startSolid: the position test
+  // counts the floor plane, so the stand check treats the floor as a ceiling
+  // and crouch never releases. Shift the sample up by the same skin ground
+  // traces use, and keep the head at the real hull top. A low ceiling still
+  // overlaps that box. rescue pulls a slightly embedded origin up onto the
+  // floor it is already standing on; it does not climb onto a higher plane.
+  function hullClear(maxZ, rescue) {
+    const skin = 0.25;
+    const top = Math.max(skin + 1, maxZ - skin);
+    const at = z => [ps.origin[0], ps.origin[1], z];
+    const blocked = z => { const t = playerTrace(at(z), at(z), [15, 15, top], MINS); return !!(t.startSolid || t.allSolid); };
+    if (!blocked(ps.origin[2] + skin)) return true;
+    if (!rescue) return false;
+    const lifted = ps.origin[2] + skin + 1;
+    if (blocked(lifted)) return false;
+    const from = at(lifted), end = at(ps.origin[2] - 1);
+    const drop = playerTrace(from, end, [15, 15, top], MINS);
+    if (drop.startSolid || drop.allSolid || drop.fraction >= 1 || (drop.normal?.[2] ?? 0) < MIN_WALK_NORMAL) return false;
+    const landed = from[2] + (end[2] - from[2]) * drop.fraction;
+    if (landed > ps.origin[2] + 1.05) return false;
+    ps.origin[2] = landed;
+    return true;
   }
+
+  // Rising only tests the shell above the hull already occupied. A full box
+  // from the feet is startSolid on the floor skin and on CONTENTS_BODY (the
+  // player's own volume), so an open ceiling used to refuse the stand.
+  // MASK_PLAYERSOLID keeps CONTENTS_BODY for movement; this probe drops it.
+  function shellBlocked(desiredZ) {
+    if (!(desiredZ > maxsZ + 0.5)) return false;
+    const mask = c.mask & ~CONTENTS_BODY;
+    const top = Math.max(maxsZ + 1, desiredZ - 0.25);
+    const blocked = origin => {
+      ps.traces++;
+      const t = trace({ start: origin, end: origin, mins: [-15, -15, maxsZ], maxs: [15, 15, top], mask });
+      return !!(t && (t.startSolid || t.allSolid || (t.fraction < 1 && (t.normal?.[2] ?? 1) <= 0)));
+    };
+    if (!blocked(ps.origin)) return false;
+    return blocked([ps.origin[0], ps.origin[1], ps.origin[2] + 1]);
+  }
+
+  // PM_CheckDuck subset: rising stances need hull clearance at the current origin.
   function checkStance(desired) {
     if (!STANCE_HULL[desired] || desired === ps.stance) return;
-    const rising = STANCE_HULL[desired].maxsZ > maxsZ;
-    if (rising && clearanceBlocked(STANCE_HULL[desired].maxsZ)) return;
+    if (STANCE_HULL[desired].maxsZ > maxsZ && shellBlocked(STANCE_HULL[desired].maxsZ)) return;
     ps.stance = desired; maxsZ = STANCE_HULL[desired].maxsZ;
-  }
-  function resetLegs() {
-    dive = 'none'; slide = 'none'; squeeze = false; mantle = null; onLadder = false; ladderNormal = null; stairCoyote = false;
-    ps.stepZ = 0; ps.velocity = [0, 0, 0]; ps.sprint = false; sprintMs = 0;
-    checkStance('stand');
   }
 
   function placeSpawn() {
@@ -564,17 +591,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       const cmd = { forwardmove: Math.round(Math.max(-1, Math.min(1, packet.moveY ?? 0)) * 127), rightmove: Math.round(Math.max(-1, Math.min(1, packet.moveX ?? 0)) * 127), jump, ads: !!packet.ads };
       groundTrace();
       const beganWalking = !!pml.walking;
-      const finish = () => {
-        stairCoyote = beganWalking;
-        // The slide/dive flag can clear earlier in this tick. A rising request
-        // (key released) stands once the hull is clear. Never lower a stance
-        // here: a dive sprint-out already stood while the packet still says prone.
-        if (dive === 'none' && slide === 'none' && !onLadder && !mantle) {
-          const want = packet.stance ?? ps.stance;
-          if ((STANCE_HULL[want]?.maxsZ ?? 0) > maxsZ) checkStance(want);
-        }
-        return this.getState();
-      };
+      const finish = () => { stairCoyote = beganWalking; return this.getState(); };
       // Jump on a ladder hops backward off the face and does not mantle it.
       if (onLadder && packet.jumpRequested) {
         const n = ladderNormal ?? [-pml.forward[0], -pml.forward[1], 0];
@@ -616,10 +633,7 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       if (dive === 'none' && slide === 'none' && packet.diveRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= c.diveStartupMs && ps.time - lastDiveEnd >= c.diveCooldownMs && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .8) launchDive();
       if (slide === 'none' && dive === 'none' && packet.slideRequested && !cmd.ads && pml.walking && ps.sprint && sprintMs >= (c.diveStartupMs ?? 0) && cmd.forwardmove > 0 && Math.hypot(ps.velocity[0], ps.velocity[1]) >= c.speed * .75) launchSlide();
       checkStance(dive !== 'none' ? 'prone' : slide !== 'none' ? 'crouch' : packet.stance ?? ps.stance);
-      if (squeeze && dive === 'none') {
-        const fit = playerTrace(ps.origin, ps.origin, maxs(), MINS);
-        if (!fit.startSolid && !fit.allSolid) squeeze = false;
-      }
+      if (squeeze && dive === 'none' && hullClear(maxsZ, false)) squeeze = false;
       // Arcade: sprint (or jump) out of the belly slide straight to standing,
       // keeping the slide's momentum, so the next dive can chain right away.
       if (dive === 'recover' && c.diveSprintOutMs >= 0 && ps.time - landedAt >= c.diveSprintOutMs && cmd.forwardmove > 0 && ((packet.sprintHeld ?? packet.sprint) || cmd.jump)) {
@@ -654,12 +668,20 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
         friction(c.diveSlideFriction > 0 ? c.diveSlideFriction : c.friction); slideMove(!pml.walking);
         if (ps.time - landedAt >= c.diveSlideMs + c.diveRecoverMs) {
           dive = 'none'; lastDiveEnd = ps.time;
-          const fit = playerTrace(ps.origin, ps.origin, [15, 15, STANCE_HULL.prone.maxsZ], MINS);
-          squeeze = !!(fit.startSolid || fit.allSolid);
+          squeeze = !hullClear(STANCE_HULL.prone.maxsZ, false);
         }
       } else if (pml.walking) walkMove(cmd); else airMove(cmd);
       groundTrace();
       if ((dive === 'start' || dive === 'airborne') && pml.walking) { dive = 'recover'; landedAt = ps.time; }
+      // Rise again after the move when the command is still asking to stand.
+      // Walking out from under a header, or a slide that ended on this tick,
+      // does not wait an extra frame. Lowering is left to the start of the
+      // next tick so a sprint-out or jump that just stood up is not undone
+      // by a prone/crouch command that was only the dive or the slide.
+      if (dive === 'none' && slide === 'none') {
+        const asked = packet.stance ?? ps.stance;
+        if ((STANCE_HULL[asked]?.maxsZ ?? 0) > maxsZ) checkStance(asked);
+      }
       if (!ps.origin.every(Number.isFinite) || !ps.velocity.every(Number.isFinite)) throw new Error('Kino Pmove produced a non-finite player state.');
       return finish();
     },
@@ -720,18 +742,20 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
       for (const lift of [1, 32, 64, 128, 256, 512]) {
         const start = [origin[0], origin[1], origin[2] + lift], end = [origin[0], origin[1], origin[2] - 512], t = playerTrace(start, end);
         if (t.startSolid || t.allSolid || t.fraction === 1) continue;
-        ps.origin = lerp(start, end, t.fraction); ps.groundEntity = false;
+        ps.origin = lerp(start, end, t.fraction); ps.velocity = [0, 0, 0]; ps.groundEntity = false; ps.stepZ = 0;
+        dive = 'none'; slide = 'none'; onLadder = false; ladderNormal = null; mantle = null; squeeze = false; sprintMs = 0; stairCoyote = false;
         spawnEpoch++;
-        resetLegs();
+        checkStance('stand');
         return ps.origin.slice();
       }
       throw new Error('No collision floor within 512 units of the teleport spot.');
     },
-    // Dedicated respawn keeps the client prediction checkpoint in sync. The
-    // epoch is what tells the controller to drop a crouch that survived death.
+    // Dedicated respawn and a round reset share this epoch with prediction.
+    // A crouch that survived death is dropped unless the ceiling still blocks it.
     noteSpawn(epoch) {
       spawnEpoch = Number.isInteger(epoch) && epoch > 0 ? epoch : spawnEpoch + 1;
-      resetLegs();
+      dive = 'none'; slide = 'none'; squeeze = false; mantle = null; onLadder = false; ladderNormal = null;
+      checkStance('stand');
       return spawnEpoch;
     },
   };
