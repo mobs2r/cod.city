@@ -1,8 +1,6 @@
 // Whether a player's emblem should be drawn.
 // The local "hide everyone else's emblems" toggle is applied here.
-// Personal mute/block can hide one player by registering a gate:
-//   import { setEmblemHidden } from './social/emblem-gate.mjs';
-//   setEmblemHidden(player => blocked(player));
+// Personal mute can hide one player by passing a predicate to setEmblemHidden.
 // Return true to hide. Your own emblem (player.you) still draws.
 
 import { readCustomization } from '../customization.mjs';
