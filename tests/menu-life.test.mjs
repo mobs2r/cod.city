@@ -16,7 +16,6 @@ test('pulse lines use standings and the open lobby without names or invented pop
     searching: null,
   });
   assert.deepEqual(lines, [
-    'Verified TDM board: 2 listed · top rating 1204',
     'Recent verified Kino run: 2 players · 14 rounds',
     'Lobby: 4 players',
   ]);

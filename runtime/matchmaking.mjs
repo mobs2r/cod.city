@@ -13,6 +13,7 @@ import { streakSnapshot, streakHitMessage } from '../web/game/streak-protocol.mj
 import { relayPlayerColor } from '../web/game/player-color.mjs';
 import { acceptCrosshairCode } from '../web/game/crosshair-style.mjs';
 import { acceptPlayerLook } from '../web/game/look-sync.mjs';
+import { createCasualChaos } from './casual-chaos.mjs';
 
 export const PLAYLISTS = Object.freeze({
   tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
@@ -77,19 +78,29 @@ export function validateDirectorMessage(kind, d) {
 const BOT_NAMES = ['Woods', 'Mason', 'Hudson', 'Reznov', 'Bowman', 'Weaver', 'Kravchenko', 'Steiner', 'Dragovich'];
 const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max) : '';
 
-export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random, targetRank = null } = {}) {
+export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random, targetRank = null, maxPlayers = null, immune = () => false } = {}) {
   const clients = new Map(), lobbies = new Map();
+  const chaos = createCasualChaos({ now, random, readyMaps, immune, maxPlayers });
   let rotation = 0;
-  const pickMap = (p = null) => { if (p?.map) return { ...p.map }; const maps = readyMaps(p); if (!maps.length) return null; const m = maps[rotation++ % maps.length]; return { id: m.id, name: m.name }; };
+  const pickMap = (p = null) => {
+    const locked = !p?.coop && !p?.director ? chaos.lockedMap() : null;
+    if (locked) return locked;
+    if (p?.map) return { ...p.map };
+    const maps = readyMaps(p);
+    if (!maps.length) return null;
+    const m = maps[rotation++ % maps.length];
+    return { id: m.id, name: m.name };
+  };
 
   function stateFor(client) {
     const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null, playlist = PLAYLISTS[client.playlist?.id] ?? null;
-    const base = { phase: client.phase, playlist: client.playlist ?? null, players: [], need: playlist?.min ?? 0, max: playlist?.max ?? 0, elapsed: 0, countdown: null, map: null, note: client.note ?? '', test: false };
-    if (client.phase === 'searching') return { ...base, elapsed: Math.floor((now() - client.searchStart) / 1000), players: [publicPlayer(client, client)], need: Math.max(0, base.need - 1) };
+    const room = playlist ? chaos.cap(playlist) : 0;
+    const base = { phase: client.phase, playlist: client.playlist ?? null, players: [], need: playlist?.min ?? 0, max: lobby?.max || room, elapsed: 0, countdown: null, map: null, note: client.note ?? '', test: false };
+    if (client.phase === 'searching') return chaos.decorate(client, null, { ...base, elapsed: Math.floor((now() - client.searchStart) / 1000), players: [publicPlayer(client, client)], need: Math.max(0, base.need - 1) });
     if (!lobby) return base;
-    return { ...base, players: lobby.members.map(m => publicPlayer(m, client)), need: Math.max(0, playlist.min - lobby.members.length), max: playlist.max,
+    return chaos.decorate(client, lobby, { ...base, players: lobby.members.map(m => publicPlayer(m, client)), need: Math.max(0, playlist.min - lobby.members.length), max: lobby.max || room,
       countdown: lobby.countdownEnd ? Math.max(0, Math.ceil((lobby.countdownEnd - now()) / 1000)) : null, map: lobby.map, note: lobby.note, test: lobby.test,
-      matchId: lobby.matchId ?? undefined };
+      matchId: lobby.matchId ?? undefined });
   }
   const publicPlayer = (m, viewer) => {
     const row = { id: m.id, name: m.profile.name, clan: m.profile.clan, level: m.profile.level, team: m.team, you: m.id === viewer.id, host: m.host, role: m.role };
@@ -157,9 +168,10 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     } else { lobby.countdownEnd = null; lobby.note = `Need ${p.min - lobby.members.length} more`; }
   }
   function createLobby(playlist, members, test = false) {
-    const lobby = { id: randomUUID(), playlist, members: [], countdownEnd: null, map: null, note: '', test, matchId: null, startedAt: null };
+    const lobby = { id: randomUUID(), playlist, members: [], countdownEnd: null, map: null, note: '', test, matchId: null, startedAt: null, max: chaos.cap(playlist), region: '', vote: null };
     lobbies.set(lobby.id, lobby);
     for (const m of members) { m.phase = 'lobby'; m.lobbyId = lobby.id; lobby.members.push(m); }
+    chaos.prepareLobby(lobby, playlist);
     assignTeams(lobby); refreshCountdown(lobby); broadcast(lobby); return lobby;
   }
   function leave(client) {
@@ -326,6 +338,19 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       matchId: (client.lobbyId && lobbies.get(client.lobbyId)?.matchId) || null,
     }));
   }
+  function settleChaos() {
+    chaos.tick(lobbies.values(), {
+      drop: (target, notice) => drop(target, notice),
+      applyMap: (lobby, map) => {
+        lobby.map = { id: map.id, name: map.name };
+        lobby.matchId = null;
+        lobby.startedAt = null;
+        lobby.countdownEnd = now() + 8000;
+        lobby.note = `Next map: ${map.name}`;
+        for (const member of lobby.members) if (!member.bot) member.phase = 'lobby';
+      },
+    });
+  }
   function drop(client, notice) {
     if (!client) return;
     if (notice && !client.bot && !client.conn.closed) client.conn.send({ type: 'announce', text: notice });
@@ -425,20 +450,19 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     message(conn, message) {
       const client = clients.get(conn); if (!client) return;
       if (message.type === 'search') {
-        // This process relays client simulations; it is not a dedicated match authority.
-        // Never silently downgrade a ranked request into a casual/test-filled lobby.
-        if (message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? '')) {
-          client.note = 'Ranked requires dedicated-server verification and is unavailable in this build.';
-          push(client); return;
-        }
-        const p = PLAYLISTS[message.playlist?.id]; if (!p || client.phase !== 'idle') return;
+        // Casual fill only. A ranked flag or ranked_ playlist id is the same
+        // queue. Region is a soft preference; population fills the rest.
+        // Level is stored for the lobby list and is never a match key.
+        if (client.phase !== 'idle') return;
+        const p = PLAYLISTS[chaos.normalizePlaylistId(message)]; if (!p) return;
         client.playlist = { id: p.id, teams: p.teams };
+        client.region = chaos.regionOf(message);
         client.profile = validProfile(client.account ? { ...message.profile, name: client.account.name } : message.profile);
-        const open = [...lobbies.values()].find(l => l.playlist.id === p.id && !l.matchId && !l.test && l.members.length < p.max);
+        const open = chaos.pickLobby([...lobbies.values()], p, client);
         if (open) return joinLobby(client, open);
         // Earliest searcher first: they host (and direct, in DiRECTOR).
         const waiting = [...clients.values()].filter(c => c !== client && c.phase === 'searching' && c.playlist?.id === p.id).sort((x, y) => x.searchStart - y.searchStart);
-        if (waiting.length + 1 >= p.min) return void createLobby(client.playlist, [...waiting.slice(0, p.max - 1), client]);
+        if (waiting.length + 1 >= p.min) return void createLobby(client.playlist, [...waiting.slice(0, chaos.cap(p) - 1), client]);
         client.phase = 'searching'; client.searchStart = now(); client.note = ''; push(client);
       } else if (message.type === 'cancel') { if (client.phase === 'searching') { client.phase = 'idle'; push(client); } }
       else if (message.type === 'leave') { leave(client); push(client); }
@@ -446,6 +470,12 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         const keys = Object.keys(message).filter(key => key !== 'type');
         if (keys.length && keys.every(key => key === 'st' || key === 'hd')) shareLook(client, message);
         else if (keys.length === 1 && keys[0] === 'crosshair') shareCrosshair(client, message.crosshair);
+      }
+      else if (message.type === 'vote' || message.type === 'rtd') {
+        const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null;
+        chaos.handle(client, lobby, message);
+        settleChaos();
+        if (lobby && lobbies.has(lobby.id)) broadcast(lobby); else push(client);
       }
       else if (message.type === 'relay') relay(client, message);
       // players, kick, ban, end, and announce are not socket messages. A client
@@ -463,6 +493,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
           createLobby(c.playlist, [c, ...bots], true);
         } else push(c);
       }
+      settleChaos();
       for (const lobby of lobbies.values()) {
         if (lobby.countdownEnd && !lobby.matchId && now() >= lobby.countdownEnd) { lobby.matchId = randomUUID(); lobby.startedAt = now(); lobby.members.forEach(m => { m.phase = 'starting'; }); }
         broadcast(lobby);
@@ -484,6 +515,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return { linkId: account.linkId || '', steamId: account.steamId || account.steamid64 || '', name: found.client.profile.name };
     },
     unban(linkId) { return bans.delete(linkId); },
+    chaos,
     commands,
   };
 }

@@ -86,9 +86,12 @@ export function createDedicatedService({ root, directory = null, development = f
     get status() { return status(); },
     message(connection, message, account) {
       if (closed) return false;
-      if (message.type === 'search' && (message.dedicated === true || message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? ''))) {
+      // Ranked is not a queue. A ranked flag is ignored so the casual lobby can
+      // take the search. Dedicated remains the loopback development test.
+      if (message.type === 'search' && (message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? '')) && message.dedicated !== true) return false;
+      if (message.type === 'search' && message.dedicated === true) {
         if (!account?.verified || !UUID.test(account.linkId)) { notice(connection, 'Sign in through Omerta Chat for dedicated play.'); return true; }
-        if (!development || message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(message.playlist?.id ?? '')) { notice(connection, 'Ranked remains locked until dedicated gameplay is certified.'); return true; }
+        if (!development) { notice(connection, 'The dedicated test server is not running.'); return true; }
         if (!online || busy) { notice(connection, busy ? 'Dedicated server is occupied. Try again after this match.' : 'Dedicated server is starting. Try again shortly.'); return true; }
         if (members.size >= 128 && !members.has(connection)) { notice(connection, 'Dedicated queue is full.'); return true; }
         const mode = message.playlist?.id, rules = MODES[mode]; if (!rules) { notice(connection, 'Unsupported dedicated playlist.'); return true; }

@@ -12,7 +12,7 @@ test('home and multiplayer share escaped profile stats and a seamless duplicated
   assert.match(content, /Rank 4/);
   assert.match(content, /Zombie Kills: 0/);
   assert.match(content, /Sodas Drank: 0/);
-  assert.match(content, /Multiplayer Rank: Unranked/);
+  assert.doesNotMatch(content, /Multiplayer Rank/);
   assert.equal(markup,content+`<span aria-hidden="true" class="cod-ticker-copy">${content}</span>`);
   assert.equal((menuTickerTrackMarkup('0.1.0',profile,3).match(/Rank 4/g)||[]).length,6);
   assert.doesNotMatch(menuTickerContent('<script>',{name:'<img>',kills:'bad',wins:-3,level:Infinity}),/<script>|<img>|NaN|Infinity/);

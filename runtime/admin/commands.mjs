@@ -40,6 +40,28 @@ export const SERVER_CVARS = Object.freeze({
   sv_roundtime: { min: 1, max: 60, fallback: 10 },
   sv_timelimit: { min: 0, max: 120, fallback: 10 },
   sv_scorelimit: { min: 0, max: 500, fallback: 75 },
+  sv_chaos: { min: 0, max: 1, fallback: 1 },
+  sv_maxplayers: { min: 2, max: 24, fallback: 18 },
+  sv_24_7: { min: 0, max: 1, fallback: 0 },
+  sv_vote_kick: { min: 0, max: 1, fallback: 1 },
+  sv_vote_kick_pct: { min: 50, max: 100, fallback: 60 },
+  sv_vote_kick_min: { min: 2, max: 12, fallback: 3 },
+  sv_vote_cooldown: { min: 10, max: 300, fallback: 60 },
+  sv_mapvote: { min: 0, max: 1, fallback: 1 },
+  sv_mapvote_time: { min: 10, max: 45, fallback: 20 },
+  sv_rtd: { min: 0, max: 1, fallback: 1 },
+  sv_rtd_cooldown: { min: 5, max: 180, fallback: 30 },
+  sv_rtd_time: { min: 5, max: 45, fallback: 12 },
+  sv_community: { min: 0, max: 1, fallback: 1 },
+  sv_cheats: { min: 0, max: 1, fallback: 0 },
+});
+
+// Text server settings. Stored in the existing config rows. No secrets.
+export const TEXT_CVARS = Object.freeze({
+  sv_hostname: { max: 40 },
+  sv_community_tags: { max: 64 },
+  sv_region: { max: 12 },
+  sv_community_directory: { max: 120 },
 });
 
 const COMMANDS = new Set(Object.keys(COMMAND_FLAG));
@@ -361,9 +383,24 @@ export function createCommands({ access, bans, live, store, audit, roles, server
     }
     if (name === 'cvar') {
       const key = String(args[0] || '');
+      if (key in TEXT_CVARS) {
+        const spec = TEXT_CVARS[key];
+        const value = clean(args.slice(1).join(' '), spec.max);
+        if (key === 'sv_community_directory' && value) {
+          try {
+            const url = new URL(value);
+            if (url.protocol !== 'https:' || url.username || url.password) return { ok: false, status: 400, text: 'sv_community_directory is an https origin.' };
+          } catch { return { ok: false, status: 400, text: 'sv_community_directory is an https origin.' }; }
+        }
+        if (key === 'sv_region' && value && !/^[a-z0-9-]{1,12}$/i.test(value)) return { ok: false, status: 400, text: 'sv_region is a short name such as na, eu, or apac.' };
+        try { await store.setConfig(serverName, key, value); }
+        catch (error) { return storedFailure(error); }
+        await writeAudit(actor, 'cvar', key, '', `${key} ${value}`, true);
+        return { ok: true, status: 200, text: `${key} ${value}` };
+      }
       const def = SERVER_CVARS[key];
       const value = Number(args[1]);
-      if (!def || !Number.isInteger(value) || value < def.min || value > def.max) return { ok: false, status: 400, text: `cvar is one of ${Object.keys(SERVER_CVARS).join(', ')}.` };
+      if (!def || !Number.isInteger(value) || value < def.min || value > def.max) return { ok: false, status: 400, text: `cvar is one of ${[...Object.keys(SERVER_CVARS), ...Object.keys(TEXT_CVARS)].join(', ')}.` };
       try { await store.setConfig(serverName, key, String(value)); }
       catch (error) { return storedFailure(error); }
       live.broadcast({ type: 'admin_effect', effect: 'cvar', key, value });

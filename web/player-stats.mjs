@@ -47,7 +47,5 @@ export function playerStatRows(profile = {}) {
     ['Multiplayer Kills', m.multiplayer.kills], ['Multiplayer Deaths', m.multiplayer.deaths],
     ['Multiplayer Wins', m.multiplayer.wins],
     ['Multiplayer KDR', (m.multiplayer.kills / Math.max(1, m.multiplayer.deaths)).toFixed(2)],
-    // A shared XP level isn't a skill rating. There is no trusted ranked ledger yet.
-    ['Multiplayer Rank', 'Unranked'],
   ];
 }

@@ -732,7 +732,9 @@ export function createKinoPmove({ trace, accelerate, clipVelocity, spawn, consta
     resetInput() { ps.sprint = false; sprintMs = 0; },
     setNoclip(on) { noclipOn = !!on; if (noclipOn) { ps.groundEntity = false; ps.velocity = [0, 0, 0]; } return noclipOn; },
     setTuning(next = {}) {
-      for (const key of ['gravity', 'accelerate', 'airAccelerate', 'friction', 'jumpStepSize']) if (Number.isFinite(next[key])) c[key] = next[key];
+      const previous = {};
+      for (const key of ['gravity', 'accelerate', 'airAccelerate', 'friction', 'jumpStepSize']) if (Number.isFinite(next[key])) { previous[key] = c[key]; c[key] = next[key]; }
+      return previous;
     },
     // Test/debug only (loopback preview hook): drop the hull at an origin.
     // Drops to the first floor below the spot, starting the trace as low as
