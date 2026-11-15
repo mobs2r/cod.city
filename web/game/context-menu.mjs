@@ -22,7 +22,7 @@ function cleanName(player) {
   return String(player?.name || player?.id || 'player').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 32) || 'player';
 }
 
-export function contextMenuModel({ values = {}, gate = {}, players = [], thirdPerson = false, slots, page = 0, keyLabel = 'M' } = {}) {
+export function contextMenuModel({ values = {}, gate = {}, players = [], thirdPerson = false, viewAllowed = true, slots, page = 0, keyLabel = 'M' } = {}) {
   const gateSafe = { publicMatch: !!gate.publicMatch, admin: !!gate.admin, host: gate.host !== false };
   const cheats = cheatsOpen(gateSafe, values);
   const canSwitch = !(gateSafe.publicMatch && !gateSafe.admin);
@@ -36,6 +36,10 @@ export function contextMenuModel({ values = {}, gate = {}, players = [], thirdPe
   client('net_graph', `Net graph ${Number(values.net_graph) || 0}`, 'toggle net_graph 0 1 2 3');
   client('r_drawviewmodel', `Viewmodel ${values.r_drawviewmodel === 0 ? 'hidden' : 'shown'}`, 'toggle r_drawviewmodel');
   client('cl_righthand', values.cl_righthand === 0 ? 'Left hand' : 'Right hand', 'toggle cl_righthand');
+  if (viewAllowed) {
+    client('view_toggle', thirdPerson ? 'First person (F5)' : 'Third person (F5)', 'view_toggle');
+    if (thirdPerson) client('shoulder_swap', 'Swap shoulder (F6)', 'shoulder_swap');
+  }
   const fov = Number.isFinite(Number(values.viewmodel_fov)) ? Number(values.viewmodel_fov) : 68;
   client('viewmodel_fov_down', `Viewmodel FOV ${fov} −`, `viewmodel_fov ${Math.max(40, Math.round(fov - 5))}`);
   client('viewmodel_fov_up', `Viewmodel FOV ${fov} +`, `viewmodel_fov ${Math.min(90, Math.round(fov + 5))}`);

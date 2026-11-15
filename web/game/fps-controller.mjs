@@ -1,3 +1,5 @@
+import { aimOffsets, thirdPersonAim, thirdPersonCameraPose } from './third-person-camera.mjs';
+
 const ACTIONS = ['jump', 'crouch', 'crouchHold', 'prone', 'sprint', 'reload', 'use', 'melee', 'pause', 'fire', 'ads', 'switchWeapon', 'readyKnife', 'readyGrenade', 'drop', 'throwLethal', 'throwTactical', 'placeEquipment','usePill','underbarrel'];
 const STANCES = new Set(['stand', 'crouch', 'prone']), DIVES = new Set(['none', 'start', 'airborne', 'recover']);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -24,7 +26,7 @@ export class FPSController {
     this.state = movementState(movement.getState());
     this.yaw = angle(yaw); this.pitch = clamp(pitch, -pitchLimit, pitchLimit);
     this.eyeHeight = this.state.eyeHeight; this.viewOriginZ = this.state.position[2]; this.stairEase = 0; this.adsBlend = 0; this.ads = false;
-    this.thirdPerson = false; this.timescale = 1;
+    this.thirdPerson = false; this.shoulder = 1; this.viewPolicy = { mode: 'allow' }; this.timescale = 1;
     this.accumulator = 0; this.elapsed = 0; this.droppedSeconds = 0;
     this.pending = new Set(); this.previousHeld = {}; this.inputResetSerial = null;
     this.desiredStance = this.state.stance; this.holdStance = null; this.standAfterHold = false; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
@@ -44,7 +46,24 @@ export class FPSController {
     this.hipFov = value;
     return true;
   }
-  setThirdPerson(on) { this.thirdPerson = !!on; return this.thirdPerson; }
+  viewAllowsThirdPerson() { return this.viewPolicy?.mode !== 'first'; }
+  setViewPolicy(policy) {
+    this.viewPolicy = { mode: policy?.mode === 'first' ? 'first' : 'allow' };
+    if (this.viewPolicy.mode === 'first') this.thirdPerson = false;
+    return this.viewPolicy;
+  }
+  // The server policy wins. A local call cannot turn the camera around a
+  // corner the match has forced back to the eyes.
+  setThirdPerson(on) {
+    if (on && !this.viewAllowsThirdPerson()) { this.thirdPerson = false; return false; }
+    this.thirdPerson = !!on;
+    return this.thirdPerson;
+  }
+  swapShoulder() { this.shoulder = this.shoulder < 0 ? 1 : -1; return this.shoulder; }
+  cameraTrace() {
+    const fn = this.movement?.cameraTrace ?? this.movement?.trace;
+    return typeof fn === 'function' ? fn : null;
+  }
   setTimescale(scale) {
     if (!Number.isFinite(scale) || scale < 0.1 || scale > 5) return false;
     this.timescale = scale;
@@ -61,6 +80,17 @@ export class FPSController {
     // Wii pointer aim: angular offset of the reticle from the view centre.
     this.aim = { yaw: Number.isFinite(command.aimYaw) ? command.aimYaw : 0, pitch: Number.isFinite(command.aimPitch) ? command.aimPitch : 0 };
     this.pointer = command.pointer && Number.isFinite(command.pointer.x) && Number.isFinite(command.pointer.y) ? { x: command.pointer.x, y: command.pointer.y } : null;
+    if (command.pressed?.thirdPerson) this.setThirdPerson(!this.thirdPerson);
+    if (command.pressed?.shoulder) this.swapShoulder();
+    // Solve the crosshair from the camera, then hand the weapon the angles
+    // that leave the eye. One tick of lag matches the rest of the command.
+    this.aimCorrection = null;
+    if (this.thirdPerson && !this.pointer) {
+      const eye = [this.state.position[0], this.state.position[1], this.viewOriginZ + this.eyeHeight];
+      const pose = thirdPersonCameraPose({ eye, yaw: this.yaw, pitch: this.pitch, shoulder: this.shoulder, ads: this.adsBlend, trace: this.cameraTrace() });
+      const solved = pose && thirdPersonAim({ camera: pose.position, forward: pose.forward, eye, trace: this.cameraTrace() });
+      if (solved) this.aimCorrection = aimOffsets(this.yaw, this.pitch, solved.yaw, solved.pitch);
+    }
     let moveX = clamp(command.moveX ?? 0, -1, 1), moveY = clamp(command.moveY ?? 0, -1, 1);
     const magnitude = Math.hypot(moveX, moveY); if (magnitude > 1) { moveX /= magnitude; moveY /= magnitude; }
     const held = Object.fromEntries(ACTIONS.map(name => [name, !!command[name]]));
@@ -123,7 +153,10 @@ export class FPSController {
           stance: this.desiredStance, sprint: held.sprint && moveY > 0 && !held.ads && this.desiredStance === 'stand' && this.state.dive === 'none',
           // Raw sprint intent, so movement can let the player sprint out of a dive.
           sprintHeld: held.sprint && moveY > 0 && !held.ads,
-          jumpRequested: pressed.jump&&!this.proneJumpConsumed, diveRequested, slideRequested, pressed, aimYaw: this.aim.yaw, aimPitch: this.aim.pitch };
+          jumpRequested: pressed.jump&&!this.proneJumpConsumed, diveRequested, slideRequested, pressed,
+          aimYaw: this.aimCorrection ? this.aimCorrection.aimYaw : this.aim.yaw,
+          aimPitch: this.aimCorrection ? this.aimCorrection.aimPitch : this.aim.pitch,
+          view: this.thirdPerson ? 'third' : 'first' };
         // A quick click released between two movement ticks still occupies
         // one native command; holding a button continues through later ticks.
         for (const action of ['fire', 'reload', 'use', 'melee', 'switchWeapon', 'readyKnife', 'readyGrenade', 'drop', 'throwLethal', 'throwTactical', 'placeEquipment']) packet[action] ||= pressed[action];
@@ -187,11 +220,18 @@ export class FPSController {
     const c = Math.cos(this.pitch), s = Math.sin(this.pitch);
     const forward = [c * Math.cos(this.yaw), c * Math.sin(this.yaw), -s];
     const eye = [this.state.position[0], this.state.position[1], this.viewOriginZ + this.eyeHeight];
-    const position = this.thirdPerson ? eye.map((n, i) => n - forward[i] * 80 + (i === 2 ? 18 : 0)) : eye;
+    const pose = this.thirdPerson ? thirdPersonCameraPose({ eye, yaw: this.yaw, pitch: this.pitch, shoulder: this.shoulder, ads: this.adsBlend, trace: this.cameraTrace() }) : null;
+    const solved = pose && thirdPersonAim({ camera: pose.position, forward: pose.forward, eye, trace: this.cameraTrace() });
+    const showBody = !!pose?.showBody;
+    const position = showBody ? pose.position : eye;
+    const look = showBody ? pose.forward : forward;
     return { steps, paused, elapsed: this.elapsed, droppedSeconds: this.droppedSeconds, interpolation: this.accumulator / this.fixedStep,
       state: { ...this.state, position: this.state.position.slice(), velocity: this.state.velocity.slice() },
-      camera: { yaw: this.yaw, pitch: this.pitch, position,
-        forward, fov: this.hipFov + this.fovKick * (1 - this.adsBlend) + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
+      camera: { yaw: this.yaw, pitch: this.pitch, position, forward: look, ear: eye,
+        thirdPerson: !!this.thirdPerson, showBody, shoulder: this.shoulder, collided: !!pose?.collided,
+        hideViewmodel: showBody,
+        fire: solved ? { origin: solved.origin, dir: solved.dir } : { origin: eye, dir: forward },
+        fov: this.hipFov + this.fovKick * (1 - this.adsBlend) + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
       viewmodel: { command: { ads: this.ads }, state: { empty: !!this.state.empty, sprint: this.state.sprint && !this.state.ladder, dive: this.state.dive, ladder: !!this.state.ladder,
         fireAccepted: actions.some(a => a.fireAccepted), reloadAccepted: actions.some(a => a.reloadAccepted) }, adsBlend: this.adsBlend }, actions };
   }

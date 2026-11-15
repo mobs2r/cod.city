@@ -141,8 +141,10 @@ const COMMANDS = Object.freeze([
   ['disconnect', 'any', 'disconnect — leave the match and return to the menu.'],
   ['kill', 'any', 'kill — suicide. On a dedicated server the server has to allow it.'],
   ['explode', 'any', 'explode — suicide as an explosion. Same gate as kill.'],
-  ['thirdperson', 'cheat', 'thirdperson — camera behind the player. Cheat.'],
-  ['firstperson', 'cheat', 'firstperson — camera back to the eyes. Cheat.'],
+  ['thirdperson', 'cheat', 'thirdperson — over-the-shoulder camera. F5 does this when the server allows it. A forced-first server ignores it.'],
+  ['firstperson', 'cheat', 'firstperson — camera back to the eyes.'],
+  ['view_toggle', 'any', 'view_toggle — switch first and third person. F5. The server can force first person.'],
+  ['shoulder_swap', 'any', 'shoulder_swap — swap the third-person camera shoulder. F6.'],
   ['noclip', 'cheat', 'noclip — fly through the world. Cheat. Local matches only.'],
   ['god', 'cheat', 'god — toggle invulnerability. Cheat. Local matches only.'],
   ['buddha', 'cheat', 'buddha — health cannot fall below 1. Cheat. Local matches only.'],
@@ -283,6 +285,9 @@ export function handleConsoleCommand(state, line, context = {}) {
   }
   if (command === 'status' || command === 'ping' || command === 'retry' || command === 'disconnect') {
     return { lines: [{ cls: 'echo', text: command === 'status' ? 'Asking the match.' : command }], changed: false, effect: { type: command } };
+  }
+  if (command === 'view_toggle' || command === 'shoulder_swap') {
+    return { lines: [{ cls: 'echo', text: command === 'shoulder_swap' ? 'Shoulder swap' : 'View' }], changed: false, effect: { type: 'view', name: command === 'shoulder_swap' ? 'shoulder' : 'toggle' } };
   }
   if (command === 'kill' || command === 'explode' || command === 'thirdperson' || command === 'firstperson' || command === 'noclip' || command === 'god' || command === 'buddha' || command === 'notarget') {
     return { lines: [{ cls: 'echo', text: command }], changed: false, effect: { type: 'practice', name: command } };

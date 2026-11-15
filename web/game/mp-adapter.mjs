@@ -51,6 +51,7 @@ import { createNuketownMannequins } from './nuketown-mannequins.mjs';
 import { createMapSnow, snowProfile } from './map-snow.mjs';
 import { createRigLibrary } from './kino-adapter.mjs';
 import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
+import { viewPolicyForMatch } from './third-person-policy.mjs';
 import { attachWiiControls } from './wii-devices.mjs';
 import { showLoadingScreen } from '../wii-loading.mjs';
 import { createActorService } from './kino-actors.mjs';
@@ -429,6 +430,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       return { ...player, ...w, ...aimSettings(), ...(restored ? { viewAngles: restored } : {}) };
     },
     getState() { const p = pmove.getState(), w = inventory.state; return { ...p, empty: w.empty, adsAllowed: w.phase === 'ready' || w.phase === 'firing', ...aimSettings() }; },
+    cameraTrace(request) { return typeof sectorTrace === 'function' ? sectorTrace(request) : null; },
     resetInput() { pmove?.resetInput(); },
   };
   function aimSettings() { const s = inventory.current?.stats; return { adsFov: s?.adsZoomFov1, adsInSeconds: s?.adsTransInTime / 1000, adsOutSeconds: s?.adsTransOutTime / 1000 }; }
@@ -503,6 +505,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     // With multiplayer bots the bot authority owns the score, clock and rounds (match-runtime skips rules.tick).
     get ownsMatchClock() { return !!botMatch; },
     movement,
+    viewPolicy() { return viewPolicyForMatch(config ?? {}); },
     // netLink: a match-net.mjs link; local split-screen play passes one per player.
     async initialize(matchConfig, slice, { canvas, preview = false, test = {}, onResult = () => null, netLink = matchNet() } = {}) {
       config = matchConfig;
@@ -964,7 +967,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
       const youTeam = rules?.players?.get?.(localId)?.team ?? 0;
       const bodies = survCoop?.session.teammates() ?? [...(netMatch?.remotes.values() ?? [])].filter(r => r.state && roleFromLobby(net)(r.id) !== 'director').map(r => ({ id: r.id, ...r.state, pc: r.pc, out: !r.alive, dead: !r.alive }));
-      operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>{const person=net?.players?.find(p=>p.id===r.id);const look=moderateRemoteBody(r,{id:r.id,name:person?.name||r.name||'',clan:person?.clan||r.clan||''});return {...look,appearance:wear(look.appearance,look.pc,rules?.players?.get?.(r.id)?.team??r.team??0)};}));
+      operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,thirdPerson:!!frame.camera.showBody,weapon:inventory?.current?.name,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>{const person=net?.players?.find(p=>p.id===r.id);const look=moderateRemoteBody(r,{id:r.id,name:person?.name||r.name||'',clan:person?.clan||r.clan||''});return {...look,appearance:wear(look.appearance,look.pc,rules?.players?.get?.(r.id)?.team??r.team??0)};}));
       for(const r of netMatch?.remotes.values()??[])r.handle?.setRendered(!operatorBody?.ready(r.id)||!r.alive);
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
@@ -972,7 +975,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const aimFov = viewmodelFov(shownWeapon, viewAds);
       const shownCam = survEnd?.camera({ ...frame.camera, viewmodelFov: aimFov },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : combatCam ? { ...frame.camera, ...combatCam, viewmodelFov: aimFov, hideViewmodel: true } : { ...frame.camera, viewmodelFov: aimFov });
       renderer.render(shownCam);
-      try { if (combat) combat.render({ camera: shownCam }); guns.listen(shownCam.position, shownCam.forward); } catch (error) { console.error(error); }
+      try { if (combat) combat.render({ camera: shownCam }); guns.listen(shownCam.ear ?? shownCam.position, shownCam.forward); } catch (error) { console.error(error); }
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock?.filter() ?? '';
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
       if (hud && !directorMode && (economy || sw)) renderModeHud();

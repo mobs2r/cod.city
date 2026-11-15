@@ -4,10 +4,11 @@ import { chatText, ownedTokens, relayNameStyle } from '../../web/game/chat-proto
 import { acceptCrosshairCode } from '../../web/game/crosshair-style.mjs';
 import { acceptPlayerLook } from '../../web/game/look-sync.mjs';
 import { voiceSignal } from '../../web/game/voice-protocol.mjs';
+import { serverViewConfig } from '../../web/game/third-person-policy.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = { zombies: { mapId: 'zombie_theater', min: 1, max: 4 }, tdm: { mapId: 'mp_nuked', min: 2, max: 10 }, ffa: { mapId: 'mp_nuked', min: 2, max: 10 } };
-export function createDedicatedService({ root, directory = null, development = false, serverName = '', chatEmotes = async () => [], onAccountAward = null, now = Date.now, workerFactory = options => new Worker(new URL('./worker.mjs', import.meta.url), options) }) {
+export function createDedicatedService({ root, directory = null, development = false, serverName = '', view = null, chatEmotes = async () => [], onAccountAward = null, now = Date.now, workerFactory = options => new Worker(new URL('./worker.mjs', import.meta.url), options) }) {
   const members = new Map(), pending = new Map();
   function relayCrosshair(from) {
     if (!from?.crosshair || !from.playerId || !from.matchId) return;
@@ -35,7 +36,7 @@ export function createDedicatedService({ root, directory = null, development = f
   }
   function boot() {
     if (worker || closed) return;
-    worker = workerFactory({ workerData: { root, directory, development, serverName } });
+    worker = workerFactory({ workerData: { root, directory, development, serverName, view: serverViewConfig(view) } });
     worker.on('message', m => {
       if (m.type === 'online') { online = true; for (const [c] of members) notice(c, 'Dedicated test server ready.'); }
       if (m.type === 'send') {

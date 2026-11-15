@@ -12,6 +12,7 @@ import { createRigLibrary } from './kino-adapter.mjs';
 import { gunAimPrompt, lookAtGun, viewForward } from './gun-drops.mjs';
 import { createGunDropView } from './gun-drop-view.mjs';
 import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
+import { viewPolicyForMatch } from './third-person-policy.mjs';
 import { createActorService, loadKinoActorData } from './kino-actors.mjs';
 import { loadMpActorData } from './mp-adapter.mjs';
 import { createKinoSnapshotView, loadKinoCoopMotions, kinoCoopBody } from './kino-coop-view.mjs';
@@ -217,6 +218,7 @@ export function createDedicatedAdapter() {
   function animatePlayers(snapshot, dt) {
     snapshot.players.forEach((p, i) => {
       if (p.id === client.you) return;
+      if (p.hidden) { remotes.get(p.id)?.handle?.setVisible?.(false); return; }
       const shown = shownPlayer(p);
       if (!remotes.has(p.id)) {
         const remote = { handle: null, time: 0 }; remotes.set(p.id, remote);
@@ -235,7 +237,12 @@ export function createDedicatedAdapter() {
     get presentation() { return { weapon: shownName, action: shown?.viewmodel.action, hands: shown?.rig.root.userData, audio: audio?.diagnostics }; },
     previewStage: { id: 'dedicated-browser-preview', summary: 'server-owned gameplay test; no ranked awards', deferred: ['combatLoop', 'originalActorsRendered', 'verifiedPlayableMap'] },
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: true, playlists: ['tdm', 'ffa', 'zombies'] },
-    movement: { step(packet) { command = droppedGunIntent(packet); predict(command, client.input(command)); return state(); }, getState: state, resetInput },
+    movement: { step(packet) { command = droppedGunIntent(packet); predict(command, client.input(command)); return state(); }, getState: state, resetInput, cameraTrace(request) { return session?.trace?.(request); } },
+    viewPolicy() {
+      const server = client?.snapshot?.view;
+      if (server?.mode === 'first' || server?.mode === 'allow') return { mode: server.mode, reason: server.reason ?? 'server' };
+      return viewPolicyForMatch({ mode: client?.snapshot?.mode, playlist: client?.snapshot?.mode });
+    },
     async initialize(config, slice, { canvas, netLink = matchNet() } = {}) {
       initializing = true;
       try {
@@ -406,20 +413,21 @@ export function createDedicatedAdapter() {
       }
       // Predicted feet, plus the controller's eased eye height. A small server
       // correction rides along as an offset that fades over about 100 ms.
-      const eye = frame.camera.position[2] - frame.state.position[2];
       const offset = predictor?.offset(now) ?? [0, 0, 0];
       const feet = frame.state.position.map((n, i) => n + offset[i]);
-      const camera = { ...frame.camera, position: feet.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: viewmodelFov(shownName, swayBlend) };
+      const position = frame.camera.position.map((n, i) => n + offset[i]);
+      const ear = (frame.camera.ear ?? frame.camera.position).map((n, i) => n + offset[i]);
+      const camera = { ...frame.camera, position, ear, viewmodelFov: viewmodelFov(shownName, swayBlend) };
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
       const teams = snapshot.mode === 'tdm';
       const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
       const local={...p,position:feet,velocity:frame.state.velocity,stance:frame.state.stance,sprint:frame.state.sprint,dive:frame.state.dive,yaw:frame.camera.yaw,pitch:frame.camera.pitch};
-      operatorBodies?.step(dt,{...visual(local),appearance:wear(identity?.appearance,p.pc??chosen,p.team??0),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>{const shown=visual(shownPlayer(other));const hidden=personalMutes.hidesArt({id:other.id,name:other.name,clan:other.clan||''});return {...shown,...(hidden?{weaponFinish:'standard'}:{}),appearance:wear(null,other.pc,other.team??0)};}));
+      operatorBodies?.step(dt,{...visual(local),appearance:wear(identity?.appearance,p.pc??chosen,p.team??0),viewForward:camera.forward,thirdPerson:!!camera.showBody,weapon:p.weapon?.weapon,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you&&!other.hidden).map(other=>{const shown=visual(shownPlayer(other));const hidden=personalMutes.hidesArt({id:other.id,name:other.name,clan:other.clan||''});return {...shown,...(hidden?{weaponFinish:'standard'}:{}),appearance:wear(null,other.pc,other.team??0)};}));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       try { gunView?.sync(snapshot.gunDrops ?? [], camera); } catch (error) { console.error(error); }
       syncPredictedGrenades(snapshot.grenades, dt, request => session?.trace?.(request));
-      renderer.render(camera); audio?.listen(camera.position, camera.forward); guns.listen(camera.position, camera.forward);
-      const prompt = gunAimPrompt(snapshot.gunDrops, camera.position, camera.forward, p.weapon?.slots);
+      renderer.render(camera); audio?.listen(camera.ear ?? camera.position, camera.forward); guns.listen(camera.ear ?? camera.position, camera.forward);
+      const prompt = gunAimPrompt(snapshot.gunDrops, camera.ear ?? camera.position, camera.fire?.dir ?? camera.forward, p.weapon?.slots);
       hudView.render(snapshot, prompt ? { ...p, hint: prompt } : p, frame, { status: client.status, result: client.result });
     },
     dispose() {

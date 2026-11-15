@@ -19,6 +19,7 @@ import { createKinoPmove } from './kino-pmove.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
+import { viewPolicyForMatch } from './third-person-policy.mjs';
 import { createPlayerColorSender, readStoredPlayerColor, wornAppearance } from './player-color.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
 import { createPlayerGunDrops } from './gun-drops.mjs';
@@ -110,7 +111,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
   let disposed = false, gameOver = false, shown = null, shownWeapon = null, presenting = null, started = false, lastCamera = null, lastRender = null, lastHudKey = '', round = 0, useHeld = 0, focus = null;
   let props = null, looseProps = null, notice = '', noticeUntil = 0, projectiles=null,audio=null,pillRun=null,pillDispenser=null,viewAds=0;
   const guns = bindGunAudio();
-  let operatorBody=null, localPlayer=null, localLook=null, colors=createPlayerColorSender(null, readStoredPlayerColor(globalThis.localStorage));
+  let operatorBody=null, localPlayer=null, localLook=null, matchConfig=null, colors=createPlayerColorSender(null, readStoredPlayerColor(globalThis.localStorage));
   let perks=null,bottleView=null,powerSwitch=null,pap=null,barrierStates=null;
   const player = { health: 100, maxHealth: 100, downed: false, lastDamage: -Infinity, t: 0 };
   const flags = new Set(), interactables = [], pendingActorHits = [], hudEvents = createHudEventState(), weaponMovement = createWeaponMovement(), debugFire = createDebugFire();
@@ -218,6 +219,7 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       return { ...p, ...w };
     },
     getState() { const p = pmove.getState(), w = inventory.state; return { ...p, empty: w.empty, adsAllowed: w.phase === 'ready' || w.phase === 'firing' }; },
+    cameraTrace(request) { return worldTrace(request); },
     resetInput() { pmove?.resetInput(); },
   };
 
@@ -225,7 +227,9 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     id: stage.id, previewStage: stage,
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: false, playlists: [], campaignTriggers: false },
     movement,
+    viewPolicy() { return viewPolicyForMatch(matchConfig ?? { mode: 'zombies' }); },
     async initialize(config, slice, { canvas, preview = false, test = {}, onResult = () => null } = {}) {
+      matchConfig = config ?? null;
       localLook = config.player;
       if (config.mode !== 'zombies' || config.mapId !== mapId || config.source !== (nuketown?'SC7E52':'RVYE52')) throw new Error('This adapter does not run the selected Zombies map.');
       localPlayer = config.player ?? null;
@@ -375,10 +379,10 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       if (shown) shown.rig.applyPose(shown.viewmodel.update(dt).pose);
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       props?.update(); effects?.update(gameOver ? 0 : dt);
-      operatorBody?.step(dt,{...pmove.getState(),appearance:wornAppearance(localLook?.appearance,colors.pc,{teams:false}),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver,dead:!!gameOver});
+      operatorBody?.step(dt,{...pmove.getState(),appearance:wornAppearance(localLook?.appearance,colors.pc,{teams:false}),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,thirdPerson:!!frame.camera.showBody,weapon:inventory?.current?.name,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver,dead:!!gameOver});
       pillDispenser?.update();renderer.setPillPresentation(shown?.hands?.palm,pillRun?.animation??0,pillRun?.color);
       const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};renderer.render(endScreen?.camera?.(cameraFrame, dt) ?? cameraFrame);
-      audio?.listen(frame.camera.position,frame.camera.forward); guns.listen(frame.camera.position, frame.camera.forward);
+      audio?.listen(frame.camera.ear ?? frame.camera.position,frame.camera.forward); guns.listen(frame.camera.ear ?? frame.camera.position, frame.camera.forward);
       endScreen?.poll({ wii: inputRef?.wiimote?.state ?? null, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const cross = hud?.querySelector('.kino-crosshair'), ptr = frame.camera.pointer;
       feedback?.render(ptr, inventory.state);

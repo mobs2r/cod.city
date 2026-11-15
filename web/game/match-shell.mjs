@@ -61,9 +61,17 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       doc.dispatchEvent(new CustomEvent('codcity:chaos-command', { detail: effect }));
       return { text: 'Sent to the server.' };
     }
+    if (effect.type === 'view') {
+      if (controller?.viewAllowsThirdPerson?.() === false) return { text: 'The server has forced first person.' };
+      if (effect.name === 'shoulder') controller?.swapShoulder?.();
+      else controller?.setThirdPerson?.(!controller.thirdPerson);
+      return { text: controller?.thirdPerson ? `Third person · shoulder ${controller.shoulder < 0 ? 'left' : 'right'}` : 'First person' };
+    }
     if (effect.type === 'practice') {
-      if (effect.name === 'thirdperson') controller?.setThirdPerson?.(true);
-      if (effect.name === 'firstperson') controller?.setThirdPerson?.(false);
+      if (effect.name === 'thirdperson' || effect.name === 'firstperson') {
+        if (controller?.viewAllowsThirdPerson?.() === false) return { text: 'The server has forced first person.' };
+        controller?.setThirdPerson?.(effect.name === 'thirdperson');
+      }
       const gate = currentGate();
       return adapter?.practice?.(effect, { cheats: cheatsOpen(gate, cvars.values()), server: serverOpen(gate) }) ?? { text: effect.name };
     }
@@ -115,7 +123,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     adapter?.applyConsole?.(values, { cheats, server });
     adapter?.setPlayerColor?.(values.cl_playercolor || values.cl_color || '');
     controller?.setTimescale?.(cheats && !gate.publicMatch ? values.host_timescale : 1);
-    if (!cheats) controller?.setThirdPerson?.(false);
+    controller?.setViewPolicy?.(adapter?.viewPolicy?.() ?? { mode: 'allow' });
     const tint = HUD_COLORS[values.cl_hud_color] ?? '';
     root.style.setProperty('--hud-accent', tint || '#9dffb0');
     root.classList.toggle('hud-death-only', values.cl_draw_only_deathnotices === 1);
@@ -215,7 +223,7 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
   const menu = mountHoldMenu(root, { onPage: delta => { menuPage += delta; paintMenu(); } });
   const menuModel = () => contextMenuModel({
     values: cvars.values(), gate: currentGate(), players: adapter?.hudSnapshot?.()?.players ?? [],
-    thirdPerson: !!controller?.thirdPerson, slots: readEmoteWheel(globalThis.localStorage), page: menuPage,
+    thirdPerson: !!controller?.thirdPerson, viewAllowed: controller?.viewAllowsThirdPerson?.() !== false, slots: readEmoteWheel(globalThis.localStorage), page: menuPage,
     keyLabel: menuKeyLabel(menuKeyCodes(input?.bindings)[0]),
   });
   const paintMenu = () => { const model = menuModel(); menuPage = model.page; menu.update(model); };

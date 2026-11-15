@@ -6,9 +6,12 @@ const clone = value => structuredClone(value);
 const clamp = (v, max) => Math.max(-max, Math.min(max, Number.isFinite(v) ? v : 0));
 export function dedicatedCommand(command, seq) {
   const yaw = Number.isFinite(command.yaw) ? Math.atan2(Math.sin(command.yaw), Math.cos(command.yaw)) : 0;
-  return { seq, yaw, pitch: clamp(command.pitch, Math.PI / 2), aimYaw: clamp(command.aimYaw, Math.PI / 3), aimPitch: clamp(command.aimPitch, Math.PI / 3),
+  const packet = { seq, yaw, pitch: clamp(command.pitch, Math.PI / 2), aimYaw: clamp(command.aimYaw, Math.PI / 3), aimPitch: clamp(command.aimPitch, Math.PI / 3),
     moveX: clamp(command.moveX, 1), moveY: clamp(command.moveY, 1), stance: ['stand', 'crouch', 'prone'].includes(command.stance) ? command.stance : 'stand',
     ...Object.fromEntries(BUTTONS.map(k => [k, !!(command[k] || command.pressed?.[k])])), jump: !!(command.jumpRequested || command.jump), dive: !!command.diveRequested, slide: !!command.slideRequested };
+  // Preference only. Positions on the command are not copied onto the wire.
+  if (command.view === 'third' || command.view === 'first') packet.view = command.view;
+  return packet;
 }
 export function createDedicatedClient({ initial, send, subscribe, now = () => performance.now() }) {
   if (initial?.type !== 'dedicated_ready' || !initial.you || !validSnapshot(initial.snapshot, initial.matchId, initial.you)) throw Error('Invalid dedicated welcome.');
@@ -72,5 +75,5 @@ export function createDedicatedClient({ initial, send, subscribe, now = () => pe
 function validSnapshot(s, id, you) {
   return s?.schema === 1 && s.matchId === id && Number.isSafeInteger(s.tick) && s.tick >= 0 && ['active', 'ended', 'aborted'].includes(s.phase)
     && Array.isArray(s.players) && s.players.length <= 10 && s.players.some(p => p.id === you)
-    && s.players.every(p => Array.isArray(p.position) && p.position.length === 3 && p.position.every(Number.isFinite));
+    && s.players.every(p => p.hidden === true || (Array.isArray(p.position) && p.position.length === 3 && p.position.every(Number.isFinite)));
 }

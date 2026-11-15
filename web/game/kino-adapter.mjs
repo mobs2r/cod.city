@@ -56,6 +56,7 @@ import { KINO_SOUND_EVENTS as SND, POWERUP_ANNOUNCERS, enemySound } from './kino
 import { createWeaponProjectiles } from './weapon-projectiles.mjs';
 import { roundMarkup } from './round-ticker.mjs';
 import { viewmodelFov, viewmodelConsolePresentation } from './viewmodel-framing.mjs';
+import { viewPolicyForMatch } from './third-person-policy.mjs';
 import { createPillRun } from './zombie-pills.mjs';
 import {bindWeaponRigs,sharedBoxMap} from './shared-weapons.mjs';
 import { createPillDispenser } from './pill-dispenser.mjs';
@@ -190,7 +191,7 @@ export function createKinoAdapter({pillApi=null}={}) {
   let ai = null, actorService = null, round = 0, gameOver = false, endScreen = null, inputRef = null, lastStep = null;
   let recorder, finishResult = () => null, feedback, presentation;
   let traps = null, teleporter = null, throwables = null, grenadeActions = null, trapFire = null, projectiles = null, pillRun = null, pillDispenser=null, bottleView=null;
-  let operatorBodies=null, identity=null, playerGuns=null, gunView=null, gunRevision=-1;
+  let operatorBodies=null, identity=null, playerGuns=null, gunView=null, gunRevision=-1, matchConfig=null;
   let coop = null, spawnPoint = null, resetMatch = null, audio = null, nextVocal = 0; // co-op (kino-coop.mjs) when the lobby started a zombies match
   let colors = createPlayerColorSender(null, readStoredPlayerColor(globalThis.localStorage));
   const guns = bindGunAudio();
@@ -254,6 +255,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       return (lastStep = { ...player, ...w, ...aimSettings() });
     },
     getState() { const p = pmove.getState(), w = inventory.state; return { ...p, empty: w.empty, adsAllowed: !grenadeActions?.busy && (w.phase === 'ready' || w.phase === 'firing'), ...aimSettings() }; },
+    cameraTrace(request) { return clip?.trace?.(request) ?? session?.trace?.(request); },
     resetInput() { pmove?.resetInput(); },
   };
   function aimSettings() { const s = inventory.current?.stats; return { adsFov: s?.adsZoomFov1, adsInSeconds: s?.adsTransInTime / 1000, adsOutSeconds: s?.adsTransOutTime / 1000 }; }
@@ -624,9 +626,11 @@ export function createKinoAdapter({pillApi=null}={}) {
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: true, playlists: ['zombies'], campaignTriggers: false },
     movement,
     interactables,
+    viewPolicy() { return viewPolicyForMatch(matchConfig ?? {}); },
     // netLink: a match-net.mjs link; local split-screen play passes one per player.
     async initialize(config, slice, { canvas, preview = false, test = {}, onResult = () => null, netLink = matchNet() } = {}) {
       identity = config?.player ?? null;
+      matchConfig = config ?? null;
       const newRecorder = () => { presentation?.dispose(); presentation=createMatchPresentation(config.player,netLink); return createMatchRecorder({ mode: 'zombies', map: 'Kino der Toten', partySize: netLink?.players?.length ?? 1, assisted: test.unlimitedPoints === true }); };
       recorder = newRecorder(); finishResult = onResult;
       if (config.mode !== 'zombies' || config.mapId !== 'zombie_theater') throw new Error('This adapter only runs Kino der Toten.');
@@ -931,7 +935,7 @@ export function createKinoAdapter({pillApi=null}={}) {
       try { gunView?.sync(playerGuns?.snapshot() ?? [], frame.camera); } catch (error) { console.error(error); }
       coop?.render(dt);
       const wear = (base, pc) => wornAppearance(base, pc, { teams: false, team: 0 });
-      operatorBodies?.step(dt,{...pmove.getState(),appearance:wear(identity?.appearance,colors.pc),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},(coop?.visualPlayers()??[]).map(r=>{const look=moderateRemoteBody(r,{id:r.id,name:r.name,clan:r.clan||''});return {...look,appearance:wear(look.appearance,look.pc)};}));
+      operatorBodies?.step(dt,{...pmove.getState(),appearance:wear(identity?.appearance,colors.pc),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,thirdPerson:!!frame.camera.showBody,weapon:inventory?.current?.name,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},(coop?.visualPlayers()??[]).map(r=>{const look=moderateRemoteBody(r,{id:r.id,name:r.name,clan:r.clan||''});return {...look,appearance:wear(look.appearance,look.pc)};}));
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance?.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance?.setPose(p.pose.origin, p.pose.angles, true);
@@ -940,8 +944,8 @@ export function createKinoAdapter({pillApi=null}={}) {
       const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};
       renderer.render(endScreen?.camera(cameraFrame,dt) ?? cameraFrame);
       if (audio && frame.camera.position && frame.camera.forward) {
-        audio.listen(frame.camera.position, frame.camera.forward);
-        guns.listen(frame.camera.position, frame.camera.forward);
+        audio.listen(frame.camera.ear ?? frame.camera.position, frame.camera.forward);
+        guns.listen(frame.camera.ear ?? frame.camera.position, frame.camera.forward);
         // Zombie vocals: the nearest live zombie groans every 1.5-3.5 s.
         if (now >= nextVocal && ai?.state) {
           nextVocal = now + 1500 + Math.random() * 2000;
