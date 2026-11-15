@@ -17,6 +17,7 @@ import { noteRemoteCrosshair, publishStoredCrosshair, remoteCrosshair } from './
 import { matchNet } from './match-net.mjs';
 import { layoutGrenadeIndicators } from './grenade-indicator.mjs';
 import { cheatsOpen, serverOpen } from './console-commands.mjs';
+import { thirdPersonAllowed } from './third-person.mjs';
 import { applyContextItem, contextMenuModel, menuKeyLabel, mountHoldMenu } from './context-menu.mjs';
 import { menuKeyCodes, padMenuHeld } from './fps-input.mjs';
 import { adminStaff, refreshAdminStaff } from './admin-staff.mjs';
@@ -41,7 +42,14 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
   const held = { key: false, mouse: false, pad: false, wii: false, command: false };
   const currentGate = () => {
     const base = adapter?.consoleGate?.() ?? { publicMatch: false, admin: false, host: true };
-    return { publicMatch: !!base.publicMatch, admin: !!(base.admin || adminStaff()), host: base.host !== false };
+    const reported = adapter?.thirdPersonAllowed?.();
+    const allowed = reported == null
+      ? thirdPersonAllowed({ ranked: !!base.ranked, publicMatch: !!base.publicMatch, enabled: cvars.values().sv_thirdperson })
+      : reported === true && !base.ranked;
+    return {
+      publicMatch: !!base.publicMatch, admin: !!(base.admin || adminStaff()), host: base.host !== false,
+      ranked: !!base.ranked, thirdPersonAllowed: allowed,
+    };
   };
   const cvars = createClientCvars(globalThis.localStorage, { onEffect(effect) {
     if (effect.type === 'bind') {
@@ -61,9 +69,17 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
       doc.dispatchEvent(new CustomEvent('codcity:chaos-command', { detail: effect }));
       return { text: 'Sent to the server.' };
     }
+    if (effect.type === 'shoulder') {
+      const next = cvars.get('cl_thirdperson_shoulder') === 1 ? 0 : 1;
+      cvars.replace({ cl_thirdperson_shoulder: next });
+      controller?.setShoulder?.(next === 1 ? -1 : 1);
+      return { text: next === 1 ? 'Left shoulder' : 'Right shoulder' };
+    }
     if (effect.type === 'practice') {
-      if (effect.name === 'thirdperson') controller?.setThirdPerson?.(true);
-      if (effect.name === 'firstperson') controller?.setThirdPerson?.(false);
+      if (effect.name === 'thirdperson' || effect.name === 'firstperson') {
+        const allowed = currentGate().thirdPersonAllowed;
+        controller?.setThirdPerson?.(effect.name === 'thirdperson' && allowed);
+      }
       const gate = currentGate();
       return adapter?.practice?.(effect, { cheats: cheatsOpen(gate, cvars.values()), server: serverOpen(gate) }) ?? { text: effect.name };
     }
@@ -115,7 +131,9 @@ export function mountMatchShell({ parent, canvas, input, controller, adapter, ca
     adapter?.applyConsole?.(values, { cheats, server });
     adapter?.setPlayerColor?.(values.cl_playercolor || values.cl_color || '');
     controller?.setTimescale?.(cheats && !gate.publicMatch ? values.host_timescale : 1);
-    if (!cheats) controller?.setThirdPerson?.(false);
+    controller?.setThirdPersonAllowed?.(gate.thirdPersonAllowed);
+    controller?.setShoulder?.(values.cl_thirdperson_shoulder === 1 ? -1 : 1);
+    if (!gate.thirdPersonAllowed) controller?.setThirdPerson?.(false);
     const tint = HUD_COLORS[values.cl_hud_color] ?? '';
     root.style.setProperty('--hud-accent', tint || '#9dffb0');
     root.classList.toggle('hud-death-only', values.cl_draw_only_deathnotices === 1);

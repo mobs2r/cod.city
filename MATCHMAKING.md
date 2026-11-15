@@ -57,7 +57,7 @@ Endpoint: WebSocket at `/api/matchmaking`, JSON text messages.
   playlist: {id, teams} | null,
   players: [{id, name, clan, level, team: "a"|"b"|null, you, host, role}],
   need, max, elapsed, countdown, map: {id, name} | null, note, test,
-  matchId?, signInRequired? }
+  matchId?, signInRequired?, thirdPersonAllowed? }
 ```
 
 - `elapsed`: search seconds; `countdown`: lobby seconds or `null`. Both tick
@@ -71,6 +71,13 @@ Endpoint: WebSocket at `/api/matchmaking`, JSON text messages.
 - At `starting`, every member gets the same `matchId`; the menu then calls
   `launchMode('multiplayer')` if `launchAvailability` allows it.
 - The earliest searcher hosts. Teams alternate `a`/`b` for team playlists.
+- `thirdPersonAllowed` is `false` for every public queue and every ranked
+  search, including when the client sends `thirdPerson`, `camera`, or `eye`
+  on a relay. Those fields are removed before the message is forwarded.
+  A process that is not a public queue (`publicQueue` false) and has the
+  admin cvar `sv_thirdperson 1` sends `true`. That flag only permits the
+  local over-the-shoulder camera. It does not add entities, and shots stay
+  on the player's eye.
 
 ## Extensions (additional optional fields; nothing renamed)
 
@@ -79,6 +86,7 @@ Endpoint: WebSocket at `/api/matchmaking`, JSON text messages.
 | `players[].role` | `"player"`, or `"director"` for the DiRECTOR playlist (the host directs). |
 | `state.matchId` | Present from `starting`; identifies the in-match relay. |
 | `state.signInRequired` | Online play refused until the player signs in with Illicit. |
+| `state.thirdPersonAllowed` | Whether this server permits the third-person camera. Always `false` on ranked and public matchmaking. A private or custom server sends `true` only after `sv_thirdperson 1`. |
 | `playlist: {id: "director"}` | DiRECTOR: 2..5 players, one director. |
 | `{type:"relay"}` both ways | In-match relay on the same socket. |
 

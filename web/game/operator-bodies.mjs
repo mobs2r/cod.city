@@ -94,14 +94,14 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  // complete rig so an emote can reveal the selected face/outfit/cape without
  // exposing a head inside the first-person camera during normal play.
  void ensure('local-emote',appearance,false);
- return {get emote(){return playback.state;},get flashlightState(){return flashlight.state;},toggleFlashlight:()=>flashlight.toggle(),playEmote:id=>live.get('local-emote')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local),thirdPerson=!!emote&&!!live.get('local-emote')?.rig.emoteReady;
+ return {get emote(){return playback.state;},get flashlightState(){return flashlight.state;},toggleFlashlight:()=>flashlight.toggle(),playEmote:id=>live.get('local-emote')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local),emoteBody=!!emote&&!!live.get('local-emote')?.rig.emoteReady,bodyReady=!!live.get('local-emote')?.rig,thirdPerson=!!local.thirdPerson&&bodyReady,showFull=emoteBody||thirdPerson;
   worn=local?.appearance??appearance;
   const viewer=local.pos??local.position;
-  update('local',{...local,emote:null},worn,local.perks,dt,true,viewer);
-  update('local-emote',{...local,emote,out:!thirdPerson||local.out},worn,local.perks,dt,false,viewer);
-  const first=live.get('local'),full=live.get('local-emote');if(first&&thirdPerson)first.rig.root.visible=false;
-  if(full){full.rig.root.userData.emoteCamera=thirdPerson?emoteCameraPose(local.pos??local.position,local.viewForward,groundTrace):null;full.rig.root.visible=thirdPerson&&!local.out&&!local.dead;}
-  if(thirdPerson!==hidden){hidden=thirdPerson;onEmoteState(hidden);}flashlight.step({position:local.pos??local.position,viewForward:local.viewForward,dead:local.dead||local.alive===false,paused:local.paused},dt);poseRagdoll(dt,viewer);for(const remote of remotes)update(remote.id,remote,remote.appearance??live.get(remote.id)?.appearance??{},remote.perks,dt,false,viewer);const ids=new Set(['local','local-emote',...remotes.map(r=>r.id)]);if(live.has('local-ragdoll'))ids.add('local-ragdoll');for(const [id]of live)if(!ids.has(id))remove(id);for(const id of deaths.keys())if(!ids.has(id))deaths.delete(id);},dispose(){disposed=true;events.abort();clearTimeout(toastTimer);toast?.remove();onEmoteState(false);flashlight.dispose();for(const [id]of live)remove(id);deaths.clear();}};
+  update('local',{...local,emote:null,out:showFull||local.out},worn,local.perks,dt,true,viewer);
+  update('local-emote',{...local,emote,weapon:local.weapon,out:!showFull||local.out},worn,local.perks,dt,false,viewer);
+  const first=live.get('local'),full=live.get('local-emote');if(first&&showFull)first.rig.root.visible=false;
+  if(full){full.rig.root.userData.emoteCamera=emoteBody&&!thirdPerson?emoteCameraPose(local.pos??local.position,local.viewForward,groundTrace):null;full.rig.root.visible=showFull&&!local.out&&!local.dead;}
+  if(showFull!==hidden){hidden=showFull;onEmoteState(hidden);}flashlight.step({position:local.pos??local.position,viewForward:local.viewForward,dead:local.dead||local.alive===false,paused:local.paused},dt);poseRagdoll(dt,viewer);for(const remote of remotes)update(remote.id,remote,remote.appearance??live.get(remote.id)?.appearance??{},remote.perks,dt,false,viewer);const ids=new Set(['local','local-emote',...remotes.map(r=>r.id)]);if(live.has('local-ragdoll'))ids.add('local-ragdoll');for(const [id]of live)if(!ids.has(id))remove(id);for(const id of deaths.keys())if(!ids.has(id))deaths.delete(id);},dispose(){disposed=true;events.abort();clearTimeout(toastTimer);toast?.remove();onEmoteState(false);flashlight.dispose();for(const [id]of live)remove(id);deaths.clear();}};
 }
 export function mountLocalOperator(options){
  let current=null,disposed=false;

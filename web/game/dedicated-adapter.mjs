@@ -1,4 +1,5 @@
 import { matchNet } from './match-net.mjs';
+import { presentCamera } from './third-person.mjs';
 import { loadNativeKinoSession } from '../runtime/native-kino-session.mjs';
 import { loadNativeMpSession } from '../runtime/native-mp-session.mjs';
 import { createKinoRenderer } from './kino-renderer.mjs';
@@ -373,6 +374,7 @@ export function createDedicatedAdapter() {
     },
     setCaptured(captured) { if (hud) { hud.querySelector('[data-capture]').hidden = captured; hud.parentElement?.classList.toggle('is-captured', captured); } if (!captured) resetInput(); else audio?.resume(); },
     setPlayerColor(hex) { chosen = packPlayerColor(hex); client?.setPlayerColor?.(hex); },
+    thirdPersonAllowed() { return client?.snapshot?.thirdPersonAllowed === true; },
     applyConsole(values, flags) { renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags)); },
     step() {},
     render(frame) {
@@ -409,17 +411,19 @@ export function createDedicatedAdapter() {
       const eye = frame.camera.position[2] - frame.state.position[2];
       const offset = predictor?.offset(now) ?? [0, 0, 0];
       const feet = frame.state.position.map((n, i) => n + offset[i]);
-      const camera = { ...frame.camera, position: feet.map((n, i) => n + (i === 2 ? eye : 0)), viewmodelFov: viewmodelFov(shownName, swayBlend) };
+      const eyePos = feet.map((n, i) => n + (i === 2 ? eye : 0));
+      const allowed = snapshot.thirdPersonAllowed === true && frame.camera.thirdPersonAllowed === true;
+      const camera = presentCamera({ ...frame.camera, position: eyePos, eye: eyePos, aimForward: frame.camera.aimForward ?? frame.camera.forward, thirdPerson: frame.camera.thirdPerson === true && allowed, thirdPersonAllowed: allowed, viewmodelFov: viewmodelFov(shownName, swayBlend) }, { trace: request => session?.trace?.(request) });
       const visual=player=>({...player,pos:player.position,vel:player.velocity,yaw:player.yaw*180/Math.PI,out:player.out||player.alive===false,dead:player.alive===false});
       const teams = snapshot.mode === 'tdm';
       const wear = (base, pc, team) => wornAppearance(base, pc, { teams, team });
       const local={...p,position:feet,velocity:frame.state.velocity,stance:frame.state.stance,sprint:frame.state.sprint,dive:frame.state.dive,yaw:frame.camera.yaw,pitch:frame.camera.pitch};
-      operatorBodies?.step(dt,{...visual(local),appearance:wear(identity?.appearance,p.pc??chosen,p.team??0),viewForward:camera.forward,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>{const shown=visual(shownPlayer(other));const hidden=personalMutes.hidesArt({id:other.id,name:other.name,clan:other.clan||''});return {...shown,...(hidden?{weaponFinish:'standard'}:{}),appearance:wear(null,other.pc,other.team??0)};}));
+      operatorBodies?.step(dt,{...visual(local),appearance:wear(identity?.appearance,p.pc??chosen,p.team??0),viewForward:camera.aimForward??camera.forward,weapon:p.weapon?.weapon,thirdPerson:camera.thirdPerson===true,paused:command.active===false,ads:!!command.ads,firing:!!command.fire},snapshot.players.filter(other=>other.id!==client.you).map(other=>{const shown=visual(shownPlayer(other));const hidden=personalMutes.hidesArt({id:other.id,name:other.name,clan:other.clan||''});return {...shown,...(hidden?{weaponFinish:'standard'}:{}),appearance:wear(null,other.pc,other.team??0)};}));
       for(const [id,remote]of remotes)if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       try { gunView?.sync(snapshot.gunDrops ?? [], camera); } catch (error) { console.error(error); }
       syncPredictedGrenades(snapshot.grenades, dt, request => session?.trace?.(request));
-      renderer.render(camera); audio?.listen(camera.position, camera.forward); guns.listen(camera.position, camera.forward);
-      const prompt = gunAimPrompt(snapshot.gunDrops, camera.position, camera.forward, p.weapon?.slots);
+      renderer.render(camera); audio?.listen(camera.eye ?? eyePos, camera.aimForward ?? camera.forward); guns.listen(camera.eye ?? eyePos, camera.aimForward ?? camera.forward);
+      const prompt = gunAimPrompt(snapshot.gunDrops, camera.eye ?? eyePos, camera.aimForward ?? camera.forward, p.weapon?.slots);
       hudView.render(snapshot, prompt ? { ...p, hint: prompt } : p, frame, { status: client.status, result: client.result });
     },
     dispose() {

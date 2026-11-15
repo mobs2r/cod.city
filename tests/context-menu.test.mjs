@@ -90,7 +90,7 @@ test('the menu lists emotes and client toggles, and hides cheats and admin until
   assert.ok(locked.actions.some(item => item.id === 'r_drawviewmodel'));
   assert.ok(locked.actions.some(item => item.id === 'cl_righthand'));
   assert.ok(locked.actions.some(item => item.id === 'viewmodel_fov_down'));
-  assert.equal(locked.actions.some(item => item.id === 'noclip' || item.id === 'cl_draw_clipbrushes' || item.id === 'sv_cheats' || item.id.startsWith('kick:')), false);
+  assert.equal(locked.actions.some(item => item.id === 'noclip' || item.id === 'cl_draw_clipbrushes' || item.id === 'sv_cheats' || item.id === 'thirdperson' || item.id.startsWith('kick:')), false);
 
   const local = defaultCvars();
   const off = contextMenuModel({ values: local, gate: { publicMatch: false, admin: false, host: true }, slots });
@@ -102,8 +102,11 @@ test('the menu lists emotes and client toggles, and hides cheats and admin until
   const open = contextMenuModel({ values: local, gate: { publicMatch: false, admin: false, host: true }, thirdPerson: true, slots, page: 1 });
   assert.equal(open.page, 1);
   assert.ok(open.actions.some(item => item.id === 'cl_draw_clipbrushes' && item.command === 'cl_draw_clipbrushes 2'));
-  assert.ok(open.actions.some(item => item.id === 'thirdperson' && item.command === 'firstperson'));
+  assert.equal(open.actions.some(item => item.id === 'thirdperson'), false);
   assert.ok(open.actions.some(item => item.command === 'noclip'));
+  const view = contextMenuModel({ values: local, gate: { publicMatch: false, admin: false, host: true, thirdPersonAllowed: true }, thirdPerson: true, slots });
+  assert.ok(view.actions.some(item => item.id === 'thirdperson' && item.command === 'firstperson'));
+  assert.ok(view.actions.some(item => item.id === 'shoulder' && item.command === 'shoulder'));
   assert.equal(open.actions.some(item => item.id.startsWith('kick:')), false);
   assert.equal(open.emotes.some(item => item.emote === slots[0]), false);
 
@@ -114,6 +117,7 @@ test('the menu lists emotes and client toggles, and hides cheats and admin until
     slots,
   });
   assert.ok(admin.actions.some(item => item.id === 'noclip'));
+  assert.equal(admin.actions.some(item => item.id === 'thirdperson'), false);
   assert.ok(admin.actions.some(item => item.id === 'players' && item.admin.action === 'players'));
   const kick = admin.actions.find(item => item.id === 'kick:them');
   assert.equal(kick.admin.arg, 'Reznovinject');

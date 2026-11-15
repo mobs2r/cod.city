@@ -48,6 +48,7 @@ import { cueCityStrike } from './cc0-impact-sfx.mjs';
 import { noteFootstep } from './feel-audio.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { matchNet } from './match-net.mjs';
+import { presentCamera } from './third-person.mjs';
 import { createKinoCoop, isKinoCoopNet, TEAM_POWERUP_REASONS } from './kino-coop.mjs';
 import { loadKinoCoopMotions } from './kino-coop-view.mjs';
 import { loadMpPlayerMotion } from './mp-player-anim.mjs';
@@ -931,17 +932,19 @@ export function createKinoAdapter({pillApi=null}={}) {
       try { gunView?.sync(playerGuns?.snapshot() ?? [], frame.camera); } catch (error) { console.error(error); }
       coop?.render(dt);
       const wear = (base, pc) => wornAppearance(base, pc, { teams: false, team: 0 });
-      operatorBodies?.step(dt,{...pmove.getState(),appearance:wear(identity?.appearance,colors.pc),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},(coop?.visualPlayers()??[]).map(r=>{const look=moderateRemoteBody(r,{id:r.id,name:r.name,clan:r.clan||''});return {...look,appearance:wear(look.appearance,look.pc)};}));
+      operatorBodies?.step(dt,{...pmove.getState(),appearance:wear(identity?.appearance,colors.pc),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.aimForward??frame.camera.forward,weapon:inventory?.current?.name,thirdPerson:frame.camera.thirdPerson===true&&frame.camera.thirdPersonAllowed===true,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver||!!coop?.lastStand.out,dead:!!(gameOver||coop?.lastStand.out)},(coop?.visualPlayers()??[]).map(r=>{const look=moderateRemoteBody(r,{id:r.id,name:r.name,clan:r.clan||''});return {...look,appearance:wear(look.appearance,look.pc)};}));
       for(const [id,remote]of coop?.session.remotes??[])if(operatorBodies?.ready(id))remote.handle?.setVisible(false);
       if (barriers) for (const w of barriers.windows) for (const c of w.chunks) brushes.get(c.model)?.instance?.setPose(c.pose.origin, c.pose.angles, c.state !== 'destroyed');
       if (doors) for (const g of doors.groups) if (g.open) for (const p of g.pieces) brushes.get(p.model)?.instance?.setPose(p.pose.origin, p.pose.angles, true);
       curtain?.present();
       effects?.update(dt);
-      const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};
-      renderer.render(endScreen?.camera(cameraFrame,dt) ?? cameraFrame);
-      if (audio && frame.camera.position && frame.camera.forward) {
-        audio.listen(frame.camera.position, frame.camera.forward);
-        guns.listen(frame.camera.position, frame.camera.forward);
+      const eyeFrame = { ...frame.camera, viewmodelFov: viewmodelFov(shownWeapon, viewAds) };
+      const cameraFrame = endScreen?.camera(eyeFrame, dt) ?? presentCamera(eyeFrame, { trace: request => session?.trace?.(request) });
+      renderer.render(cameraFrame);
+      const ear = frame.camera.eye ?? frame.camera.position, earForward = frame.camera.aimForward ?? frame.camera.forward;
+      if (audio && ear && earForward) {
+        audio.listen(ear, earForward);
+        guns.listen(ear, earForward);
         // Zombie vocals: the nearest live zombie groans every 1.5-3.5 s.
         if (now >= nextVocal && ai?.state) {
           nextVocal = now + 1500 + Math.random() * 2000;
@@ -1001,6 +1004,12 @@ export function createKinoAdapter({pillApi=null}={}) {
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver); if (captured) audio?.resume(); },
     setPlayerColor(hex) { colors.set(hex); },
+    thirdPersonAllowed() {
+      const link = matchNet();
+      if (!link) return null;
+      if (link.dedicated) return link.dedicated.snapshot?.thirdPersonAllowed === true;
+      return link.thirdPersonAllowed === true;
+    },
     applyConsole(values, flags) { renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags)); },
     // Wii input options for the shared FPS input (match-runtime calls this).
     attachInput(input) {
