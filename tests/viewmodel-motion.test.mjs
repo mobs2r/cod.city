@@ -25,7 +25,9 @@ test('ADS retains the original aimed endpoint, firing returns to aim, and speed-
   for (let i = 0; i < 4; i++) vm.update(.2); assert.equal(vm.action, 'reload'); vm.update(.015); assert.equal(vm.action, 'idle');
 });
 test('offhand pin and knife strikes play authored first-person clips', async t => {
-  const catalog = JSON.parse(await readFile(new URL('../.runtime/customization/catalog.json', import.meta.url)));
+  let catalog;
+  try { catalog = JSON.parse(await readFile(new URL('../.runtime/customization/catalog.json', import.meta.url))); }
+  catch (error) { if (error.code === 'ENOENT') { t.skip('Build local offhand motion first.'); return; } throw error; }
   for (const [id, name] of [['frag_grenade_zm', 'viewmodel_m67_pullpin'], ['knife_zm', 'viewmodel_M4m203_knife_melee_1']]) {
     let json, bytes;
     const entry = catalog.weapons.find(w => w.id === id)?.motion;

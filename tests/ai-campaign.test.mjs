@@ -1,12 +1,13 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createAI } from '../web/game/ai/campaign-ai.mjs';
 import { createMapTriggers } from '../web/game/map-triggers.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 
 // Makin (WaW Wii) campaign pack: the level's compiled path graph, spawners,
 // triggers and color chains; a stand-in sight model (clear within 1500).
-const pack = JSON.parse(await readFile(new URL('../build/ai-campaign-pack-mak.json', import.meta.url), 'utf8'));
+const packRaw = await readLocal(new URL('../build/ai-campaign-pack-mak.json', import.meta.url));
+const pack = packRaw ? JSON.parse(packRaw) : null;
+const test = testsUnless(pack, 'The Makin campaign pack is not in this checkout.');
 
 test('late-loading campaign visuals are removed after leaving the mission', async () => {
   const pending = [], removed = [];

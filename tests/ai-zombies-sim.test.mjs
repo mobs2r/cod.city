@@ -1,16 +1,18 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createAI } from '../web/game/ai/zombies-ai.mjs';
 import { createMotionLibrary } from '../web/game/ai/zombie-motion.mjs';
 import { createBarriers } from '../web/game/kino-barriers.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 
 // Headless Kino round loop: the real path graph, blockers, zones, motion pack
 // and kino-barriers; a stand-in player in the foyer (no native traces).
-const json = async p => JSON.parse(await readFile(new URL('../' + p, import.meta.url), 'utf8'));
-const [paths, map, sources, blockers, motionJson] = await Promise.all(['build/kino-paths.json', 'build/kino-map.json', 'build/ai-kino-sources.json', 'build/ai-kino-blockers.json', 'build/ai-zombie-motion.json'].map(json));
-const bin = await readFile(new URL('../build/ai-zombie-motion.bin', import.meta.url));
-const motion = createMotionLibrary(motionJson, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
+const zombieNames = ['build/kino-paths.json', 'build/kino-map.json', 'build/ai-kino-sources.json', 'build/ai-kino-blockers.json', 'build/ai-zombie-motion.json'];
+const zombieRaw = await Promise.all(zombieNames.map(p => readLocal(new URL('../' + p, import.meta.url))));
+const bin = await readLocal(new URL('../build/ai-zombie-motion.bin', import.meta.url));
+const zombieReady = zombieRaw.every(Boolean) && bin;
+const [paths, map, sources, blockers, motionJson] = zombieReady ? zombieRaw.map(raw => JSON.parse(raw)) : [];
+const motion = zombieReady ? createMotionLibrary(motionJson, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length)) : null;
+const test = testsUnless(zombieReady, 'Kino zombie packs are not in this checkout.');
 
 function makeWorld({ selfRevive = true } = {}) {
   let seed = 7; const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
