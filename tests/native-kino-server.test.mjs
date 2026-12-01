@@ -56,16 +56,25 @@ test('local native Kino API serves verified inputs, exact PAK ranges and rejects
   const response = await fetch(origin + '/api/native-kino');
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), manifest);
-  for (const id of ['fst', 'module', 'wasm']) {
-    const entry = manifest.executable[id], result = await fetch(origin + entry.route), bytes = new Uint8Array(await result.arrayBuffer());
-    assert.equal(result.status, 200); assert.equal(bytes.length, entry.bytes);
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), entry.sha256);
+  const present = async relative => {
+    try { await readFile(new URL(relative, import.meta.url)); return true; }
+    catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  };
+  const nativeReady = await present('../.runtime/host/SC7E52/DATA/sys/fst.bin')
+    && await present('../.runtime/database-subset-wasm/database-subset.wasm')
+    && await present('../.runtime/database-subset-wasm/database-subset.mjs');
+  if (nativeReady) {
+    for (const id of ['fst', 'module', 'wasm']) {
+      const entry = manifest.executable[id], result = await fetch(origin + entry.route), bytes = new Uint8Array(await result.arrayBuffer());
+      assert.equal(result.status, 200); assert.equal(bytes.length, entry.bytes);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), entry.sha256);
+    }
+    const stream = manifest.m1911.stream, end = stream.offset + stream.size - 1;
+    const ranged = await fetch(origin + stream.route, { headers: { Range: `bytes=${stream.offset}-${end}` } });
+    assert.equal(ranged.status, 206);
+    assert.ok(ranged.headers.get('Content-Range').startsWith(`bytes ${stream.offset}-${end}/`));
+    assert.equal(createHash('sha256').update(new Uint8Array(await ranged.arrayBuffer())).digest('hex'), stream.sha256);
   }
-  const stream = manifest.m1911.stream, end = stream.offset + stream.size - 1;
-  const ranged = await fetch(origin + stream.route, { headers: { Range: `bytes=${stream.offset}-${end}` } });
-  assert.equal(ranged.status, 206);
-  assert.ok(ranged.headers.get('Content-Range').startsWith(`bytes ${stream.offset}-${end}/`));
-  assert.equal(createHash('sha256').update(new Uint8Array(await ranged.arrayBuffer())).digest('hex'), stream.sha256);
   for (const path of ['/.runtime/host/SC7E52/DATA/sys/main.dol', '/Call%20of%20Duty%20-%20Black%20Ops%20(USA)%20(Update).zip', '/web/%ZZ', '/tools/probe-native-zone.mjs']) assert.equal((await fetch(origin + path)).status, 403);
   assert.equal((await fetch(origin + '/api/slice/files/not-allowed')).status, 404);
   assert.equal((await fetch(origin + '/web/runtime/native-kino-worker.mjs')).status, 200);

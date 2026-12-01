@@ -1,13 +1,16 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readLocal } from './local-fixtures.mjs';
 import { zombieHealth, maxZombies, spawnDelay, moveSpeed, rollRunCycle, killPoints, damagePoints, roundUpScore, speedUpCycle } from '../web/game/ai/zombie-rules.mjs';
 import { createPathGraph } from '../web/game/ai/path-graph.mjs';
 import { createZoneManager, entranceCandidates, attackSpots } from '../web/game/ai/zone-manager.mjs';
 import { applyBlockers, windowAllow, chaseAllow } from '../web/game/ai/kino-navigation.mjs';
 
-const json = async p => JSON.parse(await readFile(new URL('../' + p, import.meta.url), 'utf8'));
-const [paths, map, sources, blockers] = await Promise.all(['build/kino-paths.json', 'build/kino-map.json', 'build/ai-kino-sources.json', 'build/ai-kino-blockers.json'].map(json));
+const fixtureNames = ['build/kino-paths.json', 'build/kino-map.json', 'build/ai-kino-sources.json', 'build/ai-kino-blockers.json'];
+const fixtureRaw = await Promise.all(fixtureNames.map(p => readLocal(new URL('../' + p, import.meta.url))));
+const kinoReady = fixtureRaw.every(Boolean);
+const [paths, map, sources, blockers] = kinoReady ? fixtureRaw.map(raw => JSON.parse(raw)) : [];
+const skipKino = kinoReady ? false : 'Kino navigation data is not in this checkout.';
 
 test('round sizes, health, spawn delay and speed follow the Wii round_think', () => {
   assert.deepEqual([1, 2, 3, 4, 5].map(r => maxZombies(r)), [6, 8, 13, 18, 24]);
@@ -36,7 +39,7 @@ test('points follow _zombiemode_score (solo)', () => {
   assert.equal(roundUpScore(61), 65);
 });
 
-test('extracted sources match the Kino map', () => {
+test('extracted sources match the Kino map', { skip: skipKino }, () => {
   assert.equal(sources.windows.length, map.windows.length);
   sources.windows.forEach((w, i) => { assert.equal(w.name, map.windows[i].name); assert.equal(paths.nodes[w.mantle.begin].animscript, 'zombie_mantle_over_40'); });
   assert.deepEqual(sources.initialZones, ['foyer_zone', 'foyer2_zone']);
@@ -44,7 +47,7 @@ test('extracted sources match the Kino map', () => {
   assert.equal(Object.keys(sources.zones).length, 10);
 });
 
-test('zones open with door flags and feed spawners', () => {
+test('zones open with door flags and feed spawners', { skip: skipKino }, () => {
   const zm = createZoneManager(sources);
   const foyer = sources.zones.foyer_zone.volumes[0], inFoyer = [(foyer.mins[0] + foyer.maxs[0]) / 2, (foyer.mins[1] + foyer.maxs[1]) / 2, foyer.mins[2] + 8];
   assert.equal(zm.zoneAt(inFoyer), 'foyer_zone');
@@ -59,7 +62,7 @@ test('zones open with door flags and feed spawners', () => {
   assert.ok(list.enemy.some(s => s.zone === 'vip_zone'));
 });
 
-test('the original graph needs door flags to cross doors and windows lead inside', () => {
+test('the original graph needs door flags to cross doors and windows lead inside', { skip: skipKino }, () => {
   const graph = createPathGraph(paths);
   const nav = applyBlockers(graph, blockers, sources);
   nav.update(new Set());

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint, typecheck, test, and build
+        run: |
+          set -eu
+          run_if_configured() {
+            script="$1"
+            if SCRIPT="$script" node --input-type=module -e 'import { readFileSync } from "node:fs"; const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts || {}; process.exit(scripts[process.env.SCRIPT] ? 0 : 1)'; then
+              echo "Running npm run ${script}"
+              npm run "$script"
+            else
+              echo "No \"${script}\" script in package.json; skipping."
+            fi
+          }
+          run_if_configured lint
+          run_if_configured typecheck
+          run_if_configured test
+          run_if_configured build

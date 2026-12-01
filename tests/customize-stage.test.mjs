@@ -96,9 +96,9 @@ test('customize sections register, replace builtins, and ignore missing plugins'
   assert.equal(sections.find(section => section.id === 'skin').title, 'Skin');
   customizeSections.clear();
   const plugins = await detectCustomizePlugins();
-  assert.equal(plugins.skinTone, null);
-  assert.equal(plugins.crosshairEditor, null);
   assert.equal(plugins.cape, null);
+  if (plugins.skinTone) assert.equal(typeof plugins.skinTone.skinToneHex, 'function');
+  if (plugins.crosshairEditor) assert.equal(typeof plugins.crosshairEditor.mountCrosshairEditor, 'function');
   if (plugins.playerColor) assert.equal(typeof plugins.playerColor.paintPlayerColor, 'function');
 });
 

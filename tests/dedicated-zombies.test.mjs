@@ -1,12 +1,15 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createDedicatedZombiesSystems } from '../runtime/dedicated/zombies-systems.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 import { createInventory } from '../web/game/kino-weapon.mjs';
 import { createTraps } from '../web/game/kino-traps.mjs';
 
-const map = JSON.parse(await readFile(new URL('../build/kino-map.json', import.meta.url)));
-const stats = JSON.parse(await readFile(new URL('../build/kino-weapons.json', import.meta.url))).weapons;
+const mapRaw = await readLocal(new URL('../build/kino-map.json', import.meta.url));
+const statsRaw = await readLocal(new URL('../build/kino-weapons.json', import.meta.url));
+const kinoReady = mapRaw && statsRaw;
+const map = kinoReady ? JSON.parse(mapRaw) : null;
+const stats = kinoReady ? JSON.parse(statsRaw).weapons : null;
+const test = testsUnless(kinoReady, 'Kino map and weapon data are not in this checkout.');
 const clear = () => ({ fraction: 1, startSolid: false, normal: [0, 0, 1] });
 async function setup(count = 1, startingPoints = 10000) {
   const events = [], players = Array.from({ length: count }, (_, i) => {

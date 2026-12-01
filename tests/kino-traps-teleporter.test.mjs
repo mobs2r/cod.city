@@ -1,11 +1,12 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createTraps, TRAP_COST, TRAP_DURATION, TRAP_COOLDOWN, ELEC_JUGG_DAMAGE } from '../web/game/kino-traps.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 import { createTeleporter } from '../web/game/kino-teleporter.mjs';
 import { createKinoEconomy } from '../web/game/kino-economy.mjs';
 
-const map = JSON.parse(await readFile(new URL('../build/kino-map.json', import.meta.url), 'utf8'));
+const mapRaw = await readLocal(new URL('../build/kino-map.json', import.meta.url));
+const map = mapRaw ? JSON.parse(mapRaw) : null;
+const test = testsUnless(map, 'Kino map data is not in this checkout.');
 const power = (on = true) => ({ on });
 const run = (f, seconds, step = 1 / 20) => { for (let t = 0; t < seconds; t += step) f(step); };
 

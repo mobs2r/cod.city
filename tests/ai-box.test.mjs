@@ -1,14 +1,16 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createAI as createSurvival } from '../web/game/ai/survival-ai.mjs';
 import { createAI as createDirector } from '../web/game/ai/director-ai.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 
 // The Mystery Box on every Survival map: the AI places it once, on wave 1, on a
 // walkable node 300-900 from the player (world.box.place); in DiRECTOR it is a
 // placement like the others (budget, cooldown, walkable spot, away from survivors).
 const json = async p => JSON.parse(await readFile(new URL('../' + p, import.meta.url), 'utf8'));
-const tables = await json('build/ai-mw3-survival-tables.json');
+const tablesRaw = await readLocal(new URL('../build/ai-mw3-survival-tables.json', import.meta.url));
+const tables = tablesRaw ? JSON.parse(tablesRaw) : null;
+const test = testsUnless(tables, 'Local survival tables are not in this checkout.');
 const MAPS = ['mp_nuked', 'mp_mountain', 'mp_array', 'mp_cosmodrome', 'mp_firingrange'];
 
 for (const map of MAPS) test(`${map}: Survival places the box once on wave 1, on a walkable node 300-900 away`, async () => {

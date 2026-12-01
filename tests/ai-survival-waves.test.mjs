@@ -1,9 +1,10 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { parseSurvivalTables, waveComposition, waveSquads } from '../web/game/ai/survival-waves.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 
-const report = JSON.parse(await readFile(new URL('../build/ai-mw3-survival-tables.json', import.meta.url), 'utf8'));
+const reportRaw = await readLocal(new URL('../build/ai-mw3-survival-tables.json', import.meta.url));
+const report = reportRaw ? JSON.parse(reportRaw) : null;
+const test = testsUnless(report, 'Local survival tables are not in this checkout.');
 
 test('MW3 Wii survival_waves.csv: waves and enemy types', () => {
   const p = parseSurvivalTables(report);

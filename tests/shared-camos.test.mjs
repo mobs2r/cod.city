@@ -17,8 +17,10 @@ test('shared camo classifier distinguishes donor artwork, UI masks and identical
   assert.equal(classifySharedCamo('ui_camo_gold', 'RVYE52').retailMaterialPattern, false);
 });
 
-test('all 13 MW3 menu camo donors decode as distinct original colour artwork', async () => {
-  const original = await readFile(new URL('../.runtime/host/SM8E52/DATA/files/ui_mp.ff', import.meta.url));
+test('all 13 MW3 menu camo donors decode as distinct original colour artwork', async context => {
+  let original;
+  try { original = await readFile(new URL('../.runtime/host/SM8E52/DATA/files/ui_mp.ff', import.meta.url)); }
+  catch (error) { if (error?.code === 'ENOENT') return context.skip('Local retail fastfiles are not in this checkout.'); throw error; }
   const bytes = inflateSync(original.subarray(parseFastfileEnvelope(original).zlibOffset));
   const candidates = decodeSharedCamoCandidates(bytes, 'SM8E52', 'ui_mp.ff');
   assert.equal(candidates.length, 13);
@@ -32,9 +34,11 @@ test('all 13 MW3 menu camo donors decode as distinct original colour artwork', a
   }
 });
 
-test('partial Reflex and WaW zones supply five genuine patterns and a gold menu swatch, not WaW PaP', async () => {
+test('partial Reflex and WaW zones supply five genuine patterns and a gold menu swatch, not WaW PaP', async context => {
   for (const [source, path, expected] of [['RJAE52', 'RJAE52/DATA/files/english/common_mp.ff', 5], ['RVYE52', 'RVYE52/DATA/files/common_mp.ff', 1]]) {
-    const original = await readFile(new URL('../.runtime/analysis/' + path, import.meta.url));
+    let original;
+    try { original = await readFile(new URL('../.runtime/analysis/' + path, import.meta.url)); }
+    catch (error) { if (error?.code === 'ENOENT') return context.skip('Local retail fastfiles are not in this checkout.'); throw error; }
     const bytes = inflateSync(original.subarray(parseFastfileEnvelope(original).zlibOffset));
     const candidates = decodeSharedCamoCandidates(bytes, source, 'common_mp.ff');
     assert.equal(candidates.length, expected);
@@ -43,8 +47,10 @@ test('partial Reflex and WaW zones supply five genuine patterns and a gold menu 
   }
 });
 
-test('expanded shared catalogue preserves real rigged armory and uses source-independent finish IDs', async () => {
-  const catalog = JSON.parse(await readFile(new URL('../.runtime/customization/catalog.json', import.meta.url), 'utf8'));
+test('expanded shared catalogue preserves real rigged armory and uses source-independent finish IDs', async context => {
+  let catalog;
+  try { catalog = JSON.parse(await readFile(new URL('../.runtime/customization/catalog.json', import.meta.url), 'utf8')); }
+  catch (error) { if (error?.code === 'ENOENT') return context.skip('Local customization catalog is not in this checkout.'); throw error; }
   assert.equal(catalog.identity, 'one-unified-game');
   assert.ok(catalog.weapons.length >= 41);
   assert.ok(catalog.weapons.every(weapon => weapon.bones > 0 && weapon.triangles > 0 && weapon.motion));

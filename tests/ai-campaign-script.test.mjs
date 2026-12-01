@@ -1,12 +1,13 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createAI } from '../web/game/ai/campaign-ai.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 import { BANZAI, resolveAiBanzai, createBanzaiPlayerSequence } from '../web/game/ai/waw-banzai.mjs';
 
 // WaW Wii script behaviour on the Makin pack: banzai (animscripts/banzai.gsc),
 // fallback (maps/_spawner.gsc) and goal volumes.
-const pack = JSON.parse(await readFile(new URL('../build/ai-campaign-pack-mak.json', import.meta.url), 'utf8'));
+const packRaw = await readLocal(new URL('../build/ai-campaign-pack-mak.json', import.meta.url));
+const pack = packRaw ? JSON.parse(packRaw) : null;
+const test = testsUnless(pack, 'The Makin campaign pack is not in this checkout.');
 const seeded = (x = 7) => () => (x = (x * 16807) % 2147483647) / 2147483647;
 function makeWorld(position = pack.playerStart.origin.slice()) {
   const s = { position, health: 100, events: [], melee: false, shocks: [], damage: [] };

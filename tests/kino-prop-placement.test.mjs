@@ -1,10 +1,11 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 
 // Playtest: the Quick Revive machine floated in the foyer, yawed 270 degrees
 // off, because its targetname is shared with a centred clip brush ("*276").
-const map = JSON.parse(await readFile(new URL('../build/kino-map.json', import.meta.url), 'utf8'));
+const mapRaw = await readLocal(new URL('../build/kino-map.json', import.meta.url));
+const map = mapRaw ? JSON.parse(mapRaw) : null;
+const test = testsUnless(map, 'Kino map data is not in this checkout.');
 
 test('every perk machine and Pack-a-Punch is placed from its script_model, not a clip brush', () => {
   for (const p of map.perks) assert.match(p.machine.model, /^zombie_vending_/, p.perk);

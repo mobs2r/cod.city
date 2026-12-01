@@ -28,6 +28,8 @@ test('native Kino loader rejects false gameplay claims, wrong order, arbitrary p
 });
 test('browser session adapter loads real six-zone DB, exact ranged M1911 stream and original Kino collision in one instance', async context => {
   const manifest = await fixture(context); if (!manifest) return;
+  try { await readFile(new URL('.runtime/host/SC7E52/DATA/sys/main.dol', root)); }
+  catch (error) { if (error.code === 'ENOENT') return context.skip('Local retail files are not in this checkout.'); throw error; }
   const paths = new Map([
     ['main-dol', 'sys/main.dol'], ['zombies-rel', 'files/wii_t5zombie_revf_rel.rel'], ['kino-fst', 'sys/fst.bin'],
     ...manifest.zones.map(z => [z.id, 'files/' + z.file]), ['common-zombie-pak', 'files/common_zombie.pak'], ['kino-pak', 'files/zombie_theater.pak'], ['highmip-pak', 'files/highmip.pak'],

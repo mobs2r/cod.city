@@ -1,16 +1,18 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createAI } from '../web/game/ai/survival-ai.mjs';
 import { createMotionLibrary } from '../web/game/ai/zombie-motion.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 
 // Headless Survival on the Kino stand-in pack: MW3 Wii wave tables, the
 // infantry core, dogs; a stand-in player in the foyer with every door open
 // and an always-clear trace.
-const json = async p => JSON.parse(await readFile(new URL('../' + p, import.meta.url), 'utf8'));
-const [paths, pack, tables, blockers, dogJson] = await Promise.all(['build/kino-paths.json', 'build/ai-survival-pack-zombie_theater.json', 'build/ai-mw3-survival-tables.json', 'build/ai-kino-blockers.json', 'build/ai-dog-motion.json'].map(json));
-const dogBin = await readFile(new URL('../build/ai-dog-motion.bin', import.meta.url));
-const dogMotion = createMotionLibrary(dogJson, dogBin.buffer.slice(dogBin.byteOffset, dogBin.byteOffset + dogBin.length));
+const survivalNames = ['build/kino-paths.json', 'build/ai-survival-pack-zombie_theater.json', 'build/ai-mw3-survival-tables.json', 'build/ai-kino-blockers.json', 'build/ai-dog-motion.json'];
+const survivalRaw = await Promise.all(survivalNames.map(p => readLocal(new URL('../' + p, import.meta.url))));
+const dogBin = await readLocal(new URL('../build/ai-dog-motion.bin', import.meta.url));
+const survivalReady = survivalRaw.every(Boolean) && dogBin;
+const [paths, pack, tables, blockers, dogJson] = survivalReady ? survivalRaw.map(raw => JSON.parse(raw)) : [];
+const dogMotion = survivalReady ? createMotionLibrary(dogJson, dogBin.buffer.slice(dogBin.byteOffset, dogBin.byteOffset + dogBin.length)) : null;
+const test = testsUnless(survivalReady, 'Survival packs are not in this checkout.');
 const ALL_FLAGS = ['magic_box_foyer1', 'vip_to_dining', 'magic_box_crematorium1', 'magic_box_alleyway1', 'dining_to_dressing', 'magic_box_dressing1', 'magic_box_west_balcony2', 'magic_box_west_balcony1'];
 
 test('survival waves spawn squads that shoot, throw grenades and die; dogs on wave 3; armory unlocks', async () => {
