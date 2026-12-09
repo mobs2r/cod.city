@@ -131,8 +131,10 @@ test('a new wave clears the intermission countdown ("WAVE 6 · 30" carried over)
   w.waves.countdown(12); w.onEvent('wave_start', { wave: 7 }); assert.equal(w.hud.countdown, null);
 });
 
-test('the Cobra helicopter model faces +X, so setTransform yaw needs no offset', async () => {
-  const heli = JSON.parse(await readFile(new URL('../build/mp-actors.json', import.meta.url), 'utf8')).actors.vehicle_cobra_helicopter_mp_dark;
+test('the Cobra helicopter model faces +X, so setTransform yaw needs no offset', async context => {
+  let heli;
+  try { heli = JSON.parse(await readFile(new URL('../build/mp-actors.json', import.meta.url), 'utf8')).actors.vehicle_cobra_helicopter_mp_dark; }
+  catch (error) { if (error?.code === 'ENOENT') return context.skip('build/mp-actors.json is not in this checkout.'); throw error; }
   const flash = heli.bind[heli.bones.indexOf('tag_flash')], body = heli.hitBoxes.find(Boolean);
   assert.ok(flash[4] > 150, 'the chin gun (tag_flash) is at the nose, +X');
   assert.ok(body.mins[0] < -300 && body.maxs[0] < 250, 'the tail boom runs toward -X');

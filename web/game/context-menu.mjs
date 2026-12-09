@@ -2,7 +2,7 @@
 // that name). Items are presentation and the same gated console commands.
 import { OPERATOR_EMOTES } from '../operator-emotes.mjs';
 import { emoteWheelPages, wheelSlotFromAngle } from './emote-wheel.mjs';
-import { cheatsOpen } from './console-commands.mjs';
+import { cheatsOpen, viewAllowed } from './console-commands.mjs';
 import { requestMatchAdmin } from './match-admin-client.mjs';
 
 const CLIP_NAMES = ['off', 'filled', 'wire'];
@@ -24,7 +24,10 @@ function cleanName(player) {
 
 export function contextMenuModel({ values = {}, gate = {}, players = [], thirdPerson = false, viewAllowed = true, slots, page = 0, keyLabel = 'M' } = {}) {
   const gateSafe = { publicMatch: !!gate.publicMatch, admin: !!gate.admin, host: gate.host !== false };
+export function contextMenuModel({ values = {}, gate = {}, players = [], thirdPerson = false, slots, page = 0, keyLabel = 'M' } = {}) {
+  const gateSafe = { publicMatch: !!gate.publicMatch, admin: !!gate.admin, host: gate.host !== false, ranked: !!gate.ranked, thirdPersonAllowed: gate.thirdPersonAllowed === true };
   const cheats = cheatsOpen(gateSafe, values);
+  const view = viewAllowed(gateSafe, values);
   const canSwitch = !(gateSafe.publicMatch && !gateSafe.admin);
   const pages = emoteWheelPages(slots);
   const pageCount = Math.max(1, pages.length);
@@ -43,12 +46,15 @@ export function contextMenuModel({ values = {}, gate = {}, players = [], thirdPe
   const fov = Number.isFinite(Number(values.viewmodel_fov)) ? Number(values.viewmodel_fov) : 68;
   client('viewmodel_fov_down', `Viewmodel FOV ${fov} −`, `viewmodel_fov ${Math.max(40, Math.round(fov - 5))}`);
   client('viewmodel_fov_up', `Viewmodel FOV ${fov} +`, `viewmodel_fov ${Math.min(90, Math.round(fov + 5))}`);
+  if (view) {
+    actions.push({ id: 'thirdperson', group: 'View', label: thirdPerson ? 'First person' : 'Third person', command: thirdPerson ? 'firstperson' : 'thirdperson' });
+    if (thirdPerson) actions.push({ id: 'shoulder', group: 'View', label: Number(values.cl_thirdperson_shoulder) === 1 ? 'Right shoulder' : 'Left shoulder', command: 'shoulder' });
+  }
   if (canSwitch || cheats) {
     if (canSwitch) actions.push({ id: 'sv_cheats', group: 'Cheats', label: `Cheats ${Number(values.sv_cheats) === 1 ? 'ON' : 'OFF'}`, command: `sv_cheats ${Number(values.sv_cheats) === 1 ? 0 : 1}` });
     if (cheats) {
       const clip = Math.max(0, Math.min(2, Math.round(Number(values.cl_draw_clipbrushes) || 0)));
       actions.push({ id: 'cl_draw_clipbrushes', group: 'Cheats', label: `Clip brushes · ${CLIP_NAMES[clip]}`, command: `cl_draw_clipbrushes ${(clip + 1) % 3}` });
-      actions.push({ id: 'thirdperson', group: 'Cheats', label: thirdPerson ? 'First person' : 'Third person', command: thirdPerson ? 'firstperson' : 'thirdperson' });
       actions.push({ id: 'noclip', group: 'Cheats', label: 'Noclip', command: 'noclip' });
       actions.push({ id: 'god', group: 'Cheats', label: 'God', command: 'god' });
       actions.push({ id: 'notarget', group: 'Cheats', label: 'Notarget', command: 'notarget' });

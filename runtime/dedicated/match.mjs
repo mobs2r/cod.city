@@ -11,6 +11,7 @@ import { packPlayerColor } from '../../web/game/player-color.mjs';
 import { acceptCrosshairCode } from '../../web/game/crosshair-style.mjs';
 import { resolveThirdPersonPolicy, serverViewConfig } from '../../web/game/third-person-policy.mjs';
 import { eventsForViewer, presentedPlayers, visibleActors } from '../../web/game/third-person-visibility.mjs';
+import { acceptClientView } from '../../web/game/third-person.mjs';
 
 export { DEDICATED_HZ };
 const DT = 1 / DEDICATED_HZ, INPUT_TIMEOUT = 15, RESPAWN_TICKS = 180;
@@ -31,6 +32,7 @@ export function readDedicatedReceipt(receipt) {
 // AI adapter owns spawning/rounds and receives ONLY server-calculated damage.
 // Neither adapter is supplied by a socket or a browser upload.
 export async function createDedicatedMatch({ mode, mapId, players, arena, stats, weapon, random = Math.random, startedAt = Date.now(), view = null }) {
+export async function createDedicatedMatch({ mode, mapId, players, arena, stats, weapon, random = Math.random, startedAt = Date.now(), thirdPerson = false }) {
   if (!['tdm', 'ffa', 'zombies'].includes(mode) || !validId(mapId)) throw new Error('Unsupported dedicated playlist or map.');
   const zombies = mode === 'zombies';
   if (!Array.isArray(players) || players.length < (zombies ? 1 : 2) || players.length > (zombies ? 4 : 10)) throw new Error('Invalid dedicated roster.');
@@ -43,6 +45,10 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   stats = clone(stats); players = clone(players);
   const viewPolicy = resolveThirdPersonPolicy({ server: serverViewConfig(view) ?? {}, playlist: mode, mode, match: view?.match ?? null });
   const eligible = arena.competitiveReady === true;
+  // Ranked coverage never grows a third-person view. A private development
+  // match can opt in; the flag is permission for the client camera, not a
+  // wider snapshot.
+  const thirdPersonAllowed = thirdPerson === true && eligible !== true;
   const gunWorld = createGunDropWorld({ policy: dropDespawnPolicy(mode), trace: request => arena.trace(request) });
   const rules = zombies ? null : new MultiplayerRules(mode, players);
   const id = randomUUID(), roster = new Map();
@@ -199,6 +205,10 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
       const p = roster.get(playerId), flags = [];
       const input = dedicatedInput(value, { policy: viewPolicy, flags });
       if (p && flags.length) noteViewFlags(p, flags);
+      // Ignore a third-person or camera claim. Movement still applies. The
+      // claim cannot add entities or move the shot origin.
+      const view = acceptClientView(value, { allowed: thirdPersonAllowed });
+      const p = roster.get(playerId), input = dedicatedInput(view.data);
       if (phase !== 'active' || !p || !input || input.seq <= p.seq || input.seq > p.seq + 128 || p.accepted >= 4) return false;
       for (const key of EDGE_BUTTONS) if (input[key] && !p.input[key]) p.edges.add(key);
       p.seq = input.seq; p.accepted++; p.receivedAt = tick; p.input = input;
@@ -320,6 +330,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
     },
     snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, remaining: rules?.remaining ?? null,
       view: { mode: viewPolicy.mode, reason: viewPolicy.reason },
+    snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, thirdPersonAllowed, remaining: rules?.remaining ?? null,
       grenades: grenadeWorld?.snapshot() ?? [],
       scores: rules ? [...rules.scores] : null, completedRounds, zombies: ai?.snapshot() ?? null,
       gunDrops: gunWorld.snapshot(),

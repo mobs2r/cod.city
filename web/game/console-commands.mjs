@@ -1,4 +1,5 @@
 import { acceptHeadId } from './head-models.mjs';
+import { thirdPersonAllowed } from './third-person.mjs';
 import { personalMutes } from './personal-mute.mjs';
 import { skinToneHex } from './skin-tone.mjs';
 import { ZOMBIE_EYE_COLOR } from './zombie-eyes.mjs';
@@ -62,6 +63,8 @@ export const EXTRA_CVARS = Object.freeze([
   { name: 'cl_playercolor', kind: 'color', fallback: '', help: 'Player colour. Hex (#rrggbb) or three 0-1 channels, like GMod. Empty clears it. cl_color is the same cvar.' },
   { name: 'cl_color', kind: 'color', fallback: '', help: 'Player colour. Alias of cl_playercolor. Hex (#rrggbb) or three 0-1 channels.' },
   { name: 'sv_cheats', kind: 'bool', fallback: 0, gate: 'cheats-switch', help: 'Allow cheat commands. Forced off for normal players in a public match.' },
+  { name: 'sv_thirdperson', kind: 'bool', fallback: 0, gate: 'private', help: 'Allow the third-person camera on a private or custom server. Forced off in ranked and public matchmaking. Players still start in first person.' },
+  { name: 'cl_thirdperson_shoulder', kind: 'bool', fallback: 0, help: 'Third-person shoulder. 0 is the right shoulder, 1 is the left. Does nothing in first person.' },
   { name: 'sv_chaos', kind: 'bool', fallback: 1, gate: 'server', help: 'Casual chaos rules on this server. 1 is on. Ranked is not a mode.' },
   { name: 'sv_maxplayers', kind: 'int', min: 2, max: 24, fallback: 18, gate: 'server', help: 'Casual lobby size. Team and free-for-all can fill up to this. Co-op caps stay put.' },
   { name: 'sv_24_7', kind: 'bool', fallback: 0, gate: 'server', help: 'Stay on sv_map. Skips the end-of-match map vote.' },
@@ -145,6 +148,9 @@ const COMMANDS = Object.freeze([
   ['firstperson', 'cheat', 'firstperson — camera back to the eyes.'],
   ['view_toggle', 'any', 'view_toggle — switch first and third person. F5. The server can force first person.'],
   ['shoulder_swap', 'any', 'shoulder_swap — swap the third-person camera shoulder. F6.'],
+  ['thirdperson', 'view', 'thirdperson — over-the-shoulder camera. The server must allow it. Aim stays at the eyes.'],
+  ['firstperson', 'view', 'firstperson — camera back to the eyes.'],
+  ['shoulder', 'any', 'shoulder — swap the third-person shoulder. Aim stays at the eyes.'],
   ['noclip', 'cheat', 'noclip — fly through the world. Cheat. Local matches only.'],
   ['god', 'cheat', 'god — toggle invulnerability. Cheat. Local matches only.'],
   ['buddha', 'cheat', 'buddha — health cannot fall below 1. Cheat. Local matches only.'],
@@ -185,6 +191,16 @@ export function cheatsOpen(gate, state) {
   return Number(state?.sv_cheats) === 1;
 }
 
+// The server flag wins. A local sv_thirdperson cannot open the camera in a
+// public or ranked match, and it cannot override a server that sent false.
+export function viewAllowed(gate, state) {
+  if (gate?.ranked) return false;
+  if (gate?.publicMatch && gate?.thirdPersonAllowed !== true) return false;
+  if (gate?.thirdPersonAllowed === true) return true;
+  if (gate?.thirdPersonAllowed === false) return false;
+  return thirdPersonAllowed({ ranked: false, publicMatch: false, enabled: state?.sv_thirdperson });
+}
+
 export function serverOpen(gate) {
   if (gate?.publicMatch && !gate?.admin) return false;
   if (gate?.admin || gate?.host) return true;
@@ -214,6 +230,8 @@ export function describeGate(gateName) {
   if (gateName === 'cheat') return 'cheat (sv_cheats or admin)';
   if (gateName === 'server') return 'host or admin';
   if (gateName === 'cheats-switch') return 'off in public matches';
+  if (gateName === 'private') return 'private or custom host (off in public and ranked)';
+  if (gateName === 'view') return 'server allows third person';
   return 'everyone';
 }
 
@@ -238,6 +256,7 @@ export function handleConsoleCommand(state, line, context = {}) {
   const arg = rest.join(' ');
   if (spec.gate === 'cheat' && !cheatsOpen(context.gate, state)) return refused('cheat');
   if (spec.gate === 'server' && !serverOpen(context.gate)) return refused('server');
+  if (spec.gate === 'view' && !viewAllowed(context.gate, state)) return { lines: [{ cls: 'error', text: 'Third person is off on this server.' }], changed: false };
   if (command === 'echo') return { lines: [{ cls: 'echo', text: arg }], changed: false };
   if (command === 'clear') return { lines: [{ cls: 'echo', text: '' }], changed: false, clear: true };
   if (command === 'help') {
@@ -289,6 +308,7 @@ export function handleConsoleCommand(state, line, context = {}) {
   if (command === 'view_toggle' || command === 'shoulder_swap') {
     return { lines: [{ cls: 'echo', text: command === 'shoulder_swap' ? 'Shoulder swap' : 'View' }], changed: false, effect: { type: 'view', name: command === 'shoulder_swap' ? 'shoulder' : 'toggle' } };
   }
+  if (command === 'shoulder') return { lines: [{ cls: 'echo', text: 'shoulder' }], changed: false, effect: { type: 'shoulder' } };
   if (command === 'kill' || command === 'explode' || command === 'thirdperson' || command === 'firstperson' || command === 'noclip' || command === 'god' || command === 'buddha' || command === 'notarget') {
     return { lines: [{ cls: 'echo', text: command }], changed: false, effect: { type: 'practice', name: command } };
   }

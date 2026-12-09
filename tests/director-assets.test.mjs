@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import * as THREE from '../web/vendor/three/three.module.js';
 import { loadDirectorActors, portableZombieData } from '../web/game/director-actors.mjs';
 import { createAI } from '../web/game/ai/director-ai.mjs';
@@ -11,13 +11,19 @@ import { packRoute } from '../web/runtime/local-pack.mjs';
 import { materialPresentation } from '../web/game/kino-renderer.mjs';
 const fetcher = async route => { try { const bytes=await readFile(new URL('..'+route,import.meta.url));return new Response(bytes); } catch {return new Response(null,{status:404});} };
 
-test('original portable bodies, heads, crawler and hellhound verify, render and own unique hit boxes', async () => {
+async function missingLocal(relative) {
+  try { await access(new URL(relative, import.meta.url)); return false; }
+  catch (error) { if (error?.code === 'ENOENT') return true; throw error; }
+}
+test('original portable bodies, heads, crawler and hellhound verify, render and own unique hit boxes', async context => {
+  if (await missingLocal('../build/kino-director-actors/index.json')) return context.skip('Run node tools/build-director-actors.mjs to prepare cross-map zombies.');
   const scene = new THREE.Scene(), actors=await loadDirectorActors({THREE,scene,makeTexture:()=>null,materialPresentation,fetcher});
   const bodies=[['c_ger_honorguard_body1_zt','c_ger_zombie_head1'],['c_zom_quad_body','c_zom_quad_head'],['zombie_wolf']];
   for(const [model,head] of bodies) { const h=await actors.spawn({model,attachments:head?[head]:[],origin:[0,0,0],yaw:0});assert.ok(h.id>=10000);assert.ok(h.skeleton.names.length>5);assert.ok(scene.children.length>0);h.setTransform([100,0,0],0);h.remove(); }
   actors.dispose();assert.equal(scene.children.length,0);assert.equal(packRoute('/build/kino-director-actors/index.json'),true);
 });
-test('portable zombie AI uses the actual multiplayer graph and Director mixed waves pay only the shooter', async () => {
+test('portable zombie AI uses the actual multiplayer graph and Director mixed waves pay only the shooter', async context => {
+  if (await missingLocal('../build/ai-survival-pack-mp_nuked.json') || await missingLocal('../build/ai-mw3-survival-tables.json') || await missingLocal('../build/kino-director-actors/index.json') || await missingLocal('../build/ai-kino-sources.json') || await missingLocal('../build/ai-zombie-motion.json')) return context.skip('Director and survival packs are not in this checkout.');
   const [data,zdata]=await Promise.all([loadSurvivalData('mp_nuked',fetcher),loadAIData(fetcher)]);
   const portable=portableZombieData(zdata,data);assert.equal(portable.paths,data.pack.paths);assert.deepEqual(portable.sources.windows,[]);
   const scene=new THREE.Scene(),actors=await loadDirectorActors({THREE,scene,makeTexture:()=>null,materialPresentation,fetcher}), nodes=data.pack.paths.nodes;

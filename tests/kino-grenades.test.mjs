@@ -1,10 +1,11 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createOffhand } from '../web/game/kino-buyables.mjs';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 import { createGrenadeActions } from '../web/game/kino-grenades.mjs';
 import { createThrowables } from '../web/game/kino-throwables.mjs';
-const stats = JSON.parse(await readFile(new URL('../build/kino-weapons.json', import.meta.url))).weapons;
+const statsRaw = await readLocal(new URL('../build/kino-weapons.json', import.meta.url));
+const stats = statsRaw ? JSON.parse(statsRaw).weapons : null;
+const test = testsUnless(stats, 'Kino weapon data is not in this checkout.');
 const player = { position: [0, 0, 0], eyeHeight: 60, velocity: [10, 0, 0] };
 const dt = 1 / 120, packet = (held, pressed = false) => ({ yaw: 0, pitch: 0, throwLethal: held, pressed: { throwLethal: pressed } });
 function setup() { const offhand = createOffhand(stats), events = []; offhand.equipFrags(); offhand.awardRound(1); const actions = createGrenadeActions({ stats, offhand, onPrepare: e => events.push(['prepare', e]), onThrow: e => events.push(['throw', e]) }); return { offhand, events, actions }; }

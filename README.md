@@ -5,15 +5,16 @@ ten escalating rounds, powered sector defenses, purchasable perks and opt-in
 wall PA. It remains locked by default. See [DiRECTOR.md](DiRECTOR.md) for controls,
 asset preparation, host configuration and the current implementation boundaries.
 
-## Local development location
+## Local development
 
-The active Windows checkout for this instance is `D:/cod-city-repo`. Prepared
-game data is kept in `D:/cod-city/.runtime` (linked into the checkout); the older
-C:/OneDrive workspace is a recovery copy. Keep new work and build output on D:.
-Run `./Start-Local.ps1`, or `node server.mjs --port 4173` from this checkout.
-The live code deploys from this repository's `main` branch. Do not run the old
-disc-extraction launchers just to open a preview. Other hosts can choose their
-own working directory.
+Clone this repository and work from that checkout. Prepared game data belongs
+in `.runtime` inside the checkout (it is gitignored). Disc images, extracted
+assets, private settings, and credentials stay on the machine that owns them
+and are not part of this repository.
+
+Run `./Start-Local.ps1`, or `node server.mjs --port 4173`, from the checkout.
+The live site deploys from this repository's `main` branch. Do not run the old
+disc-extraction launchers just to open a preview.
 
 The name is now **cod.city**. The dark/green home screen has animated, labelled
 channels, saved draggable slots, a hand cursor, optional CRT scanlines, and a

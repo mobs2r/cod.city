@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
+import { pathToFileURL } from 'node:url';
 import { parseFastfileEnvelope } from '../web/runtime/slice-loader.mjs';
 
 // Original shellshock definitions (shock/*.shock rawfiles in the Zombies boot
@@ -15,7 +16,7 @@ export function parseShockFiles(zone) {
   }
   return shocks;
 }
-if (process.argv[1] && new URL(import.meta.url).pathname.endsWith('build-kino-shock.mjs')) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bytes = await readFile(new URL('code_post_gfx_zombie.ff', host)), zone = inflateSync(bytes.subarray(parseFastfileEnvelope(bytes).zlibOffset));
   const shocks = parseShockFiles(zone);
   if (!shocks.explosion || shocks.explosion.screenType !== 'blurred') throw new Error('Original explosion shock was not found.');

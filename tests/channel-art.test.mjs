@@ -50,7 +50,9 @@ test('channel images reproduce retail GX pixels and hashes, including non-power-
   const base=process.env.CODCITY_TEST_ASSETS;
   const pack=base?JSON.parse(await readFile(`${base}/playable-pack/cod-city-pack.json`)):null;
   for (const entry of manifest.entries.filter(e => e.source !== 'user-supplied-reference')) {
-    const original = await readFile(new URL(`.runtime/host/${entry.source}/DATA/files/${entry.file}`, root));
+    let original;
+    try { original = await readFile(new URL(`.runtime/host/${entry.source}/DATA/files/${entry.file}`, root)); }
+    catch (error) { if (error.code === 'ENOENT') return context.skip('Retail channel-art sources are not in this checkout.'); throw error; }
     assert.equal(hash(original), entry.sourceSha256);
     const bytes = inflateSync(original.subarray(parseFastfileEnvelope(original).zlibOffset));
     const image = entry.source === 'SM8E52' ? mw3Loadscreen(bytes, entry.name) : findInlineWiiImages(bytes).find(i => i.name === entry.name);

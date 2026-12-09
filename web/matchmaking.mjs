@@ -10,7 +10,7 @@
 
 import { noteRemoteCrosshair } from './game/crosshair-sync.mjs';
 
-export const IDLE = Object.freeze({ phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: '', test: false });
+export const IDLE = Object.freeze({ phase: 'idle', playlist: null, players: [], need: 0, max: 0, elapsed: 0, countdown: null, map: null, note: '', test: false, thirdPersonAllowed: false });
 
 export function createMatchmaking({ transport = autoTransport() } = {}) {
   let state = IDLE;
@@ -82,7 +82,7 @@ export function stubTransport({ maps = STUB_MAPS, setTimer = globalThis.setInter
         const { profile = {} } = message;
         const max = playlist?.id === 'director' ? 5 : 10;
         current = { phase: 'searching', playlist: playlist ? { id: playlist.id, teams: playlist.teams !== false } : null, teams: playlist?.teams !== false, min: Math.min(6, max), max, elapsed: 0, countdown: null,
-          map: maps.length ? maps[rotation++ % maps.length] : null, note: '', test: true,
+          map: maps.length ? maps[rotation++ % maps.length] : null, note: '', test: true, thirdPersonAllowed: false,
           players: [{ id: 'you', name: profile.name ?? 'Player', clan: profile.clan ?? '', level: profile.level ?? 1, team: null, you: true, host: true }] };
         publish();
         timer = setTimer(tick, 1000);

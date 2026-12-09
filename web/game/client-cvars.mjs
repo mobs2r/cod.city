@@ -93,6 +93,7 @@ function formatValue(def, value) {
 function gateAllows(def, state, gate) {
   if (def.gate === 'cheat') return cheatsOpen(gate, state);
   if (def.gate === 'server') return serverOpen(gate);
+  if (def.gate === 'private') return !(gate?.publicMatch || gate?.ranked) && serverOpen(gate);
   if (def.name === 'sv_cheats') return !(gate?.publicMatch && !gate?.admin);
   return true;
 }
@@ -251,7 +252,11 @@ export function createClientCvars(storage, { onEffect } = {}) {
     values: () => ({ ...state }),
     gate: () => ({ ...gate }),
     setGate(next = {}) {
-      gate = { publicMatch: !!next.publicMatch, admin: !!next.admin, host: next.host !== false };
+      gate = {
+        publicMatch: !!next.publicMatch, admin: !!next.admin, host: next.host !== false,
+        ranked: !!next.ranked, thirdPersonAllowed: next.thirdPersonAllowed === true,
+      };
+      if ((gate.publicMatch || gate.ranked) && !gate.thirdPersonAllowed && state.sv_thirdperson) { state.sv_thirdperson = 0; persist(); }
       if (gate.publicMatch && !gate.admin && state.sv_cheats) { state.sv_cheats = 0; persist(); }
     },
     cheats: () => cheatsOpen(gate, state),

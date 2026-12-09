@@ -36,7 +36,7 @@ export function createDedicatedHost({ loadArena, standings, serverName = '', now
     return report;
   }
   return {
-    async start({ mode, mapId, roster }) {
+    async start({ mode, mapId, roster, thirdPerson = false }) {
       if (loading || match || closed) throw new Error('Dedicated host is already used.');
       if (!Array.isArray(roster) || roster.length < (mode === 'zombies' ? 1 : 2) || roster.length > (mode === 'zombies' ? 4 : 10)
         || new Set(roster.map(p => p.account?.linkId?.toLowerCase())).size !== roster.length
@@ -52,7 +52,8 @@ export function createDedicatedHost({ loadArena, standings, serverName = '', now
         mounted = await loadArena({ mode, mapId });
         if (closed || [...members.keys()].some(c => c.closed)) throw new Error('Dedicated loading was cancelled.');
         if (!allowDevelopment && mounted.arena.competitiveReady !== true) throw new Error('Dedicated map coverage is incomplete; ranked remains locked.');
-        match = await createDedicatedMatch({ ...mounted, mode, mapId, players });
+        const allowThird = allowDevelopment === true && thirdPerson === true;
+        match = await createDedicatedMatch({ ...mounted, mode, mapId, players, thirdPerson: allowThird });
         if (closed) throw new Error('Dedicated loading was cancelled.');
         deadline = now() + 120000;
         for (const [connection, playerId] of members) connection.send({ type: 'dedicated_ready', matchId: match.id, you: playerId, snapshot: match.clientSnapshot(playerId) });

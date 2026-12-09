@@ -1,6 +1,6 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { createDirectorCore, TRAPS, directorKindFor, CHANNEL_REASON } from '../web/game/ai/director-core.mjs';
 import { createAI, createDirectorChannel } from '../web/game/ai/director-ai.mjs';
 import { validateDirectorMessage } from '../runtime/matchmaking.mjs';
@@ -56,7 +56,12 @@ test('the DiRECTOR channel adapter answers in the MATCHMAKING.md shapes', () => 
   assert.equal(directorKindFor({ kind: 'trap', classname: 'mine_bouncing_betty' }), 'betty');
 });
 
-test('DiRECTOR on Kino spawns zombies, quads, dogs and infantry through the two AIs', async () => {
+test('DiRECTOR on Kino spawns zombies, quads, dogs and infantry through the two AIs', async context => {
+  const needed = ['build/kino-paths.json', 'build/kino-map.json', 'build/ai-kino-sources.json', 'build/ai-kino-blockers.json', 'build/ai-survival-pack-zombie_theater.json', 'build/ai-mw3-survival-tables.json', 'build/ai-zombie-motion.json', 'build/ai-zombie-motion.bin', 'build/ai-dog-motion.json', 'build/ai-dog-motion.bin', 'build/ai-quad-motion.json', 'build/ai-quad-motion.bin'];
+  for (const path of needed) {
+    try { await access(new URL('../' + path, import.meta.url)); }
+    catch (error) { if (error?.code === 'ENOENT') return context.skip('Kino and survival packs are not in this checkout.'); throw error; }
+  }
   const json = async p => JSON.parse(await readFile(new URL('../' + p, import.meta.url), 'utf8'));
   const lib = async name => { const j = await json(`build/${name}.json`), b = await readFile(new URL(`../build/${name}.bin`, import.meta.url)); return createMotionLibrary(j, b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
   const [paths, map, sources, blockers, pack, tables] = await Promise.all(['build/kino-paths.json', 'build/kino-map.json', 'build/ai-kino-sources.json', 'build/ai-kino-blockers.json', 'build/ai-survival-pack-zombie_theater.json', 'build/ai-mw3-survival-tables.json'].map(json));

@@ -34,6 +34,7 @@ export function createCasualChaos({ now, random = Math.random, readyMaps = () =>
     tags: '',
     region: '',
     cheats: 0,
+    thirdPerson: 0,
     title: '',
   };
   let generation = 1;
@@ -252,6 +253,7 @@ export function createCasualChaos({ now, random = Math.random, readyMaps = () =>
       flag('sv_rtd', 'rtd');
       flag('sv_community', 'community');
       flag('sv_cheats', 'cheats');
+      flag('sv_thirdperson', 'thirdPerson');
       num('sv_maxplayers', 'maxPlayers', 2, 24);
       num('sv_vote_kick_pct', 'voteKickPct', 50, 100);
       num('sv_vote_kick_min', 'voteKickMin', 2, 12);

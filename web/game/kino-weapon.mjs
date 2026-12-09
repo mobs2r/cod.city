@@ -163,6 +163,7 @@ export function createInventory({ stats, trace, onShot = () => {}, onMelee = () 
     if (!pillUnlimitedAmmo && !pillStockFire) wpn.state.clip--;
     else if (pillStockFire && !pillUnlimitedAmmo && wpn.state.stock > 0) wpn.state.stock--;
     shots++;
+    // The ray starts at the eye. A third-person camera is not a muzzle.
     const eye = [player.position[0], player.position[1], player.position[2] + player.eyeHeight], results = [];
     for (let p = 0; p < pellets; p++) {
       // Constant cone around the crosshair or Wii pointer. Movement, stance and

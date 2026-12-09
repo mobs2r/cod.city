@@ -14,6 +14,7 @@ import { createNativeMovement } from '../runtime/native-movement.mjs';
 import { mpMap } from '../runtime/native-mp-maps.mjs';
 import { createKinoPmove } from './kino-pmove.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath, viewForward } from './kino-weapon.mjs';
+import { presentCamera } from './third-person.mjs';
 import { createPlayerGunDrops } from './gun-drops.mjs';
 import { applyCarryLook, createGunDropView } from './gun-drop-view.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
@@ -968,14 +969,19 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const youTeam = rules?.players?.get?.(localId)?.team ?? 0;
       const bodies = survCoop?.session.teammates() ?? [...(netMatch?.remotes.values() ?? [])].filter(r => r.state && roleFromLobby(net)(r.id) !== 'director').map(r => ({ id: r.id, ...r.state, pc: r.pc, out: !r.alive, dead: !r.alive }));
       operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,thirdPerson:!!frame.camera.showBody,weapon:inventory?.current?.name,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>{const person=net?.players?.find(p=>p.id===r.id);const look=moderateRemoteBody(r,{id:r.id,name:person?.name||r.name||'',clan:person?.clan||r.clan||''});return {...look,appearance:wear(look.appearance,look.pc,rules?.players?.get?.(r.id)?.team??r.team??0)};}));
+      operatorBody?.step(dt,{...pmove.getState(),appearance:wear(config.player.appearance,colors.pc,youTeam),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.aimForward??frame.camera.forward,weapon:inventory?.current?.name,thirdPerson:frame.camera.thirdPerson===true&&frame.camera.thirdPersonAllowed===true,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:!!directorUI||!!survEnd,downed:surv.downed,dead:(netMatch!=null&&netMatch.alive===false)||(surv.downed&&!survCoop)},bodies.map(r=>{const person=net?.players?.find(p=>p.id===r.id);const look=moderateRemoteBody(r,{id:r.id,name:person?.name||r.name||'',clan:person?.clan||r.clan||''});return {...look,appearance:wear(look.appearance,look.pc,rules?.players?.get?.(r.id)?.team??r.team??0)};}));
       for(const r of netMatch?.remotes.values()??[])r.handle?.setRendered(!operatorBody?.ready(r.id)||!r.alive);
       for(const r of survCoop?.session.remotes.values()??[])if(operatorBody?.ready(r.id))r.handle?.setVisible(false);
       try { sw?.render(dt); box?.render(); effects?.update(dt); } catch (error) { console.error(error); }
       const combatCam = !survEnd && !directorUI ? combat?.camera() : null;
       const aimFov = viewmodelFov(shownWeapon, viewAds);
-      const shownCam = survEnd?.camera({ ...frame.camera, viewmodelFov: aimFov },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : combatCam ? { ...frame.camera, ...combatCam, viewmodelFov: aimFov, hideViewmodel: true } : { ...frame.camera, viewmodelFov: aimFov });
+      const gameplayCam = { ...frame.camera, viewmodelFov: aimFov };
+      const shownCam = survEnd?.camera({ ...frame.camera, viewmodelFov: aimFov },dt) ?? (directorUI ? { ...frame.camera, overhead: directorUI.camera, hideViewmodel: true } : combatCam ? { ...frame.camera, ...combatCam, viewmodelFov: aimFov, hideViewmodel: true } : presentCamera(gameplayCam, { trace: request => session?.trace?.(request) }));
       renderer.render(shownCam);
       try { if (combat) combat.render({ camera: shownCam }); guns.listen(shownCam.ear ?? shownCam.position, shownCam.forward); } catch (error) { console.error(error); }
+      const ear = shownCam.eye ?? frame.camera.eye ?? frame.camera.position;
+      const earForward = shownCam.aimForward ?? frame.camera.aimForward ?? frame.camera.forward;
+      try { if (combat) combat.render({ camera: shownCam }); guns.listen(ear, earForward); } catch (error) { console.error(error); }
       const canvasEl = hud?.parentElement?.querySelector('canvas'), filter = shock?.filter() ?? '';
       if (canvasEl && canvasEl.style.filter !== filter) canvasEl.style.filter = filter;
       if (hud && !directorMode && (economy || sw)) renderModeHud();
@@ -1054,6 +1060,12 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       const host = !dedicated && botMatch?.role !== 'view';
       return { publicMatch: dedicated || (remotes && botMatch?.role !== 'host' && !survival && !directorMode), admin: false, host: host || !!survival || !!directorMode };
     },
+    thirdPersonAllowed() {
+      const link = net ?? null;
+      if (!link) return null;
+      if (link.dedicated) return link.dedicated.snapshot?.thirdPersonAllowed === true;
+      return link.thirdPersonAllowed === true;
+    },
     liveGrenades() {
       const local = combat?.liveGrenades?.() ?? [];
       const remote = netMatch?.grenades?.() ?? [];
@@ -1081,7 +1093,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
       for (const key of Object.keys(previous)) if (!(key in chaosUndo)) chaosUndo[key] = previous[key];
       if (effect.ammo) practiceFlags.infiniteAmmo = true;
       if (effect.god) practiceFlags.god = true;
-      if (effect.third) practiceFlags.third = true;
+      if (effect.third) practiceFlags.third = false;
     },
     applyConsole(values, flags) {
       consoleView = values;
@@ -1098,7 +1110,7 @@ export function createMpAdapter({ mode = 'multiplayer' } = {}) {
     practice(effect, gate) {
       const cheat = !!gate?.cheats, server = !!gate?.server, local = !netMatch;
       const name = effect?.name;
-      if (name === 'thirdperson' || name === 'firstperson') { practiceFlags.third = name === 'thirdperson'; return { text: name }; }
+      if (name === 'thirdperson' || name === 'firstperson') { practiceFlags.third = false; return { text: name }; }
       if (!local && (name === 'noclip' || name === 'god' || name === 'buddha' || name === 'kill' || name === 'explode' || name === 'give' || name === 'impulse')) return { text: 'The dedicated server did not grant that.' };
       if (name === 'noclip') { practiceFlags.noclip = !practiceFlags.noclip; return { text: practiceFlags.noclip ? 'noclip ON' : 'noclip OFF' }; }
       if (name === 'god') { practiceFlags.god = !practiceFlags.god; return { text: practiceFlags.god ? 'god ON' : 'god OFF' }; }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readLocal, testsUnless } from './local-fixtures.mjs';
 import { createWallBuys, createOffhand, zombieWeaponEquippable } from '../web/game/kino-buyables.mjs';
 import { createInventory } from '../web/game/kino-weapon.mjs';
 import { createKinoEconomy } from '../web/game/kino-economy.mjs';
@@ -10,11 +11,15 @@ import { validateWeaponBundle } from '../web/customization-preview.mjs';
 import { validateMotionPack } from '../web/game/viewmodel-motion.mjs';
 import { weaponDisplayName } from '../web/game/armory-catalog.mjs';
 const root = new URL('../', import.meta.url);
-const map = JSON.parse(await readFile(new URL('build/kino-map.json', root)));
-const stats = JSON.parse(await readFile(new URL('build/kino-weapons.json', root))).weapons;
+const mapRaw = await readLocal(new URL('build/kino-map.json', root));
+const statsRaw = await readLocal(new URL('build/kino-weapons.json', root));
+const kinoReady = mapRaw && statsRaw;
+const map = kinoReady ? JSON.parse(mapRaw) : null;
+const stats = kinoReady ? JSON.parse(statsRaw).weapons : null;
+const assetTest = testsUnless(kinoReady, 'Kino map and weapon data are not in this checkout.');
 const clear = () => ({ fraction: 1, startSolid: false });
 
-test('decoded special-attack previews cannot accidentally enter playable Zombies rolls', () => {
+assetTest('decoded special-attack previews cannot accidentally enter playable Zombies rolls', () => {
   for (const id of ['thundergun_zm', 'thundergun_upgraded_zm', 'crossbow_explosive_zm', 'crossbow_explosive_upgraded_zm']) {
     assert.equal(zombieWeaponEquippable({ [id]: { viewmodelRig: true } }, id), false, id);
   }
@@ -28,7 +33,7 @@ test('equipment labels work with id-only records from cross-map boxes', () => {
   assert.equal(weaponDisplayName({ id: 'new_weapon_zm' }), 'new weapon');
 });
 
-test('all original Kino firearm wall buys and upgrades have playable rig bindings', () => {
+assetTest('all original Kino firearm wall buys and upgrades have playable rig bindings', () => {
   const expected = ['ithaca_zm','mp5k_zm','m14_zm','mp40_zm','aug_acog_zm','m16_zm','rottweil72_zm','pm63_zm','ak74u_zm','mpl_zm'];
   assert.equal(map.wallBuys.length, 13);
   for (const id of expected) {
@@ -38,7 +43,7 @@ test('all original Kino firearm wall buys and upgrades have playable rig binding
   }
 });
 
-test('M14 purchase, refill and upgrade ammo use the original wall cost', () => {
+assetTest('M14 purchase, refill and upgrade ammo use the original wall cost', () => {
   const inventory = createInventory({ stats, trace: clear }), economy = createKinoEconomy({ start: 10000 }), offhand = createOffhand(stats);
   inventory.give('m1911_zm');
   const wall = createWallBuys(map).find(b => b.weapon === 'm14_zm'), ctx = { inventory, economy, offhand };
@@ -50,7 +55,7 @@ test('M14 purchase, refill and upgrade ammo use the original wall cost', () => {
   assert.deepEqual(wall.use(ctx), { bought: true, kind: 'ammo', cost: 4500 });
 });
 
-test('Bowie upgrades melee damage without replacing guns or charging twice', () => {
+assetTest('Bowie upgrades melee damage without replacing guns or charging twice', () => {
   const inventory = createInventory({ stats, trace: clear }), economy = createKinoEconomy({ start: 3000 }), offhand = createOffhand(stats);
   inventory.give('m1911_zm'); inventory.give('mp40_zm');
   const before = inventory.state.slots, wall = createWallBuys(map).find(b => b.weapon === 'bowie_knife_zm'), ctx = { inventory, economy, offhand };
@@ -60,7 +65,7 @@ test('Bowie upgrades melee damage without replacing guns or charging twice', () 
   assert.equal(economy.points, 0); assert.equal(wall.use(ctx).reason, 'already_owned');
 });
 
-test('Claymores are a one-time equipment purchase with two per new round', () => {
+assetTest('Claymores are a one-time equipment purchase with two per new round', () => {
   const offhand = createOffhand(stats), economy = createKinoEconomy({ start: 2000 });
   const wall = createWallBuys(map).find(b => b.weapon === 'claymore_zm'), ctx = { offhand, economy };
   offhand.equipFrags(); offhand.awardRound(1);
@@ -71,7 +76,7 @@ test('Claymores are a one-time equipment purchase with two per new round', () =>
   offhand.use('claymore_zm'); offhand.awardRound(3, { survivor: false }); assert.equal(offhand.count('claymore_zm'), 1);
 });
 
-test('equipment input places one Claymore and blocks repeated held-button awards', () => {
+assetTest('equipment input places one Claymore and blocks repeated held-button awards', () => {
   const offhand = createOffhand(stats), throws = []; offhand.giveStart('claymore_zm');
   const actions = createGrenadeActions({ stats, offhand, onThrow: e => throws.push(e) });
   const packet = { yaw: 0, pitch: 0, placeEquipment: false, pressed: { placeEquipment: true } }, player = { position: [0,0,0], eyeHeight: 60, velocity: [0,0,0] };
@@ -80,7 +85,7 @@ test('equipment input places one Claymore and blocks repeated held-button awards
   assert.equal(throws.length, 1); assert.equal(throws[0].name, 'claymore_zm'); assert.equal(offhand.count('claymore_zm'), 1);
 });
 
-test('Claymore survives past grenade lifetime and detonates only near a visible enemy after 0.4s', () => {
+assetTest('Claymore survives past grenade lifetime and detonates only near a visible enemy after 0.4s', () => {
   let enemies = [], obstructed = false; const blasts = [];
   const system = createThrowables({ stats, targets: () => enemies, trace: r => r.mask === 1 ? { fraction: obstructed ? .3 : 1 } : { fraction: 0, startSolid: false, normal: [0,0,1] }, radiusDamage: b => blasts.push(b) });
   system.throw('claymore_zm', { origin: [0,0,0], forward: [1,0,0], owner: 'one' });

@@ -18,6 +18,8 @@ import { createKinoPmove } from './kino-pmove.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
+import { matchNet } from './match-net.mjs';
+import { presentCamera } from './third-person.mjs';
 import { bindGunAudio, cueGunshot, cueReload } from './gun-audio.mjs';
 import { createDebugFire } from './debug-fire.mjs';
 import { createRigLibrary, loadKinoWeaponStats } from './kino-adapter.mjs';
@@ -235,6 +237,10 @@ export function createCampaignAdapter() {
       effects?.update(ended ? 0 : dt);
       operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,thirdPerson:!!frame.camera.showBody,weapon:inventory?.current?.name,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:ended||!!ai?.playerSequence,dead:player.health<=0});
       renderer.render({ ...frame.camera, viewmodelFov: viewmodelFov(shownWeapon, frame.camera.adsBlend) }); guns.listen(frame.camera.ear ?? frame.camera.position, frame.camera.forward);
+      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.aimForward??frame.camera.forward,weapon:inventory?.current?.name,thirdPerson:frame.camera.thirdPerson===true&&frame.camera.thirdPersonAllowed===true,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:ended||!!ai?.playerSequence,dead:player.health<=0});
+      const eyeFrame = { ...frame.camera, viewmodelFov: viewmodelFov(shownWeapon, frame.camera.adsBlend) };
+      const cameraFrame = presentCamera(eyeFrame, { trace: request => clip?.trace?.(request) });
+      renderer.render(cameraFrame); guns.listen(frame.camera.eye ?? frame.camera.position, frame.camera.aimForward ?? frame.camera.forward);
       endScreen?.poll({ wii: inputRef?.wiimote?.state, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') });
       if (hud && objectives) {
         const objective = objectives.state;
@@ -258,6 +264,12 @@ export function createCampaignAdapter() {
         hud.querySelector('[data-clip]').textContent = w.clip; hud.querySelector('[data-stock]').textContent = w.stock;
         hud.querySelector('[data-weapon]').textContent = shownWeapon ? weaponDisplayName({ id: shownWeapon }) ?? shownWeapon : '';
       }
+    },
+    thirdPersonAllowed() {
+      const link = matchNet();
+      if (!link) return null;
+      if (link.dedicated) return link.dedicated.snapshot?.thirdPersonAllowed === true;
+      return link.thirdPersonAllowed === true;
     },
     setCaptured(captured) { hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || ended); },
     toggleFlashlight() { return operatorBody?.toggleFlashlight(); },

@@ -27,6 +27,7 @@ export class FPSController {
     this.yaw = angle(yaw); this.pitch = clamp(pitch, -pitchLimit, pitchLimit);
     this.eyeHeight = this.state.eyeHeight; this.viewOriginZ = this.state.position[2]; this.stairEase = 0; this.adsBlend = 0; this.ads = false;
     this.thirdPerson = false; this.shoulder = 1; this.viewPolicy = { mode: 'allow' }; this.timescale = 1;
+    this.thirdPerson = false; this.thirdPersonAllowed = false; this.shoulder = 1; this.timescale = 1;
     this.accumulator = 0; this.elapsed = 0; this.droppedSeconds = 0;
     this.pending = new Set(); this.previousHeld = {}; this.inputResetSerial = null;
     this.desiredStance = this.state.stance; this.holdStance = null; this.standAfterHold = false; this.crouchHeld = 0; this.longCrouch = false;this.diveHoldConsumed=false;this.proneJumpConsumed=false;
@@ -64,6 +65,10 @@ export class FPSController {
     const fn = this.movement?.cameraTrace ?? this.movement?.trace;
     return typeof fn === 'function' ? fn : null;
   }
+  setThirdPerson(on) { this.thirdPerson = !!on; return this.thirdPerson && this.thirdPersonAllowed; }
+  // The server (or a private host) owns this. A local preference cannot move the eye.
+  setThirdPersonAllowed(on) { this.thirdPersonAllowed = !!on; return this.thirdPersonAllowed; }
+  setShoulder(side) { this.shoulder = side < 0 ? -1 : 1; return this.shoulder; }
   setTimescale(scale) {
     if (!Number.isFinite(scale) || scale < 0.1 || scale > 5) return false;
     this.timescale = scale;
@@ -231,6 +236,13 @@ export class FPSController {
         thirdPerson: !!this.thirdPerson, showBody, shoulder: this.shoulder, collided: !!pose?.collided,
         hideViewmodel: showBody,
         fire: solved ? { origin: solved.origin, dir: solved.dir } : { origin: eye, dir: forward },
+    const aim = forward.slice();
+    // position stays on the eye. The render camera is applied later, and only
+    // when thirdPersonAllowed is set by the server or private host.
+    return { steps, paused, elapsed: this.elapsed, droppedSeconds: this.droppedSeconds, interpolation: this.accumulator / this.fixedStep,
+      state: { ...this.state, position: this.state.position.slice(), velocity: this.state.velocity.slice() },
+      camera: { yaw: this.yaw, pitch: this.pitch, position: eye.slice(), forward: aim, eye: eye.slice(), aimForward: aim.slice(),
+        thirdPerson: this.thirdPerson && this.thirdPersonAllowed, thirdPersonAllowed: this.thirdPersonAllowed, shoulder: this.shoulder,
         fov: this.hipFov + this.fovKick * (1 - this.adsBlend) + (this.adsFov - this.hipFov) * this.adsBlend, adsBlend: this.adsBlend, pointer: this.pointer ?? null },
       viewmodel: { command: { ads: this.ads }, state: { empty: !!this.state.empty, sprint: this.state.sprint && !this.state.ladder, dive: this.state.dive, ladder: !!this.state.ladder,
         fireAccepted: actions.some(a => a.fireAccepted), reloadAccepted: actions.some(a => a.reloadAccepted) }, adsBlend: this.adsBlend }, actions };

@@ -132,10 +132,17 @@ playlist, or the match. It defaults to allowed on modes the server enables,
 and any of those layers can force first person. A client that asks for third
 person anyway is ignored and flagged. The server never reads a client camera
 position, and it does not send enemies the player's eyes cannot see.
+## View
+
+`thirdperson` and `firstperson` move only the render camera. The server has to
+allow it (`state.thirdPersonAllowed`, from `sv_thirdperson 1` on a private or
+custom server). Ranked and public matchmaking force the camera back to the
+eyes, and the menu hides the switch. `shoulder` swaps which shoulder the
+camera sits on. Shots still leave the player's eye, not the camera.
 
 ## Cheat (`sv_cheats 1` or admin)
 
-`thirdperson`, `firstperson`, `noclip`, `god`, `buddha`, `notarget`,
+`noclip`, `god`, `buddha`, `notarget`,
 `give <weapon>`, `impulse 101`, `sv_infinite_ammo`, `mat_fullbright`,
 `mat_wireframe`, `host_timescale`, `sv_showimpacts`,
 `sv_grenade_trajectory`, `sv_grenade_trajectory_time`,
@@ -150,7 +157,7 @@ no script VM, so `ent_fire` does not run map scripts.
 
 ## Host or admin
 
-`sv_cheats`, `sv_gravity`, `sv_accelerate`, `sv_airaccelerate`, `sv_friction`,
+`sv_cheats`, `sv_thirdperson`, `sv_gravity`, `sv_accelerate`, `sv_airaccelerate`, `sv_friction`,
 `sv_stepsize`, `mp_roundtime`, `mp_freezetime`, `mp_restartgame`, `mp_warmup_end`,
 `mp_buy_anywhere`, `bot_difficulty`, `bot_quota`, `bot_add`, `bot_kick`, `bot_stop`.
 
