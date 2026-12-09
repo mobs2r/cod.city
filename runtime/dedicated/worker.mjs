@@ -23,7 +23,9 @@ parentPort.on('message', async message => {
         } };
         connections.set(id, connection); return { connection, account };
       });
-      await host.start({ mode: message.mode, mapId: message.mapId, roster });
+      // View policy is the worker's own configuration. A start message cannot
+      // nominate it; that would let a client turn third person on for the match.
+      await host.start({ mode: message.mode, mapId: message.mapId, roster, view: workerData.view ?? null });
     } else if (message.type === 'message') host?.message(connections.get(message.id), message.data);
     else if (message.type === 'disconnect') {
       const c = connections.get(message.id); if (c) { c.closed = true; host?.disconnect(c); }

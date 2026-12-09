@@ -584,6 +584,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
   if (viewmodel?.root) mountViewmodel(viewmodel.root);
   let width = 0, height = 0, flashLife = 0, flashWeapon = '', last = performance.now(), emoteCameraActive = false, emoteBlend = 0, lastEmoteCamera = null, emoteOperator = null, firstPersonOperator = null;
   const cameraFrameBasis = { position: null, forward: null };
+  const firePos = [0, 0, 0], fireFwd = [1, 0, 0], fireBasis = { position: firePos, forward: fireFwd };
   let viewPitch = null;
   const presentation = { viewmodelFov: null, offset: [0, 0, 0], rightHand: true, hidden: false, wireframe: false, fullbright: false, impactLife: 0.09 };
   let appliedWire = false, appliedBright = false, baseExposure = null;
@@ -624,7 +625,7 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       spinMuzzle = feel.muzzle;
       feelLayer.impulse(weapon, feel.camkick);
       feelLayer.shell(weapon, feel.shells, shot);
-      feelLayer.tracer(shot, feel.tracers, { fallbackStart: cameraFrameBasis.position, fallbackDir: cameraFrameBasis.forward });
+      feelLayer.tracer(shot, feel.tracers, { fallbackStart: fireBasis.position, fallbackDir: fireBasis.forward });
     },
     // A remote dedicated shot. The tracer uses the interpolated body and the
     // server's rewound hit. It does not kick this client's camera or viewmodel.
@@ -688,11 +689,18 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       basisFwd[0] = f[0]; basisFwd[1] = f[1]; basisFwd[2] = f[2];
       cameraFrameBasis.position = basisPos;
       cameraFrameBasis.forward = basisFwd;
+      const shotOrigin = cameraFrame.fire?.origin ?? cameraFrame.ear ?? [x, y, z];
+      const shotDir = cameraFrame.fire?.dir ?? f;
+      firePos[0] = shotOrigin[0]; firePos[1] = shotOrigin[1]; firePos[2] = shotOrigin[2];
+      fireFwd[0] = shotDir[0]; fireFwd[1] = shotDir[1]; fireFwd[2] = shotDir[2];
+      fireBasis.position = firePos;
+      fireBasis.forward = fireFwd;
       feelLayer.noteBasis(cameraFrameBasis.position, cameraFrameBasis.forward);
       feelLayer.decay(dt);
       const feel = currentFeel();
       if (feel.camkick && emoteBlend < 0.2 && feelLayer.kick.cam > 0.00005) camera.rotateX(feelLayer.kick.cam);
-      listenPos[0] = x; listenPos[1] = y; listenPos[2] = z;
+      const ear = cameraFrame.ear ?? [x, y, z];
+      listenPos[0] = ear[0]; listenPos[1] = ear[1]; listenPos[2] = ear[2];
       listenFwd[0] = direction.x; listenFwd[1] = direction.y; listenFwd[2] = direction.z;
       feelListen(listenPos, listenFwd);
       if (skybox) skybox.position.copy(camera.position);
@@ -707,7 +715,9 @@ export function createKinoRenderer(THREE, canvas, { world, worldspawn, viewmodel
       flashLife = Math.max(0, flashLife - dt);
       const flashFade = flashLife / .055;
       flash.intensity = feel.muzzle && flashLife > 0 ? 1700 * flashFade : 0;
-      feelLayer.worldFlash.position.copy(camera.position).addScaledVector(direction, 36);
+      const flashAt = cameraFrame.thirdPerson ? firePos : [x, y, z];
+      const flashDir = cameraFrame.thirdPerson ? fireFwd : [direction.x, direction.y, direction.z];
+      feelLayer.worldFlash.position.set(flashAt[0] + flashDir[0] * 36, flashAt[1] + flashDir[1] * 36, flashAt[2] + flashDir[2] * 36);
       feelLayer.worldFlash.intensity = feel.muzzle && flashLife > 0 ? 480 * flashFade : 0;
       if (viewPitch !== null) viewmodelMount.rotation.y = viewPitch - (feel.camkick && emoteBlend < 0.2 ? feelLayer.kick.view : 0);
       viewmodelMount.updateMatrixWorld(true);

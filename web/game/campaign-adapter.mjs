@@ -13,6 +13,7 @@ import { loadNativeT4Session } from '../runtime/native-t4-session.mjs';
 import { verifiedNativeBytes } from '../runtime/native-kino-session.mjs';
 import { createNativeMovement } from '../runtime/native-movement.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
+import { viewPolicyForMatch } from './third-person-policy.mjs';
 import { createKinoPmove } from './kino-pmove.mjs';
 import { createEntityCollision } from './kino-entity-collision.mjs';
 import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
@@ -67,7 +68,7 @@ function hudMarkup() {
 }
 
 export function createCampaignAdapter() {
-  let operatorBody=null, localPlayer=null;
+  let operatorBody=null, localPlayer=null, matchConfig=null;
   let session, nativeMovement, pmove, inventory, renderer, rigs, hud, THREE, stats, clip, actorService, sw, ai = null, loading = null, loadingFraction = 0;
   let disposed = false, shown = null, shownWeapon = null, presenting = null, lastCamera = null, lastRender = null, lastHudKey = '', started = false, inputRef = null;
   let objectives, brushes, effects, indicator, root, endScreen, onResult, ended = false, interaction = {}, markerUntil = 0;
@@ -141,6 +142,7 @@ export function createCampaignAdapter() {
       return { ...p, ...w };
     },
     getState() { const p = pmove.getState(), w = inventory.state; return { ...p, empty: w.empty, adsAllowed: w.phase === 'ready' || w.phase === 'firing' }; },
+    cameraTrace(request) { return clip?.trace?.(request); },
     resetInput() { pmove?.resetInput(); },
   };
 
@@ -148,7 +150,9 @@ export function createCampaignAdapter() {
     id: CAMPAIGN_PREVIEW_STAGE.id, previewStage: CAMPAIGN_PREVIEW_STAGE,
     capabilities: { originalWorldRendered: true, materialsBound: true, animatedViewmodel: true, playerCollision: true, combatLoop: false, originalActorsRendered: false, networked: false, playlists: [], campaignTriggers: true },
     movement,
+    viewPolicy() { return viewPolicyForMatch(matchConfig ?? { mode: 'coop' }); },
     async initialize(config, slice, { canvas, onResult: receiveResult } = {}) {
+      matchConfig = config ?? null;
       if (config.mode !== 'coop' || config.source !== 'RVYE52') throw new Error('This adapter runs the World at War campaign preview only.');
       localPlayer = config.player ?? null;
       root = canvas?.parentElement; onResult = receiveResult;
@@ -231,6 +235,8 @@ export function createCampaignAdapter() {
       if (ai) try { ai.render?.(dt); } catch (error) { console.error(error); }
       sw?.render(dt);
       effects?.update(ended ? 0 : dt);
+      operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,thirdPerson:!!frame.camera.showBody,weapon:inventory?.current?.name,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:ended||!!ai?.playerSequence,dead:player.health<=0});
+      renderer.render({ ...frame.camera, viewmodelFov: viewmodelFov(shownWeapon, frame.camera.adsBlend) }); guns.listen(frame.camera.ear ?? frame.camera.position, frame.camera.forward);
       operatorBody?.step(dt,{...pmove.getState(),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.aimForward??frame.camera.forward,weapon:inventory?.current?.name,thirdPerson:frame.camera.thirdPerson===true&&frame.camera.thirdPersonAllowed===true,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,out:ended||!!ai?.playerSequence,dead:player.health<=0});
       const eyeFrame = { ...frame.camera, viewmodelFov: viewmodelFov(shownWeapon, frame.camera.adsBlend) };
       const cameraFrame = presentCamera(eyeFrame, { trace: request => clip?.trace?.(request) });
@@ -240,7 +246,7 @@ export function createCampaignAdapter() {
         const objective = objectives.state;
         hud.querySelector('[data-objective]').textContent = objective.text;
         const bearing = hud.querySelector('[data-bearing]');
-        if (objective.target) { const dx = objective.target[0] - frame.camera.position[0], dy = objective.target[1] - frame.camera.position[1], angle = Math.atan2(Math.sin(Math.atan2(dy, dx) - frame.camera.yaw), Math.cos(Math.atan2(dy, dx) - frame.camera.yaw)); bearing.textContent = (Math.abs(angle) < .35 ? '↑' : angle > 0 ? '←' : '→') + ' ' + Math.round(Math.hypot(dx, dy) * .0254) + ' m'; }
+        if (objective.target) { const from = frame.camera.ear ?? frame.camera.position; const dx = objective.target[0] - from[0], dy = objective.target[1] - from[1], angle = Math.atan2(Math.sin(Math.atan2(dy, dx) - frame.camera.yaw), Math.cos(Math.atan2(dy, dx) - frame.camera.yaw)); bearing.textContent = (Math.abs(angle) < .35 ? '↑' : angle > 0 ? '←' : '→') + ' ' + Math.round(Math.hypot(dx, dy) * .0254) + ' m'; }
         hud.querySelector('[data-damage]').style.opacity = String((1 - player.health / player.maxHealth) * .8);
         const direction = hud.querySelector('[data-indicator]');
         direction.hidden = ended || !indicator || indicator.until < player.t;

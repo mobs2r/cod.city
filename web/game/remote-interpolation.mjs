@@ -44,7 +44,7 @@ export function createRemoteInterpolation({ hz = DEDICATED_HZ, delayMs = INTERP_
         primed = true;
         const seen = new Set();
         for (const player of snapshot.players ?? []) {
-          if (!player?.id) continue;
+          if (!player?.id || player.hidden) continue;
           seen.add(player.id);
           const row = buffers.get(player.id) ?? [];
           const sample = sampleOf(player, snapshot.tick);

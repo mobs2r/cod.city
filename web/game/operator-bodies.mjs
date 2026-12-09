@@ -94,6 +94,13 @@ export async function createOperatorBodies({THREE,scene,canvas=null,appearance={
  // complete rig so an emote can reveal the selected face/outfit/cape without
  // exposing a head inside the first-person camera during normal play.
  void ensure('local-emote',appearance,false);
+ return {get emote(){return playback.state;},get flashlightState(){return flashlight.state;},toggleFlashlight:()=>flashlight.toggle(),playEmote:id=>live.get('local-emote')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local),emoteView=!!emote&&!!live.get('local-emote')?.rig.emoteReady,gameplayThird=!!local.thirdPerson&&!local.out&&!local.dead,showFull=emoteView||gameplayThird;
+  worn=local?.appearance??appearance;
+  const viewer=local.pos??local.position;
+  update('local',{...local,emote:null},worn,local.perks,dt,true,viewer);
+  update('local-emote',{...local,emote:emoteView?emote:null,out:!showFull||local.out},worn,local.perks,dt,false,viewer);
+  const first=live.get('local'),full=live.get('local-emote');if(first&&showFull)first.rig.root.visible=false;
+  if(full){full.rig.root.userData.emoteCamera=emoteView?emoteCameraPose(local.pos??local.position,local.viewForward,groundTrace):null;full.rig.root.visible=showFull&&!local.out&&!local.dead;}
  return {get emote(){return playback.state;},get flashlightState(){return flashlight.state;},toggleFlashlight:()=>flashlight.toggle(),playEmote:id=>live.get('local-emote')?.rig.emoteReady&&playback.play(id),ready:id=>live.has(id),step(dt,local,remotes=[]){if(disposed)return;time+=Math.max(0,Math.min(.1,dt));const emote=playback.step(dt,local),emoteBody=!!emote&&!!live.get('local-emote')?.rig.emoteReady,bodyReady=!!live.get('local-emote')?.rig,thirdPerson=!!local.thirdPerson&&bodyReady,showFull=emoteBody||thirdPerson;
   worn=local?.appearance??appearance;
   const viewer=local.pos??local.position;

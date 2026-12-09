@@ -119,6 +119,19 @@ leave from the pause menu. They do not drop a public match from the console.
 `kill` and `explode` down the local player in a solo or host session. On a
 dedicated server the client is told the server did not grant it.
 
+## Camera
+
+`F5` (`view_toggle`) switches between first person and an over-the-shoulder
+third-person camera. `F6` (`shoulder_swap`) swaps shoulders. Aiming traces from
+the camera to the crosshair, then the shot leaves the eyes, so the gun cannot
+fire from a spot the body is not standing in. The camera pulls in against
+walls. The full player body and its animations show while the camera has room.
+
+Whether third person is allowed is a server setting for the server, the
+playlist, or the match. It defaults to allowed on modes the server enables,
+and any of those layers can force first person. A client that asks for third
+person anyway is ignored and flagged. The server never reads a client camera
+position, and it does not send enemies the player's eyes cannot see.
 ## View
 
 `thirdperson` and `firstperson` move only the render camera. The server has to

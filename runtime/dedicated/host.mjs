@@ -56,7 +56,7 @@ export function createDedicatedHost({ loadArena, standings, serverName = '', now
         match = await createDedicatedMatch({ ...mounted, mode, mapId, players, thirdPerson: allowThird });
         if (closed) throw new Error('Dedicated loading was cancelled.');
         deadline = now() + 120000;
-        for (const [connection, playerId] of members) connection.send({ type: 'dedicated_ready', matchId: match.id, you: playerId, snapshot: match.snapshot() });
+        for (const [connection, playerId] of members) connection.send({ type: 'dedicated_ready', matchId: match.id, you: playerId, snapshot: match.clientSnapshot(playerId) });
         return match.id;
       } catch (error) { match?.dispose(); mounted?.arena.dispose(); closed = true; throw error; }
       finally { loading = false; }
@@ -81,7 +81,16 @@ export function createDedicatedHost({ loadArena, standings, serverName = '', now
       if (!started && now() > deadline) match.abort('loading_timeout');
       if (started) { try { clock.pump(); } catch { match.abort('simulation_error'); } }
       const state = match.snapshot();
-      if (state.tick >= lastSnapshot + 3) { send({ type: 'dedicated_snapshot', snapshot: state, events: match.takeEvents() }); lastSnapshot = state.tick; }
+      if (state.tick >= lastSnapshot + 3) {
+        const events = match.takeEvents();
+        for (const [connection, playerId] of members) {
+          if (connection.closed) { match.abort('player_disconnected'); continue; }
+          const snapshot = match.clientSnapshot(playerId);
+          try { connection.send({ type: 'dedicated_snapshot', snapshot, events: match.visibleEvents(playerId, events, snapshot) }); }
+          catch { match.abort('transport_error'); }
+        }
+        lastSnapshot = state.tick;
+      }
       if (state.phase !== 'active') closing = finalize();
       return closing;
     },

@@ -9,6 +9,8 @@ import { createGunDropWorld, dropDespawnPolicy, eyeThrow, handsThrow, viewForwar
 import { createGrenadeWorld, grenadeRelease } from '../../web/game/grenade-physics.mjs';
 import { packPlayerColor } from '../../web/game/player-color.mjs';
 import { acceptCrosshairCode } from '../../web/game/crosshair-style.mjs';
+import { resolveThirdPersonPolicy, serverViewConfig } from '../../web/game/third-person-policy.mjs';
+import { eventsForViewer, presentedPlayers, visibleActors } from '../../web/game/third-person-visibility.mjs';
 import { acceptClientView } from '../../web/game/third-person.mjs';
 
 export { DEDICATED_HZ };
@@ -29,6 +31,7 @@ export function readDedicatedReceipt(receipt) {
 // Collision adapter owns native map traces, spawn selection and player hulls.
 // AI adapter owns spawning/rounds and receives ONLY server-calculated damage.
 // Neither adapter is supplied by a socket or a browser upload.
+export async function createDedicatedMatch({ mode, mapId, players, arena, stats, weapon, random = Math.random, startedAt = Date.now(), view = null }) {
 export async function createDedicatedMatch({ mode, mapId, players, arena, stats, weapon, random = Math.random, startedAt = Date.now(), thirdPerson = false }) {
   if (!['tdm', 'ffa', 'zombies'].includes(mode) || !validId(mapId)) throw new Error('Unsupported dedicated playlist or map.');
   const zombies = mode === 'zombies';
@@ -40,6 +43,7 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   // Copy all server configuration: mutation by a caller must not change a live
   // match's weapon damage, roster or eligibility after creation.
   stats = clone(stats); players = clone(players);
+  const viewPolicy = resolveThirdPersonPolicy({ server: serverViewConfig(view) ?? {}, playlist: mode, mode, match: view?.match ?? null });
   const eligible = arena.competitiveReady === true;
   // Ranked coverage never grows a third-person view. A private development
   // match can opt in; the flag is permission for the client camera, not a
@@ -53,6 +57,16 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
   const grenadeWorld = zombies ? null : createGrenadeWorld();
   const grenadeStock = new Map(players.map(p => [p.id, { lethal: 1, tactical: 1 }]));
   const emit = (type, data) => { events.push({ tick, type, ...data }); if (events.length > 256) events.shift(); };
+  function noteViewFlags(p, flags) {
+    for (const flag of flags) {
+      p.viewStrikes = (p.viewStrikes ?? 0) + 1;
+      const seen = p.viewSeen ?? (p.viewSeen = new Set());
+      if (seen.has(flag.kind)) continue;
+      seen.add(flag.kind);
+      emit('view_flag', { player: p.id, kind: flag.kind, key: flag.key, strikes: p.viewStrikes });
+      console.warn(`dedicated view flag ${flag.kind} from ${p.id} (${flag.key})`);
+    }
+  }
   const living = () => [...roster.values()].filter(p => p.health > 0);
   const stateOf = p => ({ id: p.id, ...p.movement.getState(), health: p.health, maxHealth: p.maxHealth ?? 100, downed: p.health <= 0, targetable: !p.out });
   function abort(why) { if (phase === 'active') { phase = 'aborted'; reason = why; emit('aborted', { reason: why }); } }
@@ -188,13 +202,19 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
       return true;
     },
     input(playerId, value) {
+      const p = roster.get(playerId), flags = [];
+      const input = dedicatedInput(value, { policy: viewPolicy, flags });
+      if (p && flags.length) noteViewFlags(p, flags);
       // Ignore a third-person or camera claim. Movement still applies. The
       // claim cannot add entities or move the shot origin.
       const view = acceptClientView(value, { allowed: thirdPersonAllowed });
       const p = roster.get(playerId), input = dedicatedInput(view.data);
       if (phase !== 'active' || !p || !input || input.seq <= p.seq || input.seq > p.seq + 128 || p.accepted >= 4) return false;
       for (const key of EDGE_BUTTONS) if (input[key] && !p.input[key]) p.edges.add(key);
-      p.seq = input.seq; p.accepted++; p.receivedAt = tick; p.input = input; return true;
+      p.seq = input.seq; p.accepted++; p.receivedAt = tick; p.input = input;
+      // Preference only. Hits, grenades and traces keep using the simulated eye.
+      p.acceptedView = input.view === 'third' ? 'third' : 'first';
+      return true;
     },
     disconnect(playerId) { if (roster.has(playerId)) abort('player_disconnected'); },
     abort,
@@ -308,11 +328,28 @@ export async function createDedicatedMatch({ mode, mapId, players, arena, stats,
         }
       } catch (error) { abort('simulation_error'); throw error; }
     },
+    snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, remaining: rules?.remaining ?? null,
+      view: { mode: viewPolicy.mode, reason: viewPolicy.reason },
     snapshot() { return { schema: 1, matchId: id, mode, mapId, tick, phase, reason, eligible, thirdPersonAllowed, remaining: rules?.remaining ?? null,
       grenades: grenadeWorld?.snapshot() ?? [],
       scores: rules ? [...rules.scores] : null, completedRounds, zombies: ai?.snapshot() ?? null,
       gunDrops: gunWorld.snapshot(),
-      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, motion: p.movement.checkpoint?.() ?? null, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, ...(ai?.playerSnapshot?.(p.id) ?? {}), ...(p.pc == null ? {} : { pc: p.pc }), ...(p.crosshair ? { crosshair: p.crosshair } : {}) })) }; },
+      players: [...roster.values()].map(p => ({ ...stateOf(p), seq: p.seq, motion: p.movement.checkpoint?.() ?? null, name: p.name, team: rules?.player(p.id).team ?? null, yaw: p.previous.yaw, pitch: p.previous.pitch, kills: p.kills, deaths: p.deaths, weapon: p.inventory.state, view: p.acceptedView === 'third' ? 'third' : 'first', ...(ai?.playerSnapshot?.(p.id) ?? {}), ...(p.pc == null ? {} : { pc: p.pc }), ...(p.crosshair ? { crosshair: p.crosshair } : {}) })) }; },
+    // Per-viewer copy. Enemies the eye cannot see are left out. The camera is
+    // not consulted, and the full snapshot() above stays the simulation record.
+    clientSnapshot(viewerId) {
+      const full = this.snapshot();
+      const viewer = full.players.find(player => player.id === viewerId);
+      if (!viewer) return full;
+      const trace = request => arena.trace(request);
+      const players = presentedPlayers(full.players, viewer, { mode, trace });
+      const zombies = full.zombies?.actors ? { ...full.zombies, actors: visibleActors(full.zombies.actors, viewer, trace) } : full.zombies;
+      return { ...full, players, zombies };
+    },
+    visibleEvents(viewerId, batch, seen = null) {
+      const snapshot = seen ?? this.clientSnapshot(viewerId);
+      return eventsForViewer(batch, snapshot.players.filter(player => !player.hidden).map(player => player.id), viewerId);
+    },
     takeEvents() { return events.splice(0); },
     receipt() { return receipt; },
     dispose() { abort('disposed'); ai?.dispose(); },
