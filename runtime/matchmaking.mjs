@@ -14,6 +14,7 @@ import { relayPlayerColor } from '../web/game/player-color.mjs';
 import { acceptCrosshairCode } from '../web/game/crosshair-style.mjs';
 import { acceptPlayerLook } from '../web/game/look-sync.mjs';
 import { createCasualChaos } from './casual-chaos.mjs';
+import { acceptClientView, thirdPersonAllowed } from '../web/game/third-person.mjs';
 
 export const PLAYLISTS = Object.freeze({
   tdm: { id: 'tdm', name: 'Team Deathmatch', teams: true, min: 2, max: 10 },
@@ -78,7 +79,7 @@ export function validateDirectorMessage(kind, d) {
 const BOT_NAMES = ['Woods', 'Mason', 'Hudson', 'Reznov', 'Bowman', 'Weaver', 'Kravchenko', 'Steiner', 'Dragovich'];
 const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max) : '';
 
-export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random, targetRank = null, maxPlayers = null, immune = () => false } = {}) {
+export function createMatchmaking({ readyMaps = () => [], testFill = () => false, chatEmotes = async () => [], now = () => Date.now(), random = Math.random, targetRank = null, maxPlayers = null, immune = () => false, publicQueue = false } = {}) {
   const clients = new Map(), lobbies = new Map();
   const chaos = createCasualChaos({ now, random, readyMaps, immune, maxPlayers });
   let rotation = 0;
@@ -92,10 +93,17 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
     return { id: m.id, name: m.name };
   };
 
+  function allowsThirdPerson(client, lobby) {
+    return thirdPersonAllowed({
+      ranked: !!(client?.rankedRequest || lobby?.ranked),
+      publicMatch: publicQueue === true,
+      enabled: chaos.rules.thirdPerson,
+    });
+  }
   function stateFor(client) {
     const lobby = client.lobbyId ? lobbies.get(client.lobbyId) : null, playlist = PLAYLISTS[client.playlist?.id] ?? null;
     const room = playlist ? chaos.cap(playlist) : 0;
-    const base = { phase: client.phase, playlist: client.playlist ?? null, players: [], need: playlist?.min ?? 0, max: lobby?.max || room, elapsed: 0, countdown: null, map: null, note: client.note ?? '', test: false };
+    const base = { phase: client.phase, playlist: client.playlist ?? null, players: [], need: playlist?.min ?? 0, max: lobby?.max || room, elapsed: 0, countdown: null, map: null, note: client.note ?? '', test: false, thirdPersonAllowed: allowsThirdPerson(client, lobby) };
     if (client.phase === 'searching') return chaos.decorate(client, null, { ...base, elapsed: Math.floor((now() - client.searchStart) / 1000), players: [publicPlayer(client, client)], need: Math.max(0, base.need - 1) });
     if (!lobby) return base;
     return chaos.decorate(client, lobby, { ...base, players: lobby.members.map(m => publicPlayer(m, client)), need: Math.max(0, playlist.min - lobby.members.length), max: lobby.max || room,
@@ -305,7 +313,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
       return;
     }
     const rawCrosshair = message.kind === 'state' && typeof message.data?.crosshair === 'string' ? message.data.crosshair : '';
-    const data = JSON.parse(JSON.stringify(message.data, (k, v) => k === 'crosshair' && message.kind === 'state' ? undefined : typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
+    let data = JSON.parse(JSON.stringify(message.data, (k, v) => k === 'crosshair' && message.kind === 'state' ? undefined : typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' ? v.slice(0, 64) : v));
     if (message.kind === 'state' && data && Object.prototype.hasOwnProperty.call(data, 'pc')) {
       const pc = relayPlayerColor({ pc: data.pc });
       if (pc == null || pc === client.pc || now() - (client.pcAt ?? -Infinity) < 40) delete data.pc;
@@ -319,6 +327,9 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         client.crosshairOnSnapshot = client.crosshair;
       }
     }
+    // A camera claim is not a view origin. Third person never adds entities,
+    // and a client cannot turn the mode on by itself.
+    if (data && typeof data === 'object') data = acceptClientView(data, { allowed: false }).data;
     // Kill frames are client reports. They are relayed to other players and
     // are not counted toward account XP.
     for (const m of lobby.members) if (m !== client && !m.bot && !m.conn.closed) m.conn.send({ type: 'relay', matchId: lobby.matchId, from: client.id, kind: message.kind, data, t: now() });
@@ -454,6 +465,7 @@ export function createMatchmaking({ readyMaps = () => [], testFill = () => false
         // queue. Region is a soft preference; population fills the rest.
         // Level is stored for the lobby list and is never a match key.
         if (client.phase !== 'idle') return;
+        client.rankedRequest = message.ranked === true || message.playlist?.ranked === true || /^ranked(?:_|$)/.test(String(message.playlist?.id ?? ''));
         const p = PLAYLISTS[chaos.normalizePlaylistId(message)]; if (!p) return;
         client.playlist = { id: p.id, teams: p.teams };
         client.region = chaos.regionOf(message);

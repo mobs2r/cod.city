@@ -70,6 +70,12 @@ Input changes must feed the host's movement and weapon logic, with a separately
 rendered viewmodel/ADS animation. They must not turn mouse movement into a Wii
 analog stick or replace weapon behavior with guessed generic FPS rules.
 
+First person is the default view. Third person is an over-the-shoulder render
+camera with a wall trace and a shoulder swap. It is off unless the server or
+private host sets `sv_thirdperson 1`, and it stays off in ranked and public
+matchmaking. The rendered camera is not the aim: shots, hearing and replication
+use the player's eye. A client camera claim cannot add entities to a snapshot.
+
 Wii-specific quirks are part of the desired behavior. Record each one with a
 source routine/data reference and a repeatable test before changing it. The
 current constructor, texture and input tests do not establish movement,

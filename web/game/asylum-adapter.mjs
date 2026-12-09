@@ -21,6 +21,8 @@ import { createKinoRenderer, anglesToAxis } from './kino-renderer.mjs';
 import {mountLocalOperator} from './operator-bodies.mjs';
 import { createPlayerColorSender, readStoredPlayerColor, wornAppearance } from './player-color.mjs';
 import { createInventory, MASK_SHOT, methodOfDeath } from './kino-weapon.mjs';
+import { matchNet } from './match-net.mjs';
+import { presentCamera } from './third-person.mjs';
 import { createPlayerGunDrops } from './gun-drops.mjs';
 import { applyCarryLook, createGunDropView } from './gun-drop-view.mjs';
 import { bindGunAudio, cueStep } from './gun-audio.mjs';
@@ -375,10 +377,13 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
       if (shown) shown.rig.applyPose(shown.viewmodel.update(dt).pose);
       if (ai) try { ai.render(dt); } catch (error) { console.error(error); }
       props?.update(); effects?.update(gameOver ? 0 : dt);
-      operatorBody?.step(dt,{...pmove.getState(),appearance:wornAppearance(localLook?.appearance,colors.pc,{teams:false}),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.forward,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver,dead:!!gameOver});
+      operatorBody?.step(dt,{...pmove.getState(),appearance:wornAppearance(localLook?.appearance,colors.pc,{teams:false}),yaw:(frame.camera.yaw??0)*180/Math.PI,viewForward:frame.camera.aimForward??frame.camera.forward,weapon:inventory?.current?.name,thirdPerson:frame.camera.thirdPerson===true&&frame.camera.thirdPersonAllowed===true,paused:frame.viewmodel.command.active===false,ads:frame.viewmodel.command.ads,firing:frame.viewmodel.command.fire,perks:perks?.owned??[],out:gameOver,dead:!!gameOver});
       pillDispenser?.update();renderer.setPillPresentation(shown?.hands?.palm,pillRun?.animation??0,pillRun?.color);
-      const cameraFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};renderer.render(endScreen?.camera?.(cameraFrame, dt) ?? cameraFrame);
-      audio?.listen(frame.camera.position,frame.camera.forward); guns.listen(frame.camera.position, frame.camera.forward);
+      const eyeFrame={...frame.camera,viewmodelFov:viewmodelFov(shownWeapon,viewAds)};
+      const cameraFrame=endScreen?.camera?.(eyeFrame, dt) ?? presentCamera(eyeFrame, { trace: request => session?.trace?.(request) });
+      renderer.render(cameraFrame);
+      const ear=frame.camera.eye??frame.camera.position, earForward=frame.camera.aimForward??frame.camera.forward;
+      audio?.listen(ear, earForward); guns.listen(ear, earForward);
       endScreen?.poll({ wii: inputRef?.wiimote?.state ?? null, pad: [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.mapping === 'standard') ?? null });
       const cross = hud?.querySelector('.kino-crosshair'), ptr = frame.camera.pointer;
       feedback?.render(ptr, inventory.state);
@@ -400,6 +405,12 @@ export function createAsylumAdapter({pillApi=null,remix=null}={}) {
     },
     setCaptured(captured) { hud?.parentElement?.classList.toggle('is-captured', captured); hud?.querySelector('[data-capture]')?.toggleAttribute('hidden', captured || gameOver);if(captured)audio?.resume(); },
     setPlayerColor(hex) { colors.set(hex); },
+    thirdPersonAllowed() {
+      const link = matchNet();
+      if (!link) return null;
+      if (link.dedicated) return link.dedicated.snapshot?.thirdPersonAllowed === true;
+      return link.thirdPersonAllowed === true;
+    },
     applyConsole(values, flags) { renderer?.setPresentation?.(viewmodelConsolePresentation(values, flags)); },
     toggleFlashlight() { return operatorBody?.toggleFlashlight(); },
     attachInput(input) {

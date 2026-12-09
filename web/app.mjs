@@ -863,7 +863,7 @@ function startNetMatch(mm, mode = 'multiplayer') {
   applyLobbyMap(mm, mode);
   const you = mm.players.find(player => player.you)?.id;
   if (!mm.matchId || !you) return;
-  setMatchNet({ matchId: mm.matchId, you, map: mm.map, playlist: mm.playlist?.id ?? null,
+  setMatchNet({ matchId: mm.matchId, you, map: mm.map, playlist: mm.playlist?.id ?? null, thirdPersonAllowed: mm.thirdPersonAllowed === true,
     players: mm.players.map(({ id, name, team, role, host, crosshair, pc, st, hd }) => ({ id, name, team, role, host, ...(crosshair ? { crosshair } : {}), ...(Number.isInteger(pc) ? { pc } : {}), ...(st != null ? { st } : {}), ...(hd ? { hd } : {}) })), relay: matchmaking.relay, onRelay: matchmaking.onRelay });
   for (const player of mm.players) if (player.crosshair) noteRemoteCrosshair(player.id, player.crosshair);
   seedLooks(mm.players); publishPlayerLook({ force: true });

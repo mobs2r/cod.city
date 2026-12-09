@@ -355,11 +355,16 @@ function readyMultiplayerMaps(playlist = null) {
   try { const data = JSON.parse(readFileSync(join(root, 'build', 'multiplayer-maps.json'), 'utf8')); return ((playlist?.coop === 'survival' ? data.survival : data.maps) ?? []).filter(m => m.ready === true && typeof m.id === 'string' && typeof m.name === 'string'); } catch { return []; }
 }
 const STAFF_RANKS = new Set(['owner', 'admin', 'moderator', 'operator']);
+const matchServerName = String(config.serverName || 'match').toLowerCase();
+const officialMatchServer = config.matchServers.some(server => server.name === matchServerName);
 const matchmaking = createMatchmaking({
   readyMaps: readyMultiplayerMaps,
   testFill: client => client.local,
   chatEmotes: account => omerta.emotes(account),
   maxPlayers: 18,
+  // Official public queues and match workers never offer third person.
+  // A private or community server can still set sv_thirdperson.
+  publicQueue: !!(config.publicMatch || config.matchService || officialMatchServer),
   immune: client => STAFF_RANKS.has(adminSuite?.live?.get(client?.conn)?.rank),
   targetRank: ({ linkId, steamId, name, actor, action }) => adminSuite.guardMatchTarget({
     linkId, steamId, name, actorRole: actor?.role, actorImmunity: actor?.immunity, action,

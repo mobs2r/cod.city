@@ -54,6 +54,7 @@ export const SERVER_CVARS = Object.freeze({
   sv_rtd_time: { min: 5, max: 45, fallback: 12 },
   sv_community: { min: 0, max: 1, fallback: 1 },
   sv_cheats: { min: 0, max: 1, fallback: 0 },
+  sv_thirdperson: { min: 0, max: 1, fallback: 0 },
 });
 
 // Text server settings. Stored in the existing config rows. No secrets.
